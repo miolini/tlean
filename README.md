@@ -1,6 +1,6 @@
 # TitaniumLEAN (TLEAN)
 
-**TitaniumLEAN (TLEAN)** — invoked via the `tlean` CLI — is a hardened, 100% **Spec-Driven Developed (SDD)** reimplementation of Lean (Lean 4) where **all executable code is generated in LLVM IR / MLIR exclusively from formal Lean 4 and TLA+ specifications**.
+**TitaniumLEAN (TLEAN)** — invoked via the `tlean` CLI — is a **drop-in replacement for official Lean 4 (`lean`)**, built with hardened, 100% **Spec-Driven Development (SDD)** where **all executable code is generated in LLVM IR / MLIR exclusively from formal Lean 4 and TLA+ specifications**.
 
 There is **zero** hand-written C, C++, Rust, Go, Python, or hand-written/hand-edited LLVM IR (`.ll`) or MLIR (`.mlir`) anywhere in the kernel, runtime, or compiler — not even stubs, shims, or manual patches. 100% of executable IR is auto-generated solely from the formal Lean 4 and TLA+ model specifications and is never committed to git. Every type-theoretic judgment, reduction rule, memory/concurrency state machine, and lowering pass is formally specified, machine-verified, and deterministically lowered to native machine code.
 
@@ -65,7 +65,7 @@ flowchart LR
 - **Phase 2 — Reduction Engine & Definitional Equality**: Formalize WHNF, $\beta/\delta/\zeta/\iota/\eta$ reduction, and Proof Irrelevance in Lean 4; model concurrency and task scheduling in TLA+.
 - **Phase 3 — Type Checker, Inductives & Quotients**: Formalize bidirectional type checking, positivity/eliminator rules, quotient types, and kernel soundness proofs.
 - **Phase 4 — Verified MLIR / LLVM IR Codegen & Differential Testing**: Implement the spec-driven MLIR/LLVM IR emitter in `specs/lean/Titanium/Codegen/`, compile via LLVM 23, and run positive + adversarial differential tests against Official Lean 4.
-- **Phase 5 — Frontend & Self-Hosting Bootstrap**: Specify parser, elaborator, and module system; achieve Stage 1 native execution and Stage 2 bit-for-bit self-hosting.
+- **Phase 5 — Frontend, Drop-In Compatibility & Self-Hosting Bootstrap**: Specify parser, elaborator, module system, and full drop-in CLI/module compatibility with official Lean 4; achieve Stage 1 native execution and Stage 2 bit-for-bit self-hosting.
 
 ---
 

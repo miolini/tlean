@@ -1,6 +1,6 @@
 # TitaniumLEAN (TLEAN) — Agent & Contributor Constitution (`AGENTS.md`)
 
-> **Mission**: TitaniumLEAN (**TLEAN**, CLI tool: `tlean`) is the only truly Spec-Driven Developed (SDD) reimplementation of Lean (Lean 4). Every mathematical rule, operational semantics, runtime state machine, and executable instruction is formally specified first, machine-verified, and compiled exclusively to LLVM IR / MLIR from those specifications. See [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) for the full community trust boundary and audit specification.
+> **Mission**: TitaniumLEAN (**TLEAN**, CLI tool: `tlean`) is a **drop-in replacement for official Lean 4 (`lean`)** and the only truly Spec-Driven Developed (SDD) reimplementation of Lean. Every mathematical rule, operational semantics, runtime state machine, and executable instruction is formally specified first, machine-verified, and compiled exclusively to LLVM IR / MLIR from those specifications. See [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) for the full community trust boundary and audit specification.
 
 ---
 
@@ -104,7 +104,7 @@ Every feature or change **MUST** pass all applicable gates in order:
 4. **Emit Deterministic IR**: Regenerate `.mlir` / `.ll` outputs into `generated/` solely via the Lean 4 emitter (`specs/lean/Titanium/Codegen/`) with deterministic SHA-256 provenance headers (zero timestamps or host paths).
 5. **Verify IR**: Validate generated IR using `${LLVM_BIN:-/opt/homebrew/opt/llvm/bin}/mlir-opt --verify-diagnostics` and/or `${LLVM_BIN:-/opt/homebrew/opt/llvm/bin}/opt -passes=verify`.
 6. **Lower & Compile**: Lower `.mlir` -> `.ll` (`mlir-translate --mlir-to-llvmir`) and compile to native objects/binaries via LLVM 23 (`opt`, `llc`, `clang`) into `build/`.
-7. **Differential Test**: Run both **positive** and **adversarial negative** differential tests (`tests/`) comparing TitaniumLEAN behavior against Official Lean 4 (`4.37.0-rc2`).
+7. **Differential Test**: Run both **positive** and **adversarial negative** differential tests (`tests/`) verifying drop-in compatibility (CLI behavior, accepted/rejected programs, types, and reductions) against Official Lean 4 (`4.37.0-rc2`).
 8. **Log & Commit**: Append an entry to `PROGRESS.md` (with exact Assurance Taxonomy tags and IronTLA metrics) and create an atomic git commit.
 
 ---

@@ -68,3 +68,10 @@
   - Appended Task 9 entry to `PROGRESS.md`.
 - **Verification**: Verified zero remaining `titanium-lean` references and clean `git status`.
 - **Commit**: `docs: set project short name to TLEAN and CLI binary name to tlean`
+
+## 2026-12-16 — Task 10: Document TLEAN as Drop-In Replacement for Official Lean 4
+- **Changes**:
+  - Updated `AGENTS.md`, `README.md`, and `docs/TRUST_MODEL.md` to explicitly state that TLEAN (`tlean`) is a drop-in replacement for official Lean 4 (`lean`), including drop-in CLI/module compatibility and differential acceptance/rejection parity.
+  - Appended Task 10 entry to `PROGRESS.md`.
+- **Verification**: Verified clean `git status` and commit history.
+- **Commit**: `docs: document TLEAN as a drop-in replacement for official Lean 4`

@@ -1,6 +1,6 @@
 # TitaniumLEAN (TLEAN) Trust Model & Community Audit Specification (`docs/TRUST_MODEL.md`)
 
-> **Goal**: Make every trust assumption in TitaniumLEAN (TLEAN / `tlean`) explicit, minimal, machine-checkable, and independently reproducible by any member of the Lean and formal-methods community.
+> **Goal**: Make every trust assumption in TitaniumLEAN (TLEAN / `tlean`) — our drop-in replacement for official Lean 4 (`lean`) — explicit, minimal, machine-checkable, and independently reproducible by any member of the Lean and formal-methods community.
 
 ---
 
@@ -76,7 +76,7 @@ A bug in the frontend **MUST NEVER** allow an ill-typed or unsound proof term to
 
 ## 6. Adversarial & Differential Soundness Testing
 
-Differential testing against Official Lean 4 (`v4.37.0-rc2`) requires **two** mandatory corpora under `tests/`:
+As a drop-in replacement for Official Lean 4 (`v4.37.0-rc2`), TLEAN must match Official Lean 4's kernel acceptance/rejection semantics and CLI compatibility across **two** mandatory corpora under `tests/`:
 
 1. **Positive Corpus**: Valid Lean 4 kernel exports and programs that must be accepted with identical types and reductions as Official Lean 4.
 2. **Adversarial Negative Corpus**: Deliberately malformed or unsound inputs that **MUST** be rejected by TitaniumLEAN's kernel, including:
