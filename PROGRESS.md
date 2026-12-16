@@ -185,3 +185,13 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (40 jobs); `Audit.lean` verified `132 Kernel (0 axioms), 21 Metatheory, 74 Codegen targets (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(proof): add ReduceSoundness and TypeCheck metatheory proofs`
+
+## 2026-12-16 — Task 22: `ParallelTypeChecker` TLA+ Concurrency Spec & IronTLA Mutation Check
+- **Changes**:
+  - Created `specs/tla/ParallelTypeChecker.tla` and `specs/tla/ParallelTypeChecker.cfg` (`NumWorkers = 2, MaxTasks = 3`, diamond DAG `1 -> {}, 2 -> {}, 3 -> {1, 2}`) with invariants `TypeOK`, `NoRaceOnTask`, `DepsCommittedBeforeRun`, `CommittedMatchesState`, and `RunningHasOwner`.
+  - Created `specs/tla/ParallelTypeChecker_Mutant.tla` and `.cfg` for negative mutation sanity checking.
+  - Appended Task 22 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `ParallelTypeChecker.cfg`): 74 total states, 33 distinct states (> 1), diameter 10, 0 errors.
+  - Negative mutation (`ParallelTypeChecker_Mutant.cfg`): Caught `Invariant DepsCommittedBeforeRun is violated` (exit 12, 4 total states, 4 distinct states).
+- **Commit**: `feat(tla): add ParallelTypeChecker concurrency spec and IronTLA mutation check`
