@@ -249,3 +249,13 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct states > 1) and `ParallelTypeChecker` (`33` distinct states > 1) + mutants caught.
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: 39e7cdfa5f1b0e8af3bc4f472d1a8e3f934bd14f24c148a28315db8675a08509`).
 - **Commit**: `feat(proof): prove unbounded Level-to-MLIR compiler soundness and universal env_can_commit correctness`
+
+## 2026-12-16 - Task 27: Inductive Rules (`Inductive.lean`), Quotient Reduction, & Proof Irrelevance
+- **Changes**:
+  - Created `specs/lean/Titanium/Kernel/Inductive.lean` (`CtorInfo`, `RecRule`, `RecInfo`, `occursConst`, `isStrictlyPositiveArg`, `isStrictlyPositive`, `allowLargeElim`, `findRecRule`, `reduceRec`, `reduceQuotLift`).
+  - Extended `specs/lean/Titanium/Kernel/TypeCheck.lean` with `isPropType` and `isDefEqCtx` (context-aware definitional equality with `Prop` proof irrelevance).
+  - Registered `Inductive` in `Titanium.lean` and `Titanium/Audit.lean`.
+  - Appended Task 27 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (43 jobs); `Audit.lean` verified `177 Kernel (0 axioms), 36 Metatheory, 93 Codegen targets (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(kernel): add Inductive strict positivity, large-elim guard, iota/quotient reduction, and proof irrelevance`

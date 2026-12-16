@@ -117,4 +117,25 @@ def checkDecl (fuel : Nat) (env : Env) (d : Decl) : Except String Env :=
           else
             .error "definition value type mismatch"
 
+/-- Return true iff `ty` is a proposition (`ty : Sort 0`) in context `ctx` (0 axioms). -/
+def isPropType (fuel : Nat) (env : Env) (ctx : List Expr) (ty : Expr) : Bool :=
+  match inferType fuel env ctx ty with
+  | .error _ => false
+  | .ok tySort =>
+    match ensureSort fuel env tySort with
+    | .error _ => false
+    | .ok u => Level.isZero (Level.normalize u)
+
+/-- Context-aware definitional equality including proof irrelevance for `Prop` (0 axioms). -/
+def isDefEqCtx (fuel : Nat) (env : Env) (ctx : List Expr) (e1 e2 : Expr) : Bool :=
+  if isDefEq fuel env e1 e2 then
+    true
+  else
+    match inferType fuel env ctx e1 with
+    | .error _ => false
+    | .ok ty1 =>
+      match inferType fuel env ctx e2 with
+      | .error _ => false
+      | .ok ty2 => isDefEq fuel env ty1 ty2 && isPropType fuel env ctx ty1
+
 end Titanium.Kernel
