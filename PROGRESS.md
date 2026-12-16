@@ -278,3 +278,16 @@
   - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `InductiveKernelSafety.cfg`): 131 total states, 60 distinct states (> 1), diameter 10, 0 errors.
   - Negative mutation (`InductiveKernelSafety_Mutant.cfg`): Caught `Invariant NoUnsoundLargeElim is violated` (exit 12, 16 total states, 13 distinct states).
 - **Commit**: `feat(tla): add InductiveKernelSafety TLA+ spec and IronTLA mutation check`
+
+## 2026-12-16 - Task 30: Verified MLIR Lowering for Inductive Large-Elim, Proof Irrelevance, & Phase 3 Diff Suite
+- **Changes**:
+  - Added `ori1` (`arith.ori ... : i1`) to `Titanium/Codegen/MLIR.lean`.
+  - Added `lowerAllowLargeElim`, `lowerProofIrrelRule`, CLI dispatch `argc=8..9`, and 8-file `Spec-SHA256` provenance in `Lower.lean`, `MLIREmitter.lean`, and `Main.lean`.
+  - Proved universal `eval_lowerAllowLargeElim`, `eval_lowerAllowLargeElim_rejects_multi_ctor_prop`, and `eval_lowerProofIrrelRule` in `Titanium/Metatheory/CodegenSoundness.lean`.
+  - Added `tests/positive/inductive_and_prop_irrel.lean`, `tests/negative/bad_positivity_and_elim.lean`, `tests/negative/bad_prop_large_elim.lean`, and updated `tests/run_diff_tests.sh` and `docs/TRACEABILITY.md`.
+  - Appended Task 30 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (45 jobs, zero warnings); `Audit.lean` verified `181 Kernel (0 axioms), 48 Metatheory, 97 Codegen targets (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct), `ParallelTypeChecker` (`33` distinct), `InductiveKernelSafety` (`60` distinct) + 3 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: 0d71c35e93110fceef476bbeb04890170123a2d2b3c981c86abda6a25c9e0d06`; `./build/tlean` `argc=1..9` -> `0, 0, 3, 0, 1, 1, 0, 1, 0`; Official Lean `4.37.0-rc2` accepted all 3 positive tests with `-DwarningAsError=true` and rejected all 4 negative tests).
+- **Commit**: `feat(codegen): add verified MLIR lowering for inductive large-elim, proof irrelevance, and Phase 3 diff tests`

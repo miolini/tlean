@@ -301,4 +301,42 @@ theorem eval_compileLevelFunc (name : String) (paramCount : Nat) (l : Level)
     evalFunc kernelFnEnv (compileLevelFunc name paramCount l) argVals = Level.eval v l :=
   eval_lowerLevelExpr_sound 14 v l 0 _ hArgs
 
+/-- Universal correctness of `lowerAllowLargeElim` over all `(isProp, numCtors, allFieldsProp, targetLvl : Nat)`. -/
+theorem eval_lowerAllowLargeElim (isProp numCtors allFieldsProp targetLvl : Nat) :
+    evalFunc [] lowerAllowLargeElim [isProp, numCtors, allFieldsProp, targetLvl] =
+      (if ((isProp == 0) || (targetLvl == 0) || (numCtors == 0) || ((numCtors == 1) && (0 < allFieldsProp))) then 1 else 0) := by
+  unfold evalFunc evalFuncFuel
+  simp [lowerAllowLargeElim, evalOpsWith, regSet, regGet, evalPred]
+  by_cases h1 : isProp = 0 <;>
+  by_cases h2 : targetLvl = 0 <;>
+  by_cases h3 : numCtors = 0 <;>
+  by_cases h4 : numCtors = 1 <;>
+  by_cases h5 : 0 < allFieldsProp <;>
+  simp [h1, h2, h3, h4, h5]
+  all_goals omega
+
+/-- Universal soundness corollary: multi-constructor `Prop` inductives cannot eliminate into `Type`. -/
+theorem eval_lowerAllowLargeElim_rejects_multi_ctor_prop
+    (isProp numCtors allFieldsProp targetLvl : Nat)
+    (hp : isProp ≠ 0) (hc : 2 ≤ numCtors) (ht : targetLvl ≠ 0) :
+    evalFunc [] lowerAllowLargeElim [isProp, numCtors, allFieldsProp, targetLvl] = 0 := by
+  rw [eval_lowerAllowLargeElim]
+  have h1 : (isProp == 0) = false := beq_false_of_ne hp
+  have h2 : (targetLvl == 0) = false := beq_false_of_ne ht
+  have h3 : (numCtors == 0) = false := beq_false_of_ne (by omega)
+  have h4 : (numCtors == 1) = false := beq_false_of_ne (by omega)
+  simp [h1, h2, h3, h4]
+
+/-- Universal correctness of `lowerProofIrrelRule` over all `(structEq, typesEq, typeSortLvl : Nat)`. -/
+theorem eval_lowerProofIrrelRule (structEq typesEq typeSortLvl : Nat) :
+    evalFunc [] lowerProofIrrelRule [structEq, typesEq, typeSortLvl] =
+      (if ((0 < structEq) || ((0 < typesEq) && (typeSortLvl == 0))) then 1 else 0) := by
+  unfold evalFunc evalFuncFuel
+  simp [lowerProofIrrelRule, evalOpsWith, regSet, regGet, evalPred]
+  by_cases h1 : 0 < structEq <;>
+  by_cases h2 : 0 < typesEq <;>
+  by_cases h3 : typeSortLvl = 0 <;>
+  simp [h1, h2, h3]
+  all_goals omega
+
 end Titanium.Metatheory

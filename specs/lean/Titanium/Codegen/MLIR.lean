@@ -28,6 +28,7 @@ inductive MLIROp where
   | addi64 (dst lhs rhs : Reg)
   | andi64 (dst lhs rhs : Reg)
   | andi1 (dst lhs rhs : Reg)
+  | ori1 (dst lhs rhs : Reg)
   | cmpi64 (dst : Reg) (pred : CmpPred) (lhs rhs : Reg)
   | cmpi32 (dst : Reg) (pred : CmpPred) (lhs rhs : Reg)
   | selectI64 (dst cond tVal fVal : Reg)
@@ -86,6 +87,9 @@ def evalOpsWith (evalCall : String → List Nat → Nat)
       | .andi64 dst lhs rhs => regSet regs dst (regGet regs lhs &&& regGet regs rhs)
       | .andi1 dst lhs rhs =>
         let v := if regGet regs lhs != 0 && regGet regs rhs != 0 then 1 else 0
+        regSet regs dst v
+      | .ori1 dst lhs rhs =>
+        let v := if regGet regs lhs != 0 || regGet regs rhs != 0 then 1 else 0
         regSet regs dst v
       | .cmpi64 dst pred lhs rhs =>
         regSet regs dst (evalPred pred (regGet regs lhs) (regGet regs rhs))
@@ -153,6 +157,7 @@ private def printOp (fnEnv : List (String × MLIRFunc)) : MLIROp → String
   | .addi64 dst lhs rhs => s!"    %{printReg dst} = arith.addi %{printReg lhs}, %{printReg rhs} : i64"
   | .andi64 dst lhs rhs => s!"    %{printReg dst} = arith.andi %{printReg lhs}, %{printReg rhs} : i64"
   | .andi1 dst lhs rhs => s!"    %{printReg dst} = arith.andi %{printReg lhs}, %{printReg rhs} : i1"
+  | .ori1 dst lhs rhs => s!"    %{printReg dst} = arith.ori %{printReg lhs}, %{printReg rhs} : i1"
   | .cmpi64 dst pred lhs rhs => s!"    %{printReg dst} = arith.cmpi {printPred pred}, %{printReg lhs}, %{printReg rhs} : i64"
   | .cmpi32 dst pred lhs rhs => s!"    %{printReg dst} = arith.cmpi {printPred pred}, %{printReg lhs}, %{printReg rhs} : i32"
   | .selectI64 dst cond tVal fVal => s!"    %{printReg dst} = arith.select %{printReg cond}, %{printReg tVal}, %{printReg fVal} : i64"

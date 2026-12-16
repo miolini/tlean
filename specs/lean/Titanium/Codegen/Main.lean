@@ -12,10 +12,12 @@ def main (_args : List String) : IO UInt32 := do
   let envSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/Env.lean"
   let reduceSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/Reduce.lean"
   let tcSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/TypeCheck.lean"
+  let indSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/Inductive.lean"
   let tlaEnvSpec ← IO.FS.readFile "specs/tla/KernelEnvLifecycle.tla"
   let tlaParSpec ← IO.FS.readFile "specs/tla/ParallelTypeChecker.tla"
+  let tlaIndSpec ← IO.FS.readFile "specs/tla/InductiveKernelSafety.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
-    levelSpec envSpec reduceSpec tcSpec tlaEnvSpec tlaParSpec
+    levelSpec envSpec reduceSpec tcSpec indSpec tlaEnvSpec tlaParSpec tlaIndSpec
   IO.FS.createDirAll "generated"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"

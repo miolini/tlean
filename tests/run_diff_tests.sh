@@ -70,6 +70,10 @@ check_tla_spec \
   specs/tla/ParallelTypeChecker.cfg specs/tla/ParallelTypeChecker.tla \
   specs/tla/ParallelTypeChecker_Mutant.cfg specs/tla/ParallelTypeChecker_Mutant.tla
 
+check_tla_spec \
+  specs/tla/InductiveKernelSafety.cfg specs/tla/InductiveKernelSafety.tla \
+  specs/tla/InductiveKernelSafety_Mutant.cfg specs/tla/InductiveKernelSafety_Mutant.tla
+
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
 H1="$(shasum -a 256 generated/tlean_kernel.mlir | awk '{print $1}')"
@@ -130,7 +134,9 @@ run_expect_rc 0 ./build/tlean commit_ok a b
 run_expect_rc 1 ./build/tlean commit_dup a b c
 run_expect_rc 1 ./build/tlean sort0 a b c d
 run_expect_rc 0 ./build/tlean forall_prop a b c d e
-echo "[OK] ./build/tlean differential modes (argc=1..7) matched expected exit codes (0, 0, 3, 0, 1, 1, 0)."
+run_expect_rc 1 ./build/tlean or_to_type a b c d e f
+run_expect_rc 0 ./build/tlean proof_irrel a b c d e f g
+echo "[OK] ./build/tlean differential modes (argc=1..9) matched expected exit codes (0, 0, 3, 0, 1, 1, 0, 1, 0)."
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"
