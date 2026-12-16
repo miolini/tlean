@@ -470,3 +470,16 @@
   - Negative mutation (`ExprArenaSafety_Mutant.cfg`): Caught `BinderScopeSound` violation as expected.
   - `[PROVED: Lean 4]` `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 7148e3a4160a6b8358f98a91e5ba8ccada03b5c47c361f05671d24c08a583986`).
 - **Commit**: `feat(tla): upgrade ExprArenaSafety with scope tree, BinderScopeSound, and ClosedConsts`
+
+
+## 2026-12-16 - Task 45: Phase 6 Real Drop-In CLI (`--version`, `--check-tebc`, `--check-tkbc`) via `!llvm.ptr` & `scf.if`
+- **Changes**:
+  - Extended `specs/lean/Titanium/Codegen/MLIR.lean` with `MLIRType.{i8,ptr}`, `GlobalStr`, pointer/extern `MLIROp`s (`addrOf`, `nullPtr`, `ptrEq`, `ptrNe`, `gepPtr`, `loadPtr`, `callExtern`), and `MLIRStmt.ifI64` (nested `scf.if` printer and evaluator).
+  - Parameterized `lowerBytecodeStepOpsWith` and added `lowerBytecodeFileVM`, `lowerExprArenaFileChecker` (`@fopen`/`@fgetc`/`@fclose`), and real `argv` flag dispatch in `lowerMainCLI` (`--version`, `--check-tebc <file>`, `--check-tkbc <file>`, preserving `argc=1..11` compatibility) in `specs/lean/Titanium/Codegen/Lower.lean`.
+  - Added `evalStmtStateful_ifI64_true` and `evalStmtStateful_ifI64_false` in `specs/lean/Titanium/Metatheory/CodegenSoundness.lean`.
+  - Appended Task 45 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (59 jobs, zero warnings); `Audit.lean` passed namespace-wide 0-axiom check on Kernel & Codegen lowering.
+  - `[MODEL-CHECKED: IronTLA]`: All 4 TLA+ specs (`KernelEnvLifecycle` `4864`, `ParallelTypeChecker` `33`, `InductiveKernelSafety` `60`, `ExprArenaSafety` `22522`) + 4 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 5acc0a5b0601f170743d3eee5f55ac419a5cdcb0641a7b90e2df0c3716defde3`); `./build/tlean --version` printed `TitaniumLEAN (tlean) 0.1.0 (Lean 4.37.0-rc2 compatible)` (`0`), `./build/tlean --check-tebc generated/tests/arena_sort0.tebc` exited `0`, and missing file exited `2`.
+- **Commit**: `feat(cli): add typed llvm.ptr, scf.if, --version, and file-checking --check-tebc/--check-tkbc`

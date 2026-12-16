@@ -595,6 +595,22 @@ theorem eval_lowerExprArenaStep_rejectBinderForge :
     listGetInt (memGet st.mem (Reg.named "n_val")) 3 = 0 :=
   rfl
 
+theorem evalStmtStateful_ifI64_true :
+    regGetInt (evalStmtStatefulWith vmFnEnv (fun _ _ s => (0, s)) 2
+      (.ifI64 (Reg.named "out") (Reg.named "cond")
+        [.ops [.constI64 (Reg.named "t") 7]] (Reg.named "t")
+        [.ops [.constI64 (Reg.named "f") 9]] (Reg.named "f"))
+      ⟨[(Reg.named "cond", 1)], [], []⟩).regs (Reg.named "out") = 7 :=
+  rfl
+
+theorem evalStmtStateful_ifI64_false :
+    regGetInt (evalStmtStatefulWith vmFnEnv (fun _ _ s => (0, s)) 2
+      (.ifI64 (Reg.named "out") (Reg.named "cond")
+        [.ops [.constI64 (Reg.named "t") 7]] (Reg.named "t")
+        [.ops [.constI64 (Reg.named "f") 9]] (Reg.named "f"))
+      ⟨[(Reg.named "cond", 0)], [], []⟩).regs (Reg.named "out") = 9 :=
+  rfl
+
 end ExprArenaVMProofs
 
 end Titanium.Metatheory

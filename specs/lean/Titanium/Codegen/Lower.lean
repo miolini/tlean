@@ -175,14 +175,14 @@ def lowerProofIrrelRule : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Single loop-body step ops for `lowerBytecodeVM` (0 axioms). -/
-def lowerBytecodeStepOps : List MLIROp :=
-          [ .callExternI32 (R "op32") "getchar"
+/-- Single loop-body step ops for `Bytecode` VM, parameterized by byte reader (0 axioms). -/
+def lowerBytecodeStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
+          [ readByteOp (R "op32")
           , .extsi32to64 (R "op") (R "op32")
           , .cmpi64 (R "is_eof_op") .slt (R "op") (R "c0")
           , .selectI64 (R "eof_op64") (R "is_eof_op") (R "c1") (R "c0")
           , .cmpi64 (R "not_eof_op") .eq (R "eof_op64") (R "c0")
-          , .callExternI32 (R "arg32") "getchar"
+          , readByteOp (R "arg32")
           , .extsi32to64 (R "arg") (R "arg32")
           , .cmpi64 (R "is_eof_arg") .slt (R "arg") (R "c0")
           , .andi1 (R "trunc_eof") (R "not_eof_op") (R "is_eof_arg")
@@ -295,6 +295,10 @@ def lowerBytecodeStepOps : List MLIROp :=
           , .selectI64 (R "sp_next") (R "ok_step") (R "sp_w5") (R "sp")
           ]
 
+/-- Single loop-body step ops for `lowerBytecodeVM` over stdin `@getchar()` (0 axioms). -/
+def lowerBytecodeStepOps : List MLIROp :=
+  lowerBytecodeStepOpsWith (fun r => .callExternI32 r "getchar")
+
 /-- Lower `Titanium.Kernel.Bytecode` VM to `scf.while` + `memref<257xi64>` + `@getchar()`. -/
 def lowerBytecodeVM : MLIRFunc :=
   { name := "tlean_run_bytecode"
@@ -333,6 +337,58 @@ def lowerBytecodeVM : MLIRFunc :=
           ]
       ]
     retVal := R "ret_code"
+  }
+
+/-- Lower `Titanium.Kernel.Bytecode` VM over a file path (`@fopen`/`@fgetc`/`@fclose`). -/
+def lowerBytecodeFileVM : MLIRFunc :=
+  { name := "tlean_run_bytecode_file"
+    params := [(R "path", .ptr)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
+          , .constI64 (R "c7") 7
+          , .constI64 (R "c8") 8
+          , .constI64 (R "c9") 9
+          , .constI64 (R "c256") 256
+          , .addrOf (R "prb") "str_rb"
+          , .callExtern (R "fp") "fopen" [R "path", R "prb"] [.ptr, .ptr] .ptr
+          , .nullPtr (R "nullp")
+          , .ptrNe (R "fp_ok") (R "fp") (R "nullp")
+          ]
+      , .ifI64 (R "file_rc") (R "fp_ok")
+          [ .ops
+              [ .bufAlloca (R "stack") 257
+              , .bufStore (R "c0") (R "stack") (R "c256") 257 "f_init_sink"
+              ]
+          , .whileI64 "fvm" [R "c0", R "c0", R "c0"]
+              [R "c_sp", R "c_err", R "c_done"]
+              [ .cmpi64 (R "not_done") .eq (R "c_done") (R "c0")
+              , .cmpi64 (R "no_err") .eq (R "c_err") (R "c0")
+              , .andi1 (R "keep_going") (R "not_done") (R "no_err")
+              ]
+              (R "keep_going")
+              [R "sp", R "err", R "done"]
+              (lowerBytecodeStepOpsWith (fun r => .callExtern r "fgetc" [R "fp"] [.ptr] .i32))
+              [R "sp_next", R "err_next", R "done_next"]
+          , .ops
+              [ .callExtern (R "fcl") "fclose" [R "fp"] [.ptr] .i32
+              , .cmpi64 (R "err_is_zero") .eq (Reg.proj "fvm" 1) (R "c0")
+              , .selectI64 (R "then_rc") (R "err_is_zero") (R "c0") (R "c1")
+              ]
+          ]
+          (R "then_rc")
+          []
+          (R "c2")
+      ]
+    retVal := R "file_rc"
   }
 
 /-- Single loop-body step ops for `ExprArena`, parameterized by byte reader (0 axioms). -/
@@ -840,12 +896,101 @@ def lowerExprArenaChecker : MLIRFunc :=
     retVal := R "ret_code"
   }
 
-/-- Lower CLI entrypoint `@main(%argc: i32) -> i32` supporting self-check (`argc=1`),
+/-- Lower `Titanium.Kernel.ExprArena` over a file path (`@fopen`/`@fgetc`/`@fclose`). -/
+def lowerExprArenaFileChecker : MLIRFunc :=
+  { name := "tlean_check_expr_arena_file"
+    params := [(R "path", .ptr)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
+          , .constI64 (R "c7") 7
+          , .constI64 (R "c8") 8
+          , .constI64 (R "c16") 16
+          , .constI64 (R "c64") 64
+          , .constI64 (R "c255") 255
+          , .constI64 (R "c256") 256
+          , .addrOf (R "prb") "str_rb"
+          , .callExtern (R "fp") "fopen" [R "path", R "prb"] [.ptr, .ptr] .ptr
+          , .nullPtr (R "nullp")
+          , .ptrNe (R "fp_ok") (R "fp") (R "nullp")
+          ]
+      , .ifI64 (R "file_rc") (R "fp_ok")
+          [ .ops
+              [ .bufAlloca (R "n_tag") 257
+              , .bufAlloca (R "n_a") 257
+              , .bufAlloca (R "n_b") 257
+              , .bufAlloca (R "n_c") 257
+              , .bufAlloca (R "n_val") 257
+              , .bufAlloca (R "n_sc") 257
+              , .bufAlloca (R "t_tag") 257
+              , .bufAlloca (R "t_a") 257
+              , .bufAlloca (R "t_b") 257
+              , .bufAlloca (R "t_c") 257
+              , .bufAlloca (R "w_tag") 257
+              , .bufAlloca (R "w_a") 257
+              , .bufAlloca (R "ctx") 257
+              , .bufAlloca (R "ctx_sc") 257
+              , .bufAlloca (R "sc_par") 257
+              , .bufAlloca (R "sc_dom") 257
+              , .bufAlloca (R "const_ty") 257
+              , .bufStore (R "c0") (R "n_tag") (R "c256") 257 "fis_nt"
+              , .bufStore (R "c0") (R "n_a") (R "c256") 257 "fis_na"
+              , .bufStore (R "c0") (R "n_b") (R "c256") 257 "fis_nb"
+              , .bufStore (R "c0") (R "n_c") (R "c256") 257 "fis_nc"
+              , .bufStore (R "c0") (R "n_val") (R "c256") 257 "fis_nv"
+              , .bufStore (R "c0") (R "n_sc") (R "c256") 257 "fis_nsc"
+              , .bufStore (R "c0") (R "t_tag") (R "c256") 257 "fis_tt"
+              , .bufStore (R "c0") (R "t_a") (R "c256") 257 "fis_ta"
+              , .bufStore (R "c0") (R "t_b") (R "c256") 257 "fis_tb"
+              , .bufStore (R "c0") (R "t_c") (R "c256") 257 "fis_tc"
+              , .bufStore (R "c0") (R "w_tag") (R "c256") 257 "fis_wt"
+              , .bufStore (R "c0") (R "w_a") (R "c256") 257 "fis_wa"
+              , .bufStore (R "c0") (R "ctx") (R "c256") 257 "fis_ctx"
+              , .bufStore (R "c0") (R "ctx_sc") (R "c256") 257 "fis_ctx_sc"
+              , .bufStore (R "c0") (R "sc_par") (R "c0") 257 "fis_scp0"
+              , .bufStore (R "c0") (R "sc_par") (R "c256") 257 "fis_scp"
+              , .bufStore (R "c256") (R "sc_dom") (R "c0") 257 "fis_scd0"
+              , .bufStore (R "c0") (R "sc_dom") (R "c256") 257 "fis_scd"
+              , .bufStore (R "c0") (R "const_ty") (R "c256") 257 "fis_cst"
+              ]
+          , .whileI64 "favm" [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0"]
+              [R "c_nid", R "c_csp", R "c_cur_sc", R "c_next_sc", R "c_nconst", R "c_err", R "c_done"]
+              [ .cmpi64 (R "not_done") .eq (R "c_done") (R "c0")
+              , .cmpi64 (R "no_err") .eq (R "c_err") (R "c0")
+              , .andi1 (R "keep_going") (R "not_done") (R "no_err")
+              ]
+              (R "keep_going")
+              [R "nid", R "csp", R "cur_sc", R "next_sc", R "nconst", R "err", R "done"]
+              (lowerExprArenaStepOpsWith (fun r => .callExtern r "fgetc" [R "fp"] [.ptr] .i32))
+              [R "nid_next", R "csp_next", R "cur_sc_next", R "next_sc_next", R "nconst_next", R "err_next", R "done_next"]
+          , .ops
+              [ .callExtern (R "fcl") "fclose" [R "fp"] [.ptr] .i32
+              , .cmpi64 (R "err_is_zero") .eq (Reg.proj "favm" 5) (R "c0")
+              , .selectI64 (R "then_rc") (R "err_is_zero") (R "c0") (R "c1")
+              ]
+          ]
+          (R "then_rc")
+          []
+          (R "c2")
+      ]
+    retVal := R "file_rc"
+  }
+
+/-- Lower CLI entrypoint `@main(%argc: i32, %argv: !llvm.ptr) -> i32` supporting
+    `--version`, `--check-tebc <file>`, `--check-tkbc <file>`, self-check (`argc=1`),
     differential mode dispatch (`argc=2..9`), stdin bytecode VM (`argc=10`),
     and stdin flat ExprArena checker (`argc=11`). -/
 def lowerMainCLI : MLIRFunc :=
   { name := "main"
-    params := [(R "argc", .i32)]
+    params := [(R "argc", .i32), (R "argv", .ptr)]
     retTy := .i32
     ops := []
     stmts :=
@@ -939,6 +1084,62 @@ def lowerMainCLI : MLIRFunc :=
       , .cmpi32 (R "is_a10") .eq (R "argc") (R "a10")
       , .cmpi32 (R "is_a11") .eq (R "argc") (R "a11")
           ]
+      , .ifI64 (R "cli_a2_res") (R "is_a2")
+          [ .ops
+              [ .gepPtr (R "a2_p1") (R "argv") (R "c1")
+              , .loadPtr (R "a2_arg1") (R "a2_p1")
+              , .addrOf (R "p_ver_flag") "str_flag_version"
+              , .callExtern (R "cmp_ver") "strcmp" [R "a2_arg1", R "p_ver_flag"] [.ptr, .ptr] .i32
+              , .cmpi32 (R "is_ver") .eq (R "cmp_ver") (R "rc0")
+              ]
+          , .ifI64 (R "ver_out") (R "is_ver")
+              [ .ops
+                  [ .addrOf (R "p_ver_str") "str_version"
+                  , .callExtern (R "puts_rc") "puts" [R "p_ver_str"] [.ptr] .i32
+                  ]
+              ]
+              (R "c0")
+              []
+              (R "c3")
+          ]
+          (R "ver_out")
+          []
+          (R "c3")
+      , .ifI64 (R "cli_a3_res") (R "is_a3")
+          [ .ops
+              [ .gepPtr (R "a3_p1") (R "argv") (R "c1")
+              , .loadPtr (R "a3_arg1") (R "a3_p1")
+              , .gepPtr (R "a3_p2") (R "argv") (R "c2")
+              , .loadPtr (R "a3_arg2") (R "a3_p2")
+              , .addrOf (R "p_tebc_flag") "str_flag_check_tebc"
+              , .callExtern (R "cmp_tebc") "strcmp" [R "a3_arg1", R "p_tebc_flag"] [.ptr, .ptr] .i32
+              , .cmpi32 (R "is_tebc") .eq (R "cmp_tebc") (R "rc0")
+              ]
+          , .ifI64 (R "a3_tebc_out") (R "is_tebc")
+              [ .ops
+                  [ .callI64 (R "tebc_rc") "tlean_check_expr_arena_file" [R "a3_arg2"]
+                  ]
+              ]
+              (R "tebc_rc")
+              [ .ops
+                  [ .addrOf (R "p_tkbc_flag") "str_flag_check_tkbc"
+                  , .callExtern (R "cmp_tkbc") "strcmp" [R "a3_arg1", R "p_tkbc_flag"] [.ptr, .ptr] .i32
+                  , .cmpi32 (R "is_tkbc") .eq (R "cmp_tkbc") (R "rc0")
+                  ]
+              , .ifI64 (R "a3_tkbc_out") (R "is_tkbc")
+                  [ .ops
+                      [ .callI64 (R "tkbc_rc") "tlean_run_bytecode_file" [R "a3_arg2"]
+                      ]
+                  ]
+                  (R "tkbc_rc")
+                  []
+                  (R "c3")
+              ]
+              (R "a3_tkbc_out")
+          ]
+          (R "a3_tebc_out")
+          []
+          (R "c3")
       , .whileI64 "bc_guard" [R "c2", R "c0"]
           [R "g_rc", R "g_ran"]
           [ .cmpi64 (R "not_ran") .eq (R "g_ran") (R "c0")
@@ -960,7 +1161,17 @@ def lowerMainCLI : MLIRFunc :=
           ]
           [R "ar_res", R "c1"]
       , .ops
-          [ .cmpi64 (R "bc_ok") .eq (Reg.proj "bc_guard" 0) (R "c0")
+          [ .cmpi64 (R "a2_is_legacy") .eq (R "cli_a2_res") (R "c3")
+          , .cmpi64 (R "a2_is_zero") .eq (R "cli_a2_res") (R "c0")
+          , .selectI32 (R "a2_flag_rc") (R "a2_is_zero") (R "rc0") (R "rc1")
+          , .selectI32 (R "a2_rc") (R "a2_is_legacy") (R "imax0_rc") (R "a2_flag_rc")
+          , .cmpi64 (R "a3_is_legacy") .eq (R "cli_a3_res") (R "c3")
+          , .cmpi64 (R "a3_is_zero") .eq (R "cli_a3_res") (R "c0")
+          , .cmpi64 (R "a3_is_one") .eq (R "cli_a3_res") (R "c1")
+          , .selectI32 (R "a3_f12") (R "a3_is_one") (R "rc1") (R "rc2")
+          , .selectI32 (R "a3_flag_rc") (R "a3_is_zero") (R "rc0") (R "a3_f12")
+          , .selectI32 (R "a3_rc") (R "a3_is_legacy") (R "imax32_rc") (R "a3_flag_rc")
+          , .cmpi64 (R "bc_ok") .eq (Reg.proj "bc_guard" 0) (R "c0")
           , .selectI32 (R "bc_rc") (R "bc_ok") (R "rc0") (R "rc1")
           , .cmpi64 (R "ar_ok") .eq (Reg.proj "arena_guard" 0) (R "c0")
           , .selectI32 (R "ar_rc") (R "ar_ok") (R "rc0") (R "rc1")
@@ -972,8 +1183,8 @@ def lowerMainCLI : MLIRFunc :=
           , .selectI32 (R "d6") (R "is_a6") (R "sort0_rc") (R "d7")
           , .selectI32 (R "d5") (R "is_a5") (R "commit_dup_rc") (R "d6")
           , .selectI32 (R "d4") (R "is_a4") (R "commit_ok_rc") (R "d5")
-          , .selectI32 (R "d3") (R "is_a3") (R "imax32_rc") (R "d4")
-          , .selectI32 (R "d2") (R "is_a2") (R "imax0_rc") (R "d3")
+          , .selectI32 (R "d3") (R "is_a3") (R "a3_rc") (R "d4")
+          , .selectI32 (R "d2") (R "is_a2") (R "a2_rc") (R "d3")
           , .selectI32 (R "exit_code") (R "is_a1") (R "self_rc") (R "d2")
           ]
       ]
@@ -1000,8 +1211,20 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/tla/ExprArenaSafety.tla {sha256Hex tlaArenaSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
+    globals :=
+      [ { sym := "str_version", text := "TitaniumLEAN (tlean) 0.1.0 (Lean 4.37.0-rc2 compatible)" }
+      , { sym := "str_flag_version", text := "--version" }
+      , { sym := "str_flag_check_tebc", text := "--check-tebc" }
+      , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
+      , { sym := "str_rb", text := "rb" }
+      ]
     externs :=
       [ { name := "getchar", params := [], retTy := .i32 }
+      , { name := "puts", params := [.ptr], retTy := .i32 }
+      , { name := "strcmp", params := [.ptr, .ptr], retTy := .i32 }
+      , { name := "fopen", params := [.ptr, .ptr], retTy := .ptr }
+      , { name := "fgetc", params := [.ptr], retTy := .i32 }
+      , { name := "fclose", params := [.ptr], retTy := .i32 }
       ]
     funcs :=
       [ lowerLevelMax
@@ -1013,7 +1236,9 @@ def buildKernelModule
       , lowerAllowLargeElim
       , lowerProofIrrelRule
       , lowerBytecodeVM
+      , lowerBytecodeFileVM
       , lowerExprArenaChecker
+      , lowerExprArenaFileChecker
       , lowerMainCLI
       ]
   }

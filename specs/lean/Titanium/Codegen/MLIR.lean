@@ -3,8 +3,10 @@ namespace Titanium.Codegen
 /-- Typed MLIR scalar types used by TitaniumLEAN codegen. -/
 inductive MLIRType where
   | i1 : MLIRType
+  | i8 : MLIRType
   | i32 : MLIRType
   | i64 : MLIRType
+  | ptr : MLIRType
   deriving BEq, Repr
 
 /-- Typed MLIR integer comparison predicates. -/
@@ -30,7 +32,13 @@ structure ExternDecl where
   retTy : MLIRType
   deriving Repr
 
-/-- Typed MLIR SSA operations (subset of `arith`, `func`, and `memref` dialects). -/
+/-- Internal constant NUL-terminated global string in MLIR. -/
+structure GlobalStr where
+  sym : String
+  text : String
+  deriving Repr
+
+/-- Typed MLIR SSA operations (`arith`, `func`, `memref`, and `llvm` pointer subset). -/
 inductive MLIROp where
   | constI64 (dst : Reg) (val : Nat)
   | constI32 (dst : Reg) (val : Nat)
@@ -45,13 +53,20 @@ inductive MLIROp where
   | selectI32 (dst cond tVal fVal : Reg)
   | callI64 (dst : Reg) (callee : String) (args : List Reg)
   | callExternI32 (dst : Reg) (callee : String)
+  | callExtern (dst : Reg) (callee : String) (args : List Reg) (argTys : List MLIRType) (retTy : MLIRType)
   | extsi32to64 (dst src : Reg)
+  | addrOf (dst : Reg) (sym : String)
+  | nullPtr (dst : Reg)
+  | ptrEq (dst lhs rhs : Reg)
+  | ptrNe (dst lhs rhs : Reg)
+  | gepPtr (dst base idx : Reg)
+  | loadPtr (dst ptr : Reg)
   | bufAlloca (dst : Reg) (size : Nat)
   | bufLoad (dst buf idx : Reg) (size : Nat) (tag : String)
   | bufStore (val buf idx : Reg) (size : Nat) (tag : String)
   deriving Repr
 
-/-- Structured control-flow statements (`arith`/`func`/`memref` blocks and `scf.while`). -/
+/-- Structured control-flow statements (`arith`/`func`/`memref` blocks, `scf.while`, and `scf.if`). -/
 inductive MLIRStmt where
   | ops (body : List MLIROp)
   | whileI64
@@ -63,6 +78,13 @@ inductive MLIRStmt where
       (bodyParams : List Reg)
       (bodyOps : List MLIROp)
       (yieldRegs : List Reg)
+  | ifI64
+      (res : Reg)
+      (cond : Reg)
+      (thenStmts : List MLIRStmt)
+      (thenYield : Reg)
+      (elseStmts : List MLIRStmt)
+      (elseYield : Reg)
   deriving Repr
 
 /-- Typed MLIR function definition. -/
@@ -80,6 +102,7 @@ structure MLIRModule where
   provenance : List String
   funcs : List MLIRFunc
   externs : List ExternDecl := []
+  globals : List GlobalStr := []
   deriving Repr
 
 /-- Lookup a register value in the `Nat` SSA environment. -/
@@ -138,7 +161,14 @@ def evalOpsWith (evalCall : String → List Nat → Nat)
         let argVals := args.map (regGet regs)
         regSet regs dst (evalCall callee argVals)
       | .callExternI32 dst _ => regSet regs dst 0
+      | .callExtern dst _ _ _ _ => regSet regs dst 0
       | .extsi32to64 dst src => regSet regs dst (regGet regs src)
+      | .addrOf dst _ => regSet regs dst 0
+      | .nullPtr dst => regSet regs dst 0
+      | .ptrEq dst _ _ => regSet regs dst 0
+      | .ptrNe dst _ _ => regSet regs dst 0
+      | .gepPtr dst _ _ => regSet regs dst 0
+      | .loadPtr dst _ => regSet regs dst 0
       | .bufAlloca _ _ => regs
       | .bufLoad dst _ _ _ _ => regSet regs dst 0
       | .bufStore _ _ _ _ _ => regs
@@ -304,9 +334,32 @@ def evalOpsStatefulWith (fnEnv : List (String × MLIRFunc))
           evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, -1) :: regs, mem, []⟩
         | ch :: tail =>
           strictStore dst ch (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, tail⟩) regs
+      | .callExtern dst callee _ _ _ =>
+        if callee == "fgetc" then
+          match stdin with
+          | [] =>
+            evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, -1) :: regs, mem, []⟩
+          | ch :: tail =>
+            strictStore dst ch (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, tail⟩) regs
+        else
+          evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
       | .extsi32to64 dst src =>
         strictStore dst (regGetInt regs src)
           (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
+      | .addrOf dst _ =>
+        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
+      | .nullPtr dst =>
+        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
+      | .ptrEq dst lhs rhs =>
+        let v : Int := if regGetInt regs lhs == regGetInt regs rhs then 1 else 0
+        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
+      | .ptrNe dst lhs rhs =>
+        let v : Int := if regGetInt regs lhs != regGetInt regs rhs then 1 else 0
+        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
+      | .gepPtr dst _ _ =>
+        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
+      | .loadPtr dst _ =>
+        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
       | .bufAlloca dst _ =>
         evalOpsStatefulWith fnEnv evalCall rest ⟨regs, memSet mem dst [], stdin⟩
       | .bufLoad dst buf idx _ _ =>
@@ -343,6 +396,7 @@ def evalWhileLoopWith (fnEnv : List (String × MLIRFunc))
       evalWhileLoopWith fnEnv evalCall fuel' outerRegs condParams condOps condReg bodyParams bodyOps yieldRegs
         nextVals stBody.mem stBody.stdin
 
+mutual
 /-- Evaluate a single `MLIRStmt` with bounded `loopFuel` and `evalCall`. -/
 def evalStmtStatefulWith (fnEnv : List (String × MLIRFunc))
     (evalCall : String → List Int → List Int → Int × List Int)
@@ -355,7 +409,17 @@ def evalStmtStatefulWith (fnEnv : List (String × MLIRFunc))
       evalWhileLoopWith fnEnv evalCall loopFuel st.regs condParams condOps condReg bodyParams bodyOps yieldRegs
         initVals st.mem st.stdin
     { regs := bindProjResults st.regs resBase 0 finalVals, mem := mem', stdin := stdin' }
+  | .ifI64 res cond thenStmts thenYield elseStmts elseYield =>
+    if regGetInt st.regs cond != 0 then
+      let stThen := evalStmtsStatefulWith fnEnv evalCall loopFuel thenStmts st
+      let v := regGetInt stThen.regs thenYield
+      strictStore res v (fun r' => { regs := r', mem := stThen.mem, stdin := stThen.stdin }) st.regs
+    else
+      let stElse := evalStmtsStatefulWith fnEnv evalCall loopFuel elseStmts st
+      let v := regGetInt stElse.regs elseYield
+      strictStore res v (fun r' => { regs := r', mem := stElse.mem, stdin := stElse.stdin }) st.regs
 
+/-- Evaluate a list of `MLIRStmt` sequentially. -/
 def evalStmtsStatefulWith (fnEnv : List (String × MLIRFunc))
     (evalCall : String → List Int → List Int → Int × List Int)
     (loopFuel : Nat) (stmts : List MLIRStmt) (st : VMExecState) : VMExecState :=
@@ -363,6 +427,7 @@ def evalStmtsStatefulWith (fnEnv : List (String × MLIRFunc))
   | [] => st
   | s :: rest =>
     evalStmtsStatefulWith fnEnv evalCall loopFuel rest (evalStmtStatefulWith fnEnv evalCall loopFuel s st)
+end
 
 /-- Evaluate a stateful `MLIRFunc` with explicit `callFuel` and `loopFuel`. -/
 def evalFuncStatefulFuel (callFuel loopFuel : Nat) (fnEnv : List (String × MLIRFunc))
@@ -399,8 +464,10 @@ def evalFuncStateful (loopFuel : Nat) (fnEnv : List (String × MLIRFunc))
 
 private def printType : MLIRType → String
   | .i1 => "i1"
+  | .i8 => "i8"
   | .i32 => "i32"
   | .i64 => "i64"
+  | .ptr => "!llvm.ptr"
 
 private def printPred : CmpPred → String
   | .eq => "eq"
@@ -436,8 +503,24 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
     s!"{indent}%{printReg dst} = func.call @{callee}({argStr}) : {sig}"
   | .callExternI32 dst callee =>
     s!"{indent}%{printReg dst} = func.call @{callee}() : () -> i32"
+  | .callExtern dst callee args argTys retTy =>
+    let argStr := String.intercalate ", " (args.map (fun a => s!"%{printReg a}"))
+    let pTys := String.intercalate ", " (argTys.map printType)
+    s!"{indent}%{printReg dst} = func.call @{callee}({argStr}) : ({pTys}) -> {printType retTy}"
   | .extsi32to64 dst src =>
     s!"{indent}%{printReg dst} = arith.extsi %{printReg src} : i32 to i64"
+  | .addrOf dst sym =>
+    s!"{indent}%{printReg dst} = llvm.mlir.addressof @{sym} : !llvm.ptr"
+  | .nullPtr dst =>
+    s!"{indent}%{printReg dst} = llvm.mlir.zero : !llvm.ptr"
+  | .ptrEq dst lhs rhs =>
+    s!"{indent}%{printReg dst} = llvm.icmp \"eq\" %{printReg lhs}, %{printReg rhs} : !llvm.ptr"
+  | .ptrNe dst lhs rhs =>
+    s!"{indent}%{printReg dst} = llvm.icmp \"ne\" %{printReg lhs}, %{printReg rhs} : !llvm.ptr"
+  | .gepPtr dst base idx =>
+    s!"{indent}%{printReg dst} = llvm.getelementptr %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.ptr"
+  | .loadPtr dst ptr =>
+    s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} : !llvm.ptr -> !llvm.ptr"
   | .bufAlloca dst size =>
     s!"{indent}%{printReg dst} = memref.alloca() : memref<{size}xi64>"
   | .bufLoad dst buf idx size tag =>
@@ -445,25 +528,45 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
   | .bufStore val buf idx size tag =>
     s!"{indent}%ic_{tag} = arith.index_cast %{printReg idx} : i64 to index\n{indent}memref.store %{printReg val}, %{printReg buf}[%ic_{tag}] : memref<{size}xi64>"
 
-private def printStmt (fnEnv : List (String × MLIRFunc)) : MLIRStmt → String
+mutual
+private def printStmtsIndent (fnEnv : List (String × MLIRFunc)) (indent : String) : List MLIRStmt → List String
+  | [] => []
+  | s :: rest => printStmtIndent fnEnv indent s :: printStmtsIndent fnEnv indent rest
+
+private def printStmtIndent (fnEnv : List (String × MLIRFunc)) (indent : String) : MLIRStmt → String
   | .ops body =>
-    String.intercalate "\n" (body.map (printOp "    " fnEnv))
+    String.intercalate "\n" (body.map (printOp indent fnEnv))
   | .whileI64 resBase stateInit condParams condOps condReg bodyParams bodyOps yieldRegs =>
+    let inner := indent ++ "  "
     let n := stateInit.length
     let tys := String.intercalate ", " (List.replicate n "i64")
     let initPairs := (condParams.zip stateInit).map (fun (p, v) => s!"%{printReg p} = %{printReg v}")
-    let header := s!"    %{resBase}:{n} = scf.while ({String.intercalate ", " initPairs}) : ({tys}) -> ({tys}) \{"
-    let cBody := condOps.map (printOp "      " fnEnv)
+    let header := s!"{indent}%{resBase}:{n} = scf.while ({String.intercalate ", " initPairs}) : ({tys}) -> ({tys}) \{"
+    let cBody := condOps.map (printOp inner fnEnv)
     let cArgs := String.intercalate ", " (condParams.map (fun p => s!"%{printReg p}"))
-    let condLine := s!"      scf.condition(%{printReg condReg}) {cArgs} : {tys}"
-    let mid := "    } do {"
+    let condLine := s!"{inner}scf.condition(%{printReg condReg}) {cArgs} : {tys}"
+    let mid := s!"{indent}} do \{"
     let bbArgs := String.intercalate ", " (bodyParams.map (fun p => s!"%{printReg p}: i64"))
-    let bbLine := s!"    ^bb0({bbArgs}):"
-    let bBody := bodyOps.map (printOp "      " fnEnv)
+    let bbLine := s!"{indent}^bb0({bbArgs}):"
+    let bBody := bodyOps.map (printOp inner fnEnv)
     let yArgs := String.intercalate ", " (yieldRegs.map (fun r => s!"%{printReg r}"))
-    let yieldLine := s!"      scf.yield {yArgs} : {tys}"
-    let close := "    }"
+    let yieldLine := s!"{inner}scf.yield {yArgs} : {tys}"
+    let close := s!"{indent}}"
     String.intercalate "\n" ([header] ++ cBody ++ [condLine, mid, bbLine] ++ bBody ++ [yieldLine, close])
+  | .ifI64 res cond thenStmts thenYield elseStmts elseYield =>
+    let inner := indent ++ "  "
+    let header := s!"{indent}%{printReg res} = scf.if %{printReg cond} -> (i64) \{"
+    let tBody := printStmtsIndent fnEnv inner thenStmts
+    let tYield := s!"{inner}scf.yield %{printReg thenYield} : i64"
+    let mid := s!"{indent}} else \{"
+    let eBody := printStmtsIndent fnEnv inner elseStmts
+    let eYield := s!"{inner}scf.yield %{printReg elseYield} : i64"
+    let close := s!"{indent}}"
+    String.intercalate "\n" ([header] ++ tBody ++ [tYield, mid] ++ eBody ++ [eYield, close])
+end
+
+private def printGlobal (g : GlobalStr) : String :=
+  s!"  llvm.mlir.global internal constant @{g.sym}(\"{g.text}\\00\")"
 
 private def printExtern (e : ExternDecl) : String :=
   let pTys := String.intercalate ", " (e.params.map printType)
@@ -472,7 +575,7 @@ private def printExtern (e : ExternDecl) : String :=
 private def printFunc (fnEnv : List (String × MLIRFunc)) (f : MLIRFunc) : String :=
   let paramStr := String.intercalate ", " (f.params.map (fun (p : Reg × MLIRType) => s!"%{printReg p.1}: {printType p.2}"))
   let header := s!"  func.func @{f.name}({paramStr}) -> {printType f.retTy} \{"
-  let body := if f.stmts.isEmpty then f.ops.map (printOp "    " fnEnv) else f.stmts.map (printStmt fnEnv)
+  let body := if f.stmts.isEmpty then f.ops.map (printOp "    " fnEnv) else printStmtsIndent fnEnv "    " f.stmts
   let ret := s!"    return %{printReg f.retVal} : {printType f.retTy}"
   String.intercalate "\n" ([header] ++ body ++ [ret, "  }"])
 
@@ -480,8 +583,9 @@ private def printFunc (fnEnv : List (String × MLIRFunc)) (f : MLIRFunc) : Strin
 def printModule (m : MLIRModule) : String :=
   let fnEnv := m.funcs.map (fun f => (f.name, f))
   let prov := m.provenance.map (fun l => s!"// {l}")
+  let globs := m.globals.map printGlobal
   let exts := m.externs.map printExtern
   let funcs := m.funcs.map (printFunc fnEnv)
-  String.intercalate "\n" (prov ++ ["", "module {"] ++ exts ++ funcs ++ ["}", ""])
+  String.intercalate "\n" (prov ++ ["", "module {"] ++ globs ++ exts ++ funcs ++ ["}", ""])
 
 end Titanium.Codegen
