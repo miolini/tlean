@@ -93,6 +93,16 @@ while IFS= read -r line; do
   fi
   echo "[OK] Verified Spec-SHA256: $spec_path ($spec_hash)"
 done < <(grep '^// Spec-SHA256:' generated/tlean_kernel.mlir)
+for spec in specs/lean/Titanium/Kernel/*.lean specs/tla/*.tla; do
+  case "$spec" in
+    *_Mutant.tla) continue ;;
+  esac
+  if ! grep -q "^// Spec-SHA256: $spec " generated/tlean_kernel.mlir; then
+    echo "ERROR: Missing Spec-SHA256 provenance header for $spec" >&2
+    exit 1
+  fi
+done
+echo "[OK] Provenance completeness verified for all Kernel Lean and non-mutant TLA+ specs."
 echo "[OK] Deterministic MLIR SHA-256: $H1"
 python3 -c '
 import sys

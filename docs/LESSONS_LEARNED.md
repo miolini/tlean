@@ -22,3 +22,14 @@
 4. **Uncoupled Differential Testing & Prose-Only Anti-Vacuity**
    - *Root Cause*: `build/tlean` and Official `lean` ran separate checks, IronTLA `distinct states > 1` was only checked visually, and `lean`/`clang` warnings were not fatal.
    - *Mechanized Prevention*: `tests/run_diff_tests.sh` now parses IronTLA stdout to assert `distinct states > 1`, tests `build/tlean` CLI dispatch (`argc=1..5`), and enforces zero warnings (`-DwarningAsError=true` on `lean`, `-Werror` on `clang`).
+
+
+## Phase 3 Retrospective (2026-12-16)
+
+5. **Helper-Only Rules Not Wired Into Main Checker**
+   - *Root Cause*: `isDefEqCtx`, `reduceRec`, and `reduceQuotLift` existed and had standalone unit theorems, while `inferType`, `checkDecl`, and `whnf` still bypassed them; `isStrictlyPositiveArg` also returned `true` on `.app`/`.lam`/`.letE` without checking nested negative occurrences.
+   - *Mechanized Prevention*: Wired recursive `ctx`-aware `isDefEqCtx` via `kernelStep` into `inferType`/`checkDecl` and integrated `reduceAppHead` into `whnf`, paired with end-to-end theorems (`inferType_app_uses_proof_irrel`, `inferType_app_rejects_type_irrel`, `whnf_iota_nat_rec_*`, `whnf_quot_lift_mk`, `isStrictlyPositive_rejects_nested_app_negative`).
+
+6. **Unchecked Codegen Axiom Scope & Incomplete Provenance Header List**
+   - *Root Cause*: `Audit.lean` allowed `Classical.choice` across all `Titanium.Codegen.*` symbols (hiding whether pure lowering definitions remained constructive), and `buildKernelModule` omitted `Expr.lean` from `Spec-SHA256` headers.
+   - *Mechanized Prevention*: `Audit.lean` now enforces 0 axioms on all `Titanium.Codegen.*` declarations outside `codegenStdlibBoundary`, and `tests/run_diff_tests.sh` Gate 4 verifies `Spec-SHA256` coverage for every `specs/lean/Titanium/Kernel/*.lean` and non-mutant `specs/tla/*.tla` file.

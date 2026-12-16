@@ -18,6 +18,19 @@ open Lean
 private def allowedAxioms : List Name :=
   [``propext, ``Quot.sound, ``Classical.choice]
 
+private def codegenStdlibBoundary : List String :=
+  [ "Titanium.Codegen.sha256Bytes"
+  , "Titanium.Codegen.sha256Hex"
+  , "Titanium.Codegen.printModule"
+  , "Titanium.Codegen.emitKernelMLIR"
+  , "Titanium.Codegen.buildKernelModule"
+  , "Titanium.Codegen.lookupFunc"
+  , "Titanium.Codegen.evalOpsWith"
+  , "Titanium.Codegen.evalOps"
+  , "Titanium.Codegen.evalFuncFuel"
+  , "Titanium.Codegen.evalFunc"
+  ]
+
 private def hasSuffixAny (s : String) (suffixes : List String) : Bool :=
   suffixes.any fun suf => s.endsWith suf
 
@@ -31,14 +44,15 @@ private def isCompilerAux (nm : Name) : Bool :=
     [ ".rec", ".recOn", ".casesOn", ".noConfusion", ".noConfusionType"
     , ".below", ".brecOn", ".ctorIdx", ".sizeOf_spec", ".inj", ".injEq"
     , ".elim", ".mk", ".reprPrec", ".match_1", ".match_2", ".match_3"
-    , ".eq_1", ".eq_2", ".eq_3"
+    , ".eq_1", ".eq_2", ".eq_3", ".eq_def"
     ]
 
 #eval show CoreM Unit from do
   let env ← getEnv
   let mut kernelCount : Nat := 0
   let mut metaCount : Nat := 0
-  let mut codegenCount : Nat := 0
+  let mut codegenPureCount : Nat := 0
+  let mut codegenBoundaryCount : Nat := 0
   for (nm, cinfo) in env.constants.toList do
     let s := nm.toString
     if s.startsWith "Titanium." && !isCompilerAux nm then
@@ -55,11 +69,16 @@ private def isCompilerAux (nm : Name) : Bool :=
       else if s.startsWith "Titanium.Metatheory." then
         metaCount := metaCount + 1
       else if s.startsWith "Titanium.Codegen." then
-        codegenCount := codegenCount + 1
+        if codegenStdlibBoundary.any (fun b => s == b || s.startsWith (b ++ ".")) then
+          codegenBoundaryCount := codegenBoundaryCount + 1
+        else
+          if !axioms.isEmpty then
+            throwError "Audit failure: pure codegen lowering target {nm} depends on axioms {axioms.toList}"
+          codegenPureCount := codegenPureCount + 1
       else
         throwError "Audit failure: uncategorized namespace for {nm}"
-  if kernelCount == 0 || metaCount == 0 || codegenCount == 0 then
-    throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, meta={metaCount}, codegen={codegenCount})"
-  IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {metaCount} Metatheory, {codegenCount} Codegen targets (allowlist only, 0 unsafe)."
+  if kernelCount == 0 || metaCount == 0 || codegenPureCount == 0 || codegenBoundaryCount == 0 then
+    throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, meta={metaCount}, codegenPure={codegenPureCount}, codegenBoundary={codegenBoundaryCount})"
+  IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {metaCount} Metatheory, {codegenPureCount} Codegen lowering (0 axioms), {codegenBoundaryCount} Codegen stdlib-boundary (allowlist only, 0 unsafe)."
 
 end Titanium.Audit

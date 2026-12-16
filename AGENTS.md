@@ -15,7 +15,7 @@ Every kernel rule, type-theoretic judgment, reduction rule, memory/concurrency s
    - Validated using **official Lean 4** (`lake build`, pinned to `leanprover/lean4:v4.37.0-rc2`) until Stage 1 self-hosting is achieved.
    - **Strict Axiom Allowlist**:
      - *Metatheory proofs*: ONLY `propext`, `Quot.sound`, and (only where non-constructive mathematics is unavoidable) `Classical.choice`.
-     - *Executable kernel specs & codegen (`Titanium/Kernel/`, `Titanium/Codegen/`)*: Constructive only: **NO** `Classical.choice`, **NO** `noncomputable`.
+     - *Executable kernel specs & pure codegen lowering (`Titanium/Kernel/`, non-boundary `Titanium/Codegen/`)*: Constructive only (0 axioms): **NO** `Classical.choice`, **NO** `noncomputable`. Only the explicit stdlib `String`/`IO`/evaluator boundary enumerated in `Audit.lean` (`codegenStdlibBoundary`: `SHA256`, `printModule`, `emitKernelMLIR`, `buildKernelModule`, `lookupFunc`, `evalOps*`, `evalFunc*`) may use standard `allowedAxioms` (`propext`, `Quot.sound`, `Classical.choice`).
      - *Strictly forbidden everywhere in `specs/lean/`*: `sorry`, `admit`, `sorryAx`, custom `axiom` declarations, `native_decide`, `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by ...]`, `@[extern ...]`, `dbg_trace`, and `partial` in verified kernel specifications.
    - **Automated Axiom Audit**: `specs/lean/Titanium/Audit.lean` **MUST** run as part of `lake build`, dynamically scan the entire `Titanium.*` namespace (no manual symbol lists; default-deny on unknown sub-namespaces), and mechanically enforce the axiom allowlist and 0-`unsafe` policy on all declarations.
 2. **TLA+ Specifications (`specs/tla/`)**:

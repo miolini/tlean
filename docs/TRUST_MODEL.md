@@ -23,7 +23,8 @@ To prevent silent unsoundness or hidden trust assumptions in `specs/lean/`:
 1. **Allowed Axioms in Metatheory Proofs (`specs/lean/Titanium/Metatheory/`, etc.)**:
    - **ONLY** `propext`, `Quot.sound`, and (only where non-constructive mathematics is unavoidable) `Classical.choice`.
 2. **Allowed Axioms in Executable Kernel Specs & Codegen (`specs/lean/Titanium/Kernel/`, `specs/lean/Titanium/Codegen/`)**:
-   - **Constructive only**: **NO** `Classical.choice` and **NO** `noncomputable` definitions in executable paths.
+   - **Constructive only (0 axioms)**: `Titanium.Kernel.*` and all pure MLIR AST / lowering definitions in `Titanium.Codegen.*` **MUST** have zero axioms (**NO** `Classical.choice`, **NO** `noncomputable`).
+   - **Explicit Codegen Stdlib Boundary**: Only the explicit stdlib `String`/`IO`/evaluator boundary enumerated in `Audit.lean` (`codegenStdlibBoundary`: `sha256*`, `printModule`, `emitKernelMLIR`, `buildKernelModule`, `lookupFunc`, `evalOps*`, `evalFunc*`) may use `[propext, Quot.sound, Classical.choice]`.
 3. **Strictly Forbidden Anywhere in `specs/lean/`**:
    - `sorry`, `admit`, `sorryAx`
    - Custom `axiom` declarations

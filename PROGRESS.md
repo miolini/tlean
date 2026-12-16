@@ -317,3 +317,18 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `lake build` (45 jobs, zero warnings); `Audit.lean` verified `136 Kernel (0 axioms), 59 Metatheory, 97 Codegen targets (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(proof): add metatheory proofs for strict positivity, recursive proof irrelevance, iota, and quotient reduction`
+
+
+## 2026-12-16 - Task 33: Close Codegen Axiom Audit & Provenance Gaps, Align Docs, & Verify All SDD Gates
+- **Changes**:
+  - Added `specs/lean/Titanium/Kernel/Expr.lean` (`exprSpec`) to `Spec-SHA256` provenance in `Lower.lean`, `MLIREmitter.lean`, and `Main.lean` (9 spec files total).
+  - Updated `specs/lean/Titanium/Audit.lean` to enforce 0 axioms on all `Titanium.Codegen.*` lowering/AST declarations outside `codegenStdlibBoundary` (with `.eq_def` filtered in `isCompilerAux`).
+  - Added `Spec-SHA256` completeness verification for all `specs/lean/Titanium/Kernel/*.lean` and non-mutant `specs/tla/*.tla` files in `tests/run_diff_tests.sh`.
+  - Updated `AGENTS.md`, `docs/TRUST_MODEL.md`, `docs/TRACEABILITY.md`, and appended Phase 3 Retrospective (lessons 5-6) to `docs/LESSONS_LEARNED.md`.
+  - Cleaned macOS `._*` AppleDouble files under `.git/` (`git fsck --full` passed).
+  - Appended Task 33 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (45 jobs, zero warnings); `Audit.lean` verified `131 Kernel (0 axioms), 59 Metatheory, 65 Codegen lowering (0 axioms), 27 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`) + 3 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: 91cd189e81c9c6ab76a5c210e19a755d4327f294d4a291a1da9926f8735f3a32`, 9/9 `Spec-SHA256` headers verified, `./build/tlean` `argc=1..9` -> `0, 0, 3, 0, 1, 1, 0, 1, 0`, Official Lean `4.37.0-rc2` accepted 3 positive tests with `-DwarningAsError=true` and rejected 4 negative tests).
+- **Commit**: `chore(audit): enforce 0-axiom codegen lowering, Expr.lean provenance completeness, and aligned trust docs`

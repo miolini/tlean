@@ -281,10 +281,11 @@ def lowerMainCLI : MLIRFunc :=
 
 /-- Build the complete typed `MLIRModule` with SHA-256 provenance metadata for all specs. -/
 def buildKernelModule
-    (levelSpec envSpec reduceSpec tcSpec indSpec tlaEnvSpec tlaParSpec tlaIndSpec : String) : MLIRModule :=
+    (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec tlaEnvSpec tlaParSpec tlaIndSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Expr.lean {sha256Hex exprSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Env.lean {sha256Hex envSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Reduce.lean {sha256Hex reduceSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/TypeCheck.lean {sha256Hex tcSpec}"
