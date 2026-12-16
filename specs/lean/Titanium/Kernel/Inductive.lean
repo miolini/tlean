@@ -13,26 +13,6 @@ structure CtorInfo where
   type : Expr
   deriving BEq, Repr
 
-/-- Kernel iota-reduction rule for a recursor on a specific constructor. -/
-structure RecRule where
-  ctorName : Nat
-  numFields : Nat
-  rhs : Expr
-  deriving BEq, Repr
-
-/-- Kernel metadata for an inductive recursor. -/
-structure RecInfo where
-  name : Nat
-  indName : Nat
-  numParams : Nat
-  numMotives : Nat
-  numMinors : Nat
-  numIndices : Nat
-  rules : List RecRule
-  isPropInd : Bool
-  canLargeElim : Bool
-  deriving BEq, Repr
-
 /-- Return true iff constant `target` occurs anywhere in `e` (0 axioms). -/
 def occursConst (target : Nat) : Expr → Bool
   | .bvar _ => false
@@ -44,24 +24,39 @@ def occursConst (target : Nat) : Expr → Bool
   | .letE ty val body =>
     occursConst target ty || occursConst target val || occursConst target body
 
-/-- Check strict positivity of a constructor argument type (no negative occurrence in `dom`). -/
+/-- Check that an expression is a valid inductive application `indName a1 ... an` with no `indName` in args (0 axioms). -/
+def isValidIndApp (indName : Nat) : Expr → Bool
+  | .const name _ => name == indName
+  | .app fn arg => isValidIndApp indName fn && !occursConst indName arg
+  | .bvar _ => false
+  | .sort _ => false
+  | .lam _ _ => false
+  | .forallE _ _ => false
+  | .letE _ _ _ => false
+
+/-- Check strict positivity of a constructor argument type (no negative occurrence in `dom`, 0 axioms). -/
 def isStrictlyPositiveArg (indName : Nat) : Expr → Bool
   | .bvar _ => true
   | .sort _ => true
   | .const _ _ => true
-  | .app _ _ => true
-  | .lam _ _ => true
-  | .letE _ _ _ => true
+  | .app fn arg =>
+    if !occursConst indName fn && !occursConst indName arg then
+      true
+    else
+      isValidIndApp indName (.app fn arg)
+  | .lam ty body => !occursConst indName ty && !occursConst indName body
+  | .letE ty val body =>
+    !occursConst indName ty && !occursConst indName val && !occursConst indName body
   | .forallE dom body => !occursConst indName dom && isStrictlyPositiveArg indName body
 
 /-- Check strict positivity of a constructor type for inductive `indName` (0 axioms). -/
 def isStrictlyPositive (indName : Nat) : Expr → Bool
-  | .bvar _ => true
-  | .sort _ => true
-  | .const _ _ => true
-  | .app _ _ => true
-  | .lam _ _ => true
-  | .letE _ _ _ => true
+  | .bvar _ => false
+  | .sort _ => false
+  | .const name _ => name == indName
+  | .app fn arg => isValidIndApp indName (.app fn arg)
+  | .lam _ _ => false
+  | .letE _ _ _ => false
   | .forallE dom body => isStrictlyPositiveArg indName dom && isStrictlyPositive indName body
 
 /-- Large-elimination guard: `Prop` inductives may only eliminate into `Type` when

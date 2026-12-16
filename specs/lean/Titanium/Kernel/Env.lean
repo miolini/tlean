@@ -11,10 +11,34 @@ structure Decl where
   value : Option Expr := none
   deriving BEq, Repr
 
-/-- Bounded kernel environment storing validated declarations. -/
+/-- Kernel iota-reduction rule for a recursor on a specific constructor. -/
+structure RecRule where
+  ctorName : Nat
+  numFields : Nat
+  rhs : Expr
+  deriving BEq, Repr
+
+/-- Kernel metadata for an inductive recursor. -/
+structure RecInfo where
+  name : Nat
+  indName : Nat
+  levelParams : List Nat := []
+  numParams : Nat
+  numMotives : Nat
+  numMinors : Nat
+  numIndices : Nat
+  rules : List RecRule
+  isPropInd : Bool
+  canLargeElim : Bool
+  deriving BEq, Repr
+
+/-- Bounded kernel environment storing validated declarations, recursors, and quotient names. -/
 structure Env where
   decls : List Decl
   capacity : Nat
+  recs : List RecInfo := []
+  quotLiftName : Option Nat := none
+  quotMkName : Option Nat := none
   deriving Repr
 
 namespace Env
@@ -29,6 +53,17 @@ def find (env : Env) (name : Nat) : Option Decl :=
     | [] => none
     | d :: rest => if d.name == name then some d else go rest
   go env.decls
+
+/-- Look up a recursor by `name` in `env` (0 axioms). -/
+def findRec (env : Env) (name : Nat) : Option RecInfo :=
+  let rec go : List RecInfo → Option RecInfo
+    | [] => none
+    | r :: rest => if r.name == name then some r else go rest
+  go env.recs
+
+/-- Register a recursor in `env` (0 axioms). -/
+def addRec (env : Env) (r : RecInfo) : Env :=
+  { env with recs := r :: env.recs }
 
 /-- Add a declaration to `env`, rejecting duplicates, self-cycles, missing deps, or overflow. -/
 def addDecl (env : Env) (d : Decl) : Except String Env :=

@@ -40,8 +40,8 @@ theorem inferType_sort (fuel : Nat) (env : Env) (ctx : List Expr) (u : Level) :
 /-- `inferType` enforces impredicativity: `∀ (_ : Type u) (p : Prop), p : Prop`. -/
 theorem inferType_forallE_impredicative_prop (env : Env) (u : Level) :
     inferType 10 env [] (.forallE (.sort (.succ u)) (.forallE (.sort .zero) (.bvar 0))) =
-      .ok (.sort .zero) := by
-  simp [inferType, ensureSort, whnf, ctxGet, Expr.lift, Level.normalize]
+      .ok (.sort .zero) :=
+  rfl
 
 /-- `inferType` infers the polymorphic identity `λ (α : Type) (x : α) => x`. -/
 theorem inferType_poly_id (env : Env) :

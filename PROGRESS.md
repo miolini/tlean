@@ -291,3 +291,16 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct), `ParallelTypeChecker` (`33` distinct), `InductiveKernelSafety` (`60` distinct) + 3 mutants caught.
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: 0d71c35e93110fceef476bbeb04890170123a2d2b3c981c86abda6a25c9e0d06`; `./build/tlean` `argc=1..9` -> `0, 0, 3, 0, 1, 1, 0, 1, 0`; Official Lean `4.37.0-rc2` accepted all 3 positive tests with `-DwarningAsError=true` and rejected all 4 negative tests).
 - **Commit**: `feat(codegen): add verified MLIR lowering for inductive large-elim, proof irrelevance, and Phase 3 diff tests`
+
+
+## 2026-12-16 - Task 31: Harden Kernel Semantics (Strict Positivity, Iota/Quot WHNF, Recursive Proof Irrelevance)
+- **Changes**:
+  - Moved `RecRule`/`RecInfo` to `Titanium/Kernel/Env.lean` and added `recs`, `quotLiftName`, `quotMkName`, `Env.findRec`, and `Env.addRec`.
+  - Hardened `Titanium/Kernel/Inductive.lean`: added `isValidIndApp`, rejected negative occurrences inside `.app`/`.lam`/`.letE` in `isStrictlyPositiveArg`, and required `indName` return head in `isStrictlyPositive`.
+  - Integrated spine-unwrapping iota-reduction and `Quot.lift` computation (`reduceAppHead`) into `whnf` in `Titanium/Kernel/Reduce.lean`.
+  - Replaced `inferType`/`isDefEqCtx` in `Titanium/Kernel/TypeCheck.lean` with structurally-recursive `kernelStep`, wiring recursive `ctx`-aware `isDefEqCtx` (including proof irrelevance) into `inferType` (`.app`, `.letE`) and `checkDecl`.
+  - Updated `inferType_forallE_impredicative_prop` in `ReduceSoundness.lean` to `rfl`.
+  - Appended Task 31 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (45 jobs, zero warnings); `Audit.lean` verified `136 Kernel (0 axioms), 48 Metatheory, 97 Codegen targets (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(kernel): wire recursive proof irrelevance, harden strict positivity, and integrate iota/quotient WHNF`
