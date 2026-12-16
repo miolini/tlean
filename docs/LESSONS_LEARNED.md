@@ -44,3 +44,10 @@
 8. **Branchless `memref` Sink for Verified Stack VM Lowering**
    - *Root Cause*: Lowering a stack VM cleanly to `scf.while` + `memref` without nested `scf.if` control flow requires safe out-of-bounds read/write guarding so invalid or halting opcodes never trigger undefined memory behavior in LLVM IR.
    - *Mechanized Prevention*: `lowerBytecodeVM` allocates `memref<257xi64>` with slot `256` as a clamped read/dead-write sink (`select` on `do_write && ok_step`), validated by `mlir-opt` + `opt -passes=verify`, proved on error/base cases in `CodegenSoundness.lean`, and differentially tested via spec-generated `.tkbc` stdin inputs in `tests/run_diff_tests.sh`.
+
+
+## Phase 5 Retrospective (2026-12-16)
+
+9. **Call-by-Name Thunk Blowup in Kernel `rfl` & 64-Bit Unsigned Comparison Alignment**
+   - *Root Cause*: `evalOpsStatefulWith` stored unevaluated `Int` thunks in `regs` during kernel `rfl` reduction, creating an exponential thunk tree across 200+ MLIR ops (`exit 137` OOM); additionally `evalPredInt` `.ugt`/`.ult` initially used `Int.toNat` (mapping `-1` to `0` instead of `2^64 - 1`).
+   - *Mechanized Prevention*: `MLIR.lean` now forces `Int` values via `strictStore` before recursing and uses `intToU64Nat` (mod `2^64`, proved via `evalPredInt_ult_neg_one`), cutting `CodegenSoundness` compilation with full `ExprArena` proofs to under 60s.

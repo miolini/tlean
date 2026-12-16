@@ -74,6 +74,10 @@ check_tla_spec \
   specs/tla/InductiveKernelSafety.cfg specs/tla/InductiveKernelSafety.tla \
   specs/tla/InductiveKernelSafety_Mutant.cfg specs/tla/InductiveKernelSafety_Mutant.tla
 
+check_tla_spec \
+  specs/tla/ExprArenaSafety.cfg specs/tla/ExprArenaSafety.tla \
+  specs/tla/ExprArenaSafety_Mutant.cfg specs/tla/ExprArenaSafety_Mutant.tla
+
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
 H1="$(shasum -a 256 generated/tlean_kernel.mlir | awk '{print $1}')"
@@ -169,6 +173,28 @@ run_expect_stdin_rc 1 generated/tests/reject_dup_commit.tkbc
 run_expect_stdin_rc 1 generated/tests/reject_unsound_large_elim.tkbc
 run_expect_stdin_rc 1 generated/tests/reject_stack_underflow.tkbc
 echo "[OK] ./build/tlean shared-input .tkbc bytecode VM (argc=10, stdin) matched Lean 4 Bytecode.runBytecodeBytes (0, 0, 0, 1, 1, 1)."
+
+run_expect_arena_stdin_rc() {
+  local expected="$1"
+  local tebc_file="$2"
+  set +e
+  ./build/tlean arena a b c d e f g h i < "$tebc_file"
+  local actual=$?
+  set -e
+  if [ "$actual" -ne "$expected" ]; then
+    echo "ERROR: './build/tlean < $tebc_file' exited $actual, expected $expected" >&2
+    exit 1
+  fi
+}
+
+run_expect_arena_stdin_rc 0 generated/tests/arena_sort0.tebc
+run_expect_arena_stdin_rc 0 generated/tests/arena_impred_prop.tebc
+run_expect_arena_stdin_rc 0 generated/tests/arena_beta_id.tebc
+run_expect_arena_stdin_rc 0 generated/tests/arena_zeta_let.tebc
+run_expect_arena_stdin_rc 1 generated/tests/arena_reject_non_fn_app.tebc
+run_expect_arena_stdin_rc 1 generated/tests/arena_reject_dom_mismatch.tebc
+run_expect_arena_stdin_rc 1 generated/tests/arena_reject_unbound_bvar.tebc
+echo "[OK] ./build/tlean shared-input .tebc ExprArena checker (argc=11, stdin) matched Lean 4 ExprArena.runArenaBytes (0, 0, 0, 0, 1, 1, 1)."
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"

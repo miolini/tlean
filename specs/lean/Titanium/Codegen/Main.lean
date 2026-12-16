@@ -1,5 +1,6 @@
 import Titanium.Codegen.MLIREmitter
 import Titanium.Kernel.Bytecode
+import Titanium.Kernel.ExprArena
 
 private def writeBytecodeFile (path : System.FilePath)
     (prog : List Titanium.Kernel.Bytecode.Instr) (expectedRc : Nat) : IO Unit := do
@@ -7,6 +8,14 @@ private def writeBytecodeFile (path : System.FilePath)
   let actualRc := Titanium.Kernel.Bytecode.runBytecodeBytes bytes
   if actualRc != expectedRc then
     throw <| IO.userError s!"[tlean-emit] FATAL: Bytecode self-check failed for {path} (got {actualRc}, expected {expectedRc})"
+  IO.FS.writeBinFile path (ByteArray.mk (bytes.map (fun n => n.toUInt8)).toArray)
+
+private def writeArenaFile (path : System.FilePath)
+    (prog : List Titanium.Kernel.ExprArena.ArenaInstr) (expectedRc : Nat) : IO Unit := do
+  let bytes := Titanium.Kernel.ExprArena.encodeArenaProgram prog
+  let actualRc := Titanium.Kernel.ExprArena.runArenaBytes bytes
+  if actualRc != expectedRc then
+    throw <| IO.userError s!"[tlean-emit] FATAL: ExprArena self-check failed for {path} (got {actualRc}, expected {expectedRc})"
   IO.FS.writeBinFile path (ByteArray.mk (bytes.map (fun n => n.toUInt8)).toArray)
 
 /-- Stage-0 deterministic MLIR emitter entrypoint (run from repository root). -/
@@ -40,5 +49,12 @@ def main (_args : List String) : IO UInt32 := do
   writeBytecodeFile "generated/tests/reject_dup_commit.tkbc" Titanium.Kernel.Bytecode.progRejectDupCommit 1
   writeBytecodeFile "generated/tests/reject_unsound_large_elim.tkbc" Titanium.Kernel.Bytecode.progRejectUnsoundLargeElim 1
   writeBytecodeFile "generated/tests/reject_stack_underflow.tkbc" Titanium.Kernel.Bytecode.progRejectStackUnderflow 1
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  writeArenaFile "generated/tests/arena_sort0.tebc" Titanium.Kernel.ExprArena.progArenaSort0 0
+  writeArenaFile "generated/tests/arena_impred_prop.tebc" Titanium.Kernel.ExprArena.progArenaImpredProp 0
+  writeArenaFile "generated/tests/arena_beta_id.tebc" Titanium.Kernel.ExprArena.progArenaBetaId 0
+  writeArenaFile "generated/tests/arena_zeta_let.tebc" Titanium.Kernel.ExprArena.progArenaZetaLet 0
+  writeArenaFile "generated/tests/arena_reject_non_fn_app.tebc" Titanium.Kernel.ExprArena.progArenaRejectNonFnApp 1
+  writeArenaFile "generated/tests/arena_reject_dom_mismatch.tebc" Titanium.Kernel.ExprArena.progArenaRejectDomMismatch 1
+  writeArenaFile "generated/tests/arena_reject_unbound_bvar.tebc" Titanium.Kernel.ExprArena.progArenaRejectUnboundBVar 1
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 7 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0

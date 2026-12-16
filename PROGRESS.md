@@ -420,3 +420,17 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `lake build` (53 jobs, zero warnings); `Audit.lean` verified `249 Kernel (0 axioms), 104 Metatheory, 93 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(codegen): lower flat ExprArena checker to MLIR scf.while/memref with strict-forced soundness proofs`
+
+
+## 2026-12-16 - Task 41: Shared-Input `.tebc` ExprArena Differential Tests, Docs, & Full Gate Verification
+- **Changes**:
+  - Updated `Titanium/Codegen/Main.lean` to emit and self-verify 7 spec-generated `.tebc` files (`generated/tests/arena_*.tebc`).
+  - Updated `tests/run_diff_tests.sh` Gate 3 (`ExprArenaSafety` + `ExprArenaSafety_Mutant`) and Gate 7 (shared-input `.tebc` stdin checks on `./build/tlean` via `argc=11`).
+  - Updated `docs/TRACEABILITY.md` and appended Phase 5 Retrospective (lesson 9) to `docs/LESSONS_LEARNED.md`.
+  - Restored `specs/tla/InductiveKernelSafety.cfg` after transient filesystem I/O error and cleaned AppleDouble `._*` files.
+  - Appended Task 41 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (59 jobs, zero warnings); `Audit.lean` verified `249 Kernel (0 axioms), 104 Metatheory, 93 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`), `ExprArenaSafety` (`680` distinct, `1470` generated, depth `8`) + 4 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: 1ab375062f46ea701a105bade99740dfaf8db29a6095a49d4f7de9b578a62a6e`, 12/12 `Spec-SHA256` headers verified, `./build/tlean` `argc=1..9` -> `0, 0, 3, 0, 1, 1, 0, 1, 0`, `.tkbc` stdin -> `0, 0, 0, 1, 1, 1`, `.tebc` stdin -> `0, 0, 0, 0, 1, 1, 1`, Official Lean `4.37.0-rc2` accepted 3 positive tests with `-DwarningAsError=true` and rejected 4 negative tests).
+- **Commit**: `feat(tests): emit spec-verified .tebc ExprArena tests and verify all Phase 5 SDD gates`
