@@ -264,7 +264,7 @@ def evalOpsStatefulWith (fnEnv : List (String × MLIRFunc))
         strictStore dst (regGetInt regs lhs - regGetInt regs rhs)
           (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
       | .andi64 dst lhs rhs =>
-        let v := Int.ofNat ((regGetInt regs lhs).toNat &&& (regGetInt regs rhs).toNat)
+        let v := Int.ofNat (intToU64Nat (regGetInt regs lhs) &&& intToU64Nat (regGetInt regs rhs))
         strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
       | .andi1 dst lhs rhs =>
         let v : Int := if regGetInt regs lhs != 0 && regGetInt regs rhs != 0 then 1 else 0

@@ -445,3 +445,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (59 jobs, zero warnings); `Audit.lean` verified `266 Kernel (0 axioms), 109 Metatheory, 93 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `fix(kernel): enforce ExprArena binder scope tree, WHNF domain matching, and Const table`
+
+
+## 2026-12-16 - Task 43: Fix `.andi64` Two's-Complement Semantics & Lower Upgraded `ExprArena` to MLIR
+- **Changes**:
+  - Updated `evalOpsStatefulWith` `.andi64` in `specs/lean/Titanium/Codegen/MLIR.lean` to use 64-bit two's-complement `intToU64Nat`.
+  - Parameterized `lowerExprArenaStepOpsWith (readByteOp : Reg -> MLIROp)` and updated `lowerExprArenaStepOps` / `lowerExprArenaChecker` in `specs/lean/Titanium/Codegen/Lower.lean` with `n_c`, `n_sc`, `ctx_sc`, `sc_par`, `sc_dom`, `const_ty`, scope-tree accessibility/binder checks, WHNF domain matching, `Const` (`tag = 2`) & `commitConst` (`op = 7`), and closed-scope checks on `op = 5, 6, 7`.
+  - Added `evalOpsStateful_andi64_neg_one`, `eval_lowerExprArenaChecker_rejectEscapedBVar`, and `eval_lowerExprArenaStep_rejectBinderForge` in `specs/lean/Titanium/Metatheory/CodegenSoundness.lean`.
+  - Appended Task 43 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (59 jobs, zero warnings); `Audit.lean` verified `266 Kernel (0 axioms), 109 Metatheory, 94 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct), `ParallelTypeChecker` (`33` distinct), `InductiveKernelSafety` (`60` distinct), `ExprArenaSafety` (`680` distinct) + 4 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 04545d383e9e7fbbaca776c76a7511f8fb4064ee8a42fcc72b5a8e32ae97107a`, 12/12 `Spec-SHA256` headers verified, all `argc=1..9`, `.tkbc`, `.tebc`, and Lean 4 diff suites passed).
+- **Commit**: `feat(codegen): fix andi64 two's-complement and lower scope-tree/Const ExprArena to MLIR`
