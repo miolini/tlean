@@ -18,6 +18,12 @@ TypeOK ==
 NoDuplicateOrSelfCycle ==
     \A d \in decls : ~(d \in deps[d])
 
+NoTwoCycles ==
+    \A a \in decls, b \in decls : (b \in deps[a]) => ~(a \in deps[b])
+
+NoThreeCycles ==
+    \A a \in decls, b \in decls, c \in decls : (b \in deps[a] /\ c \in deps[b]) => ~(a \in deps[c])
+
 DepsExist ==
     \A d \in decls : deps[d] \subseteq decls
 

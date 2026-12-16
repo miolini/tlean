@@ -138,3 +138,13 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (34 jobs); `Audit.lean` output: `Namespace-wide audit passed: 44 Kernel (0 axioms), 13 Metatheory, 74 Codegen targets (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(audit): upgrade Audit.lean to automatic namespace-wide axiom and safety scan`
+
+## 2026-12-16 — Task 18: Harden TLA+ Acyclicity, SHA-256 Provenance Check, and Differential Tests
+- **Changes**:
+  - Added `NoTwoCycles` and `NoThreeCycles` transitive acyclicity invariants to `specs/tla/KernelEnvLifecycle.tla` and `specs/tla/KernelEnvLifecycle.cfg`.
+  - Fixed linter warning in `tests/positive/level_and_env.lean` (`theorem idUniv`), updated `docs/TRACEABILITY.md`, and hardened `tests/run_diff_tests.sh` with mechanical `distinct states > 1` assertion, `Spec-SHA256` verification against `shasum -a 256`, `-Wno-override-module`, and `build/tlean` CLI dispatch checks (`argc=1..5`).
+  - Appended Task 18 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` verified `KernelEnvLifecycle.cfg` (`30,017` total states, `4,864` distinct states > 1, depth `17`, 0 errors) and caught mutant violation.
+  - `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings across all gates (`Deterministic MLIR SHA-256: 406b9e1f1014b4411741f69edde6979650b59fa62d581c508c81cdf418881ac4`).
+- **Commit**: `test: harden TLA+ acyclicity, SHA-256 provenance check, and real differential tests`
