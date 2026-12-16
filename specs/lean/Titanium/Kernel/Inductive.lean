@@ -80,14 +80,25 @@ def findRecRule (rules : List RecRule) (ctorName : Nat) : Option RecRule :=
   | [] => none
   | r :: rest => if r.ctorName == ctorName then some r else findRecRule rest ctorName
 
-/-- Perform iota-reduction lookup for `recInfo` applied to constructor `majorCtor` (0 axioms). -/
-def reduceRec (recInfo : RecInfo) (majorCtor : Nat) : Option Expr :=
-  match findRecRule recInfo.rules majorCtor with
-  | none => none
-  | some rule => some rule.rhs
+/-- Check that every constructor belongs to `indName` and satisfies strict positivity (0 axioms). -/
+def allCtorsValid (indName : Nat) (ctors : List CtorInfo) : Bool :=
+  match ctors with
+  | [] => true
+  | c :: rest =>
+    c.indName == indName && isStrictlyPositive indName c.type && allCtorsValid indName rest
 
-/-- Quotient computation rule: `Quot.lift f h (Quot.mk r a)` reduces to `f a` (0 axioms). -/
-def reduceQuotLift (f a : Expr) : Expr :=
-  .app f a
+/-- Validate and register an inductive declaration and its recursor in `env` (0 axioms). -/
+def addInductive (env : Env) (indDecl : Decl) (ctors : List CtorInfo)
+    (recInfo : RecInfo) (targetLevel : Level) : Except String Env :=
+  if !allCtorsValid indDecl.name ctors then
+    .error "non-strictly-positive constructor"
+  else if recInfo.indName != indDecl.name then
+    .error "recursor inductive mismatch"
+  else if recInfo.canLargeElim && !allowLargeElim recInfo.isPropInd ctors targetLevel then
+    .error "illegal large elimination from Prop"
+  else
+    match env.addDecl indDecl with
+    | .error msg => .error msg
+    | .ok env' => env'.addRecChecked recInfo
 
 end Titanium.Kernel

@@ -61,9 +61,17 @@ def findRec (env : Env) (name : Nat) : Option RecInfo :=
     | r :: rest => if r.name == name then some r else go rest
   go env.recs
 
-/-- Register a recursor in `env` (0 axioms). -/
-def addRec (env : Env) (r : RecInfo) : Env :=
-  { env with recs := r :: env.recs }
+/-- Register a recursor in `env` after checking duplicates, inductive existence, and unique level params (0 axioms). -/
+def addRecChecked (env : Env) (r : RecInfo) : Except String Env :=
+  match env.findRec r.name with
+  | some _ => .error "duplicate recursor"
+  | none =>
+    if !env.contains r.indName then
+      .error "unknown inductive for recursor"
+    else if !Level.natListUnique r.levelParams then
+      .error "duplicate recursor universe parameter"
+    else
+      .ok { env with recs := r :: env.recs }
 
 /-- Add a declaration to `env`, rejecting duplicates, self-cycles, missing deps, or overflow. -/
 def addDecl (env : Env) (d : Decl) : Except String Env :=

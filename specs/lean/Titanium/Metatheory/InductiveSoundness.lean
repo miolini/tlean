@@ -45,11 +45,6 @@ theorem isDefEq_distinct_bvars_false (env : Env) :
     isDefEq 10 env (.bvar 0) (.bvar 1) = false :=
   rfl
 
-/-- Quotient computation rule reduces `Quot.lift f h (Quot.mk r a)` to `f a`. -/
-theorem reduceQuotLift_eq (f a : Expr) :
-    reduceQuotLift f a = .app f a :=
-  rfl
-
 /-- Strict positivity rejects nested negative occurrences inside type applications `F (Bad -> Prop) -> Bad`. -/
 theorem isStrictlyPositive_rejects_nested_app_negative :
     isStrictlyPositive 1 (.forallE (.app (.const 2 []) (.forallE (.const 1 []) (.sort .zero))) (.const 1 [])) = false :=
@@ -148,12 +143,75 @@ theorem whnf_iota_nat_rec_succ :
         (.app (.app (.app (.app (.const 10 []) (.const 30 [])) (.const 31 [])) (.const 32 [])) (.const 33 [])) :=
   rfl
 
-/-- `whnf` performs quotient computation `Quot.lift α r β f h (Quot.mk α r a) -> f a`. -/
+/-- `whnf` performs quotient computation `Quot.lift α r β f h (Quot.mk α r a) -> f a` with valid arity. -/
 theorem whnf_quot_lift_mk :
     whnf 12 { decls := [], capacity := 8, quotLiftName := some 20, quotMkName := some 21 }
-      (.app (.app (.app (.app (.app (.app (.const 20 []) (.const 1 [])) (.const 2 [])) (.const 3 [])) (.const 4 [])) (.const 5 []))
-        (.app (.app (.app (.const 21 []) (.const 1 [])) (.const 2 [])) (.const 6 []))) =
+      (.app (.app (.app (.app (.app (.app (.const 20 [.zero, .zero]) (.const 1 [])) (.const 2 [])) (.const 3 [])) (.const 4 [])) (.const 5 []))
+        (.app (.app (.app (.const 21 [.zero]) (.const 1 [])) (.const 2 [])) (.const 6 []))) =
       .app (.const 4 []) (.const 6 []) :=
   rfl
+
+/-- `whnf` refuses quotient computation when `Quot.lift` has wrong universe level arity. -/
+theorem whnf_quot_lift_bad_arity :
+    whnf 12 { decls := [], capacity := 8, quotLiftName := some 20, quotMkName := some 21 }
+      (.app (.app (.app (.app (.app (.app (.const 20 []) (.const 1 [])) (.const 2 [])) (.const 3 [])) (.const 4 [])) (.const 5 []))
+        (.app (.app (.app (.const 21 [.zero]) (.const 1 [])) (.const 2 [])) (.const 6 []))) =
+      (.app (.app (.app (.app (.app (.app (.const 20 []) (.const 1 [])) (.const 2 [])) (.const 3 [])) (.const 4 [])) (.const 5 []))
+        (.app (.app (.app (.const 21 [.zero]) (.const 1 [])) (.const 2 [])) (.const 6 []))) :=
+  rfl
+
+/-- `checkDecl` rejects duplicate universe parameter names. -/
+theorem checkDecl_rejects_dup_level_param (env : Env) :
+    checkDecl 10 env { name := 1, levelParams := [0, 0], type := .sort .zero, deps := [] } =
+      .error "duplicate universe parameter" :=
+  rfl
+
+/-- `checkDecl` rejects undeclared universe parameters in declaration types. -/
+theorem checkDecl_rejects_undeclared_level_param (env : Env) :
+    checkDecl 10 env { name := 1, levelParams := [], type := .sort (.param 0), deps := [] } =
+      .error "undeclared universe parameter" :=
+  rfl
+
+/-- `checkDecl` rejects constant references missing from `deps`. -/
+theorem checkDecl_rejects_missing_const_dep (env : Env) :
+    checkDecl 10 env { name := 2, levelParams := [], type := .const 1 [], deps := [] } =
+      .error "undeclared dependency in type" :=
+  rfl
+
+/-- `addInductive` rejects non-strictly-positive constructors. -/
+theorem addInductive_rejects_non_positive :
+    addInductive { decls := [], capacity := 4 }
+      { name := 1, type := .sort .zero, deps := [] }
+      [{ name := 2, indName := 1, numParams := 0, numFields := 1, cidx := 0, allFieldsProp := false,
+         type := .forallE (.forallE (.const 1 []) (.sort .zero)) (.const 1 []) }]
+      { name := 3, indName := 1, numParams := 0, numMotives := 1, numMinors := 1, numIndices := 0,
+        rules := [], isPropInd := true, canLargeElim := false }
+      .zero = .error "non-strictly-positive constructor" :=
+  rfl
+
+/-- `addInductive` rejects illegal large elimination from multi-constructor `Prop`. -/
+theorem addInductive_rejects_unsound_large_elim :
+    addInductive { decls := [], capacity := 4 }
+      { name := 1, type := .sort .zero, deps := [] }
+      [ { name := 2, indName := 1, numParams := 0, numFields := 0, cidx := 0, allFieldsProp := true, type := .const 1 [] }
+      , { name := 3, indName := 1, numParams := 0, numFields := 0, cidx := 1, allFieldsProp := true, type := .const 1 [] }
+      ]
+      { name := 4, indName := 1, numParams := 0, numMotives := 1, numMinors := 2, numIndices := 0,
+        rules := [], isPropInd := true, canLargeElim := true }
+      (.succ .zero) = .error "illegal large elimination from Prop" :=
+  rfl
+
+/-- `addInductive` accepts a valid inductive (`Nat`) and registers both its decl and recursor. -/
+theorem addInductive_accepts_valid_nat :
+    ∃ env', addInductive { decls := [], capacity := 4 }
+      { name := 1, type := .sort (.succ .zero), deps := [] }
+      [ { name := 2, indName := 1, numParams := 0, numFields := 0, cidx := 0, allFieldsProp := false, type := .const 1 [] }
+      , { name := 3, indName := 1, numParams := 0, numFields := 1, cidx := 1, allFieldsProp := false,
+          type := .forallE (.const 1 []) (.const 1 []) }
+      ]
+      { name := 4, indName := 1, numParams := 0, numMotives := 1, numMinors := 2, numIndices := 0,
+        rules := [], isPropInd := false, canLargeElim := true }
+      (.succ .zero) = .ok env' ∧ env'.contains 1 = true ∧ (env'.findRec 4).isSome = true :=
+  ⟨_, rfl, rfl, rfl⟩
 
 end Titanium.Metatheory

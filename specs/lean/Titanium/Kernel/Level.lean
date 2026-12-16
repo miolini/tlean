@@ -115,6 +115,27 @@ def subst (params : List Nat) (args : List Level) (l : Level) : Level :=
     | none => .param id
     | some replacement => replacement
 
+/-- Return true iff `x` occurs in `xs` (0 axioms). -/
+def natInList (x : Nat) (xs : List Nat) : Bool :=
+  match xs with
+  | [] => false
+  | y :: rest => if x == y then true else natInList x rest
+
+/-- Return true iff `xs` has no duplicate elements (0 axioms). -/
+def natListUnique (xs : List Nat) : Bool :=
+  match xs with
+  | [] => true
+  | x :: rest => !natInList x rest && natListUnique rest
+
+/-- Return true iff all `.param p` in `l` are listed in `allowed` (0 axioms). -/
+def paramsIn (allowed : List Nat) (l : Level) : Bool :=
+  match l with
+  | .zero => true
+  | .succ inner => paramsIn allowed inner
+  | .max l1 l2 => paramsIn allowed l1 && paramsIn allowed l2
+  | .imax l1 l2 => paramsIn allowed l1 && paramsIn allowed l2
+  | .param id => natInList id allowed
+
 end Level
 
 end Titanium.Kernel

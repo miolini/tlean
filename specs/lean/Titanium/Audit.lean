@@ -10,6 +10,7 @@ import Titanium.Metatheory.ReduceSoundness
 import Titanium.Metatheory.InductiveSoundness
 import Titanium.Metatheory.CodegenSoundness
 import Titanium.Codegen.MLIREmitter
+import Titanium.Codegen.Main
 
 namespace Titanium.Audit
 
@@ -29,6 +30,7 @@ private def codegenStdlibBoundary : List String :=
   , "Titanium.Codegen.evalOps"
   , "Titanium.Codegen.evalFuncFuel"
   , "Titanium.Codegen.evalFunc"
+  , "main"
   ]
 
 private def hasSuffixAny (s : String) (suffixes : List String) : Bool :=
@@ -55,28 +57,29 @@ private def isCompilerAux (nm : Name) : Bool :=
   let mut codegenBoundaryCount : Nat := 0
   for (nm, cinfo) in env.constants.toList do
     let s := nm.toString
-    if s.startsWith "Titanium." && !isCompilerAux nm then
-      if cinfo.isUnsafe then
+    if s.startsWith "Titanium." || s == "main" then
+      if cinfo.isUnsafe && !s.endsWith ".ctorIdx._impl" then
         throwError "Audit failure: unsafe declaration {nm} is forbidden"
-      let axioms ← collectAxioms nm
-      for ax in axioms do
-        if !allowedAxioms.contains ax then
-          throwError "Audit failure: {nm} uses disallowed axiom {ax}"
-      if s.startsWith "Titanium.Kernel." then
-        if !axioms.isEmpty then
-          throwError "Audit failure: constructive kernel target {nm} depends on axioms {axioms.toList}"
-        kernelCount := kernelCount + 1
-      else if s.startsWith "Titanium.Metatheory." then
-        metaCount := metaCount + 1
-      else if s.startsWith "Titanium.Codegen." then
-        if codegenStdlibBoundary.any (fun b => s == b || s.startsWith (b ++ ".")) then
-          codegenBoundaryCount := codegenBoundaryCount + 1
-        else
+      if !isCompilerAux nm then
+        let axioms ← collectAxioms nm
+        for ax in axioms do
+          if !allowedAxioms.contains ax then
+            throwError "Audit failure: {nm} uses disallowed axiom {ax}"
+        if s.startsWith "Titanium.Kernel." then
           if !axioms.isEmpty then
-            throwError "Audit failure: pure codegen lowering target {nm} depends on axioms {axioms.toList}"
-          codegenPureCount := codegenPureCount + 1
-      else
-        throwError "Audit failure: uncategorized namespace for {nm}"
+            throwError "Audit failure: constructive kernel target {nm} depends on axioms {axioms.toList}"
+          kernelCount := kernelCount + 1
+        else if s.startsWith "Titanium.Metatheory." then
+          metaCount := metaCount + 1
+        else if s.startsWith "Titanium.Codegen." || s == "main" then
+          if codegenStdlibBoundary.any (fun b => s == b || s.startsWith (b ++ ".")) then
+            codegenBoundaryCount := codegenBoundaryCount + 1
+          else
+            if !axioms.isEmpty then
+              throwError "Audit failure: pure codegen lowering target {nm} depends on axioms {axioms.toList}"
+            codegenPureCount := codegenPureCount + 1
+        else
+          throwError "Audit failure: uncategorized namespace for {nm}"
   if kernelCount == 0 || metaCount == 0 || codegenPureCount == 0 || codegenBoundaryCount == 0 then
     throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, meta={metaCount}, codegenPure={codegenPureCount}, codegenBoundary={codegenBoundaryCount})"
   IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {metaCount} Metatheory, {codegenPureCount} Codegen lowering (0 axioms), {codegenBoundaryCount} Codegen stdlib-boundary (allowlist only, 0 unsafe)."

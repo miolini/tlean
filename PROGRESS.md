@@ -332,3 +332,17 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`) + 3 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: 91cd189e81c9c6ab76a5c210e19a755d4327f294d4a291a1da9926f8735f3a32`, 9/9 `Spec-SHA256` headers verified, `./build/tlean` `argc=1..9` -> `0, 0, 3, 0, 1, 1, 0, 1, 0`, Official Lean `4.37.0-rc2` accepted 3 positive tests with `-DwarningAsError=true` and rejected 4 negative tests).
 - **Commit**: `chore(audit): enforce 0-axiom codegen lowering, Expr.lean provenance completeness, and aligned trust docs`
+
+
+## 2026-12-16 - Task 34: Kernel Scoping/Validation, Dead-Stub Cleanup, & Audit Tightening
+- **Changes**:
+  - Added constructive `natInList`, `natListUnique`, `Level.paramsIn` (`Level.lean`) and `listLevelParamsIn`, `Expr.levelParamsIn`, `Expr.constsIn` (`Expr.lean`).
+  - Replaced unvalidated `Env.addRec` with `Env.addRecChecked` (`Env.lean`) and added `addInductive` (`Inductive.lean`), removing unused `reduceRec`/`reduceQuotLift` stubs.
+  - Added `Quot.lift` (`ls.length == 2`) and `Quot.mk` (`mLs.length == 1`) universe arity checks in `reduceAppHead` (`Reduce.lean`) and removed duplicate `isDefEq` (now aliased in `TypeCheck.lean`).
+  - Hardened `checkDecl` (`TypeCheck.lean`) for unique `levelParams`, declared `.param`s, and `deps` coverage of `.const` references; added `isSortOrForall` fast-path in `kernelStep`.
+  - Tightened `Audit.lean` to import `Titanium.Codegen.Main`, check `isUnsafe` before `isCompilerAux` (excluding only `.ctorIdx._impl`), and audit `main`.
+  - Added 7 `[PROVED: Lean 4]` theorems in `InductiveSoundness.lean` (`whnf_quot_lift_bad_arity`, `checkDecl_rejects_*`, `addInductive_*`).
+  - Appended Task 34 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (44 jobs, zero warnings); `Audit.lean` verified `138 Kernel (0 axioms), 65 Metatheory, 65 Codegen lowering (0 axioms), 28 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(kernel): validate Env.addRecChecked/addInductive/checkDecl scoping and tighten Audit.lean`

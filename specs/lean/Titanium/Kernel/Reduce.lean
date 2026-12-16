@@ -89,7 +89,7 @@ def reduceAppHead (whnfStep : Expr → Expr) (env : Env) (e : Expr) : Option Exp
       match env.quotLiftName with
       | none => none
       | some qLift =>
-        if fnName == qLift then
+        if fnName == qLift && ls.length == 2 then
           match env.quotMkName with
           | none => none
           | some qMk =>
@@ -102,8 +102,8 @@ def reduceAppHead (whnfStep : Expr → Expr) (env : Env) (e : Expr) : Option Exp
                 let majorWhnf := whnfStep major
                 let (mHead, mArgs) := getAppFnArgs majorWhnf
                 match mHead with
-                | .const cName _ =>
-                  if cName == qMk && mArgs.length == 3 then
+                | .const cName mLs =>
+                  if cName == qMk && mLs.length == 1 && mArgs.length == 3 then
                     match listGetOpt mArgs 2 with
                     | none => none
                     | some a =>
@@ -176,77 +176,5 @@ def listLevelEqb (xs ys : List Level) : Bool :=
     match ys with
     | [] => false
     | y :: yr => Level.eqb (Level.normalize x) (Level.normalize y) && listLevelEqb xr yr
-
-/-- Fuel-bounded definitional equality (WHNF + structural + neutral-head eta). Constructive (0 axioms). -/
-def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
-  match fuel with
-  | 0 => false
-  | fuel' + 1 =>
-    let w1 := whnf fuel' env e1
-    let w2 := whnf fuel' env e2
-    match w1 with
-    | .bvar i =>
-      match w2 with
-      | .bvar j => i == j
-      | .sort _ => false
-      | .const _ _ => false
-      | .app _ _ => false
-      | .lam _ b2 => isDefEq fuel' env (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
-      | .forallE _ _ => false
-      | .letE _ _ _ => false
-    | .sort u1 =>
-      match w2 with
-      | .bvar _ => false
-      | .sort u2 => Level.eqb (Level.normalize u1) (Level.normalize u2)
-      | .const _ _ => false
-      | .app _ _ => false
-      | .lam _ _ => false
-      | .forallE _ _ => false
-      | .letE _ _ _ => false
-    | .const n1 ls1 =>
-      match w2 with
-      | .bvar _ => false
-      | .sort _ => false
-      | .const n2 ls2 => n1 == n2 && listLevelEqb ls1 ls2
-      | .app _ _ => false
-      | .lam _ b2 => isDefEq fuel' env (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
-      | .forallE _ _ => false
-      | .letE _ _ _ => false
-    | .app f1 a1 =>
-      match w2 with
-      | .bvar _ => false
-      | .sort _ => false
-      | .const _ _ => false
-      | .app f2 a2 => isDefEq fuel' env f1 f2 && isDefEq fuel' env a1 a2
-      | .lam _ b2 => isDefEq fuel' env (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
-      | .forallE _ _ => false
-      | .letE _ _ _ => false
-    | .lam ty1 b1 =>
-      match w2 with
-      | .lam ty2 b2 => isDefEq fuel' env ty1 ty2 && isDefEq fuel' env b1 b2
-      | .bvar _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
-      | .sort _ => false
-      | .const _ _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
-      | .app _ _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
-      | .forallE _ _ => false
-      | .letE _ _ _ => false
-    | .forallE ty1 b1 =>
-      match w2 with
-      | .bvar _ => false
-      | .sort _ => false
-      | .const _ _ => false
-      | .app _ _ => false
-      | .lam _ _ => false
-      | .forallE ty2 b2 => isDefEq fuel' env ty1 ty2 && isDefEq fuel' env b1 b2
-      | .letE _ _ _ => false
-    | .letE _ _ _ =>
-      match w2 with
-      | .bvar _ => false
-      | .sort _ => false
-      | .const _ _ => false
-      | .app _ _ => false
-      | .lam _ _ => false
-      | .forallE _ _ => false
-      | .letE _ _ _ => false
 
 end Titanium.Kernel

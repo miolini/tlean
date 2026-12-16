@@ -22,6 +22,17 @@ def ensureSort (fuel : Nat) (env : Env) (e : Expr) : Except String Level :=
   | .forallE _ _ => .error "expected sort"
   | .letE _ _ _ => .error "expected sort"
 
+/-- Return true iff `e` is a `Sort` or `ForallE`, which never inhabits a `Prop` (0 axioms). -/
+def isSortOrForall (e : Expr) : Bool :=
+  match e with
+  | .sort _ => true
+  | .forallE _ _ => true
+  | .bvar _ => false
+  | .const _ _ => false
+  | .app _ _ => false
+  | .lam _ _ => false
+  | .letE _ _ _ => false
+
 /-- Combined constructive bidirectional type inference and context-aware definitional equality
     (including structural recursion, neutral-head eta, and proof irrelevance). 0 axioms. -/
 def kernelStep (fuel : Nat) (env : Env) :
@@ -174,6 +185,8 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .letE _ _ _ => false
       if structEq then
         true
+      else if isSortOrForall w1 || isSortOrForall w2 then
+        false
       else
         match inferPrev ctx w1 with
         | .error _ => false
@@ -200,6 +213,10 @@ def inferType (fuel : Nat) (env : Env) (ctx : List Expr) (e : Expr) : Except Str
 def isDefEqCtx (fuel : Nat) (env : Env) (ctx : List Expr) (e1 e2 : Expr) : Bool :=
   (kernelStep fuel env).2 ctx e1 e2
 
+/-- Empty-context definitional equality alias (0 axioms). -/
+def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
+  isDefEqCtx fuel env [] e1 e2
+
 /-- Return true iff `ty` is a proposition (`ty : Sort 0`) in context `ctx` (0 axioms). -/
 def isPropType (fuel : Nat) (env : Env) (ctx : List Expr) (ty : Expr) : Bool :=
   match inferType fuel env ctx ty with
@@ -209,23 +226,35 @@ def isPropType (fuel : Nat) (env : Env) (ctx : List Expr) (ty : Expr) : Bool :=
     | .error _ => false
     | .ok u => Level.isZero (Level.normalize u)
 
-/-- Type-check a declaration (type is a Sort, optional value matches type) and register it in `env`. -/
+/-- Type-check a declaration (level scoping, dep coverage, Sort type, value match) and register it. -/
 def checkDecl (fuel : Nat) (env : Env) (d : Decl) : Except String Env :=
-  match inferType fuel env [] d.type with
-  | .error msg => .error msg
-  | .ok tySort =>
-    match ensureSort fuel env tySort with
+  if !Level.natListUnique d.levelParams then
+    .error "duplicate universe parameter"
+  else if !Expr.levelParamsIn d.levelParams d.type then
+    .error "undeclared universe parameter"
+  else if !Expr.constsIn d.deps d.type then
+    .error "undeclared dependency in type"
+  else
+    match inferType fuel env [] d.type with
     | .error msg => .error msg
-    | .ok _ =>
-      match d.value with
-      | none => env.addDecl d
-      | some v =>
-        match inferType fuel env [] v with
-        | .error msg => .error msg
-        | .ok vTy =>
-          if isDefEqCtx fuel env [] d.type vTy then
-            env.addDecl d
+    | .ok tySort =>
+      match ensureSort fuel env tySort with
+      | .error msg => .error msg
+      | .ok _ =>
+        match d.value with
+        | none => env.addDecl d
+        | some v =>
+          if !Expr.levelParamsIn d.levelParams v then
+            .error "undeclared universe parameter"
+          else if !Expr.constsIn d.deps v then
+            .error "undeclared dependency in value"
           else
-            .error "definition value type mismatch"
+            match inferType fuel env [] v with
+            | .error msg => .error msg
+            | .ok vTy =>
+              if isDefEqCtx fuel env [] d.type vTy then
+                env.addDecl d
+              else
+                .error "definition value type mismatch"
 
 end Titanium.Kernel

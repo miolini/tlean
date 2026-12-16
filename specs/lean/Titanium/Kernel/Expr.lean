@@ -62,6 +62,36 @@ def substLevels (params : List Nat) (args : List Level) : Expr → Expr
   | .letE ty val body =>
     .letE (substLevels params args ty) (substLevels params args val) (substLevels params args body)
 
+/-- Return true iff all universe parameters in `ls` are in `allowed` (0 axioms). -/
+def listLevelParamsIn (allowed : List Nat) (ls : List Level) : Bool :=
+  match ls with
+  | [] => true
+  | l :: rest => Level.paramsIn allowed l && listLevelParamsIn allowed rest
+
+/-- Return true iff all universe `.param` occurrences in `e` are in `allowed` (0 axioms). -/
+def levelParamsIn (allowed : List Nat) (e : Expr) : Bool :=
+  match e with
+  | .bvar _ => true
+  | .sort u => Level.paramsIn allowed u
+  | .const _ ls => listLevelParamsIn allowed ls
+  | .app fn arg => levelParamsIn allowed fn && levelParamsIn allowed arg
+  | .lam ty body => levelParamsIn allowed ty && levelParamsIn allowed body
+  | .forallE ty body => levelParamsIn allowed ty && levelParamsIn allowed body
+  | .letE ty val body =>
+    levelParamsIn allowed ty && levelParamsIn allowed val && levelParamsIn allowed body
+
+/-- Return true iff all `.const name _` occurrences in `e` are listed in `allowed` (0 axioms). -/
+def constsIn (allowed : List Nat) (e : Expr) : Bool :=
+  match e with
+  | .bvar _ => true
+  | .sort _ => true
+  | .const name _ => Level.natInList name allowed
+  | .app fn arg => constsIn allowed fn && constsIn allowed arg
+  | .lam ty body => constsIn allowed ty && constsIn allowed body
+  | .forallE ty body => constsIn allowed ty && constsIn allowed body
+  | .letE ty val body =>
+    constsIn allowed ty && constsIn allowed val && constsIn allowed body
+
 end Expr
 
 end Titanium.Kernel
