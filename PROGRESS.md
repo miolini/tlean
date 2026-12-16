@@ -130,3 +130,11 @@
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (34 jobs).
   - `[VERIFIED-IR: LLVM 23]`: `tlean-emit` SHA-256 self-test passed and emitted `Spec-SHA256` headers matching `shasum -a 256` bit-for-bit; `mlir-opt`, `mlir-translate`, `opt -passes=verify`, and `clang -O2 -Wno-override-module` built `build/tlean` cleanly (`argc=1..5` returned `0, 0, 3, 0, 1`).
 - **Commit**: `feat(codegen): replace MLIR templates with typed MLIR AST, verified lowering, and SHA-256 provenance`
+
+## 2026-12-16 — Task 17: Automatic Namespace-Wide `Audit.lean`
+- **Changes**:
+  - Replaced the manual name list in `specs/lean/Titanium/Audit.lean` with dynamic scanning of all `Titanium.*` declarations via `env.constants`, enforcing 0 unsafe declarations, strict allowlist-only axioms across all namespaces, and strictly 0 axioms for `Titanium.Kernel.*`.
+  - Appended Task 17 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (34 jobs); `Audit.lean` output: `Namespace-wide audit passed: 44 Kernel (0 axioms), 13 Metatheory, 74 Codegen targets (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(audit): upgrade Audit.lean to automatic namespace-wide axiom and safety scan`

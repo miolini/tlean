@@ -3,48 +3,56 @@ import Titanium.Kernel.Level
 import Titanium.Kernel.Expr
 import Titanium.Kernel.Env
 import Titanium.Metatheory.LevelSoundness
+import Titanium.Metatheory.CodegenSoundness
 import Titanium.Codegen.MLIREmitter
 
 namespace Titanium.Audit
 
 open Lean
 
-private def constructiveTargets : List Name :=
-  [ ``Titanium.Kernel.Level.eval
-  , ``Titanium.Kernel.Level.mkMax
-  , ``Titanium.Kernel.Level.normalize
-  , ``Titanium.Kernel.Expr.lift
-  , ``Titanium.Kernel.Expr.instantiate
-  , ``Titanium.Kernel.Expr.hasLooseBVar
-  , ``Titanium.Kernel.Env.contains
-  , ``Titanium.Kernel.Env.addDecl
-  ]
-
-private def theoremTargets : List Name :=
-  [ ``Titanium.Metatheory.eval_imax_zero
-  , ``Titanium.Metatheory.eval_max_comm
-  , ``Titanium.Metatheory.eval_max_idem
-  , ``Titanium.Metatheory.eval_mkMax
-  , ``Titanium.Metatheory.eval_normalize
-  , ``Titanium.Metatheory.addDecl_rejects_dup
-  , ``Titanium.Metatheory.addDecl_rejects_self_cycle
-  , ``Titanium.Codegen.sha256Hex
-  , ``Titanium.Codegen.emitKernelMLIR
-  ]
-
-private def allowedTheoremAxioms : List Name :=
+private def allowedAxioms : List Name :=
   [``propext, ``Quot.sound, ``Classical.choice]
 
+private def hasSuffixAny (s : String) (suffixes : List String) : Bool :=
+  suffixes.any fun suf => s.endsWith suf
+
+private def isCompilerAux (nm : Name) : Bool :=
+  let s := nm.toString
+  nm.isInternal ||
+  s.startsWith "Titanium.Audit." ||
+  (s.splitOn "._").length > 1 ||
+  (s.splitOn ".inst").length > 1 ||
+  hasSuffixAny s
+    [ ".rec", ".recOn", ".casesOn", ".noConfusion", ".noConfusionType"
+    , ".below", ".brecOn", ".ctorIdx", ".sizeOf_spec", ".inj", ".injEq"
+    , ".elim", ".mk", ".reprPrec", ".match_1", ".match_2", ".match_3"
+    , ".eq_1", ".eq_2", ".eq_3"
+    ]
+
 #eval show CoreM Unit from do
-  for nm in constructiveTargets do
-    let axioms ← collectAxioms nm
-    if !axioms.isEmpty then
-      throwError "Audit failure: constructive target {nm} depends on axioms {axioms.toList}"
-  for nm in theoremTargets do
-    let axioms ← collectAxioms nm
-    for ax in axioms do
-      if !allowedTheoremAxioms.contains ax then
-        throwError "Audit failure: theorem {nm} uses disallowed axiom {ax}"
-  IO.println s!"[Audit.lean] Verified {constructiveTargets.length} constructive targets (0 axioms) and {theoremTargets.length} theorems (allowlist only)."
+  let env ← getEnv
+  let mut kernelCount : Nat := 0
+  let mut metaCount : Nat := 0
+  let mut codegenCount : Nat := 0
+  for (nm, cinfo) in env.constants.toList do
+    let s := nm.toString
+    if s.startsWith "Titanium." && !isCompilerAux nm then
+      if cinfo.isUnsafe then
+        throwError "Audit failure: unsafe declaration {nm} is forbidden"
+      let axioms ← collectAxioms nm
+      for ax in axioms do
+        if !allowedAxioms.contains ax then
+          throwError "Audit failure: {nm} uses disallowed axiom {ax}"
+      if s.startsWith "Titanium.Kernel." then
+        if !axioms.isEmpty then
+          throwError "Audit failure: constructive kernel target {nm} depends on axioms {axioms.toList}"
+        kernelCount := kernelCount + 1
+      else if s.startsWith "Titanium.Metatheory." then
+        metaCount := metaCount + 1
+      else if s.startsWith "Titanium.Codegen." then
+        codegenCount := codegenCount + 1
+  if kernelCount == 0 || metaCount == 0 || codegenCount == 0 then
+    throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, meta={metaCount}, codegen={codegenCount})"
+  IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {metaCount} Metatheory, {codegenCount} Codegen targets (allowlist only, 0 unsafe)."
 
 end Titanium.Audit
