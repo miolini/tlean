@@ -50,4 +50,110 @@ theorem reduceQuotLift_eq (f a : Expr) :
     reduceQuotLift f a = .app f a :=
   rfl
 
+/-- Strict positivity rejects nested negative occurrences inside type applications `F (Bad -> Prop) -> Bad`. -/
+theorem isStrictlyPositive_rejects_nested_app_negative :
+    isStrictlyPositive 1 (.forallE (.app (.const 2 []) (.forallE (.const 1 []) (.sort .zero))) (.const 1 [])) = false :=
+  rfl
+
+/-- Strict positivity rejects constructors not returning the inductive type (`Prop` or another type). -/
+theorem isStrictlyPositive_rejects_bad_return_sort :
+    isStrictlyPositive 1 (.forallE (.const 2 []) (.sort .zero)) = false :=
+  rfl
+
+/-- Strict positivity rejects constructors returning a different inductive constant. -/
+theorem isStrictlyPositive_rejects_wrong_return_ind :
+    isStrictlyPositive 1 (.forallE (.const 1 []) (.const 2 [])) = false :=
+  rfl
+
+/-- Strict positivity accepts indexed constructors `∀ (n : Nat), Vec n -> Vec n`. -/
+theorem isStrictlyPositive_accepts_indexed_app :
+    isStrictlyPositive 1
+      (.forallE (.const 2 []) (.forallE (.app (.const 1 []) (.bvar 0)) (.app (.const 1 []) (.bvar 1)))) = true :=
+  rfl
+
+/-- `isDefEqCtx` equates `f p1` and `f p2` structurally via proof irrelevance on `p1, p2 : P : Prop`. -/
+theorem isDefEqCtx_proof_irrel_under_app (env : Env) :
+    isDefEqCtx 10 env [.forallE (.bvar 2) (.bvar 3), .bvar 1, .bvar 0, .sort .zero]
+      (.app (.bvar 0) (.bvar 1)) (.app (.bvar 0) (.bvar 2)) = true :=
+  rfl
+
+/-- `isDefEqCtx` pushes binder types into `ctx` under lambdas for proof irrelevance. -/
+theorem isDefEqCtx_proof_irrel_under_lam (env : Env) :
+    isDefEqCtx 10 env [.sort .zero]
+      (.lam (.bvar 0) (.lam (.bvar 1) (.bvar 1)))
+      (.lam (.bvar 0) (.lam (.bvar 1) (.bvar 0))) = true :=
+  rfl
+
+/-- `inferType` accepts `g x` when `g : B p1 -> P`, `x : B p2`, and `p1, p2 : P : Prop`. -/
+theorem inferType_app_uses_proof_irrel (env : Env) :
+    inferType 12 env
+      [ .app (.bvar 3) (.bvar 1)
+      , .forallE (.app (.bvar 2) (.bvar 1)) (.bvar 4)
+      , .bvar 2
+      , .bvar 1
+      , .forallE (.bvar 0) (.sort (.succ .zero))
+      , .sort .zero
+      ] (.app (.bvar 1) (.bvar 0)) = .ok (.bvar 5) :=
+  rfl
+
+/-- `inferType` rejects `g x` when `g : B p1 -> T`, `x : B p2`, and `p1, p2 : T : Type 0`. -/
+theorem inferType_app_rejects_type_irrel (env : Env) :
+    inferType 12 env
+      [ .app (.bvar 3) (.bvar 1)
+      , .forallE (.app (.bvar 2) (.bvar 1)) (.bvar 4)
+      , .bvar 2
+      , .bvar 1
+      , .forallE (.bvar 0) (.sort (.succ .zero))
+      , .sort (.succ .zero)
+      ] (.app (.bvar 1) (.bvar 0)) = .error "application type mismatch" :=
+  rfl
+
+private def natRecEnv : Env :=
+  { decls := []
+    capacity := 8
+    recs :=
+      [ { name := 10
+          indName := 1
+          numParams := 0
+          numMotives := 1
+          numMinors := 2
+          numIndices := 0
+          rules :=
+            [ { ctorName := 11
+                numFields := 0
+                rhs := .lam (.sort .zero) (.lam (.sort .zero) (.lam (.sort .zero) (.bvar 1))) }
+            , { ctorName := 12
+                numFields := 1
+                rhs := .lam (.sort .zero) (.lam (.sort .zero) (.lam (.sort .zero) (.lam (.sort .zero)
+                  (.app (.app (.bvar 1) (.bvar 0))
+                    (.app (.app (.app (.app (.const 10 []) (.bvar 3)) (.bvar 2)) (.bvar 1)) (.bvar 0)))))) }
+            ]
+          isPropInd := false
+          canLargeElim := true }
+      ]
+  }
+
+/-- `whnf` performs iota-reduction on `Nat.rec motive z s Nat.zero -> z`. -/
+theorem whnf_iota_nat_rec_zero :
+    whnf 12 natRecEnv (.app (.app (.app (.app (.const 10 []) (.const 30 [])) (.const 31 [])) (.const 32 [])) (.const 11 [])) =
+      .const 31 [] :=
+  rfl
+
+/-- `whnf` performs iota-reduction on `Nat.rec motive z s (Nat.succ n)`. -/
+theorem whnf_iota_nat_rec_succ :
+    whnf 14 natRecEnv
+      (.app (.app (.app (.app (.const 10 []) (.const 30 [])) (.const 31 [])) (.const 32 []))
+        (.app (.const 12 []) (.const 33 []))) =
+      .app (.app (.const 32 []) (.const 33 []))
+        (.app (.app (.app (.app (.const 10 []) (.const 30 [])) (.const 31 [])) (.const 32 [])) (.const 33 [])) :=
+  rfl
+
+/-- `whnf` performs quotient computation `Quot.lift α r β f h (Quot.mk α r a) -> f a`. -/
+theorem whnf_quot_lift_mk :
+    whnf 12 { decls := [], capacity := 8, quotLiftName := some 20, quotMkName := some 21 }
+      (.app (.app (.app (.app (.app (.app (.const 20 []) (.const 1 [])) (.const 2 [])) (.const 3 [])) (.const 4 [])) (.const 5 []))
+        (.app (.app (.app (.const 21 []) (.const 1 [])) (.const 2 [])) (.const 6 []))) =
+      .app (.const 4 []) (.const 6 []) :=
+  rfl
+
 end Titanium.Metatheory

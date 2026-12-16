@@ -304,3 +304,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `lake build` (45 jobs, zero warnings); `Audit.lean` verified `136 Kernel (0 axioms), 48 Metatheory, 97 Codegen targets (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(kernel): wire recursive proof irrelevance, harden strict positivity, and integrate iota/quotient WHNF`
+
+
+## 2026-12-16 - Task 32: Metatheory Soundness Proofs for Positivity, Recursive Proof Irrelevance, Iota, & Quotient Lift
+- **Changes**:
+  - Added 11 `[PROVED: Lean 4]` theorems in `Titanium/Metatheory/InductiveSoundness.lean`:
+    - `isStrictlyPositive_rejects_nested_app_negative`, `isStrictlyPositive_rejects_bad_return_sort`, `isStrictlyPositive_rejects_wrong_return_ind`, `isStrictlyPositive_accepts_indexed_app`
+    - `isDefEqCtx_proof_irrel_under_app`, `isDefEqCtx_proof_irrel_under_lam`
+    - `inferType_app_uses_proof_irrel`, `inferType_app_rejects_type_irrel`
+    - `whnf_iota_nat_rec_zero`, `whnf_iota_nat_rec_succ`, `whnf_quot_lift_mk`
+  - Appended Task 32 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (45 jobs, zero warnings); `Audit.lean` verified `136 Kernel (0 axioms), 59 Metatheory, 97 Codegen targets (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(proof): add metatheory proofs for strict positivity, recursive proof irrelevance, iota, and quotient reduction`
