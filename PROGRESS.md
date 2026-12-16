@@ -75,3 +75,11 @@
   - Appended Task 10 entry to `PROGRESS.md`.
 - **Verification**: Verified clean `git status` and commit history.
 - **Commit**: `docs: document TLEAN as a drop-in replacement for official Lean 4`
+
+## 2026-12-16 — Task 11: Scaffold Lean 4 Lake Project and Kernel Core (`Level`, `Expr`, `Env`)
+- **Changes**:
+  - Created `specs/lean/lean-toolchain` (`leanprover/lean4:v4.37.0-rc2`) and `specs/lean/lakefile.toml`.
+  - Created constructive kernel specs `Titanium/Kernel/Level.lean` (`Level`, `eval`, `mkMax`, `normalize`), `Titanium/Kernel/Expr.lean` (`Expr`, `lift`, `instantiate`, `hasLooseBVar`), and `Titanium/Kernel/Env.lean` (`Decl`, `Env`, `contains`, `addDecl`), plus `Titanium.lean`.
+  - Appended Task 11 entry to `PROGRESS.md`.
+- **Verification**: `cd specs/lean && lake build` completed successfully (11 jobs, zero errors/warnings).
+- **Commit**: `feat(spec): scaffold Lean 4 Lake project and Kernel core (Level, Expr, Env)`
