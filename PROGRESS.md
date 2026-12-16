@@ -61,3 +61,10 @@
   - Appended Task 8 entry to `PROGRESS.md`.
 - **Verification**: Verified `git ls-files '*.ll' '*.mlir'` is empty and `git status` is clean after commit.
 - **Commit**: `docs: strictly prohibit hand-written LLVM IR/MLIR; enforce spec-only auto-generation`
+
+## 2026-12-16 — Task 9: Set Project Short Name (`TLEAN`) and CLI Name (`tlean`)
+- **Changes**:
+  - Updated `AGENTS.md`, `README.md`, and `docs/TRUST_MODEL.md` to establish `TLEAN` as the project short name and `tlean` (`build/tlean`) as the CLI binary name.
+  - Appended Task 9 entry to `PROGRESS.md`.
+- **Verification**: Verified zero remaining `titanium-lean` references and clean `git status`.
+- **Commit**: `docs: set project short name to TLEAN and CLI binary name to tlean`

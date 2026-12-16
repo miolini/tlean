@@ -1,6 +1,6 @@
-# TitaniumLEAN — Agent & Contributor Constitution (`AGENTS.md`)
+# TitaniumLEAN (TLEAN) — Agent & Contributor Constitution (`AGENTS.md`)
 
-> **Mission**: TitaniumLEAN is the only truly Spec-Driven Developed (SDD) reimplementation of Lean (Lean 4). Every mathematical rule, operational semantics, runtime state machine, and executable instruction is formally specified first, machine-verified, and compiled exclusively to LLVM IR / MLIR from those specifications. See [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) for the full community trust boundary and audit specification.
+> **Mission**: TitaniumLEAN (**TLEAN**, CLI tool: `tlean`) is the only truly Spec-Driven Developed (SDD) reimplementation of Lean (Lean 4). Every mathematical rule, operational semantics, runtime state machine, and executable instruction is formally specified first, machine-verified, and compiled exclusively to LLVM IR / MLIR from those specifications. See [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) for the full community trust boundary and audit specification.
 
 ---
 
@@ -32,7 +32,7 @@ Every kernel rule, type-theoretic judgment, reduction rule, memory/concurrency s
   - Every generated `.ll` / `.mlir` file **MUST** begin with a deterministic `AUTO-GENERATED FROM MODEL SPECS — DO NOT EDIT` provenance header containing SHA-256 hashes of input spec files.
   - Any `.ll` or `.mlir` file that is not bit-for-bit reproducible from the model specs is a constitution violation.
 - **Build orchestration**: Thin CI/build orchestration wrappers may only invoke pinned tools (`lake`, `irontla`, LLVM 23) and **MUST** contain zero compiler or kernel logic.
-- **Emitter placement**: The code generator itself lives inside the Lean 4 specification project (`specs/lean/Titanium/Codegen/`). During Stage 0, official Lean 4 verifies the specs and executes the emitter to produce `.mlir`/`.ll`, which LLVM 23 compiles into the native Stage 1 binary, targeting bit-for-bit Stage 2 self-hosting.
+- **Emitter placement**: The code generator itself lives inside the Lean 4 specification project (`specs/lean/Titanium/Codegen/`). During Stage 0, official Lean 4 verifies the specs and executes the emitter to produce `.mlir`/`.ll`, which LLVM 23 compiles into the native Stage 1 `tlean` binary (`build/tlean`), targeting bit-for-bit Stage 2 self-hosting.
 
 ### Law 4: Deterministic Provenance & Traceability
 Every generated `.mlir` and `.ll` file under `generated/` **MUST** be deterministically reproducible and embed provenance metadata referencing repo-relative specification paths, SHA-256 hashes of input spec files, and pinned tool versions.
@@ -73,7 +73,7 @@ TitaniumLEAN/
 │   │       └── Audit.lean  # Automated axiom & construct allowlist checker
 │   └── tla/                # TLA+ (.tla + .cfg) specs checked exclusively with irontla
 ├── generated/              # Deterministically generated .mlir and .ll (gitignored)
-├── build/                  # Lowered object files and native binaries (gitignored)
+├── build/                  # Lowered object files and native binaries, e.g. build/tlean (gitignored)
 ├── tests/                  # Positive & adversarial negative differential suites vs Lean 4
 └── docs/
     ├── TRUST_MODEL.md      # TCB, axiom policy, and community audit checklist

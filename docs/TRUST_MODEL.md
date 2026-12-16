@@ -1,6 +1,6 @@
-# TitaniumLEAN Trust Model & Community Audit Specification (`docs/TRUST_MODEL.md`)
+# TitaniumLEAN (TLEAN) Trust Model & Community Audit Specification (`docs/TRUST_MODEL.md`)
 
-> **Goal**: Make every trust assumption in TitaniumLEAN explicit, minimal, machine-checkable, and independently reproducible by any member of the Lean and formal-methods community.
+> **Goal**: Make every trust assumption in TitaniumLEAN (TLEAN / `tlean`) explicit, minimal, machine-checkable, and independently reproducible by any member of the Lean and formal-methods community.
 
 ---
 
@@ -11,8 +11,8 @@ TitaniumLEAN shrinks its Trusted Computing Base across three explicit bootstrap 
 | Stage | What Is in the TCB | What Is Eliminated |
 | :--- | :--- | :--- |
 | **Stage 0 (Bootstrap)** | Official Lean 4 (`leanprover/lean4:v4.37.0-rc2`) kernel + runtime (validates specs and runs the Stage-0 emitter), IronTLA (`irontla`), LLVM/MLIR 23 (`mlir-opt`, `mlir-translate`, `opt`, `llc`, `clang`), host OS/linker/hardware | Hand-written kernel/runtime source code (zero hand-written C/C++/Rust/Go/Python/`.ll`/`.mlir`) |
-| **Stage 1 (Native Kernel)** | Official Lean 4 kernel (for Stage-0 spec/proof validation), IronTLA (`irontla`), LLVM/MLIR 23 lowering & codegen, host OS/linker/hardware | Official Lean 4 runtime is removed from execution; TitaniumLEAN runs as a native LLVM-compiled binary |
-| **Stage 2 (Self-Hosting & Diverse Double-Compiling)** | Stage-1 binary's verified kernel, IronTLA (`irontla`), LLVM/MLIR 23, host OS/linker/hardware | Official Lean 4 is removed from the self-hosting loop; native TitaniumLEAN verifies `specs/lean/` and emits `.mlir`/`.ll` **bit-for-bit identical (SHA-256 verified)** to Stage 1 |
+| **Stage 1 (Native Kernel)** | Official Lean 4 kernel (for Stage-0 spec/proof validation), IronTLA (`irontla`), LLVM/MLIR 23 lowering & codegen, host OS/linker/hardware | Official Lean 4 runtime is removed from execution; TLEAN runs as the native LLVM-compiled `tlean` binary (`build/tlean`) |
+| **Stage 2 (Self-Hosting & Diverse Double-Compiling)** | Stage-1 `tlean` binary's verified kernel, IronTLA (`irontla`), LLVM/MLIR 23, host OS/linker/hardware | Official Lean 4 is removed from the self-hosting loop; native `tlean` verifies `specs/lean/` and emits `.mlir`/`.ll` **bit-for-bit identical (SHA-256 verified)** to Stage 1 |
 
 ---
 

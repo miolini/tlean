@@ -1,6 +1,6 @@
-# TitaniumLEAN
+# TitaniumLEAN (TLEAN)
 
-**TitaniumLEAN** is a hardened, 100% **Spec-Driven Developed (SDD)** reimplementation of Lean (Lean 4) where **all executable code is generated in LLVM IR / MLIR exclusively from formal Lean 4 and TLA+ specifications**.
+**TitaniumLEAN (TLEAN)** — invoked via the `tlean` CLI — is a hardened, 100% **Spec-Driven Developed (SDD)** reimplementation of Lean (Lean 4) where **all executable code is generated in LLVM IR / MLIR exclusively from formal Lean 4 and TLA+ specifications**.
 
 There is **zero** hand-written C, C++, Rust, Go, Python, or hand-written/hand-edited LLVM IR (`.ll`) or MLIR (`.mlir`) anywhere in the kernel, runtime, or compiler — not even stubs, shims, or manual patches. 100% of executable IR is auto-generated solely from the formal Lean 4 and TLA+ model specifications and is never committed to git. Every type-theoretic judgment, reduction rule, memory/concurrency state machine, and lowering pass is formally specified, machine-verified, and deterministically lowered to native machine code.
 
@@ -12,8 +12,8 @@ Trust in a proof assistant comes from **minimizing the Trusted Computing Base (T
 
 1. **Explicit, Shrinking TCB (Stage 0 -> Stage 1 -> Stage 2)**
    - **Stage 0**: Official Lean 4 (`v4.37.0-rc2`) validates `specs/lean/` and executes the emitter; IronTLA checks `specs/tla/`; LLVM 23 compiles the generated IR.
-   - **Stage 1**: Official Lean 4's runtime is eliminated from execution — TitaniumLEAN runs as a native LLVM-compiled binary.
-   - **Stage 2**: Native TitaniumLEAN re-verifies `specs/lean/` and emits `.mlir`/`.ll` **bit-for-bit identical (SHA-256 verified)** to Stage 1.
+   - **Stage 1**: Official Lean 4's runtime is eliminated from execution — TLEAN runs as the native LLVM-compiled `tlean` binary (`build/tlean`).
+   - **Stage 2**: Native `tlean` re-verifies `specs/lean/` and emits `.mlir`/`.ll` **bit-for-bit identical (SHA-256 verified)** to Stage 1.
 2. **Strict Axiom Allowlist & Automated `Audit.lean`**
    - Metatheory proofs may use only `propext`, `Quot.sound`, and (only where unavoidable) `Classical.choice`. Executable kernel and codegen specs are **constructive-only**.
    - `sorry`, `admit`, custom `axiom`, `native_decide`, `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by]`, `@[extern]`, and `partial` in verified kernel specs are strictly forbidden and mechanically rejected by `Audit.lean` on every `lake build`.
@@ -52,7 +52,7 @@ flowchart LR
     OL -->|"Verified Emitter"| IR["Deterministic MLIR / LLVM IR (generated/)"]
     IT -->|"Verified State Machines"| IR
     IR -->|"mlir-opt / opt -passes=verify"| LLVM["LLVM 23 Lowering (mlir-translate, llc, clang)"]
-    LLVM --> BIN["Native Binary (build/titanium-lean)"]
+    LLVM --> BIN["Native CLI Binary (build/tlean)"]
     BIN -->|"Positive & Adversarial Differential Tests"| DIFF["Official Lean 4 Oracle"]
 ```
 
