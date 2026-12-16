@@ -44,3 +44,11 @@
   - Appended Task 6 entry to `PROGRESS.md`.
 - **Verification**: Verified alignment with `docs/TRUST_MODEL.md` and zero machine-specific `/Users/` paths.
 - **Commit**: `docs: harden AGENTS.md with axiom allowlist, TLA+ anti-vacuity, TCB isolation, and portable tooling`
+
+## 2026-12-16 — Task 7: Harden `README.md`
+- **Changes**:
+  - Added "Why the Community Can Trust TitaniumLEAN" section covering the shrinking Stage 0/1/2 TCB, strict axiom allowlist + `Audit.lean`, anti-vacuity IronTLA checking, Kernel-vs-Frontend isolation, positive + adversarial negative differential testing, and Assurance Taxonomy.
+  - Updated toolchain requirements to use portable `${LLVM_BIN:-/opt/homebrew/opt/llvm/bin}` / `PATH` and `${IRONTLA:-irontla}`, and linked `docs/TRUST_MODEL.md`.
+  - Appended Task 7 entry to `PROGRESS.md`.
+- **Verification**: Verified links and zero machine-specific `/Users/` paths.
+- **Commit**: `docs: harden README.md with community trust guarantees, TCB summary, and portable tooling`
