@@ -357,3 +357,15 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `lake build` (48 jobs, zero warnings); `Audit.lean` verified `205 Kernel (0 axioms), 80 Metatheory, 65 Codegen lowering (0 axioms), 28 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(kernel): add formal 0-axiom kernel check bytecode VM spec and unbounded compiler soundness`
+
+
+## 2026-12-16 - Task 36: Typed MLIR Control-Flow & Buffer AST (`scf.while`/`memref`) + Lowered Native Bytecode VM
+- **Changes**:
+  - Extended `Titanium/Codegen/MLIR.lean` with `.slt`, `Reg.proj`, `ExternDecl`, `subi64`, `callExternI32`, `extsi32to64`, `bufAlloca`, `bufLoad`, `bufStore`, `MLIRStmt.whileI64`, and bounded stateful semantics (`evalFuncStateful`).
+  - Added `lowerBytecodeVM` (`@tlean_run_bytecode() -> i64` over `memref<257xi64>` + `scf.while` + `@getchar()`), `bc_guard` dispatch (`argc=10`) in `lowerMainCLI`, and 10-spec `Spec-SHA256` provenance in `Lower.lean`, `MLIREmitter.lean`, and `Main.lean`.
+  - Updated `codegenStdlibBoundary` in `Audit.lean` for stateful evaluator helpers while keeping `MLIRStmt`, `MLIROp`, and `lowerBytecodeVM` strictly 0-axiom.
+  - Added 5 `[PROVED: Lean 4]` theorems in `CodegenSoundness.lean` (`eval_lowerBytecodeVM_{empty_eof,validPushHalt,rejectBadOpcode,rejectTruncatedEOF,rejectStackUnderflow}`).
+  - Appended Task 36 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (48 jobs, zero warnings); `Audit.lean` verified `205 Kernel (0 axioms), 85 Metatheory, 90 Codegen lowering (0 axioms), 46 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(codegen): add scf.while/memref typed MLIR AST and verified lowerBytecodeVM`

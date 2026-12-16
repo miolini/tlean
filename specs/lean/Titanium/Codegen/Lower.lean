@@ -175,14 +175,171 @@ def lowerProofIrrelRule : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Lower CLI entrypoint `@main(%argc: i32) -> i32` supporting self-check (`argc=1`)
-    and differential mode dispatch (`argc=2..9`). -/
+/-- Lower `Titanium.Kernel.Bytecode` VM to `scf.while` + `memref<257xi64>` + `@getchar()`. -/
+def lowerBytecodeVM : MLIRFunc :=
+  { name := "tlean_run_bytecode"
+    params := []
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
+          , .constI64 (R "c7") 7
+          , .constI64 (R "c8") 8
+          , .constI64 (R "c9") 9
+          , .constI64 (R "c256") 256
+          , .bufAlloca (R "stack") 257
+          , .bufStore (R "c0") (R "stack") (R "c256") 257 "init_sink"
+          ]
+      , .whileI64 "vm" [R "c0", R "c0", R "c0"]
+          [R "c_sp", R "c_err", R "c_done"]
+          [ .cmpi64 (R "not_done") .eq (R "c_done") (R "c0")
+          , .cmpi64 (R "no_err") .eq (R "c_err") (R "c0")
+          , .andi1 (R "keep_going") (R "not_done") (R "no_err")
+          ]
+          (R "keep_going")
+          [R "sp", R "err", R "done"]
+          [ .callExternI32 (R "op32") "getchar"
+          , .extsi32to64 (R "op") (R "op32")
+          , .cmpi64 (R "is_eof_op") .slt (R "op") (R "c0")
+          , .selectI64 (R "eof_op64") (R "is_eof_op") (R "c1") (R "c0")
+          , .cmpi64 (R "not_eof_op") .eq (R "eof_op64") (R "c0")
+          , .callExternI32 (R "arg32") "getchar"
+          , .extsi32to64 (R "arg") (R "arg32")
+          , .cmpi64 (R "is_eof_arg") .slt (R "arg") (R "c0")
+          , .andi1 (R "trunc_eof") (R "not_eof_op") (R "is_eof_arg")
+          , .cmpi64 (R "has1") .ugt (R "sp") (R "c0")
+          , .subi64 (R "sp_m1") (R "sp") (R "c1")
+          , .selectI64 (R "i0") (R "has1") (R "sp_m1") (R "c256")
+          , .bufLoad (R "s0") (R "stack") (R "i0") 257 "s0"
+          , .cmpi64 (R "has2") .ugt (R "sp") (R "c1")
+          , .subi64 (R "sp_m2") (R "sp") (R "c2")
+          , .selectI64 (R "i1") (R "has2") (R "sp_m2") (R "c256")
+          , .bufLoad (R "s1") (R "stack") (R "i1") 257 "s1"
+          , .cmpi64 (R "has3") .ugt (R "sp") (R "c2")
+          , .subi64 (R "sp_m3") (R "sp") (R "c3")
+          , .selectI64 (R "i2") (R "has3") (R "sp_m3") (R "c256")
+          , .bufLoad (R "s2") (R "stack") (R "i2") 257 "s2"
+          , .cmpi64 (R "has4") .ugt (R "sp") (R "c3")
+          , .subi64 (R "sp_m4") (R "sp") (R "c4")
+          , .selectI64 (R "i3") (R "has4") (R "sp_m4") (R "c256")
+          , .bufLoad (R "s3") (R "stack") (R "i3") 257 "s3"
+          , .cmpi64 (R "has5") .ugt (R "sp") (R "c4")
+          , .subi64 (R "sp_m5") (R "sp") (R "c5")
+          , .selectI64 (R "i4") (R "has5") (R "sp_m5") (R "c256")
+          , .bufLoad (R "s4") (R "stack") (R "i4") 257 "s4"
+          , .cmpi64 (R "is_op0") .eq (R "op") (R "c0")
+          , .cmpi64 (R "is_op1") .eq (R "op") (R "c1")
+          , .cmpi64 (R "is_op2") .eq (R "op") (R "c2")
+          , .cmpi64 (R "is_op3") .eq (R "op") (R "c3")
+          , .cmpi64 (R "is_op4") .eq (R "op") (R "c4")
+          , .cmpi64 (R "is_op5") .eq (R "op") (R "c5")
+          , .cmpi64 (R "is_op6") .eq (R "op") (R "c6")
+          , .cmpi64 (R "is_op7") .eq (R "op") (R "c7")
+          , .cmpi64 (R "is_op8") .eq (R "op") (R "c8")
+          , .cmpi64 (R "valid_op") .ult (R "op") (R "c9")
+          , .selectI64 (R "bad_op64") (R "valid_op") (R "c0") (R "c1")
+          , .cmpi64 (R "bad_op") .eq (R "bad_op64") (R "c1")
+          , .callI64 (R "res_succ") "tlean_tc_sort_type" [R "s0"]
+          , .callI64 (R "res_max") "tlean_level_max" [R "s1", R "s0"]
+          , .callI64 (R "res_imax") "tlean_level_imax" [R "s1", R "s0"]
+          , .callI64 (R "res_commit") "tlean_env_can_commit" [R "s4", R "s3", R "s2", R "s1", R "s0"]
+          , .callI64 (R "res_ind") "tlean_ind_allow_large_elim" [R "s3", R "s2", R "s1", R "s0"]
+          , .callI64 (R "res_pirrel") "tlean_defeq_proof_irrel" [R "s2", R "s1", R "s0"]
+          , .cmpi64 (R "eq8") .eq (R "s1") (R "s0")
+          , .selectI64 (R "neq8_64") (R "eq8") (R "c0") (R "c1")
+          , .cmpi64 (R "neq8") .eq (R "neq8_64") (R "c1")
+          , .cmpi64 (R "has_room") .ult (R "sp") (R "c256")
+          , .selectI64 (R "no_room64") (R "has_room") (R "c0") (R "c1")
+          , .cmpi64 (R "no_room") .eq (R "no_room64") (R "c1")
+          , .selectI64 (R "no1_64") (R "has1") (R "c0") (R "c1")
+          , .cmpi64 (R "no1") .eq (R "no1_64") (R "c1")
+          , .selectI64 (R "no2_64") (R "has2") (R "c0") (R "c1")
+          , .cmpi64 (R "no2") .eq (R "no2_64") (R "c1")
+          , .selectI64 (R "no3_64") (R "has3") (R "c0") (R "c1")
+          , .cmpi64 (R "no3") .eq (R "no3_64") (R "c1")
+          , .selectI64 (R "no4_64") (R "has4") (R "c0") (R "c1")
+          , .cmpi64 (R "no4") .eq (R "no4_64") (R "c1")
+          , .selectI64 (R "no5_64") (R "has5") (R "c0") (R "c1")
+          , .cmpi64 (R "no5") .eq (R "no5_64") (R "c1")
+          , .ori1 (R "w34") (R "is_op3") (R "is_op4")
+          , .ori1 (R "need2") (R "w34") (R "is_op8")
+          , .andi1 (R "err_1") (R "is_op1") (R "no_room")
+          , .andi1 (R "err_2") (R "is_op2") (R "no1")
+          , .andi1 (R "err_need2") (R "need2") (R "no2")
+          , .andi1 (R "err_5") (R "is_op5") (R "no5")
+          , .andi1 (R "err_6") (R "is_op6") (R "no4")
+          , .andi1 (R "err_7") (R "is_op7") (R "no3")
+          , .andi1 (R "err_8") (R "is_op8") (R "neq8")
+          , .ori1 (R "ea") (R "err_1") (R "err_2")
+          , .ori1 (R "eb") (R "err_need2") (R "err_5")
+          , .ori1 (R "ec") (R "err_6") (R "err_7")
+          , .ori1 (R "ed") (R "err_8") (R "bad_op")
+          , .ori1 (R "eab") (R "ea") (R "eb")
+          , .ori1 (R "ecd") (R "ec") (R "ed")
+          , .ori1 (R "eabcd") (R "eab") (R "ecd")
+          , .ori1 (R "raw_err") (R "eabcd") (R "trunc_eof")
+          , .andi1 (R "err_step") (R "not_eof_op") (R "raw_err")
+          , .selectI64 (R "err_next") (R "err_step") (R "c1") (R "c0")
+          , .ori1 (R "done_raw") (R "is_eof_op") (R "is_op0")
+          , .ori1 (R "done_i1") (R "done_raw") (R "err_step")
+          , .selectI64 (R "done_next") (R "done_i1") (R "c1") (R "c0")
+          , .ori1 (R "w12") (R "is_op1") (R "is_op2")
+          , .ori1 (R "w56") (R "is_op5") (R "is_op6")
+          , .ori1 (R "w14") (R "w12") (R "w34")
+          , .ori1 (R "w57") (R "w56") (R "is_op7")
+          , .ori1 (R "w_any") (R "w14") (R "w57")
+          , .selectI64 (R "not_err64") (R "err_step") (R "c0") (R "c1")
+          , .cmpi64 (R "not_err") .eq (R "not_err64") (R "c1")
+          , .andi1 (R "ok_step") (R "not_eof_op") (R "not_err")
+          , .andi1 (R "do_write") (R "w_any") (R "ok_step")
+          , .selectI64 (R "wi_a") (R "is_op1") (R "sp") (R "sp_m1")
+          , .selectI64 (R "wi_b") (R "need2") (R "sp_m2") (R "wi_a")
+          , .selectI64 (R "wi_c") (R "is_op5") (R "sp_m5") (R "wi_b")
+          , .selectI64 (R "wi_d") (R "is_op6") (R "sp_m4") (R "wi_c")
+          , .selectI64 (R "wi_e") (R "is_op7") (R "sp_m3") (R "wi_d")
+          , .selectI64 (R "actual_widx") (R "do_write") (R "wi_e") (R "c256")
+          , .selectI64 (R "wv_a") (R "is_op1") (R "arg") (R "res_succ")
+          , .selectI64 (R "wv_b") (R "is_op3") (R "res_max") (R "wv_a")
+          , .selectI64 (R "wv_c") (R "is_op4") (R "res_imax") (R "wv_b")
+          , .selectI64 (R "wv_d") (R "is_op5") (R "res_commit") (R "wv_c")
+          , .selectI64 (R "wv_e") (R "is_op6") (R "res_ind") (R "wv_d")
+          , .selectI64 (R "wval") (R "is_op7") (R "res_pirrel") (R "wv_e")
+          , .bufStore (R "wval") (R "stack") (R "actual_widx") 257 "push"
+          , .addi64 (R "sp_p1") (R "sp") (R "c1")
+          , .selectI64 (R "sp_w0") (R "is_op1") (R "sp_p1") (R "sp")
+          , .selectI64 (R "sp_w1") (R "w34") (R "sp_m1") (R "sp_w0")
+          , .selectI64 (R "sp_w2") (R "is_op5") (R "sp_m4") (R "sp_w1")
+          , .selectI64 (R "sp_w3") (R "is_op6") (R "sp_m3") (R "sp_w2")
+          , .selectI64 (R "sp_w4") (R "is_op7") (R "sp_m2") (R "sp_w3")
+          , .selectI64 (R "sp_w5") (R "is_op8") (R "sp_m2") (R "sp_w4")
+          , .selectI64 (R "sp_next") (R "ok_step") (R "sp_w5") (R "sp")
+          ]
+          [R "sp_next", R "err_next", R "done_next"]
+      , .ops
+          [ .cmpi64 (R "err_is_zero") .eq (Reg.proj "vm" 1) (R "c0")
+          , .selectI64 (R "ret_code") (R "err_is_zero") (R "c0") (R "c1")
+          ]
+      ]
+    retVal := R "ret_code"
+  }
+
+/-- Lower CLI entrypoint `@main(%argc: i32) -> i32` supporting self-check (`argc=1`),
+    differential mode dispatch (`argc=2..9`), and stdin bytecode VM (`argc=10`). -/
 def lowerMainCLI : MLIRFunc :=
   { name := "main"
     params := [(R "argc", .i32)]
     retTy := .i32
-    ops :=
-      [ .constI64 (R "c0") 0
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
       , .constI64 (R "c1") 1
       , .constI64 (R "c2") 2
       , .constI64 (R "c3") 3
@@ -197,6 +354,7 @@ def lowerMainCLI : MLIRFunc :=
       , .constI32 (R "a7") 7
       , .constI32 (R "a8") 8
       , .constI32 (R "a9") 9
+      , .constI32 (R "a10") 10
       , .constI32 (R "rc0") 0
       , .constI32 (R "rc1") 1
       , .constI32 (R "rc2") 2
@@ -266,22 +424,40 @@ def lowerMainCLI : MLIRFunc :=
       , .cmpi32 (R "is_a7") .eq (R "argc") (R "a7")
       , .cmpi32 (R "is_a8") .eq (R "argc") (R "a8")
       , .cmpi32 (R "is_a9") .eq (R "argc") (R "a9")
-      , .selectI32 (R "d9") (R "is_a9") (R "pirrel_rc") (R "rc2")
-      , .selectI32 (R "d8") (R "is_a8") (R "or_type_rc") (R "d9")
-      , .selectI32 (R "d7") (R "is_a7") (R "forall_prop_rc") (R "d8")
-      , .selectI32 (R "d6") (R "is_a6") (R "sort0_rc") (R "d7")
-      , .selectI32 (R "d5") (R "is_a5") (R "commit_dup_rc") (R "d6")
-      , .selectI32 (R "d4") (R "is_a4") (R "commit_ok_rc") (R "d5")
-      , .selectI32 (R "d3") (R "is_a3") (R "imax32_rc") (R "d4")
-      , .selectI32 (R "d2") (R "is_a2") (R "imax0_rc") (R "d3")
-      , .selectI32 (R "exit_code") (R "is_a1") (R "self_rc") (R "d2")
+      , .cmpi32 (R "is_a10") .eq (R "argc") (R "a10")
+          ]
+      , .whileI64 "bc_guard" [R "c2", R "c0"]
+          [R "g_rc", R "g_ran"]
+          [ .cmpi64 (R "not_ran") .eq (R "g_ran") (R "c0")
+          , .andi1 (R "run_bc") (R "is_a10") (R "not_ran")
+          ]
+          (R "run_bc")
+          [R "b_rc", R "b_ran"]
+          [ .callI64 (R "bc_res") "tlean_run_bytecode" []
+          ]
+          [R "bc_res", R "c1"]
+      , .ops
+          [ .cmpi64 (R "bc_ok") .eq (Reg.proj "bc_guard" 0) (R "c0")
+          , .selectI32 (R "bc_rc") (R "bc_ok") (R "rc0") (R "rc1")
+          , .selectI32 (R "d10") (R "is_a10") (R "bc_rc") (R "rc2")
+          , .selectI32 (R "d9") (R "is_a9") (R "pirrel_rc") (R "d10")
+          , .selectI32 (R "d8") (R "is_a8") (R "or_type_rc") (R "d9")
+          , .selectI32 (R "d7") (R "is_a7") (R "forall_prop_rc") (R "d8")
+          , .selectI32 (R "d6") (R "is_a6") (R "sort0_rc") (R "d7")
+          , .selectI32 (R "d5") (R "is_a5") (R "commit_dup_rc") (R "d6")
+          , .selectI32 (R "d4") (R "is_a4") (R "commit_ok_rc") (R "d5")
+          , .selectI32 (R "d3") (R "is_a3") (R "imax32_rc") (R "d4")
+          , .selectI32 (R "d2") (R "is_a2") (R "imax0_rc") (R "d3")
+          , .selectI32 (R "exit_code") (R "is_a1") (R "self_rc") (R "d2")
+          ]
       ]
     retVal := R "exit_code"
   }
 
 /-- Build the complete typed `MLIRModule` with SHA-256 provenance metadata for all specs. -/
 def buildKernelModule
-    (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec tlaEnvSpec tlaParSpec tlaIndSpec : String) : MLIRModule :=
+    (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec
+     tlaEnvSpec tlaParSpec tlaIndSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -290,10 +466,14 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Reduce.lean {sha256Hex reduceSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/TypeCheck.lean {sha256Hex tcSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Inductive.lean {sha256Hex indSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Bytecode.lean {sha256Hex bytecodeSpec}"
       , s!"Spec-SHA256: specs/tla/KernelEnvLifecycle.tla {sha256Hex tlaEnvSpec}"
       , s!"Spec-SHA256: specs/tla/ParallelTypeChecker.tla {sha256Hex tlaParSpec}"
       , s!"Spec-SHA256: specs/tla/InductiveKernelSafety.tla {sha256Hex tlaIndSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
+      ]
+    externs :=
+      [ { name := "getchar", params := [], retTy := .i32 }
       ]
     funcs :=
       [ lowerLevelMax
@@ -304,6 +484,7 @@ def buildKernelModule
       , compiledLevelExample
       , lowerAllowLargeElim
       , lowerProofIrrelRule
+      , lowerBytecodeVM
       , lowerMainCLI
       ]
   }

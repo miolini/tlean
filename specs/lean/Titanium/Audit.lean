@@ -32,6 +32,18 @@ private def codegenStdlibBoundary : List String :=
   , "Titanium.Codegen.evalOps"
   , "Titanium.Codegen.evalFuncFuel"
   , "Titanium.Codegen.evalFunc"
+  , "Titanium.Codegen.regGetInt"
+  , "Titanium.Codegen.regSetInt"
+  , "Titanium.Codegen.listGetInt"
+  , "Titanium.Codegen.listUpdateAt"
+  , "Titanium.Codegen.memGet"
+  , "Titanium.Codegen.memSet"
+  , "Titanium.Codegen.evalPredInt"
+  , "Titanium.Codegen.evalOpsStateful"
+  , "Titanium.Codegen.evalWhileLoop"
+  , "Titanium.Codegen.evalStmtStateful"
+  , "Titanium.Codegen.evalStmtsStateful"
+  , "Titanium.Codegen.evalFuncStateful"
   , "main"
   ]
 

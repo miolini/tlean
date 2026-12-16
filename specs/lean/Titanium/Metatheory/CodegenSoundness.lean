@@ -1,9 +1,11 @@
 import Titanium.Codegen.Lower
+import Titanium.Kernel.Bytecode
 
 namespace Titanium.Metatheory
 
 open Titanium.Codegen
 open Titanium.Kernel
+open Titanium.Kernel.Bytecode
 
 private def kernelFnEnv : List (String × MLIRFunc) :=
   [("tlean_level_max", lowerLevelMax), ("tlean_level_imax", lowerLevelIMax)]
@@ -139,6 +141,7 @@ private def isFreshAbove (nextId : Nat) : Reg → Prop
   | .tmp j => nextId ≤ j
   | .named _ => False
   | .param _ => False
+  | .proj _ _ => False
 
 private theorem lowerLevelExpr_ret_not_fresh (l : Level) (nextId : Nat) :
     ¬isFreshAbove (lowerLevelExpr l nextId).2.2 (lowerLevelExpr l nextId).2.1 := by
@@ -175,6 +178,7 @@ private theorem lowerLevelExpr_preserves_non_fresh (evalCall : String → List N
       | tmp j => simp [isFreshAbove] at hr ⊢; omega
       | named _ => simp [isFreshAbove]
       | param _ => simp [isFreshAbove]
+      | proj _ _ => simp [isFreshAbove]
     rw [regGet_regSet_ne _ _ hne, ih2 (lowerLevelExpr l1 nextId).2.2 _ hr1, ih1 nextId regs hr]
   | imax l1 l2 ih1 ih2 =>
     simp only [lowerLevelExpr, evalOpsWith_append, evalOpsWith]
@@ -188,6 +192,7 @@ private theorem lowerLevelExpr_preserves_non_fresh (evalCall : String → List N
       | tmp j => simp [isFreshAbove] at hr ⊢; omega
       | named _ => simp [isFreshAbove]
       | param _ => simp [isFreshAbove]
+      | proj _ _ => simp [isFreshAbove]
     rw [regGet_regSet_ne _ _ hne, ih2 (lowerLevelExpr l1 nextId).2.2 _ hr1, ih1 nextId regs hr]
   | param _ => rfl
 
@@ -338,5 +343,56 @@ theorem eval_lowerProofIrrelRule (structEq typesEq typeSortLvl : Nat) :
   by_cases h3 : typeSortLvl = 0 <;>
   simp [h1, h2, h3]
   all_goals omega
+
+private def vmFnEnv : List (String × MLIRFunc) :=
+  [ ("tlean_level_max", lowerLevelMax)
+  , ("tlean_level_imax", lowerLevelIMax)
+  , ("tlean_env_can_commit", lowerEnvCanCommit)
+  , ("tlean_tc_sort_type", lowerSortType)
+  , ("tlean_ind_allow_large_elim", lowerAllowLargeElim)
+  , ("tlean_defeq_proof_irrel", lowerProofIrrelRule)
+  ]
+
+private def toStdin (bytes : List Nat) : List Int :=
+  bytes.map Int.ofNat
+
+section BytecodeVMProofs
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerBytecodeVM` matches `Bytecode.runBytecodeBytes` on empty EOF (`0`). -/
+theorem eval_lowerBytecodeVM_empty_eof :
+    evalFuncStateful 2 vmFnEnv lowerBytecodeVM [] [] =
+      Int.ofNat (runBytecodeBytes []) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerBytecodeVM` matches `Bytecode.runBytecodeBytes` on `.push 7, .halt` (`0`). -/
+theorem eval_lowerBytecodeVM_validPushHalt :
+    evalFuncStateful 3 vmFnEnv lowerBytecodeVM [] (toStdin (encodeProgram [.push 7, .halt])) =
+      Int.ofNat (runBytecodeBytes (encodeProgram [.push 7, .halt])) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerBytecodeVM` matches `Bytecode.runBytecodeBytes` on unknown opcode `[9, 0]` (`1`). -/
+theorem eval_lowerBytecodeVM_rejectBadOpcode :
+    evalFuncStateful 2 vmFnEnv lowerBytecodeVM [] (toStdin [9, 0]) =
+      Int.ofNat (runBytecodeBytes [9, 0]) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerBytecodeVM` matches `Bytecode.runBytecodeBytes` on truncated odd byte `[1]` (`1`). -/
+theorem eval_lowerBytecodeVM_rejectTruncatedEOF :
+    evalFuncStateful 2 vmFnEnv lowerBytecodeVM [] (toStdin [1]) =
+      Int.ofNat (runBytecodeBytes [1]) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerBytecodeVM` matches `Bytecode.runBytecodeBytes` on `progRejectStackUnderflow` (`1`). -/
+theorem eval_lowerBytecodeVM_rejectStackUnderflow :
+    evalFuncStateful 4 vmFnEnv lowerBytecodeVM [] (toStdin (encodeProgram progRejectStackUnderflow)) =
+      Int.ofNat (runBytecodeBytes (encodeProgram progRejectStackUnderflow)) :=
+  rfl
+
+end BytecodeVMProofs
 
 end Titanium.Metatheory
