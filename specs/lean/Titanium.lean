@@ -4,8 +4,10 @@ import Titanium.Kernel.Env
 import Titanium.Kernel.Reduce
 import Titanium.Kernel.TypeCheck
 import Titanium.Kernel.Inductive
+import Titanium.Kernel.Bytecode
 import Titanium.Metatheory.LevelSoundness
 import Titanium.Metatheory.ReduceSoundness
 import Titanium.Metatheory.InductiveSoundness
+import Titanium.Metatheory.BytecodeSoundness
 import Titanium.Metatheory.CodegenSoundness
 import Titanium.Audit

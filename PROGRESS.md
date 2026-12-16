@@ -346,3 +346,14 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `lake build` (44 jobs, zero warnings); `Audit.lean` verified `138 Kernel (0 axioms), 65 Metatheory, 65 Codegen lowering (0 axioms), 28 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(kernel): validate Env.addRecChecked/addInductive/checkDecl scoping and tighten Audit.lean`
+
+
+## 2026-12-16 - Task 35: Formal Kernel Check Bytecode Spec (`Bytecode.lean`) & Unbounded Soundness Proofs
+- **Changes**:
+  - Created `specs/lean/Titanium/Kernel/Bytecode.lean` (0 axioms): fixed-width 2-byte `(opcode, arg)` instruction set (`halt`, `push`, `levelSucc`, `levelMax`, `levelIMax`, `envCanCommit`, `indLargeElim`, `proofIrrel`, `assertEq`), constructive `natBitAnd`, `stepBytecode`, `runBytesFrom`, `runBytecodeBytes`, `compileLevelToBytecode`, and 6 positive/adversarial negative test programs.
+  - Created `specs/lean/Titanium/Metatheory/BytecodeSoundness.lean`: proved all 6 test programs and the unbounded `compileLevelToBytecode_sound` compiler-correctness theorem over arbitrary `Level` ASTs.
+  - Imported `Bytecode` and `BytecodeSoundness` in `Titanium.lean` and `Audit.lean`.
+  - Appended Task 35 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (48 jobs, zero warnings); `Audit.lean` verified `205 Kernel (0 axioms), 80 Metatheory, 65 Codegen lowering (0 axioms), 28 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(kernel): add formal 0-axiom kernel check bytecode VM spec and unbounded compiler soundness`
