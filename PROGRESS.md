@@ -458,3 +458,15 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct), `ParallelTypeChecker` (`33` distinct), `InductiveKernelSafety` (`60` distinct), `ExprArenaSafety` (`680` distinct) + 4 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 04545d383e9e7fbbaca776c76a7511f8fb4064ee8a42fcc72b5a8e32ae97107a`, 12/12 `Spec-SHA256` headers verified, all `argc=1..9`, `.tkbc`, `.tebc`, and Lean 4 diff suites passed).
 - **Commit**: `feat(codegen): fix andi64 two's-complement and lower scope-tree/Const ExprArena to MLIR`
+
+
+## 2026-12-16 - Task 44: Upgrade `ExprArenaSafety.tla` (and Mutant) with Scope Tree, `BinderScopeSound`, & `ClosedConsts`
+- **Changes**:
+  - Upgraded `specs/tla/ExprArenaSafety.tla` and `.cfg` (`MaxNodes = 3, MaxScopes = 2, MaxConsts = 1`) with scope-tree allocation (`PushCtx`/`PopCtx`/`AllocBinder`), `CommitConst`, and invariants `ScopeTreeAcyclic`, `BinderScopeSound`, and `ClosedConsts`.
+  - Upgraded `specs/tla/ExprArenaSafety_Mutant.tla` and `.cfg` to inject a forged binder (`scopeDom[nodeScope[body]] != child1`) violating `BinderScopeSound`.
+  - Appended Task 44 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `ExprArenaSafety.cfg`): `41847` generated, `22522` distinct states (> 1), depth `10`, 0 errors (`52.872 ms` GPU).
+  - Negative mutation (`ExprArenaSafety_Mutant.cfg`): Caught `BinderScopeSound` violation as expected.
+  - `[PROVED: Lean 4]` `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 7148e3a4160a6b8358f98a91e5ba8ccada03b5c47c361f05671d24c08a583986`).
+- **Commit**: `feat(tla): upgrade ExprArenaSafety with scope tree, BinderScopeSound, and ClosedConsts`
