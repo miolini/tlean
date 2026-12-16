@@ -83,3 +83,12 @@
   - Appended Task 11 entry to `PROGRESS.md`.
 - **Verification**: `cd specs/lean && lake build` completed successfully (11 jobs, zero errors/warnings).
 - **Commit**: `feat(spec): scaffold Lean 4 Lake project and Kernel core (Level, Expr, Env)`
+
+## 2026-12-16 — Task 12: Kernel Metatheory Soundness Proofs & Automated `Audit.lean`
+- **Changes**:
+  - Created `specs/lean/Titanium/Metatheory/LevelSoundness.lean` proving `eval_imax_zero`, `eval_max_comm`, `eval_max_idem`, `eval_mkMax`, `eval_normalize`, `addDecl_rejects_dup`, and `addDecl_rejects_self_cycle` (`[PROVED: Lean 4]`, zero `sorry`).
+  - Refined `Titanium/Kernel/Level.lean` (`eqb`, `isZero`, `mkMax`, `normalize`) to eliminate multi-arm wildcard `Classical.choice` leaks caught by `Audit.lean`.
+  - Created `specs/lean/Titanium/Audit.lean` enforcing 0 axioms on all 8 constructive kernel targets and allowlist-only axioms (`propext`, `Quot.sound`, `Classical.choice`) on all 7 metatheory theorems during `lake build`.
+  - Appended Task 12 entry to `PROGRESS.md`.
+- **Verification**: `cd specs/lean && lake build` completed successfully (15 jobs); `Audit.lean` output: `Verified 8 constructive targets (0 axioms) and 7 theorems (allowlist only)`.
+- **Commit**: `feat(proof): add Kernel metatheory soundness proofs and automated Audit.lean`
