@@ -120,3 +120,13 @@
 - **Verification**:
   - `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` passed all gates (exit 0): zero tracked `.ll`/`.mlir`, `lake build` + `Audit.lean` (8 constructive 0-axiom + 9 allowlist targets), IronTLA `0.18.0` (30,017 total / 4,864 distinct / depth 17 + mutant caught), deterministic `tlean-emit` (`SHA-256: 089eedacb964dc61e6e3d12b8d008668073da52dd7a4a16b75eeaa4078baa4db`), LLVM 23 lowering & `./build/tlean` exit 0, Official Lean `4.37.0-rc2` accepted positive test and rejected negative test.
 - **Commit**: `test: add positive and adversarial negative differential test suite`
+
+## 2026-12-16 — Task 16: Typed MLIR AST, Verified Lowering, `ult` Fix, and SHA-256 Provenance
+- **Changes**:
+  - Replaced hardcoded MLIR string templates with typed MLIR AST & bounded-fuel operational semantics (`Titanium/Codegen/MLIR.lean`), pure Lean 4 FIPS 180-4 SHA-256 (`Titanium/Codegen/SHA256.lean`), and typed lowering (`Titanium/Codegen/Lower.lean`, fixing `slt` -> unsigned `ult` and adding CLI dispatch on `argc` 1..5).
+  - Created `Titanium/Metatheory/CodegenSoundness.lean` proving semantic preservation (`eval_lowerLevelMax`, `eval_lowerLevelIMax`, `eval_lowerEnvCanCommit_*`).
+  - Appended Task 16 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (34 jobs).
+  - `[VERIFIED-IR: LLVM 23]`: `tlean-emit` SHA-256 self-test passed and emitted `Spec-SHA256` headers matching `shasum -a 256` bit-for-bit; `mlir-opt`, `mlir-translate`, `opt -passes=verify`, and `clang -O2 -Wno-override-module` built `build/tlean` cleanly (`argc=1..5` returned `0, 0, 3, 0, 1`).
+- **Commit**: `feat(codegen): replace MLIR templates with typed MLIR AST, verified lowering, and SHA-256 provenance`

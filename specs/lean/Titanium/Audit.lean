@@ -28,7 +28,7 @@ private def theoremTargets : List Name :=
   , ``Titanium.Metatheory.eval_normalize
   , ``Titanium.Metatheory.addDecl_rejects_dup
   , ``Titanium.Metatheory.addDecl_rejects_self_cycle
-  , ``Titanium.Codegen.fnv1a64Bytes
+  , ``Titanium.Codegen.sha256Hex
   , ``Titanium.Codegen.emitKernelMLIR
   ]
 
