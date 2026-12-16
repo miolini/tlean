@@ -30,3 +30,10 @@
   - Appended Task 4 entry to `PROGRESS.md`.
 - **Verification**: Verified `.gitignore` change; `git status` will confirm zero untracked `._*` files.
 - **Commit**: `chore: ignore macOS AppleDouble files in .gitignore`
+
+## 2026-12-16 — Task 5: Create `docs/TRUST_MODEL.md`
+- **Changes**:
+  - Created `docs/TRUST_MODEL.md` specifying the staged TCB (Stage 0/1/2), strict Lean 4 axiom allowlist and `Audit.lean` enforcement, IronTLA anti-vacuity & mutation check policy, Assurance Taxonomy (`[PROVED: Lean 4]`, `[MODEL-CHECKED: IronTLA]`, `[VERIFIED-IR: LLVM 23]`, `[DIFF-TESTED: Lean 4]`), Kernel-vs-Frontend isolation, adversarial negative differential testing, deterministic build rules, and the independent community audit checklist.
+  - Appended Task 5 entry to `PROGRESS.md`.
+- **Verification**: Verified zero machine-specific `/Users/` paths and full alignment with SDD Iron Laws.
+- **Commit**: `docs: add TRUST_MODEL.md defining TCB, axiom policy, and community audit guarantees`
