@@ -1,0 +1,24 @@
+# Lean 4 / Lake build artifacts
+.lake/
+*.olean
+*.ilean
+*.c
+*.o
+*.ir
+
+# Deterministically generated MLIR / LLVM IR outputs (never hand-edit; regenerate from specs)
+generated/
+
+# Lowered build artifacts & binaries
+build/
+dist/
+*.bc
+*.s
+*.out
+*.dylib
+*.a
+
+# OS & editor files
+.DS_Store
+*.swp
+*~
