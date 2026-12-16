@@ -391,6 +391,119 @@ def lowerBytecodeFileVM : MLIRFunc :=
     retVal := R "file_rc"
   }
 
+private def emitNodeEqOps (isB : Bool) (rId1 rId2 : String) : List MLIROp :=
+  let t (a b : String) : String := if isB then b else a
+  [ .cmpi64 (R (t "dm_na_eq_id" "dm_nb_eq_id")) .eq (R rId1) (R rId2)
+  , .cmpi64 (R (t "dm_na_l1" "dm_nb_l1")) .ult (R rId1) (R "nid")
+  , .cmpi64 (R (t "dm_na_l2" "dm_nb_l2")) .ult (R rId2) (R "nid")
+  , .selectI64 (R (t "dm_na_p1" "dm_nb_p1")) (R (t "dm_na_l1" "dm_nb_l1")) (R rId1) (R "c256")
+  , .selectI64 (R (t "dm_na_p2" "dm_nb_p2")) (R (t "dm_na_l2" "dm_nb_l2")) (R rId2) (R "c256")
+  , .bufLoad (R (t "dm_na_wt1" "dm_nb_wt1")) (R "w_tag") (R (t "dm_na_p1" "dm_nb_p1")) 257 (t "dm_na_wt1" "dm_nb_wt1")
+  , .bufLoad (R (t "dm_na_wa1" "dm_nb_wa1")) (R "w_a") (R (t "dm_na_p1" "dm_nb_p1")) 257 (t "dm_na_wa1" "dm_nb_wa1")
+  , .bufLoad (R (t "dm_na_tg1" "dm_nb_tg1")) (R "n_tag") (R (t "dm_na_p1" "dm_nb_p1")) 257 (t "dm_na_tg1" "dm_nb_tg1")
+  , .bufLoad (R (t "dm_na_a1" "dm_nb_a1")) (R "n_a") (R (t "dm_na_p1" "dm_nb_p1")) 257 (t "dm_na_a1" "dm_nb_a1")
+  , .bufLoad (R (t "dm_na_wt2" "dm_nb_wt2")) (R "w_tag") (R (t "dm_na_p2" "dm_nb_p2")) 257 (t "dm_na_wt2" "dm_nb_wt2")
+  , .bufLoad (R (t "dm_na_wa2" "dm_nb_wa2")) (R "w_a") (R (t "dm_na_p2" "dm_nb_p2")) 257 (t "dm_na_wa2" "dm_nb_wa2")
+  , .bufLoad (R (t "dm_na_tg2" "dm_nb_tg2")) (R "n_tag") (R (t "dm_na_p2" "dm_nb_p2")) 257 (t "dm_na_tg2" "dm_nb_tg2")
+  , .bufLoad (R (t "dm_na_a2" "dm_nb_a2")) (R "n_a") (R (t "dm_na_p2" "dm_nb_p2")) 257 (t "dm_na_a2" "dm_nb_a2")
+  , .cmpi64 (R (t "dm_na_wt10" "dm_nb_wt10")) .eq (R (t "dm_na_wt1" "dm_nb_wt1")) (R "c0")
+  , .cmpi64 (R (t "dm_na_wt20" "dm_nb_wt20")) .eq (R (t "dm_na_wt2" "dm_nb_wt2")) (R "c0")
+  , .cmpi64 (R (t "dm_na_waeq" "dm_nb_waeq")) .eq (R (t "dm_na_wa1" "dm_nb_wa1")) (R (t "dm_na_wa2" "dm_nb_wa2"))
+  , .andi1 (R (t "dm_na_w0" "dm_nb_w0")) (R (t "dm_na_wt10" "dm_nb_wt10")) (R (t "dm_na_wt20" "dm_nb_wt20"))
+  , .andi1 (R (t "dm_na_weq" "dm_nb_weq")) (R (t "dm_na_w0" "dm_nb_w0")) (R (t "dm_na_waeq" "dm_nb_waeq"))
+  , .cmpi64 (R (t "dm_na_tg12" "dm_nb_tg12")) .eq (R (t "dm_na_tg1" "dm_nb_tg1")) (R "c2")
+  , .cmpi64 (R (t "dm_na_tg22" "dm_nb_tg22")) .eq (R (t "dm_na_tg2" "dm_nb_tg2")) (R "c2")
+  , .cmpi64 (R (t "dm_na_aeq" "dm_nb_aeq")) .eq (R (t "dm_na_a1" "dm_nb_a1")) (R (t "dm_na_a2" "dm_nb_a2"))
+  , .andi1 (R (t "dm_na_c2" "dm_nb_c2")) (R (t "dm_na_tg12" "dm_nb_tg12")) (R (t "dm_na_tg22" "dm_nb_tg22"))
+  , .andi1 (R (t "dm_na_ceq" "dm_nb_ceq")) (R (t "dm_na_c2" "dm_nb_c2")) (R (t "dm_na_aeq" "dm_nb_aeq"))
+  , .ori1 (R (t "dm_na_wceq" "dm_nb_wceq")) (R (t "dm_na_weq" "dm_nb_weq")) (R (t "dm_na_ceq" "dm_nb_ceq"))
+  , .ori1 (R (t "dm_na_eq" "dm_nb_eq")) (R (t "dm_na_eq_id" "dm_nb_eq_id")) (R (t "dm_na_wceq" "dm_nb_wceq"))
+  ]
+
+private def emitDomMatchesOps (rDomId rArgTT rArgTA rArgTB rArgTC : String) : List MLIROp :=
+  [ .cmpi64 (R "dm_dlt") .ult (R rDomId) (R "nid")
+  , .selectI64 (R "dm_rd") (R "dm_dlt") (R rDomId) (R "c256")
+  , .bufLoad (R "dm_dtag") (R "n_tag") (R "dm_rd") 257 "dm_dtag"
+  , .bufLoad (R "dm_da") (R "n_a") (R "dm_rd") 257 "dm_da"
+  , .bufLoad (R "dm_db") (R "n_b") (R "dm_rd") 257 "dm_db"
+  , .bufLoad (R "dm_dwt") (R "w_tag") (R "dm_rd") 257 "dm_dwt"
+  , .bufLoad (R "dm_dwa") (R "w_a") (R "dm_rd") 257 "dm_dwa"
+  , .cmpi64 (R "dm_alt") .ult (R rArgTA) (R "nid")
+  , .selectI64 (R "dm_ra") (R "dm_alt") (R rArgTA) (R "c256")
+  , .bufLoad (R "dm_atag") (R "n_tag") (R "dm_ra") 257 "dm_atag"
+  , .bufLoad (R "dm_aa") (R "n_a") (R "dm_ra") 257 "dm_aa"
+  , .bufLoad (R "dm_ab") (R "n_b") (R "dm_ra") 257 "dm_ab"
+  , .bufLoad (R "dm_awt") (R "w_tag") (R "dm_ra") 257 "dm_awt"
+  , .bufLoad (R "dm_awa") (R "w_a") (R "dm_ra") 257 "dm_awa"
+  , .cmpi64 (R "dm_dblt") .ult (R "dm_db") (R "nid")
+  , .selectI64 (R "dm_rdc") (R "dm_dblt") (R "dm_db") (R "c256")
+  , .bufLoad (R "dm_dcwt") (R "w_tag") (R "dm_rdc") 257 "dm_dcwt"
+  , .bufLoad (R "dm_dcwa") (R "w_a") (R "dm_rdc") 257 "dm_dcwa"
+  , .cmpi64 (R "dm_att0") .eq (R rArgTT) (R "c0")
+  , .cmpi64 (R "dm_att1") .eq (R rArgTT) (R "c1")
+  , .cmpi64 (R "dm_att2") .eq (R rArgTT) (R "c2")
+  , .selectI64 (R "dm_rhs_a") (R "dm_att1") (R "dm_aa") (R rArgTA)
+  , .selectI64 (R "dm_rhs_b") (R "dm_att1") (R "dm_ab") (R rArgTC)
+  ]
+  ++ emitNodeEqOps false "dm_da" "dm_rhs_a"
+  ++ emitNodeEqOps true "dm_db" "dm_rhs_b"
+  ++
+  [ .cmpi64 (R "dm_dwt0") .eq (R "dm_dwt") (R "c0")
+  , .selectI64 (R "dm_ndwt64") (R "dm_dwt0") (R "c0") (R "c1")
+  , .cmpi64 (R "dm_ndwt0") .eq (R "dm_ndwt64") (R "c1")
+  , .cmpi64 (R "dm_dp5") .eq (R "dm_dtag") (R "c5")
+  , .selectI64 (R "dm_ndp5_64") (R "dm_dp5") (R "c0") (R "c1")
+  , .cmpi64 (R "dm_ndp5") .eq (R "dm_ndp5_64") (R "c1")
+  -- Sort case:
+  , .cmpi64 (R "dm_s0eq") .eq (R rArgTA) (R "dm_dwa")
+  , .andi1 (R "dm_s0") (R "dm_att0") (R "dm_s0eq")
+  , .cmpi64 (R "dm_awt0") .eq (R "dm_awt") (R "c0")
+  , .cmpi64 (R "dm_s1eq") .eq (R "dm_awa") (R "dm_dwa")
+  , .andi1 (R "dm_s1a") (R "dm_att1") (R "dm_awt0")
+  , .andi1 (R "dm_s1") (R "dm_s1a") (R "dm_s1eq")
+  , .ori1 (R "dm_sort_ok") (R "dm_s0") (R "dm_s1")
+  -- Higher-order Pi case:
+  , .cmpi64 (R "dm_ho_ref") .eq (R rArgTA) (R rDomId)
+  , .cmpi64 (R "dm_at5") .eq (R "dm_atag") (R "c5")
+  , .andi1 (R "dm_ho1a") (R "dm_at5") (R "dm_na_eq")
+  , .andi1 (R "dm_ho1b") (R "dm_ho1a") (R "dm_nb_eq")
+  , .ori1 (R "dm_ho1c") (R "dm_ho_ref") (R "dm_ho1b")
+  , .andi1 (R "dm_ho_nref") (R "dm_att1") (R "dm_ho1c")
+  , .cmpi64 (R "dm_dc0") .eq (R "dm_dcwt") (R "c0")
+  , .selectI64 (R "dm_ndc0_64") (R "dm_dc0") (R "c0") (R "c1")
+  , .cmpi64 (R "dm_ndc0") .eq (R "dm_ndc0_64") (R "c1")
+  , .cmpi64 (R "dm_tb0") .eq (R rArgTB) (R "c0")
+  , .cmpi64 (R "dm_tceq") .eq (R rArgTC) (R "dm_dcwa")
+  , .andi1 (R "dm_lca") (R "dm_tb0") (R "dm_tceq")
+  , .cmpi64 (R "dm_tb1") .eq (R rArgTB) (R "c1")
+  , .andi1 (R "dm_lcb") (R "dm_tb1") (R "dm_nb_eq")
+  , .andi1 (R "dm_lc1") (R "dm_dc0") (R "dm_lca")
+  , .andi1 (R "dm_lc2") (R "dm_ndc0") (R "dm_lcb")
+  , .ori1 (R "dm_lc_s") (R "dm_lc1") (R "dm_lc2")
+  , .andi1 (R "dm_ho2a") (R "dm_att2") (R "dm_na_eq")
+  , .andi1 (R "dm_ho_lam") (R "dm_ho2a") (R "dm_lc_s")
+  , .ori1 (R "dm_ho_ok") (R "dm_ho_nref") (R "dm_ho_lam")
+  -- Neutral/atomic domain case (inline nodeShallowEq(rDomId, rArgTA)):
+  , .andi1 (R "dm_n_w0") (R "dm_dwt0") (R "dm_awt0")
+  , .cmpi64 (R "dm_n_waeq") .eq (R "dm_dwa") (R "dm_awa")
+  , .andi1 (R "dm_n_weq") (R "dm_n_w0") (R "dm_n_waeq")
+  , .cmpi64 (R "dm_n_dtg2") .eq (R "dm_dtag") (R "c2")
+  , .cmpi64 (R "dm_n_atg2") .eq (R "dm_atag") (R "c2")
+  , .cmpi64 (R "dm_n_aeq") .eq (R "dm_da") (R "dm_aa")
+  , .andi1 (R "dm_n_c2") (R "dm_n_dtg2") (R "dm_n_atg2")
+  , .andi1 (R "dm_n_ceq") (R "dm_n_c2") (R "dm_n_aeq")
+  , .ori1 (R "dm_n_wc") (R "dm_n_weq") (R "dm_n_ceq")
+  , .ori1 (R "dm_n5_eq") (R "dm_ho_ref") (R "dm_n_wc")
+  , .andi1 (R "dm_neu_ok") (R "dm_att1") (R "dm_n5_eq")
+  -- Combine via pure i1 gates:
+  , .andi1 (R "dm_ns1") (R "dm_dp5") (R "dm_ho_ok")
+  , .andi1 (R "dm_ns2") (R "dm_ndp5") (R "dm_neu_ok")
+  , .ori1 (R "dm_non_sort") (R "dm_ns1") (R "dm_ns2")
+  , .andi1 (R "dm_f1") (R "dm_dwt0") (R "dm_sort_ok")
+  , .andi1 (R "dm_f2") (R "dm_ndwt0") (R "dm_non_sort")
+  , .ori1 (R "dm_ok") (R "dm_f1") (R "dm_f2")
+  ]
+
 /-- Single loop-body step ops for `ExprArena`, parameterized by byte reader (0 axioms). -/
 def lowerExprArenaStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
           [ readByteOp (R "op32")
@@ -459,6 +572,7 @@ def lowerExprArenaStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
           , .bufLoad (R "b_tt") (R "t_tag") (R "rb") 257 "b_tt"
           , .bufLoad (R "b_ta") (R "t_a") (R "rb") 257 "b_ta"
           , .bufLoad (R "b_tb") (R "t_b") (R "rb") 257 "b_tb"
+          , .bufLoad (R "b_tc") (R "t_c") (R "rb") 257 "b_tc"
           , .bufLoad (R "b_wt") (R "w_tag") (R "rb") 257 "b_wt"
           , .bufLoad (R "b_wa") (R "w_a") (R "rb") 257 "b_wa"
           , .bufLoad (R "c_tag") (R "n_tag") (R "rc") 257 "c_tag"
@@ -498,7 +612,7 @@ def lowerExprArenaStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
           , .cmpi64 (R "c_dom_ok") .eq (R "c_sc_dom") (R "na")
           , .andi1 (R "c_child_ok") (R "c_par_ok") (R "c_dom_ok")
           , .ori1 (R "c_body_ok") (R "c_sc0") (R "c_child_ok")
-          -- BVar lookup: ctx[csp - 1 - na] + typeSummaryOfNode
+          -- BVar lookup: ctx[csp - 1 - na] + typeOfTypeNode
           , .cmpi64 (R "na_lt_csp") .ult (R "na") (R "csp")
           , .subi64 (R "csp_m1") (R "csp") (R "c1")
           , .subi64 (R "ctx_pos") (R "csp_m1") (R "na")
@@ -508,28 +622,14 @@ def lowerExprArenaStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
           , .andi1 (R "bv_in_bounds") (R "na_lt_csp") (R "bv_lt_nid")
           , .selectI64 (R "rbv") (R "bv_in_bounds") (R "bv_tyN") (R "c256")
           , .bufLoad (R "bv_val") (R "n_val") (R "rbv") 257 "bv_val"
-          , .bufLoad (R "bv_tag") (R "n_tag") (R "rbv") 257 "bv_tag"
-          , .bufLoad (R "bv_a") (R "n_a") (R "rbv") 257 "bv_a"
-          , .bufLoad (R "bv_b") (R "n_b") (R "rbv") 257 "bv_b"
-          , .bufLoad (R "bv_c") (R "n_c") (R "rbv") 257 "bv_c"
           , .bufLoad (R "bv_wt") (R "w_tag") (R "rbv") 257 "bv_wt"
           , .bufLoad (R "bv_wa") (R "w_a") (R "rbv") 257 "bv_wa"
-          , .cmpi64 (R "bvb_lt_nid") .ult (R "bv_b") (R "nid")
-          , .selectI64 (R "rbv_cod") (R "bvb_lt_nid") (R "bv_b") (R "c256")
-          , .bufLoad (R "bv_cod_tag") (R "n_tag") (R "rbv_cod") 257 "bv_cod_tag"
-          , .bufLoad (R "bv_cod_a") (R "n_a") (R "rbv_cod") 257 "bv_cod_a"
           , .cmpi64 (R "bv_wt0") .eq (R "bv_wt") (R "c0")
-          , .cmpi64 (R "bv_is_pi") .eq (R "bv_tag") (R "c5")
-          , .selectI64 (R "bv_tt_pi") (R "bv_is_pi") (R "c5") (R "bv_tag")
-          , .selectI64 (R "bv_tt") (R "bv_wt0") (R "c0") (R "bv_tt_pi")
-          , .selectI64 (R "bv_ta") (R "bv_wt0") (R "bv_wa") (R "bv_a")
-          , .selectI64 (R "bv_tb_pi") (R "bv_is_pi") (R "bv_cod_tag") (R "bv_b")
-          , .selectI64 (R "bv_tb") (R "bv_wt0") (R "c0") (R "bv_tb_pi")
-          , .selectI64 (R "bv_tc_pi") (R "bv_is_pi") (R "bv_cod_a") (R "bv_c")
-          , .selectI64 (R "bv_tc") (R "bv_wt0") (R "c0") (R "bv_tc_pi")
+          , .selectI64 (R "bv_tt") (R "bv_wt0") (R "c0") (R "c1")
+          , .selectI64 (R "bv_ta") (R "bv_wt0") (R "bv_wa") (R "bv_tyN")
           , .cmpi64 (R "bv_n_ok") .ugt (R "bv_val") (R "c0")
           , .andi1 (R "t1_valid") (R "bv_in_bounds") (R "bv_n_ok")
-          -- Const lookup: const_ty[na] + typeSummaryOfNode
+          -- Const lookup: const_ty[na] + typeOfTypeNode
           , .cmpi64 (R "na_lt_ncst") .ult (R "na") (R "nconst")
           , .cmpi64 (R "na_lt_64") .ult (R "na") (R "c64")
           , .andi1 (R "cst_idx_ok") (R "na_lt_ncst") (R "na_lt_64")
@@ -539,54 +639,86 @@ def lowerExprArenaStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
           , .andi1 (R "cs_in_bounds") (R "cst_idx_ok") (R "cs_lt_nid")
           , .selectI64 (R "rcs") (R "cs_in_bounds") (R "cs_tyId") (R "c256")
           , .bufLoad (R "cs_val") (R "n_val") (R "rcs") 257 "cs_val"
-          , .bufLoad (R "cs_tag") (R "n_tag") (R "rcs") 257 "cs_tag"
-          , .bufLoad (R "cs_a") (R "n_a") (R "rcs") 257 "cs_a"
-          , .bufLoad (R "cs_b") (R "n_b") (R "rcs") 257 "cs_b"
-          , .bufLoad (R "cs_c") (R "n_c") (R "rcs") 257 "cs_c"
           , .bufLoad (R "cs_wt") (R "w_tag") (R "rcs") 257 "cs_wt"
           , .bufLoad (R "cs_wa") (R "w_a") (R "rcs") 257 "cs_wa"
-          , .cmpi64 (R "csb_lt_nid") .ult (R "cs_b") (R "nid")
-          , .selectI64 (R "rcs_cod") (R "csb_lt_nid") (R "cs_b") (R "c256")
-          , .bufLoad (R "cs_cod_tag") (R "n_tag") (R "rcs_cod") 257 "cs_cod_tag"
-          , .bufLoad (R "cs_cod_a") (R "n_a") (R "rcs_cod") 257 "cs_cod_a"
           , .cmpi64 (R "cs_wt0") .eq (R "cs_wt") (R "c0")
-          , .cmpi64 (R "cs_is_pi") .eq (R "cs_tag") (R "c5")
-          , .selectI64 (R "cs_tt_pi") (R "cs_is_pi") (R "c5") (R "cs_tag")
-          , .selectI64 (R "cs_tt") (R "cs_wt0") (R "c0") (R "cs_tt_pi")
-          , .selectI64 (R "cs_ta") (R "cs_wt0") (R "cs_wa") (R "cs_a")
-          , .selectI64 (R "cs_tb_pi") (R "cs_is_pi") (R "cs_cod_tag") (R "cs_b")
-          , .selectI64 (R "cs_tb") (R "cs_wt0") (R "c0") (R "cs_tb_pi")
-          , .selectI64 (R "cs_tc_pi") (R "cs_is_pi") (R "cs_cod_a") (R "cs_c")
-          , .selectI64 (R "cs_tc") (R "cs_wt0") (R "c0") (R "cs_tc_pi")
+          , .selectI64 (R "cs_tt") (R "cs_wt0") (R "c0") (R "c1")
+          , .selectI64 (R "cs_ta") (R "cs_wt0") (R "cs_wa") (R "cs_tyId")
           , .cmpi64 (R "cs_n_ok") .ugt (R "cs_val") (R "c0")
           , .andi1 (R "t2_valid") (R "cs_in_bounds") (R "cs_n_ok")
-          -- App domain (WHNF-aware) & beta-body lookup
+          -- App validity: NodeRef(ForallE) or LamPi, canonical domMatchesType, BVar 0 subst, closed codomain
           , .cmpi64 (R "ata_lt_nid") .ult (R "a_ta") (R "nid")
-          , .selectI64 (R "rdom") (R "ata_lt_nid") (R "a_ta") (R "c256")
-          , .bufLoad (R "dom_tag") (R "n_tag") (R "rdom") 257 "dom_tag"
-          , .bufLoad (R "dom_a") (R "n_a") (R "rdom") 257 "dom_a"
-          , .bufLoad (R "dom_b") (R "n_b") (R "rdom") 257 "dom_b"
-          , .bufLoad (R "dom_wt") (R "w_tag") (R "rdom") 257 "dom_wt"
-          , .bufLoad (R "dom_wa") (R "w_a") (R "rdom") 257 "dom_wa"
-          , .cmpi64 (R "fn_is_pi") .eq (R "a_tt") (R "c5")
-          , .cmpi64 (R "dm_t") .eq (R "dom_tag") (R "b_tt")
-          , .cmpi64 (R "dm_a") .eq (R "dom_a") (R "b_ta")
-          , .cmpi64 (R "dm_b") .eq (R "dom_b") (R "b_tb")
-          , .andi1 (R "dm_ta") (R "dm_t") (R "dm_a")
-          , .andi1 (R "dm_struct") (R "dm_ta") (R "dm_b")
-          , .cmpi64 (R "dom_wt0") .eq (R "dom_wt") (R "c0")
-          , .cmpi64 (R "arg_tt0") .eq (R "b_tt") (R "c0")
-          , .cmpi64 (R "dom_wa_eq") .eq (R "dom_wa") (R "b_ta")
-          , .andi1 (R "dm_w0") (R "dom_wt0") (R "arg_tt0")
-          , .andi1 (R "dm_whnf") (R "dm_w0") (R "dom_wa_eq")
-          , .ori1 (R "dm_ok") (R "dm_struct") (R "dm_whnf")
+          , .selectI64 (R "r_api") (R "ata_lt_nid") (R "a_ta") (R "c256")
+          , .bufLoad (R "api_tag") (R "n_tag") (R "r_api") 257 "api_tag"
+          , .bufLoad (R "api_a") (R "n_a") (R "r_api") 257 "api_a"
+          , .bufLoad (R "api_b") (R "n_b") (R "r_api") 257 "api_b"
+          , .cmpi64 (R "a_tt_is1") .eq (R "a_tt") (R "c1")
+          , .cmpi64 (R "a_tt_is2") .eq (R "a_tt") (R "c2")
+          , .selectI64 (R "app_dom_id") (R "a_tt_is1") (R "api_a") (R "a_ta")
+          , .selectI64 (R "dm_dom_id") (R "is_t6") (R "na") (R "app_dom_id")
+          ]
+          ++ emitDomMatchesOps "dm_dom_id" "b_tt" "b_ta" "b_tb" "b_tc"
+          ++
+          [ .selectI64 (R "app_cod_id_raw") (R "a_tt_is1") (R "api_b") (R "a_tc")
+          , .cmpi64 (R "app_cid_lt") .ult (R "app_cod_id_raw") (R "nid")
+          , .selectI64 (R "r_acod") (R "app_cid_lt") (R "app_cod_id_raw") (R "c256")
+          , .bufLoad (R "acod_tag") (R "n_tag") (R "r_acod") 257 "acod_tag"
+          , .bufLoad (R "acod_a") (R "n_a") (R "r_acod") 257 "acod_a"
+          , .bufLoad (R "acod_val") (R "n_val") (R "r_acod") 257 "acod_val"
+          , .bufLoad (R "acod_sc") (R "n_sc") (R "r_acod") 257 "acod_sc"
+          , .bufLoad (R "acod_tt") (R "t_tag") (R "r_acod") 257 "acod_tt"
+          , .bufLoad (R "acod_ta") (R "t_a") (R "r_acod") 257 "acod_ta"
+          , .bufLoad (R "acod_tb") (R "t_b") (R "r_acod") 257 "acod_tb"
+          , .bufLoad (R "acod_tc") (R "t_c") (R "r_acod") 257 "acod_tc"
+          , .bufLoad (R "acod_wt") (R "w_tag") (R "r_acod") 257 "acod_wt"
+          , .bufLoad (R "acod_wa") (R "w_a") (R "r_acod") 257 "acod_wa"
+          , .cmpi64 (R "acod_is_bv") .eq (R "acod_tag") (R "c1")
+          , .cmpi64 (R "acod_a0") .eq (R "acod_a") (R "c0")
+          , .andi1 (R "acod_bv0") (R "acod_is_bv") (R "acod_a0")
+          , .cmpi64 (R "acod_wt0") .eq (R "acod_wt") (R "c0")
+          , .cmpi64 (R "acod_sc0") .eq (R "acod_sc") (R "c0")
+          , .cmpi64 (R "b_wt0") .eq (R "b_wt") (R "c0")
+          , .selectI64 (R "sub_tt") (R "b_wt0") (R "c0") (R "c1")
+          , .selectI64 (R "sub_ta") (R "b_wt0") (R "b_wa") (R "nb")
+          , .selectI64 (R "ncod_tt_w") (R "acod_wt0") (R "c0") (R "c1")
+          , .selectI64 (R "ncod_ta_w") (R "acod_wt0") (R "acod_wa") (R "app_cod_id_raw")
+          , .selectI64 (R "ncod_tt") (R "acod_bv0") (R "sub_tt") (R "ncod_tt_w")
+          , .selectI64 (R "ncod_ta") (R "acod_bv0") (R "sub_ta") (R "ncod_ta_w")
+          , .ori1 (R "ncod_ok_nbv") (R "acod_wt0") (R "acod_sc0")
+          , .ori1 (R "ncod_ok") (R "acod_bv0") (R "ncod_ok_nbv")
+          , .cmpi64 (R "atb_is0") .eq (R "a_tb") (R "c0")
+          , .cmpi64 (R "atb_is1") .eq (R "a_tb") (R "c1")
+          , .cmpi64 (R "atb_is2") .eq (R "a_tb") (R "c2")
+          , .cmpi64 (R "acod_val_pos") .ugt (R "acod_val") (R "c0")
+          , .cmpi64 (R "acod_tt_is2") .eq (R "acod_tt") (R "c2")
+          , .andi1 (R "lam2_ok") (R "acod_val_pos") (R "acod_tt_is2")
+          , .andi1 (R "lcod_v1") (R "atb_is1") (R "ncod_ok")
+          , .andi1 (R "lcod_v2") (R "atb_is2") (R "lam2_ok")
+          , .ori1 (R "lcod_v01") (R "atb_is0") (R "lcod_v1")
+          , .ori1 (R "lcod_valid") (R "lcod_v01") (R "lcod_v2")
+          , .cmpi64 (R "api_is5") .eq (R "api_tag") (R "c5")
+          , .andi1 (R "c1_pi_ok") (R "a_tt_is1") (R "api_is5")
+          , .andi1 (R "c1_ok") (R "c1_pi_ok") (R "ncod_ok")
+          , .andi1 (R "c2_ok") (R "a_tt_is2") (R "lcod_valid")
+          , .ori1 (R "app_ty_ok") (R "c1_ok") (R "c2_ok")
           , .andi1 (R "ab_lt") (R "a_lt_nid") (R "b_lt_nid")
           , .andi1 (R "ab_ok") (R "a_ok") (R "b_ok")
           , .andi1 (R "ab_sc") (R "a_sc_ok") (R "b_sc_ok")
           , .andi1 (R "app_ok1") (R "ab_lt") (R "ab_ok")
           , .andi1 (R "app_ok1s") (R "app_ok1") (R "ab_sc")
-          , .andi1 (R "app_ok2") (R "fn_is_pi") (R "dm_ok")
+          , .andi1 (R "app_ok2") (R "app_ty_ok") (R "dm_ok")
           , .andi1 (R "t3_valid") (R "app_ok1s") (R "app_ok2")
+          -- App result canonical type
+          , .selectI64 (R "l2_tt") (R "atb_is2") (R "c2") (R "ncod_tt")
+          , .selectI64 (R "l_tt") (R "atb_is0") (R "c0") (R "l2_tt")
+          , .selectI64 (R "t3_tt") (R "a_tt_is1") (R "ncod_tt") (R "l_tt")
+          , .selectI64 (R "l2_ta") (R "atb_is2") (R "acod_ta") (R "ncod_ta")
+          , .selectI64 (R "l_ta") (R "atb_is0") (R "a_tc") (R "l2_ta")
+          , .selectI64 (R "t3_ta") (R "a_tt_is1") (R "ncod_ta") (R "l_ta")
+          , .selectI64 (R "t3_tb") (R "a_tt_is2") (R "acod_tb") (R "c0")
+          , .selectI64 (R "t3_tc") (R "a_tt_is2") (R "acod_tc") (R "c0")
+          , .selectI64 (R "t3_tb_fin") (R "atb_is2") (R "t3_tb") (R "c0")
+          , .selectI64 (R "t3_tc_fin") (R "atb_is2") (R "t3_tc") (R "c0")
           , .cmpi64 (R "ab_lt_nid") .ult (R "a_b") (R "nid")
           , .selectI64 (R "rfnb") (R "ab_lt_nid") (R "a_b") (R "c256")
           , .bufLoad (R "fnb_tag") (R "n_tag") (R "rfnb") 257 "fnb_tag"
@@ -601,33 +733,55 @@ def lowerExprArenaStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
           , .selectI64 (R "beta_wa") (R "fnb_bv0") (R "b_wa") (R "fnb_wa")
           , .selectI64 (R "t3_wt") (R "fn_is_lam") (R "beta_wt") (R "c3")
           , .selectI64 (R "t3_wa") (R "fn_is_lam") (R "beta_wa") (R "na")
-          -- Lam validity (domain accessible + body scope valid)
+          -- Lam validity (domain Sort-typed & accessible, body scope valid)
           , .cmpi64 (R "a_is_sort") .eq (R "a_tt") (R "c0")
           , .andi1 (R "lam_ok1") (R "app_ok1") (R "a_is_sort")
           , .andi1 (R "lam_ok2") (R "a_sc_ok") (R "b_body_ok")
           , .andi1 (R "t4_valid") (R "lam_ok1") (R "lam_ok2")
+          , .cmpi64 (R "b_tt_is2") .eq (R "b_tt") (R "c2")
+          , .selectI64 (R "lam_tc") (R "b_tt_is2") (R "nb") (R "b_ta")
           -- ForallE validity + imax
           , .cmpi64 (R "b_is_sort") .eq (R "b_tt") (R "c0")
           , .andi1 (R "t5_valid") (R "t4_valid") (R "b_is_sort")
           , .callI64 (R "pi_imax") "tlean_level_imax" [R "a_ta", R "b_ta"]
-          -- LetE validity (domain/val accessible + WHNF-aware type match + body scope valid)
+          -- LetE validity (domain Sort-typed, shared dm_ok, BVar 0 subst, closed body type)
           , .andi1 (R "abc_lt") (R "ab_lt") (R "c_lt_nid")
           , .andi1 (R "abc_ok") (R "ab_ok") (R "c_ok")
           , .andi1 (R "let_ok1") (R "abc_lt") (R "abc_ok")
-          , .cmpi64 (R "lv_t") .eq (R "a_tag") (R "b_tt")
-          , .cmpi64 (R "lv_a") .eq (R "a_a") (R "b_ta")
-          , .cmpi64 (R "lv_b") .eq (R "a_b") (R "b_tb")
-          , .andi1 (R "lv_ta") (R "lv_t") (R "lv_a")
-          , .andi1 (R "lv_struct") (R "lv_ta") (R "lv_b")
-          , .cmpi64 (R "a_wt0") .eq (R "a_wt") (R "c0")
-          , .cmpi64 (R "a_wa_eq") .eq (R "a_wa") (R "b_ta")
-          , .andi1 (R "lv_w0") (R "a_wt0") (R "arg_tt0")
-          , .andi1 (R "lv_whnf") (R "lv_w0") (R "a_wa_eq")
-          , .ori1 (R "lv_ok") (R "lv_struct") (R "lv_whnf")
+          , .cmpi64 (R "c_tt_is0") .eq (R "c_tt") (R "c0")
+          , .cmpi64 (R "c_tt_is1") .eq (R "c_tt") (R "c1")
+          , .cmpi64 (R "c_tt_is2") .eq (R "c_tt") (R "c2")
+          , .cmpi64 (R "c_ta_lt") .ult (R "c_ta") (R "nid")
+          , .selectI64 (R "r_cbt") (R "c_ta_lt") (R "c_ta") (R "c256")
+          , .bufLoad (R "cbt_tag") (R "n_tag") (R "r_cbt") 257 "cbt_tag"
+          , .bufLoad (R "cbt_a") (R "n_a") (R "r_cbt") 257 "cbt_a"
+          , .bufLoad (R "cbt_sc") (R "n_sc") (R "r_cbt") 257 "cbt_sc"
+          , .bufLoad (R "cbt_wt") (R "w_tag") (R "r_cbt") 257 "cbt_wt"
+          , .bufLoad (R "cbt_wa") (R "w_a") (R "r_cbt") 257 "cbt_wa"
+          , .cmpi64 (R "cbt_is_bv") .eq (R "cbt_tag") (R "c1")
+          , .cmpi64 (R "cbt_a0") .eq (R "cbt_a") (R "c0")
+          , .andi1 (R "cbt_bv0") (R "cbt_is_bv") (R "cbt_a0")
+          , .cmpi64 (R "cbt_wt0") .eq (R "cbt_wt") (R "c0")
+          , .cmpi64 (R "cbt_sc0") .eq (R "cbt_sc") (R "c0")
+          , .selectI64 (R "let_t1_tt_w") (R "cbt_wt0") (R "c0") (R "c1")
+          , .selectI64 (R "let_t1_ta_w") (R "cbt_wt0") (R "cbt_wa") (R "c_ta")
+          , .selectI64 (R "let_t1_tt") (R "cbt_bv0") (R "sub_tt") (R "let_t1_tt_w")
+          , .selectI64 (R "let_t1_ta") (R "cbt_bv0") (R "sub_ta") (R "let_t1_ta_w")
+          , .ori1 (R "let_t1_ok_nbv") (R "cbt_wt0") (R "cbt_sc0")
+          , .ori1 (R "let_t1_ok") (R "cbt_bv0") (R "let_t1_ok_nbv")
+          , .andi1 (R "let_t2_ok") (R "c_tt_is2") (R "c_sc0")
+          , .andi1 (R "let_c1") (R "c_tt_is1") (R "let_t1_ok")
+          , .ori1 (R "let_c01") (R "c_tt_is0") (R "let_c1")
+          , .ori1 (R "let_c_ok") (R "let_c01") (R "let_t2_ok")
           , .andi1 (R "let_sc_ok") (R "ab_sc") (R "c_body_ok")
-          , .andi1 (R "let_ok2") (R "a_is_sort") (R "lv_ok")
+          , .andi1 (R "let_ok2") (R "a_is_sort") (R "dm_ok")
           , .andi1 (R "let_ok12") (R "let_ok1") (R "let_ok2")
-          , .andi1 (R "t6_valid") (R "let_ok12") (R "let_sc_ok")
+          , .andi1 (R "let_ok123") (R "let_ok12") (R "let_sc_ok")
+          , .andi1 (R "t6_valid") (R "let_ok123") (R "let_c_ok")
+          , .selectI64 (R "t6_tt") (R "c_tt_is1") (R "let_t1_tt") (R "c_tt")
+          , .selectI64 (R "t6_ta") (R "c_tt_is1") (R "let_t1_ta") (R "c_ta")
+          , .selectI64 (R "t6_tb") (R "c_tt_is2") (R "c_tb") (R "c0")
+          , .selectI64 (R "t6_tc") (R "c_tt_is2") (R "c_tc") (R "c0")
           , .cmpi64 (R "c_is_bv") .eq (R "c_tag") (R "c1")
           , .cmpi64 (R "c_is_0") .eq (R "c_a") (R "c0")
           , .andi1 (R "c_bv0") (R "c_is_bv") (R "c_is_0")
@@ -648,34 +802,34 @@ def lowerExprArenaStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
           , .ori1 (R "v01234") (R "v012") (R "v34")
           , .ori1 (R "node_valid_i1") (R "v01234") (R "v56")
           , .selectI64 (R "node_valid") (R "node_valid_i1") (R "c1") (R "c0")
-          -- res_tt
+          -- res_tt (tyKind)
           , .selectI64 (R "tt_1") (R "is_t1") (R "bv_tt") (R "c0")
           , .selectI64 (R "tt_2") (R "is_t2") (R "cs_tt") (R "tt_1")
-          , .selectI64 (R "tt_3") (R "is_t3") (R "a_tb") (R "tt_2")
-          , .selectI64 (R "tt_4") (R "is_t4") (R "c5") (R "tt_3")
+          , .selectI64 (R "tt_3") (R "is_t3") (R "t3_tt") (R "tt_2")
+          , .selectI64 (R "tt_4") (R "is_t4") (R "c2") (R "tt_3")
           , .selectI64 (R "tt_5") (R "is_t5") (R "c0") (R "tt_4")
-          , .selectI64 (R "raw_tt") (R "is_t6") (R "c_tt") (R "tt_5")
+          , .selectI64 (R "raw_tt") (R "is_t6") (R "t6_tt") (R "tt_5")
           , .selectI64 (R "res_tt") (R "node_valid_i1") (R "raw_tt") (R "c0")
-          -- res_ta
+          -- res_ta (tyVal)
           , .selectI64 (R "ta_0") (R "is_t0") (R "sort_succ") (R "c0")
           , .selectI64 (R "ta_1") (R "is_t1") (R "bv_ta") (R "ta_0")
           , .selectI64 (R "ta_2") (R "is_t2") (R "cs_ta") (R "ta_1")
-          , .selectI64 (R "ta_3") (R "is_t3") (R "a_tc") (R "ta_2")
+          , .selectI64 (R "ta_3") (R "is_t3") (R "t3_ta") (R "ta_2")
           , .selectI64 (R "ta_4") (R "is_t4") (R "na") (R "ta_3")
           , .selectI64 (R "ta_5") (R "is_t5") (R "pi_imax") (R "ta_4")
-          , .selectI64 (R "raw_ta") (R "is_t6") (R "c_ta") (R "ta_5")
+          , .selectI64 (R "raw_ta") (R "is_t6") (R "t6_ta") (R "ta_5")
           , .selectI64 (R "res_ta") (R "node_valid_i1") (R "raw_ta") (R "c0")
-          -- res_tb
-          , .selectI64 (R "tb_1") (R "is_t1") (R "bv_tb") (R "c0")
-          , .selectI64 (R "tb_2") (R "is_t2") (R "cs_tb") (R "tb_1")
-          , .selectI64 (R "tb_4") (R "is_t4") (R "b_tt") (R "tb_2")
-          , .selectI64 (R "raw_tb") (R "is_t6") (R "c_tb") (R "tb_4")
+          -- res_tb (tyCodKind)
+          , .selectI64 (R "tb_3") (R "is_t3") (R "t3_tb_fin") (R "c0")
+          , .selectI64 (R "tb_4") (R "is_t4") (R "b_tt") (R "tb_3")
+          , .selectI64 (R "tb_5") (R "is_t5") (R "c0") (R "tb_4")
+          , .selectI64 (R "raw_tb") (R "is_t6") (R "t6_tb") (R "tb_5")
           , .selectI64 (R "res_tb") (R "node_valid_i1") (R "raw_tb") (R "c0")
-          -- res_tc
-          , .selectI64 (R "tc_1") (R "is_t1") (R "bv_tc") (R "c0")
-          , .selectI64 (R "tc_2") (R "is_t2") (R "cs_tc") (R "tc_1")
-          , .selectI64 (R "tc_4") (R "is_t4") (R "b_ta") (R "tc_2")
-          , .selectI64 (R "raw_tc") (R "is_t6") (R "c_tc") (R "tc_4")
+          -- res_tc (tyCodVal)
+          , .selectI64 (R "tc_3") (R "is_t3") (R "t3_tc_fin") (R "c0")
+          , .selectI64 (R "tc_4") (R "is_t4") (R "lam_tc") (R "tc_3")
+          , .selectI64 (R "tc_5") (R "is_t5") (R "c0") (R "tc_4")
+          , .selectI64 (R "raw_tc") (R "is_t6") (R "t6_tc") (R "tc_5")
           , .selectI64 (R "res_tc") (R "node_valid_i1") (R "raw_tc") (R "c0")
           -- res_wt & res_wa
           , .selectI64 (R "wt_0") (R "is_t0") (R "c0") (R "c1")
@@ -728,9 +882,34 @@ def lowerExprArenaStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
           , .selectI64 (R "p5_bad64") (R "p5_ok") (R "c0") (R "c1")
           , .cmpi64 (R "p5_bad") .eq (R "p5_bad64") (R "c1")
           , .andi1 (R "err_op5") (R "is_op5") (R "p5_bad")
-          , .cmpi64 (R "t_eq_t") .eq (R "aop_tt") (R "b")
-          , .cmpi64 (R "t_eq_a") .eq (R "aop_ta") (R "c")
-          , .andi1 (R "p6_ok2") (R "t_eq_t") (R "t_eq_a")
+          , .cmpi64 (R "aop_ta_lt") .ult (R "aop_ta") (R "nid")
+          , .selectI64 (R "r_aop_tn") (R "aop_ta_lt") (R "aop_ta") (R "c256")
+          , .bufLoad (R "aop_tn_tag") (R "n_tag") (R "r_aop_tn") 257 "aop_tn_tag"
+          , .bufLoad (R "aop_tn_a") (R "n_a") (R "r_aop_tn") 257 "aop_tn_a"
+          , .cmpi64 (R "b_is_0") .eq (R "b") (R "c0")
+          , .cmpi64 (R "b_is_5") .eq (R "b") (R "c5")
+          , .cmpi64 (R "aop_tt_is0") .eq (R "aop_tt") (R "c0")
+          , .cmpi64 (R "aop_tt_is1") .eq (R "aop_tt") (R "c1")
+          , .cmpi64 (R "aop_tt_is2") .eq (R "aop_tt") (R "c2")
+          , .cmpi64 (R "aop_ta_eq_c") .eq (R "aop_ta") (R "c")
+          , .andi1 (R "p6_sort_ok") (R "aop_tt_is0") (R "aop_ta_eq_c")
+          , .cmpi64 (R "aop_tn_is5") .eq (R "aop_tn_tag") (R "c5")
+          , .cmpi64 (R "aop_tn_aeqc") .eq (R "aop_tn_a") (R "c")
+          , .andi1 (R "p6_pi_n1") (R "aop_tt_is1") (R "aop_tn_is5")
+          , .andi1 (R "p6_pi_n") (R "p6_pi_n1") (R "aop_tn_aeqc")
+          , .andi1 (R "p6_pi_l") (R "aop_tt_is2") (R "aop_ta_eq_c")
+          , .ori1 (R "p6_pi_ok") (R "p6_pi_n") (R "p6_pi_l")
+          , .cmpi64 (R "aop_tn_eqb") .eq (R "aop_tn_tag") (R "b")
+          , .andi1 (R "p6_g1") (R "aop_tt_is1") (R "aop_tn_eqb")
+          , .andi1 (R "p6_gen_ok") (R "p6_g1") (R "aop_tn_aeqc")
+          , .ori1 (R "b_0or5") (R "b_is_0") (R "b_is_5")
+          , .selectI64 (R "b_n05_64") (R "b_0or5") (R "c0") (R "c1")
+          , .cmpi64 (R "b_not05") .eq (R "b_n05_64") (R "c1")
+          , .andi1 (R "p6_b0") (R "b_is_0") (R "p6_sort_ok")
+          , .andi1 (R "p6_b5") (R "b_is_5") (R "p6_pi_ok")
+          , .andi1 (R "p6_bg") (R "b_not05") (R "p6_gen_ok")
+          , .ori1 (R "p6_b05") (R "p6_b0") (R "p6_b5")
+          , .ori1 (R "p6_ok2") (R "p6_b05") (R "p6_bg")
           , .andi1 (R "p6_ok") (R "p5_ok1") (R "p6_ok2")
           , .selectI64 (R "p6_bad64") (R "p6_ok") (R "c0") (R "c1")
           , .cmpi64 (R "p6_bad") .eq (R "p6_bad64") (R "c1")

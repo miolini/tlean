@@ -60,5 +60,10 @@ def main (_args : List String) : IO UInt32 := do
   writeArenaFile "generated/tests/arena_const_app.tebc" Titanium.Kernel.ExprArena.progArenaConstApp 0
   writeArenaFile "generated/tests/arena_reject_binder_forge.tebc" Titanium.Kernel.ExprArena.progArenaRejectBinderForge 1
   writeArenaFile "generated/tests/arena_reject_escaped_bvar.tebc" Titanium.Kernel.ExprArena.progArenaRejectEscapedBVar 1
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 11 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  writeArenaFile "generated/tests/arena_curried_const.tebc" Titanium.Kernel.ExprArena.progArenaCurriedConst 0
+  writeArenaFile "generated/tests/arena_reject_curried_forge.tebc" Titanium.Kernel.ExprArena.progArenaRejectCurriedForge 1
+  writeArenaFile "generated/tests/arena_higher_order.tebc" Titanium.Kernel.ExprArena.progArenaHigherOrder 0
+  writeArenaFile "generated/tests/arena_reject_higher_order_mismatch.tebc" Titanium.Kernel.ExprArena.progArenaRejectHigherOrderMismatch 1
+  writeArenaFile "generated/tests/arena_dep_app.tebc" Titanium.Kernel.ExprArena.progArenaDepApp 0
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 16 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0

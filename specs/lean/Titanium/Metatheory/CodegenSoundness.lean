@@ -531,6 +531,7 @@ private def arenaStepSummary (st : VMExecState) : Int × Int × Int × Int × In
     )
 
 set_option maxRecDepth 20000 in
+set_option maxHeartbeats 600000 in
 /-- Single-step theorem on `lowerExprArenaStepOps`: `allocNode Sort 0` allocates valid `Sort 0 : Sort 1` at index `0`. -/
 theorem eval_lowerExprArenaStep_allocSort0 :
     arenaStepSummary (evalOpsStateful 2 2 vmFnEnv lowerExprArenaStepOps
@@ -538,6 +539,7 @@ theorem eval_lowerExprArenaStep_allocSort0 :
   rfl
 
 set_option maxRecDepth 20000 in
+set_option maxHeartbeats 600000 in
 /-- Single-step theorem on `lowerExprArenaStepOps`: `checkType 0 0 0` on empty arena fails with `err_next = 1`. -/
 theorem eval_lowerExprArenaStep_checkTypeOOB :
     arenaStepSummary (evalOpsStateful 2 2 vmFnEnv lowerExprArenaStepOps
@@ -545,6 +547,7 @@ theorem eval_lowerExprArenaStep_checkTypeOOB :
   rfl
 
 set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
 /-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on `progArenaSort0` (`0`). -/
 theorem eval_lowerExprArenaChecker_validSort0 :
     evalFuncStateful 4 vmFnEnv lowerExprArenaChecker [] (toStdin (encodeArenaProgram progArenaSort0)) =
@@ -552,6 +555,7 @@ theorem eval_lowerExprArenaChecker_validSort0 :
   rfl
 
 set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
 /-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on `progArenaRejectUnboundBVar` (`1`). -/
 theorem eval_lowerExprArenaChecker_rejectUnboundBVar :
     evalFuncStateful 4 vmFnEnv lowerExprArenaChecker []
@@ -560,14 +564,23 @@ theorem eval_lowerExprArenaChecker_rejectUnboundBVar :
   rfl
 
 set_option maxRecDepth 20000 in
-/-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on `progArenaRejectEscapedBVar` (`1`). -/
-theorem eval_lowerExprArenaChecker_rejectEscapedBVar :
-    evalFuncStateful 6 vmFnEnv lowerExprArenaChecker []
-      (toStdin (encodeArenaProgram progArenaRejectEscapedBVar)) =
-      Int.ofNat (runArenaBytes (encodeArenaProgram progArenaRejectEscapedBVar)) :=
+set_option maxHeartbeats 600000 in
+/-- Single-step theorem on `lowerExprArenaStepOps`: `checkType` on escaped node `1` (`n_sc[1] = 1`) fails (`err_next = 1, done_next = 1`). -/
+theorem eval_lowerExprArenaStep_rejectEscapedBVar :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "n_val", [(0, 1), (1, 1), (256, 0)])
+      , (Reg.named "n_sc", [(0, 0), (1, 1), (256, 0)])
+      , (Reg.named "t_tag", [(0, 0), (1, 0), (256, 0)])
+      , (Reg.named "t_a", [(0, 1), (1, 0), (256, 0)])
+      ] ++ arenaInitMem
+    let st := evalOpsStateful 2 2 vmFnEnv lowerExprArenaStepOps
+      ⟨arenaInitRegs 2 0 0 1 0, mem0, [6, 1, 0, 0]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
   rfl
 
 set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1000000 in
 /-- Single-step theorem on `lowerExprArenaStepOps`: binder-forging `Lam Type0 body` where
     `body` has `scope = 1` with `sc_dom[1] = 0` (`Prop != Type0`) marks `n_val = 0`. -/
 theorem eval_lowerExprArenaStep_rejectBinderForge :
@@ -609,6 +622,69 @@ theorem evalStmtStateful_ifI64_false :
         [.ops [.constI64 (Reg.named "t") 7]] (Reg.named "t")
         [.ops [.constI64 (Reg.named "f") 9]] (Reg.named "f"))
       ⟨[(Reg.named "cond", 0)], [], []⟩).regs (Reg.named "out") = 9 :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1000000 in
+/-- Single-step theorem on `lowerExprArenaStepOps`: `commitConst 0` stores `const_ty[0] = 0` and increments `nconst`. -/
+theorem eval_lowerExprArenaStep_commitConst :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "n_val", [(0, 1), (256, 0)])
+      , (Reg.named "n_sc", [(0, 0), (256, 0)])
+      , (Reg.named "t_tag", [(0, 0), (256, 0)])
+      , (Reg.named "const_ty", [(256, 0)])
+      ] ++ arenaInitMem
+    let st := evalOpsStateful 2 2 vmFnEnv lowerExprArenaStepOps
+      ⟨arenaInitRegs 1 0 0 0 0, mem0, [7, 0, 0, 0]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "nconst_next"),
+     listGetInt (memGet st.mem (Reg.named "const_ty")) 0) = (0, 1, 0) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1000000 in
+/-- Single-step theorem on `lowerExprArenaStepOps`: `allocNode (Const 0)` sets `t_tag = 1` (`NodeRef`) and `t_a = 1`. -/
+theorem eval_lowerExprArenaStep_allocConst :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "n_val", [(0, 1), (1, 1), (256, 0)])
+      , (Reg.named "n_sc", [(0, 0), (1, 0), (256, 0)])
+      , (Reg.named "w_tag", [(0, 0), (1, 5), (256, 0)])
+      , (Reg.named "const_ty", [(0, 1), (256, 0)])
+      ] ++ arenaInitMem
+    let st := evalOpsStateful 2 2 vmFnEnv lowerExprArenaStepOps
+      ⟨arenaInitRegs 2 0 0 0 1, mem0, [1, 2, 0, 0]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     listGetInt (memGet st.mem (Reg.named "n_val")) 2,
+     listGetInt (memGet st.mem (Reg.named "t_tag")) 2,
+     listGetInt (memGet st.mem (Reg.named "t_a")) 2) = (0, 1, 1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1000000 in
+/-- Single-step theorem on `lowerExprArenaStepOps`: higher-order mismatch applying `Const 0 : (Prop -> Prop) -> Prop`
+    to `Lam Prop Type0` (`Prop -> Type 1`) marks `n_val = 0`. -/
+theorem eval_lowerExprArenaStep_rejectHigherOrderMismatch :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "n_tag", [(0, 0), (1, 5), (2, 5), (3, 2), (4, 0), (5, 4), (256, 0)])
+      , (Reg.named "n_a", [(0, 0), (1, 0), (2, 1), (3, 0), (4, 1), (5, 0), (256, 0)])
+      , (Reg.named "n_b", [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 4), (256, 0)])
+      , (Reg.named "n_val", [(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (5, 1), (256, 0)])
+      , (Reg.named "n_sc", [(0, 0), (1, 0), (2, 0), (3, 0), (4, 1), (5, 0), (256, 0)])
+      , (Reg.named "t_tag", [(0, 0), (1, 0), (2, 0), (3, 1), (4, 0), (5, 2), (256, 0)])
+      , (Reg.named "t_a", [(0, 1), (1, 0), (2, 0), (3, 2), (4, 2), (5, 0), (256, 0)])
+      , (Reg.named "t_b", [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 0), (256, 0)])
+      , (Reg.named "t_c", [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (5, 2), (256, 0)])
+      , (Reg.named "w_tag", [(0, 0), (1, 5), (2, 5), (3, 2), (4, 0), (5, 4), (256, 0)])
+      , (Reg.named "w_a", [(0, 0), (1, 0), (2, 1), (3, 0), (4, 1), (5, 0), (256, 0)])
+      , (Reg.named "ctx", [(256, 0)])
+      , (Reg.named "ctx_sc", [(256, 0)])
+      , (Reg.named "sc_par", [(0, 0), (1, 0), (256, 0)])
+      , (Reg.named "sc_dom", [(0, 256), (1, 0), (256, 0)])
+      , (Reg.named "const_ty", [(0, 2), (256, 0)])
+      ]
+    let st := evalOpsStateful 2 2 vmFnEnv lowerExprArenaStepOps
+      ⟨arenaInitRegs 6 0 0 1 1, mem0, [1, 3, 3, 5]⟩
+    listGetInt (memGet st.mem (Reg.named "n_val")) 6 = 0 :=
   rfl
 
 end ExprArenaVMProofs

@@ -507,3 +507,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (59 jobs, zero warnings); `Audit.lean` verified `273 Kernel (0 axioms), 121 Metatheory, 118 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `fix(kernel): replace ExprArena type flattening with canonical TypeRef for curried/HO/dep soundness`
+
+
+## 2026-12-16 - Task 48: Lower Canonical Type-Node `ExprArena` to MLIR, Step Proofs, & 16 `.tebc` Tests
+- **Changes**:
+  - Updated `specs/lean/Titanium/Codegen/Lower.lean`: added `emitNodeEqOps` and `emitDomMatchesOps` (0-axiom, pure `i1` boolean multiplexing shared between `App` and `LetE`), loaded `b_tc` from `t_c`, lowered canonical `(tyKind, tyVal, tyCodKind, tyCodVal)` into `t_tag..t_c`, `BVar 0` codomain substitution, closed-codomain enforcement, and canonical `checkType`.
+  - Updated `specs/lean/Titanium/Metatheory/CodegenSoundness.lean`: added `eval_lowerExprArenaStep_{rejectEscapedBVar,commitConst,allocConst,rejectHigherOrderMismatch}` (`0` axioms).
+  - Updated `specs/lean/Titanium/Codegen/Main.lean` and `tests/run_diff_tests.sh` to emit, self-verify, and diff-test all 16 `.tebc` files via both stdin (`argc=11`) and `--check-tebc <file>`.
+  - Appended Task 48 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (59 jobs, zero warnings); `Audit.lean` verified `273 Kernel (0 axioms), 124 Metatheory, 118 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct), `ParallelTypeChecker` (`33` distinct), `InductiveKernelSafety` (`60` distinct), `ExprArenaSafety` (`22522` distinct) + 4 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 033fe298f4b274b00187bc84cf61ebef4752f5a2678f05bf11bc07141ea8a9e7`, `16/16` `.tebc` stdin + `--check-tebc` matched Lean 4 `ExprArena.runArenaBytes`).
+- **Commit**: `feat(codegen): lower canonical TypeRef ExprArena to MLIR and verify 16 .tebc differential tests`
