@@ -3,6 +3,7 @@ import Titanium.Kernel.Level
 import Titanium.Kernel.Expr
 import Titanium.Kernel.Env
 import Titanium.Metatheory.LevelSoundness
+import Titanium.Codegen.MLIREmitter
 
 namespace Titanium.Audit
 
@@ -27,6 +28,8 @@ private def theoremTargets : List Name :=
   , ``Titanium.Metatheory.eval_normalize
   , ``Titanium.Metatheory.addDecl_rejects_dup
   , ``Titanium.Metatheory.addDecl_rejects_self_cycle
+  , ``Titanium.Codegen.fnv1a64Bytes
+  , ``Titanium.Codegen.emitKernelMLIR
   ]
 
 private def allowedTheoremAxioms : List Name :=

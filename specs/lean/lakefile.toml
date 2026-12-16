@@ -1,6 +1,10 @@
 name = "titanium"
 version = "0.1.0"
-defaultTargets = ["Titanium"]
+defaultTargets = ["Titanium", "tlean-emit"]
 
 [[lean_lib]]
 name = "Titanium"
+
+[[lean_exe]]
+name = "tlean-emit"
+root = "Titanium.Codegen.Main"

@@ -102,3 +102,13 @@
   - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `KernelEnvLifecycle.cfg`): 30,017 total states, 4,864 distinct states, diameter 17, 0 errors (18.616 ms).
   - Negative mutation (`KernelEnvLifecycle_Mutant.cfg`): Caught `Invariant NoUseAfterFree is violated` (exit 12, 13 total states, 4 distinct states).
 - **Commit**: `feat(tla): add KernelEnvLifecycle TLA+ spec and IronTLA anti-vacuity mutation check`
+
+## 2026-12-16 — Task 14: Spec-Driven Deterministic MLIR Emitter, LLVM 23 Pipeline & `TRACEABILITY.md`
+- **Changes**:
+  - Created `specs/lean/Titanium/Codegen/MLIREmitter.lean` and `specs/lean/Titanium/Codegen/Main.lean` (`tlean-emit` executable in `lakefile.toml`), plus `docs/TRACEABILITY.md`.
+  - Updated `Titanium/Audit.lean` to also audit `fnv1a64Bytes` and `emitKernelMLIR` against disallowed axioms.
+  - Appended Task 14 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (23 jobs); `Audit.lean` verified 8 constructive targets (0 axioms) and 9 allowlist targets.
+  - `[VERIFIED-IR: LLVM 23]`: `tlean-emit` produced bit-for-bit identical `generated/tlean_kernel.mlir` across 2 runs (SHA-256 `089eedacb964dc61e6e3d12b8d008668073da52dd7a4a16b75eeaa4078baa4db`, FNV64 `b995e980b81881eb`); `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2` compiled `build/tlean`, which exited 0; `git ls-files '*.ll' '*.mlir'` is empty.
+- **Commit**: `feat(codegen): add spec-driven deterministic MLIR emitter and TRACEABILITY.md`
