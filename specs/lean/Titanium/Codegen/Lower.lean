@@ -175,36 +175,8 @@ def lowerProofIrrelRule : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Lower `Titanium.Kernel.Bytecode` VM to `scf.while` + `memref<257xi64>` + `@getchar()`. -/
-def lowerBytecodeVM : MLIRFunc :=
-  { name := "tlean_run_bytecode"
-    params := []
-    retTy := .i64
-    ops := []
-    stmts :=
-      [ .ops
-          [ .constI64 (R "c0") 0
-          , .constI64 (R "c1") 1
-          , .constI64 (R "c2") 2
-          , .constI64 (R "c3") 3
-          , .constI64 (R "c4") 4
-          , .constI64 (R "c5") 5
-          , .constI64 (R "c6") 6
-          , .constI64 (R "c7") 7
-          , .constI64 (R "c8") 8
-          , .constI64 (R "c9") 9
-          , .constI64 (R "c256") 256
-          , .bufAlloca (R "stack") 257
-          , .bufStore (R "c0") (R "stack") (R "c256") 257 "init_sink"
-          ]
-      , .whileI64 "vm" [R "c0", R "c0", R "c0"]
-          [R "c_sp", R "c_err", R "c_done"]
-          [ .cmpi64 (R "not_done") .eq (R "c_done") (R "c0")
-          , .cmpi64 (R "no_err") .eq (R "c_err") (R "c0")
-          , .andi1 (R "keep_going") (R "not_done") (R "no_err")
-          ]
-          (R "keep_going")
-          [R "sp", R "err", R "done"]
+/-- Single loop-body step ops for `lowerBytecodeVM` (0 axioms). -/
+def lowerBytecodeStepOps : List MLIROp :=
           [ .callExternI32 (R "op32") "getchar"
           , .extsi32to64 (R "op") (R "op32")
           , .cmpi64 (R "is_eof_op") .slt (R "op") (R "c0")
@@ -311,7 +283,8 @@ def lowerBytecodeVM : MLIRFunc :=
           , .selectI64 (R "wv_d") (R "is_op5") (R "res_commit") (R "wv_c")
           , .selectI64 (R "wv_e") (R "is_op6") (R "res_ind") (R "wv_d")
           , .selectI64 (R "wval") (R "is_op7") (R "res_pirrel") (R "wv_e")
-          , .bufStore (R "wval") (R "stack") (R "actual_widx") 257 "push"
+          , .selectI64 (R "actual_wval") (R "do_write") (R "wval") (R "c0")
+          , .bufStore (R "actual_wval") (R "stack") (R "actual_widx") 257 "push"
           , .addi64 (R "sp_p1") (R "sp") (R "c1")
           , .selectI64 (R "sp_w0") (R "is_op1") (R "sp_p1") (R "sp")
           , .selectI64 (R "sp_w1") (R "w34") (R "sp_m1") (R "sp_w0")
@@ -321,6 +294,38 @@ def lowerBytecodeVM : MLIRFunc :=
           , .selectI64 (R "sp_w5") (R "is_op8") (R "sp_m2") (R "sp_w4")
           , .selectI64 (R "sp_next") (R "ok_step") (R "sp_w5") (R "sp")
           ]
+
+/-- Lower `Titanium.Kernel.Bytecode` VM to `scf.while` + `memref<257xi64>` + `@getchar()`. -/
+def lowerBytecodeVM : MLIRFunc :=
+  { name := "tlean_run_bytecode"
+    params := []
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
+          , .constI64 (R "c7") 7
+          , .constI64 (R "c8") 8
+          , .constI64 (R "c9") 9
+          , .constI64 (R "c256") 256
+          , .bufAlloca (R "stack") 257
+          , .bufStore (R "c0") (R "stack") (R "c256") 257 "init_sink"
+          ]
+      , .whileI64 "vm" [R "c0", R "c0", R "c0"]
+          [R "c_sp", R "c_err", R "c_done"]
+          [ .cmpi64 (R "not_done") .eq (R "c_done") (R "c0")
+          , .cmpi64 (R "no_err") .eq (R "c_err") (R "c0")
+          , .andi1 (R "keep_going") (R "not_done") (R "no_err")
+          ]
+          (R "keep_going")
+          [R "sp", R "err", R "done"]
+          lowerBytecodeStepOps
           [R "sp_next", R "err_next", R "done_next"]
       , .ops
           [ .cmpi64 (R "err_is_zero") .eq (Reg.proj "vm" 1) (R "c0")

@@ -383,3 +383,16 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`) + 3 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: a48a9000464f8966400834cc75215a72367e877a623c57db042f2ef5f0f0d90b`, 10/10 `Spec-SHA256` headers verified, `./build/tlean` `argc=1..9` -> `0, 0, 3, 0, 1, 1, 0, 1, 0`, `./build/tlean` `.tkbc` stdin -> `0, 0, 0, 1, 1, 1`, Official Lean `4.37.0-rc2` accepted 3 positive tests with `-DwarningAsError=true` and rejected 4 negative tests).
 - **Commit**: `feat(tests): emit spec-verified .tkbc files, lower scf/memref via LLVM 23, and pass shared-input diff tests`
+
+
+## 2026-12-16 - Task 38: Phase 4 Soundness Tightening (64-Bit `evalPredInt`, `callFuel`, Clean Sink `256`, Single-Step Proofs)
+- **Changes**:
+  - Updated `evalPredInt` `.ugt`/`.ult` in `Titanium/Codegen/MLIR.lean` to use `intToU64Nat` (64-bit two's-complement mod `2^64`, matching LLVM `icmp ugt`/`ult` on `-1`).
+  - Added `callFuel` threading in `evalOpsStateful`/`evalFuncStatefulFuel` while keeping pure `g.stmts.isEmpty` callees free of `stdin` threading.
+  - Updated `natBitAnd` in `Titanium/Kernel/Bytecode.lean` to 64 bits (`natBitAndAux 64`) with early zero-termination.
+  - Extracted `lowerBytecodeStepOps` and added `actual_wval := selectI64 (R "do_write") (R "wval") (R "c0")` in `Lower.lean` so sink slot `256` remains `0`.
+  - Updated `Audit.lean` `codegenStdlibBoundary` and proved `evalPredInt_ult_neg_one`, `eval_lowerBytecodeStep_eof`, `eval_lowerBytecodeStep_halt`, and `eval_lowerBytecodeStep_push` in `CodegenSoundness.lean`.
+  - Appended Task 38 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (49 jobs, zero warnings); `Audit.lean` verified `205 Kernel (0 axioms), 89 Metatheory, 91 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `fix(codegen): align 64-bit unsigned evalPredInt, preserve sink slot 256, and prove lowerBytecodeStepOps`

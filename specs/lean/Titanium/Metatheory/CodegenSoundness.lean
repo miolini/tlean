@@ -393,6 +393,59 @@ theorem eval_lowerBytecodeVM_rejectStackUnderflow :
       Int.ofNat (runBytecodeBytes (encodeProgram progRejectStackUnderflow)) :=
   rfl
 
+/-- `evalPredInt .ult` treats `-1 : i64` as `2^64 - 1`, matching LLVM `icmp ult`. -/
+theorem evalPredInt_ult_neg_one :
+    evalPredInt .ult (-1) 9 = 0 :=
+  rfl
+
+private def stepInitRegs (sp : Nat) : List (Reg × Int) :=
+  [ (Reg.named "sp", Int.ofNat sp)
+  , (Reg.named "err", 0)
+  , (Reg.named "done", 0)
+  , (Reg.named "c0", 0)
+  , (Reg.named "c1", 1)
+  , (Reg.named "c2", 2)
+  , (Reg.named "c3", 3)
+  , (Reg.named "c4", 4)
+  , (Reg.named "c5", 5)
+  , (Reg.named "c6", 6)
+  , (Reg.named "c7", 7)
+  , (Reg.named "c8", 8)
+  , (Reg.named "c9", 9)
+  , (Reg.named "c256", 256)
+  ]
+
+private def bytecodeStepSummary (st : VMExecState) : Int × Int × Int × Int × Int :=
+  match st with
+  | ⟨regs, mem, _⟩ =>
+    ( regGetInt regs (Reg.named "err_next")
+    , regGetInt regs (Reg.named "done_next")
+    , regGetInt regs (Reg.named "sp_next")
+    , listGetInt (memGet mem (Reg.named "stack")) 0
+    , listGetInt (memGet mem (Reg.named "stack")) 256
+    )
+
+set_option maxRecDepth 20000 in
+/-- Single-step theorem on `lowerBytecodeStepOps`: EOF (`stdin = []`) halts cleanly with `err = 0`. -/
+theorem eval_lowerBytecodeStep_eof :
+    bytecodeStepSummary (evalOpsStateful 2 2 vmFnEnv lowerBytecodeStepOps
+      ⟨stepInitRegs 0, [(Reg.named "stack", [(256, 0)])], []⟩) = (0, 1, 0, 0, 0) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Single-step theorem on `lowerBytecodeStepOps`: `OP_HALT` (`[0, 0]`) halts cleanly and keeps sink `256` at `0`. -/
+theorem eval_lowerBytecodeStep_halt :
+    bytecodeStepSummary (evalOpsStateful 2 2 vmFnEnv lowerBytecodeStepOps
+      ⟨stepInitRegs 0, [(Reg.named "stack", [(256, 0)])], [0, 0]⟩) = (0, 1, 0, 0, 0) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Single-step theorem on `lowerBytecodeStepOps`: `OP_PUSH 42` pushes `42` to `stack[0]` and preserves sink `256 = 0`. -/
+theorem eval_lowerBytecodeStep_push :
+    bytecodeStepSummary (evalOpsStateful 2 2 vmFnEnv lowerBytecodeStepOps
+      ⟨stepInitRegs 0, [(Reg.named "stack", [(256, 0)])], [1, 42]⟩) = (0, 0, 1, 42, 0) :=
+  rfl
+
 end BytecodeVMProofs
 
 end Titanium.Metatheory

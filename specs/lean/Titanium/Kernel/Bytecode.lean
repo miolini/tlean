@@ -2,17 +2,20 @@ import Titanium.Kernel.Level
 
 namespace Titanium.Kernel
 
-/-- Constructive bitwise AND on `Nat` (0 axioms). -/
+/-- Constructive bitwise AND on `Nat` with early zero-termination (0 axioms). -/
 def natBitAndAux (fuel a b : Nat) : Nat :=
   match fuel with
   | 0 => 0
   | fuel' + 1 =>
-    let bit := if a % 2 == 1 && b % 2 == 1 then 1 else 0
-    bit + 2 * natBitAndAux fuel' (a / 2) (b / 2)
+    if a == 0 || b == 0 then
+      0
+    else
+      let bit := if a % 2 == 1 && b % 2 == 1 then 1 else 0
+      bit + 2 * natBitAndAux fuel' (a / 2) (b / 2)
 
-/-- Constructive 16-bit bitwise AND on `Nat` (0 axioms). -/
+/-- Constructive 64-bit bitwise AND on `Nat` (0 axioms). -/
 def natBitAnd (a b : Nat) : Nat :=
-  natBitAndAux 16 a b
+  natBitAndAux 64 a b
 
 namespace Bytecode
 
