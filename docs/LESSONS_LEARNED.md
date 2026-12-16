@@ -51,3 +51,10 @@
 9. **Call-by-Name Thunk Blowup in Kernel `rfl` & 64-Bit Unsigned Comparison Alignment**
    - *Root Cause*: `evalOpsStatefulWith` stored unevaluated `Int` thunks in `regs` during kernel `rfl` reduction, creating an exponential thunk tree across 200+ MLIR ops (`exit 137` OOM); additionally `evalPredInt` `.ugt`/`.ult` initially used `Int.toNat` (mapping `-1` to `0` instead of `2^64 - 1`).
    - *Mechanized Prevention*: `MLIR.lean` now forces `Int` values via `strictStore` before recursing and uses `intToU64Nat` (mod `2^64`, proved via `evalPredInt_ult_neg_one`), cutting `CodegenSoundness` compilation with full `ExprArena` proofs to under 60s.
+
+
+10. **Phase 6 Retrospective (Task 42-46 - Binder Scope-Tree Forging & Signed Bitwise Semantics)**:
+   - *Root Cause 1*: Checking `BVar` nodes at allocation time without recording each node's lexical scope and binding domain allowed `Lam`/`ForallE`/`LetE` to wrap a `BVar` checked under a popped incompatible `pushCtx` domain (`ScopeLeak / BinderForge`), and `ExprArenaSafety.tla` initially only checked DAG acyclicity rather than binder-scope correspondence.
+   - *Mechanized Prevention*: Added lexical scope-tree tracking (`scope`, `scopeParents`, `scopeDoms`) and closed-scope checks (`op = 5, 6, 7`) in `ExprArena.lean` + `Lower.lean`, formalized `BinderScopeSound` and `ClosedConsts` in `ExprArenaSafety.tla` (plus forged-binder mutant `ExprArenaSafety_Mutant.tla`), and added adversarial negative tests `arena_reject_binder_forge.tebc` and `arena_reject_escaped_bvar.tebc` to Gate 7.
+   - *Root Cause 2*: `.andi64` in `MLIR.lean` used `Int.toNat` (which clamps negative `Int`s to `0`) instead of 64-bit two's-complement `intToU64Nat`, and `bv_c` in `Lower.lean` read from the zero sink instead of `n_c`.
+   - *Mechanized Prevention*: Switched `.andi64` to `intToU64Nat` with `evalOpsStateful_andi64_neg_one` in `CodegenSoundness.lean`, added `n_c` to `lowerExprArenaChecker` / `lowerExprArenaFileChecker`, and verified real CLI file I/O (`--version`, `--check-tebc`, `--check-tkbc`) end-to-end in `tests/run_diff_tests.sh`.

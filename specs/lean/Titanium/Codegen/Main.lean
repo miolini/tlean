@@ -56,5 +56,9 @@ def main (_args : List String) : IO UInt32 := do
   writeArenaFile "generated/tests/arena_reject_non_fn_app.tebc" Titanium.Kernel.ExprArena.progArenaRejectNonFnApp 1
   writeArenaFile "generated/tests/arena_reject_dom_mismatch.tebc" Titanium.Kernel.ExprArena.progArenaRejectDomMismatch 1
   writeArenaFile "generated/tests/arena_reject_unbound_bvar.tebc" Titanium.Kernel.ExprArena.progArenaRejectUnboundBVar 1
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 7 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  writeArenaFile "generated/tests/arena_whnf_dom_beta.tebc" Titanium.Kernel.ExprArena.progArenaWhnfDomBeta 0
+  writeArenaFile "generated/tests/arena_const_app.tebc" Titanium.Kernel.ExprArena.progArenaConstApp 0
+  writeArenaFile "generated/tests/arena_reject_binder_forge.tebc" Titanium.Kernel.ExprArena.progArenaRejectBinderForge 1
+  writeArenaFile "generated/tests/arena_reject_escaped_bvar.tebc" Titanium.Kernel.ExprArena.progArenaRejectEscapedBVar 1
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 11 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0

@@ -194,7 +194,41 @@ run_expect_arena_stdin_rc 0 generated/tests/arena_zeta_let.tebc
 run_expect_arena_stdin_rc 1 generated/tests/arena_reject_non_fn_app.tebc
 run_expect_arena_stdin_rc 1 generated/tests/arena_reject_dom_mismatch.tebc
 run_expect_arena_stdin_rc 1 generated/tests/arena_reject_unbound_bvar.tebc
-echo "[OK] ./build/tlean shared-input .tebc ExprArena checker (argc=11, stdin) matched Lean 4 ExprArena.runArenaBytes (0, 0, 0, 0, 1, 1, 1)."
+run_expect_arena_stdin_rc 0 generated/tests/arena_whnf_dom_beta.tebc
+run_expect_arena_stdin_rc 0 generated/tests/arena_const_app.tebc
+run_expect_arena_stdin_rc 1 generated/tests/arena_reject_binder_forge.tebc
+run_expect_arena_stdin_rc 1 generated/tests/arena_reject_escaped_bvar.tebc
+echo "[OK] ./build/tlean shared-input .tebc ExprArena checker (argc=11, stdin) matched Lean 4 ExprArena.runArenaBytes (0, 0, 0, 0, 1, 1, 1, 0, 0, 1, 1)."
+
+ver_out="$(./build/tlean --version)"
+if ! echo "$ver_out" | grep -q "TitaniumLEAN (tlean)"; then
+  echo "ERROR: './build/tlean --version' unexpected output: $ver_out" >&2
+  exit 1
+fi
+echo "[OK] ./build/tlean --version -> $ver_out"
+
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_sort0.tebc
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_impred_prop.tebc
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_beta_id.tebc
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_zeta_let.tebc
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_whnf_dom_beta.tebc
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_const_app.tebc
+run_expect_rc 1 ./build/tlean --check-tebc generated/tests/arena_reject_non_fn_app.tebc
+run_expect_rc 1 ./build/tlean --check-tebc generated/tests/arena_reject_dom_mismatch.tebc
+run_expect_rc 1 ./build/tlean --check-tebc generated/tests/arena_reject_unbound_bvar.tebc
+run_expect_rc 1 ./build/tlean --check-tebc generated/tests/arena_reject_binder_forge.tebc
+run_expect_rc 1 ./build/tlean --check-tebc generated/tests/arena_reject_escaped_bvar.tebc
+run_expect_rc 2 ./build/tlean --check-tebc generated/tests/nonexistent.tebc
+echo "[OK] ./build/tlean --check-tebc <file> matched Lean 4 ExprArena (0,0,0,0,0,0,1,1,1,1,1; missing=2)."
+
+run_expect_rc 0 ./build/tlean --check-tkbc generated/tests/valid_level_imax.tkbc
+run_expect_rc 0 ./build/tlean --check-tkbc generated/tests/valid_env_ind.tkbc
+run_expect_rc 0 ./build/tlean --check-tkbc generated/tests/valid_proof_irrel.tkbc
+run_expect_rc 1 ./build/tlean --check-tkbc generated/tests/reject_dup_commit.tkbc
+run_expect_rc 1 ./build/tlean --check-tkbc generated/tests/reject_unsound_large_elim.tkbc
+run_expect_rc 1 ./build/tlean --check-tkbc generated/tests/reject_stack_underflow.tkbc
+run_expect_rc 2 ./build/tlean --check-tkbc generated/tests/nonexistent.tkbc
+echo "[OK] ./build/tlean --check-tkbc <file> matched Lean 4 Bytecode (0,0,0,1,1,1; missing=2)."
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"
