@@ -23,3 +23,10 @@
   - Appended Task 3 entry to `PROGRESS.md`.
 - **Verification**: Verified links, toolchain versions (`leanprover/lean4:v4.37.0-rc2`, `irontla`, LLVM 23), and alignment with `AGENTS.md`.
 - **Commit**: `docs: add README.md project overview, architecture, and roadmap`
+
+## 2026-12-16 — Task 4: Ignore macOS AppleDouble Files in `.gitignore`
+- **Changes**:
+  - Added `._*` to `.gitignore` under `# OS & editor files` so macOS resource-fork files do not pollute `git status`.
+  - Appended Task 4 entry to `PROGRESS.md`.
+- **Verification**: Verified `.gitignore` change; `git status` will confirm zero untracked `._*` files.
+- **Commit**: `chore: ignore macOS AppleDouble files in .gitignore`
