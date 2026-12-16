@@ -33,3 +33,14 @@
 6. **Unchecked Codegen Axiom Scope & Incomplete Provenance Header List**
    - *Root Cause*: `Audit.lean` allowed `Classical.choice` across all `Titanium.Codegen.*` symbols (hiding whether pure lowering definitions remained constructive), and `buildKernelModule` omitted `Expr.lean` from `Spec-SHA256` headers.
    - *Mechanized Prevention*: `Audit.lean` now enforces 0 axioms on all `Titanium.Codegen.*` declarations outside `codegenStdlibBoundary`, and `tests/run_diff_tests.sh` Gate 4 verifies `Spec-SHA256` coverage for every `specs/lean/Titanium/Kernel/*.lean` and non-mutant `specs/tla/*.tla` file.
+
+
+## Phase 4 Retrospective (2026-12-16)
+
+7. **`Audit.lean` `isUnsafe` Ordering & Unaudited Executable Entrypoint**
+   - *Root Cause*: `Audit.lean` filtered `isCompilerAux` before checking `cinfo.isUnsafe` and did not import `Titanium.Codegen.Main`, so an `unsafe` declaration behind an auxiliary suffix or inside `main` would have escaped detection.
+   - *Mechanized Prevention*: `Audit.lean` now imports `Titanium.Codegen.Main`, checks `cinfo.isUnsafe` before `!isCompilerAux nm` (excluding only Lean's `.ctorIdx._impl`), and audits `main`.
+
+8. **Branchless `memref` Sink for Verified Stack VM Lowering**
+   - *Root Cause*: Lowering a stack VM cleanly to `scf.while` + `memref` without nested `scf.if` control flow requires safe out-of-bounds read/write guarding so invalid or halting opcodes never trigger undefined memory behavior in LLVM IR.
+   - *Mechanized Prevention*: `lowerBytecodeVM` allocates `memref<257xi64>` with slot `256` as a clamped read/dead-write sink (`select` on `do_write && ok_step`), validated by `mlir-opt` + `opt -passes=verify`, proved on error/base cases in `CodegenSoundness.lean`, and differentially tested via spec-generated `.tkbc` stdin inputs in `tests/run_diff_tests.sh`.

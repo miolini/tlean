@@ -369,3 +369,17 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `lake build` (48 jobs, zero warnings); `Audit.lean` verified `205 Kernel (0 axioms), 85 Metatheory, 90 Codegen lowering (0 axioms), 46 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(codegen): add scf.while/memref typed MLIR AST and verified lowerBytecodeVM`
+
+
+## 2026-12-16 - Task 37: Shared-Input `.tkbc` Differential Testing, LLVM 23 `scf`/`memref` Lowering, & Full Gate Pass
+- **Changes**:
+  - Updated `Titanium/Codegen/Main.lean` to emit and self-verify 6 spec-generated `.tkbc` binary test files (`generated/tests/*.tkbc`) alongside `generated/tlean_kernel.mlir`.
+  - Updated `tests/run_diff_tests.sh` Gate 5 (`--convert-scf-to-cf --convert-cf-to-llvm --convert-arith-to-llvm --finalize-memref-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts`) and Gate 7 (shared-input `.tkbc` stdin differential tests on `./build/tlean`).
+  - Updated `docs/TRACEABILITY.md` and appended Phase 4 Retrospective (lessons 7-8) to `docs/LESSONS_LEARNED.md`.
+  - Cleaned macOS `._*` AppleDouble files under `.git/` (`git fsck --full` passed).
+  - Appended Task 37 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (49 jobs, zero warnings); `Audit.lean` verified `205 Kernel (0 axioms), 85 Metatheory, 90 Codegen lowering (0 axioms), 46 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`) + 3 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: a48a9000464f8966400834cc75215a72367e877a623c57db042f2ef5f0f0d90b`, 10/10 `Spec-SHA256` headers verified, `./build/tlean` `argc=1..9` -> `0, 0, 3, 0, 1, 1, 0, 1, 0`, `./build/tlean` `.tkbc` stdin -> `0, 0, 0, 1, 1, 1`, Official Lean `4.37.0-rc2` accepted 3 positive tests with `-DwarningAsError=true` and rejected 4 negative tests).
+- **Commit**: `feat(tests): emit spec-verified .tkbc files, lower scf/memref via LLVM 23, and pass shared-input diff tests`

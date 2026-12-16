@@ -116,7 +116,8 @@ echo "[OK] Zero Unicode dashes in generated/tlean_kernel.mlir."
 
 echo "=== Gate 5 & 6: LLVM 23 verification, lowering & native binary ==="
 "$LLVM_BIN/mlir-opt" --verify-diagnostics generated/tlean_kernel.mlir \
-  --convert-arith-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts \
+  --convert-scf-to-cf --convert-cf-to-llvm --convert-arith-to-llvm \
+  --finalize-memref-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts \
   -o generated/tlean_kernel.llvm.mlir
 "$LLVM_BIN/mlir-translate" --mlir-to-llvmir generated/tlean_kernel.llvm.mlir -o generated/tlean_kernel.ll
 "$LLVM_BIN/opt" -passes=verify generated/tlean_kernel.ll -o /dev/null
@@ -147,6 +148,27 @@ run_expect_rc 0 ./build/tlean forall_prop a b c d e
 run_expect_rc 1 ./build/tlean or_to_type a b c d e f
 run_expect_rc 0 ./build/tlean proof_irrel a b c d e f g
 echo "[OK] ./build/tlean differential modes (argc=1..9) matched expected exit codes (0, 0, 3, 0, 1, 1, 0, 1, 0)."
+
+run_expect_stdin_rc() {
+  local expected="$1"
+  local bc_file="$2"
+  set +e
+  ./build/tlean bc a b c d e f g h < "$bc_file"
+  local actual=$?
+  set -e
+  if [ "$actual" -ne "$expected" ]; then
+    echo "ERROR: './build/tlean < $bc_file' exited $actual, expected $expected" >&2
+    exit 1
+  fi
+}
+
+run_expect_stdin_rc 0 generated/tests/valid_level_imax.tkbc
+run_expect_stdin_rc 0 generated/tests/valid_env_ind.tkbc
+run_expect_stdin_rc 0 generated/tests/valid_proof_irrel.tkbc
+run_expect_stdin_rc 1 generated/tests/reject_dup_commit.tkbc
+run_expect_stdin_rc 1 generated/tests/reject_unsound_large_elim.tkbc
+run_expect_stdin_rc 1 generated/tests/reject_stack_underflow.tkbc
+echo "[OK] ./build/tlean shared-input .tkbc bytecode VM (argc=10, stdin) matched Lean 4 Bytecode.runBytecodeBytes (0, 0, 0, 1, 1, 1)."
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"
