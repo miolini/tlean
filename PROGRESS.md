@@ -268,3 +268,13 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (45 jobs); `Audit.lean` verified `181 Kernel (0 axioms), 45 Metatheory, 93 Codegen targets (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(proof): add InductiveSoundness and proof-irrelevance metatheory proofs`
+
+## 2026-12-16 - Task 29: `InductiveKernelSafety` TLA+ Spec & IronTLA Mutation Check
+- **Changes**:
+  - Created `specs/tla/InductiveKernelSafety.tla` and `.cfg` (`MaxInds = 2`) modeling strict-positivity gating, inductive/ctor/recursor registration order, quotient initialization, and `NoUnsoundLargeElim`.
+  - Created `specs/tla/InductiveKernelSafety_Mutant.tla` and `.cfg` for negative mutation sanity checking.
+  - Appended Task 29 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `InductiveKernelSafety.cfg`): 131 total states, 60 distinct states (> 1), diameter 10, 0 errors.
+  - Negative mutation (`InductiveKernelSafety_Mutant.cfg`): Caught `Invariant NoUnsoundLargeElim is violated` (exit 12, 16 total states, 13 distinct states).
+- **Commit**: `feat(tla): add InductiveKernelSafety TLA+ spec and IronTLA mutation check`
