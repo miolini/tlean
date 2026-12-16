@@ -16,3 +16,10 @@
   - Appended Task 2 entry to `PROGRESS.md`.
 - **Verification**: Reviewed all sections against Spec-Driven Development requirements (Lean 4 + IronTLA + generated-only LLVM IR/MLIR).
 - **Commit**: `docs: add AGENTS.md hardened spec-driven development constitution`
+
+## 2026-12-16 — Task 3: Author `README.md`
+- **Changes**:
+  - Created `README.md` covering TitaniumLEAN's mission, 4 core pillars, Mermaid architecture pipeline, 5-phase roadmap, toolchain requirements, and links to `AGENTS.md` and `PROGRESS.md`.
+  - Appended Task 3 entry to `PROGRESS.md`.
+- **Verification**: Verified links, toolchain versions (`leanprover/lean4:v4.37.0-rc2`, `irontla`, LLVM 23), and alignment with `AGENTS.md`.
+- **Commit**: `docs: add README.md project overview, architecture, and roadmap`
