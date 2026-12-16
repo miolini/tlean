@@ -203,3 +203,16 @@
   - Appended Task 21 entry to `PROGRESS.md`.
 - **Verification**: Verified 0 `U+2014` and 0 `U+2013` characters across `AGENTS.md`, `README.md`, `docs/LESSONS_LEARNED.md`, `docs/TRACEABILITY.md`, and `docs/TRUST_MODEL.md`; pushed `main` to `origin`.
 - **Commit**: `docs: remove AI slop and em-dashes from README.md and TRUST_MODEL.md`
+
+## 2026-12-16 — Task 23: `Level` AST Compiler, `TypeCheck` MLIR Lowering & Phase 2 Differential Suite
+- **Changes**:
+  - Extended `Titanium/Codegen/Lower.lean` with `lowerSortType`, `lowerForallSort`, general recursive `Level` AST compiler (`lowerLevelExpr`, `compileLevelFunc`, `compiledLevelExample`), CLI dispatch `argc=1..7`, and 6-file `Spec-SHA256` provenance.
+  - Updated `MLIREmitter.lean`, `Main.lean`, and `docs/TRACEABILITY.md`.
+  - Extended `Titanium/Metatheory/CodegenSoundness.lean` with `eval_lowerSortType`, `eval_lowerForallSort`, and `eval_compiledLevelExample`.
+  - Added `tests/positive/kernel_typecheck.lean`, `tests/negative/ill_typed_app.lean`, and updated `tests/run_diff_tests.sh`.
+  - Appended Task 23 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (41 jobs); `Audit.lean` verified `132 Kernel (0 axioms), 24 Metatheory, 79 Codegen targets (allowlist only, 0 unsafe)`.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 7894b08c90903e59a28c27a579d18814171ed7732118b78ebf8628e3caea7c9d`), all 6 `Spec-SHA256` headers verified, zero-warning `mlir-opt`/`opt`/`clang -Werror` build of `build/tlean`.
+  - `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` passed all gates (`argc=1..7` -> `0, 0, 3, 0, 1, 1, 0`; Official Lean `4.37.0-rc2` accepted both positive tests with `-DwarningAsError=true` and rejected both negative tests).
+- **Commit**: `feat(codegen): add Level AST compiler, TypeCheck MLIR lowering, and Phase 2 differential tests`

@@ -13,20 +13,36 @@ fi
 echo "=== Gate 1 & 2: Official Lean 4 specs, proofs & namespace-wide Audit.lean ==="
 (cd specs/lean && lake build)
 
-echo "=== Gate 3: IronTLA model checking + anti-vacuity (distinct states > 1) + mutant ==="
-TLA_OUT="$("$IRONTLA" -config specs/tla/KernelEnvLifecycle.cfg specs/tla/KernelEnvLifecycle.tla)"
-echo "$TLA_OUT"
-DISTINCT_STATES="$(echo "$TLA_OUT" | sed -nE 's/.* ([0-9]+) distinct states found.*/\1/p' | head -n 1)"
-if [ -z "$DISTINCT_STATES" ] || [ "$DISTINCT_STATES" -le 1 ]; then
-  echo "ERROR: IronTLA anti-vacuity check failed (distinct states='${DISTINCT_STATES:-empty}')" >&2
-  exit 1
-fi
-echo "[OK] IronTLA anti-vacuity passed ($DISTINCT_STATES distinct states > 1)."
-if "$IRONTLA" -config specs/tla/KernelEnvLifecycle_Mutant.cfg specs/tla/KernelEnvLifecycle_Mutant.tla >/dev/null 2>&1; then
-  echo "ERROR: IronTLA mutant did not trigger invariant violation!" >&2
-  exit 1
-fi
-echo "[OK] IronTLA mutant violation caught as expected."
+echo "=== Gate 3: IronTLA model checking + anti-vacuity (distinct states > 1) + mutants ==="
+check_tla_spec() {
+  local cfg="$1"
+  local tla="$2"
+  local mutant_cfg="$3"
+  local mutant_tla="$4"
+  local out
+  out="$("$IRONTLA" -config "$cfg" "$tla")"
+  echo "$out"
+  local distinct
+  distinct="$(echo "$out" | sed -nE 's/.* ([0-9]+) distinct states found.*/\1/p' | head -n 1)"
+  if [ -z "$distinct" ] || [ "$distinct" -le 1 ]; then
+    echo "ERROR: IronTLA anti-vacuity failed for $tla (distinct states='${distinct:-empty}')" >&2
+    exit 1
+  fi
+  echo "[OK] IronTLA anti-vacuity passed for $tla ($distinct distinct states > 1)."
+  if "$IRONTLA" -config "$mutant_cfg" "$mutant_tla" >/dev/null 2>&1; then
+    echo "ERROR: IronTLA mutant $mutant_tla did not trigger violation!" >&2
+    exit 1
+  fi
+  echo "[OK] IronTLA mutant $mutant_tla caught as expected."
+}
+
+check_tla_spec \
+  specs/tla/KernelEnvLifecycle.cfg specs/tla/KernelEnvLifecycle.tla \
+  specs/tla/KernelEnvLifecycle_Mutant.cfg specs/tla/KernelEnvLifecycle_Mutant.tla
+
+check_tla_spec \
+  specs/tla/ParallelTypeChecker.cfg specs/tla/ParallelTypeChecker.tla \
+  specs/tla/ParallelTypeChecker_Mutant.cfg specs/tla/ParallelTypeChecker_Mutant.tla
 
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
@@ -77,14 +93,21 @@ run_expect_rc 0 ./build/tlean imax0
 run_expect_rc 3 ./build/tlean imax32 a
 run_expect_rc 0 ./build/tlean commit_ok a b
 run_expect_rc 1 ./build/tlean commit_dup a b c
-echo "[OK] ./build/tlean differential modes (argc=1..5) matched expected exit codes (0, 0, 3, 0, 1)."
+run_expect_rc 1 ./build/tlean sort0 a b c d
+run_expect_rc 0 ./build/tlean forall_prop a b c d e
+echo "[OK] ./build/tlean differential modes (argc=1..7) matched expected exit codes (0, 0, 3, 0, 1, 1, 0)."
 
-lean -DwarningAsError=true tests/positive/level_and_env.lean
-echo "[OK] Official Lean 4 accepted tests/positive/level_and_env.lean"
-if lean tests/negative/bad_universe_and_dup.lean >/dev/null 2>&1; then
-  echo "ERROR: Official Lean 4 unexpectedly accepted negative test!" >&2
-  exit 1
-fi
-echo "[OK] Official Lean 4 rejected tests/negative/bad_universe_and_dup.lean"
+for pos in tests/positive/*.lean; do
+  lean -DwarningAsError=true "$pos"
+  echo "[OK] Official Lean 4 accepted $pos"
+done
+
+for neg in tests/negative/*.lean; do
+  if lean "$neg" >/dev/null 2>&1; then
+    echo "ERROR: Official Lean 4 unexpectedly accepted negative test $neg!" >&2
+    exit 1
+  fi
+  echo "[OK] Official Lean 4 rejected $neg"
+done
 
 echo "=== ALL SDD GATES PASSED ==="
