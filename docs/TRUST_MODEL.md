@@ -1,6 +1,6 @@
 # TitaniumLEAN (TLEAN) Trust Model & Community Audit Specification (`docs/TRUST_MODEL.md`)
 
-> **Goal**: Make every trust assumption in TitaniumLEAN (TLEAN / `tlean`) — our drop-in replacement for official Lean 4 (`lean`) — explicit, minimal, machine-checkable, and independently reproducible by any member of the Lean and formal-methods community.
+> **Goal**: Make every trust assumption in TitaniumLEAN (TLEAN / `tlean`), a drop-in replacement for official Lean 4 (`lean`), explicit, minimal, machine-checkable, and independently reproducible by any member of the Lean and formal-methods community.
 
 ---
 
@@ -32,7 +32,7 @@ To prevent silent unsoundness or hidden trust assumptions in `specs/lean/`:
    - `dbg_trace`
    - `partial` inside verified kernel specifications
 4. **Automated Enforcement (`Audit.lean`)**:
-   - `specs/lean/Titanium/Audit.lean` **MUST** be built on every `lake build` and mechanically assert via `#print axioms` / metaprogramming that every exported theorem and kernel definition satisfies the allowlist above.
+   - `specs/lean/Titanium/Audit.lean` **MUST** be built on every `lake build` and dynamically scan the entire `Titanium.*` namespace (default-deny on unknown sub-namespaces) to mechanically assert that every declaration satisfies the axiom allowlist and 0-`unsafe` policy.
 
 ---
 
@@ -56,10 +56,10 @@ TLA+ specifications (`specs/tla/`) govern state machines, concurrency, arena/RC 
 
 All claims in documentation, commit messages, and `PROGRESS.md` **MUST** use exact, honest tags and **NEVER** conflate bounded model checking or differential testing with unbounded mathematical proof:
 
-- `[PROVED: Lean 4]` — Machine-checked unbounded theorem in `specs/lean/` passing `Audit.lean` with zero forbidden axioms or constructs.
-- `[MODEL-CHECKED: IronTLA]` — Exhaustively checked within documented finite `.cfg` bounds via `irontla` with `distinct states > 1`.
-- `[VERIFIED-IR: LLVM 23]` — Validated by `mlir-opt --verify-diagnostics` and/or `opt -passes=verify`.
-- `[DIFF-TESTED: Lean 4]` — Verified against Official Lean 4 (`v4.37.0-rc2`) on both positive and adversarial negative test suites.
+- `[PROVED: Lean 4]`: Machine-checked unbounded theorem in `specs/lean/` passing `Audit.lean` with zero forbidden axioms or constructs.
+- `[MODEL-CHECKED: IronTLA]`: Exhaustively checked within documented finite `.cfg` bounds via `irontla` with `distinct states > 1`.
+- `[VERIFIED-IR: LLVM 23]`: Validated by `mlir-opt --verify-diagnostics` and/or `opt -passes=verify`.
+- `[DIFF-TESTED: Lean 4]`: Verified against Official Lean 4 (`v4.37.0-rc2`) on both positive and adversarial negative test suites.
 
 ---
 
@@ -95,7 +95,7 @@ All `.mlir` and `.ll` files under `generated/` **MUST** be **100% auto-generated
 
 - **Zero Hand-Written IR**: Hand-written `.ll` or `.mlir` files (including bootstrap stubs, runtime shims, or manual IR patches) are strictly forbidden. `git ls-files '*.ll' '*.mlir'` **MUST** always be empty.
 - **Forbidden in Generated IR**: Wall-clock timestamps, absolute host filesystem paths, usernames, hostnames, or nondeterministic map/set iteration order.
-- **Required Provenance Metadata**: Every generated `.ll`/`.mlir` file **MUST** begin with an `AUTO-GENERATED FROM MODEL SPECS — DO NOT EDIT` header containing repo-relative specification paths, SHA-256 digests of the originating Lean 4 / TLA+ spec files, and pinned toolchain versions.
+- **Required Provenance Metadata**: Every generated `.ll`/`.mlir` file **MUST** begin with an `AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT` header containing repo-relative specification paths, SHA-256 digests of the originating Lean 4 / TLA+ spec files, and pinned toolchain versions.
 - **Bit-for-Bit Verification**: Re-running the Stage-0 or Stage-1 emitter from a clean checkout must produce identical SHA-256 checksums for every file in `generated/`.
 
 ---

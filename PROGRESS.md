@@ -195,3 +195,11 @@
   - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `ParallelTypeChecker.cfg`): 74 total states, 33 distinct states (> 1), diameter 10, 0 errors.
   - Negative mutation (`ParallelTypeChecker_Mutant.cfg`): Caught `Invariant DepsCommittedBeforeRun is violated` (exit 12, 4 total states, 4 distinct states).
 - **Commit**: `feat(tla): add ParallelTypeChecker concurrency spec and IronTLA mutation check`
+
+## 2026-12-16 - Task 21: Remove AI Slop and Em-Dashes from `README.md` and `docs/TRUST_MODEL.md`
+- **Changes**:
+  - Removed all 14 em-dashes and AI-slop/hype phrasing from `README.md` and linked `docs/TRACEABILITY.md` and `docs/LESSONS_LEARNED.md`.
+  - Removed all 7 em-dashes from `docs/TRUST_MODEL.md` and updated Section 2 (`Audit.lean`) to describe dynamic namespace-wide scanning.
+  - Appended Task 21 entry to `PROGRESS.md`.
+- **Verification**: Verified 0 `U+2014` and 0 `U+2013` characters across `AGENTS.md`, `README.md`, `docs/LESSONS_LEARNED.md`, `docs/TRACEABILITY.md`, and `docs/TRUST_MODEL.md`; pushed `main` to `origin`.
+- **Commit**: `docs: remove AI slop and em-dashes from README.md and TRUST_MODEL.md`
