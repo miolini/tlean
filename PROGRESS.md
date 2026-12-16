@@ -176,3 +176,12 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (38 jobs); `Audit.lean` verified `61 Kernel (0 axioms), 13 Metatheory, 74 Codegen targets (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(kernel): add constructive WHNF reduction, definitional equality, and bidirectional type checker`
+
+## 2026-12-16 — Task 21: `ReduceSoundness` & `TypeCheck` Metatheory Proofs
+- **Changes**:
+  - Created `specs/lean/Titanium/Metatheory/ReduceSoundness.lean` proving `lift_zero`, `whnf_beta_step`, `whnf_zeta_step`, `inferType_sort`, `inferType_forallE_impredicative_prop`, `inferType_poly_id`, `inferType_rejects_non_fn_app`, and `checkDecl_rejects_ill_typed_def` (`Prop : Prop` rejection).
+  - Registered `ReduceSoundness` in `Titanium.lean` and `Titanium/Audit.lean`.
+  - Appended Task 21 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (40 jobs); `Audit.lean` verified `132 Kernel (0 axioms), 21 Metatheory, 74 Codegen targets (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(proof): add ReduceSoundness and TypeCheck metatheory proofs`
