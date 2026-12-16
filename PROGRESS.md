@@ -92,3 +92,13 @@
   - Appended Task 12 entry to `PROGRESS.md`.
 - **Verification**: `cd specs/lean && lake build` completed successfully (15 jobs); `Audit.lean` output: `Verified 8 constructive targets (0 axioms) and 7 theorems (allowlist only)`.
 - **Commit**: `feat(proof): add Kernel metatheory soundness proofs and automated Audit.lean`
+
+## 2026-12-16 — Task 13: `KernelEnvLifecycle` TLA+ Spec & IronTLA Anti-Vacuity Check
+- **Changes**:
+  - Created `specs/tla/KernelEnvLifecycle.tla` and `specs/tla/KernelEnvLifecycle.cfg` (`MaxDecls = 3, MaxArena = 3`) modeling declaration commit guards (`NoDuplicateOrSelfCycle`, `DepsExist`) and arena RC lifecycle (`NoUseAfterFree`, `BoundedArena`).
+  - Created `specs/tla/KernelEnvLifecycle_Mutant.tla` and `specs/tla/KernelEnvLifecycle_Mutant.cfg` for negative mutation sanity checking.
+  - Appended Task 13 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `KernelEnvLifecycle.cfg`): 30,017 total states, 4,864 distinct states, diameter 17, 0 errors (18.616 ms).
+  - Negative mutation (`KernelEnvLifecycle_Mutant.cfg`): Caught `Invariant NoUseAfterFree is violated` (exit 12, 13 total states, 4 distinct states).
+- **Commit**: `feat(tla): add KernelEnvLifecycle TLA+ spec and IronTLA anti-vacuity mutation check`
