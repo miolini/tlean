@@ -6,8 +6,10 @@
 *.o
 *.ir
 
-# Deterministically generated MLIR / LLVM IR outputs (never hand-edit; regenerate from specs)
+# Deterministically auto-generated MLIR / LLVM IR outputs (ONLY generated from specs/lean/ & specs/tla/; NEVER hand-written or committed)
 generated/
+*.ll
+*.mlir
 
 # Lowered build artifacts & binaries
 build/

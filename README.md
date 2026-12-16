@@ -2,7 +2,7 @@
 
 **TitaniumLEAN** is a hardened, 100% **Spec-Driven Developed (SDD)** reimplementation of Lean (Lean 4) where **all executable code is generated in LLVM IR / MLIR exclusively from formal Lean 4 and TLA+ specifications**.
 
-There is no hand-written C, C++, Rust, Go, Python, or hand-edited LLVM/MLIR implementation code anywhere in the kernel, runtime, or compiler. Every type-theoretic judgment, reduction rule, memory/concurrency state machine, and lowering pass is formally specified, machine-verified, and deterministically lowered to native machine code.
+There is **zero** hand-written C, C++, Rust, Go, Python, or hand-written/hand-edited LLVM IR (`.ll`) or MLIR (`.mlir`) anywhere in the kernel, runtime, or compiler — not even stubs, shims, or manual patches. 100% of executable IR is auto-generated solely from the formal Lean 4 and TLA+ model specifications and is never committed to git. Every type-theoretic judgment, reduction rule, memory/concurrency state machine, and lowering pass is formally specified, machine-verified, and deterministically lowered to native machine code.
 
 ---
 
@@ -38,8 +38,8 @@ See [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) for the complete TCB analysis a
 2. **Systems, Concurrency & Memory Specifications in TLA+ (`specs/tla/`)**
    - Formalizes arena/RC memory lifecycles, parallel checking, task scheduling, environment import DAGs, and checker protocol invariants.
    - Model-checked **exclusively with [IronTLA](https://github.com/miolini/irontla)** (`irontla`) for extreme speed. Java TLC is strictly forbidden.
-3. **Pure Deterministic MLIR / LLVM IR Backend (`generated/` -> `build/`)**
-   - All `.mlir` and `.ll` artifacts are deterministically emitted from the verified Lean 4 and TLA+ specifications with SHA-256 provenance metadata (zero timestamps or host paths), then verified and compiled via **LLVM / MLIR 23**.
+3. **Pure Auto-Generated MLIR / LLVM IR Backend (`generated/` -> `build/`)**
+   - Zero hand-written `.ll` or `.mlir` is permitted (no stubs, shims, or manual patches; `git ls-files '*.ll' '*.mlir'` is always empty). All `.mlir` and `.ll` artifacts are deterministically auto-generated solely from the verified Lean 4 and TLA+ model specs with `AUTO-GENERATED FROM MODEL SPECS` SHA-256 provenance metadata, then verified and compiled via **LLVM / MLIR 23**.
 
 ---
 

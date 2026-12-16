@@ -23,9 +23,14 @@ Every kernel rule, type-theoretic judgment, reduction rule, memory/concurrency s
    - Model-checked **exclusively with IronTLA (`irontla`)** for extreme speed. **Java TLC (`tla2tools.jar`) is strictly forbidden.**
    - **Anti-Vacuity & Mutation Checks**: Every run must verify `distinct states > 1`, document finite `.cfg` bounds explicitly, include at least one negative/mutation sanity check proving safety violations are caught, and record the `irontla` version/commit, distinct states, total states, and diameter in `PROGRESS.md`.
 
-### Law 3: Generated LLVM IR / MLIR Only
-- **All executable code SHALL be generated in LLVM IR (`.ll`) and/or MLIR (`.mlir`) solely from the Lean 4 and TLA+ specifications.**
-- **Zero hand-written implementation code**: No hand-written C, C++, Rust, Go, Python, or hand-edited `.ll`/`.mlir` files for any kernel, runtime, memory manager, parser, elaborator, or compiler logic. No unverified C/Rust FFI libraries may be linked into the kernel or runtime.
+### Law 3: Auto-Generated LLVM IR / MLIR Only — Zero Hand-Written Implementation Code
+- **All executable code SHALL be auto-generated in LLVM IR (`.ll`) and/or MLIR (`.mlir`) solely from the Lean 4 and TLA+ model specifications (`specs/lean/` and `specs/tla/`).**
+- **Zero hand-written `.ll` or `.mlir` anywhere**: Hand-writing or manually editing `.ll` or `.mlir` files is **strictly forbidden** — including bootstrap stubs, runtime shims, memory allocators, syscall wrappers, or manual IR patches.
+- **Zero hand-written host-language implementation code**: No hand-written C, C++, Rust, Go, or Python files for any kernel, runtime, memory manager, parser, elaborator, or compiler logic. No unverified C/Rust FFI libraries may be linked into the kernel or runtime.
+- **Mechanical enforcement**:
+  - `git ls-files '*.ll' '*.mlir'` **MUST** always be empty (generated IR is never committed).
+  - Every generated `.ll` / `.mlir` file **MUST** begin with a deterministic `AUTO-GENERATED FROM MODEL SPECS — DO NOT EDIT` provenance header containing SHA-256 hashes of input spec files.
+  - Any `.ll` or `.mlir` file that is not bit-for-bit reproducible from the model specs is a constitution violation.
 - **Build orchestration**: Thin CI/build orchestration wrappers may only invoke pinned tools (`lake`, `irontla`, LLVM 23) and **MUST** contain zero compiler or kernel logic.
 - **Emitter placement**: The code generator itself lives inside the Lean 4 specification project (`specs/lean/Titanium/Codegen/`). During Stage 0, official Lean 4 verifies the specs and executes the emitter to produce `.mlir`/`.ll`, which LLVM 23 compiles into the native Stage 1 binary, targeting bit-for-bit Stage 2 self-hosting.
 
@@ -108,7 +113,7 @@ Every feature or change **MUST** pass all applicable gates in order:
 
 - **NO** `sorry`, `admit`, `sorryAx`, custom `axiom`, `native_decide`, `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by ...]`, `@[extern ...]`, `dbg_trace`, or `partial` in verified kernel specs under `specs/lean/`.
 - **NO** Java TLC (`tla2tools.jar`) — **IronTLA only**, and **NO** vacuous TLA+ checks (`distinct states <= 1`).
-- **NO** hand-written `.ll` or `.mlir` implementation files, and **NO** hand-written C, C++, Rust, Go, or Python kernel/runtime/compiler code (or unverified FFI).
+- **NO** hand-written `.ll` or `.mlir` implementation files (not even stubs, shims, or manual patches), **NO** committing `.ll`/`.mlir` to git, and **NO** hand-written C, C++, Rust, Go, or Python kernel/runtime/compiler code (or unverified FFI).
 - **NO** nondeterministic timestamps, absolute host paths, or usernames in generated IR, and **NO** machine-specific paths in tracked documentation.
 - **NO** skipping any verification gate in the 8-Step SDD Loop.
 - **NO** editing or deleting historical entries in `PROGRESS.md`.

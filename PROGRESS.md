@@ -52,3 +52,12 @@
   - Appended Task 7 entry to `PROGRESS.md`.
 - **Verification**: Verified links and zero machine-specific `/Users/` paths.
 - **Commit**: `docs: harden README.md with community trust guarantees, TCB summary, and portable tooling`
+
+## 2026-12-16 — Task 8: Strictly Prohibit Hand-Written LLVM IR / MLIR
+- **Changes**:
+  - Added `*.ll` and `*.mlir` to `.gitignore` so generated IR is never committed.
+  - Hardened `AGENTS.md` Law 3 and Section 5 to strictly forbid all hand-written `.ll`/`.mlir` (including stubs, shims, and manual patches), mandate `AUTO-GENERATED FROM MODEL SPECS — DO NOT EDIT` SHA-256 provenance headers, and enforce `git ls-files '*.ll' '*.mlir'` is empty.
+  - Hardened `docs/TRUST_MODEL.md` Sections 7 & 8 and `README.md` to reflect 100% spec-only auto-generated IR enforcement.
+  - Appended Task 8 entry to `PROGRESS.md`.
+- **Verification**: Verified `git ls-files '*.ll' '*.mlir'` is empty and `git status` is clean after commit.
+- **Commit**: `docs: strictly prohibit hand-written LLVM IR/MLIR; enforce spec-only auto-generation`

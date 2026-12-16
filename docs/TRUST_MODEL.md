@@ -89,12 +89,13 @@ Differential testing against Official Lean 4 (`v4.37.0-rc2`) requires **two** ma
 
 ---
 
-## 7. Deterministic & Reproducible Builds
+## 7. Deterministic & Reproducible Builds (Auto-Generation Only)
 
-Generated `.mlir` and `.ll` files under `generated/` **MUST** be 100% deterministic across machines and timestamps:
+All `.mlir` and `.ll` files under `generated/` **MUST** be **100% auto-generated** exclusively from `specs/lean/` and `specs/tla/`, and **100% deterministic** across machines and timestamps:
 
+- **Zero Hand-Written IR**: Hand-written `.ll` or `.mlir` files (including bootstrap stubs, runtime shims, or manual IR patches) are strictly forbidden. `git ls-files '*.ll' '*.mlir'` **MUST** always be empty.
 - **Forbidden in Generated IR**: Wall-clock timestamps, absolute host filesystem paths, usernames, hostnames, or nondeterministic map/set iteration order.
-- **Required Provenance Metadata**: Repo-relative specification paths, SHA-256 digests of the originating Lean 4 / TLA+ spec files, and pinned toolchain versions.
+- **Required Provenance Metadata**: Every generated `.ll`/`.mlir` file **MUST** begin with an `AUTO-GENERATED FROM MODEL SPECS — DO NOT EDIT` header containing repo-relative specification paths, SHA-256 digests of the originating Lean 4 / TLA+ spec files, and pinned toolchain versions.
 - **Bit-for-Bit Verification**: Re-running the Stage-0 or Stage-1 emitter from a clean checkout must produce identical SHA-256 checksums for every file in `generated/`.
 
 ---
@@ -103,6 +104,11 @@ Generated `.mlir` and `.ll` files under `generated/` **MUST** be 100% determinis
 
 Any third party can independently audit TitaniumLEAN from a clean checkout:
 
+0. **Verify Zero Hand-Written / Committed IR**:
+   ```bash
+   test -z "$(git ls-files '*.ll' '*.mlir')"
+   ```
+   Confirm zero `.ll` or `.mlir` files are tracked in git.
 1. **Verify Lean 4 Specs & Axiom Allowlist**:
    ```bash
    cd specs/lean && lake build
