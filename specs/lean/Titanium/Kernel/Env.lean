@@ -2,11 +2,12 @@ import Titanium.Kernel.Expr
 
 namespace Titanium.Kernel
 
-/-- A kernel declaration with unique identifier, type, and dependency list. -/
+/-- A kernel declaration with unique identifier, type, dependency list, and optional definition body. -/
 structure Decl where
   name : Nat
   type : Expr
   deps : List Nat
+  value : Option Expr := none
   deriving BEq, Repr
 
 /-- Bounded kernel environment storing validated declarations. -/
@@ -20,6 +21,13 @@ namespace Env
 /-- Return true iff `name` is already registered in `env`. -/
 def contains (env : Env) (name : Nat) : Bool :=
   env.decls.any (fun d => d.name == name)
+
+/-- Look up a declaration by `name` in `env`. -/
+def find (env : Env) (name : Nat) : Option Decl :=
+  let rec go : List Decl → Option Decl
+    | [] => none
+    | d :: rest => if d.name == name then some d else go rest
+  go env.decls
 
 /-- Add a declaration to `env`, rejecting duplicates, self-cycles, missing deps, or overflow. -/
 def addDecl (env : Env) (d : Decl) : Except String Env :=

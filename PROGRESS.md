@@ -165,3 +165,14 @@
   - Appended Task 20 entry to `PROGRESS.md`.
 - **Verification**: Verified `AGENTS.md` contains zero `U+2014` or `U+2013` characters.
 - **Commit**: `docs: ban AI slop and em-dashes in AGENTS.md`
+
+## 2026-12-16 — Task 20: Constructive Kernel Reduction (`Reduce.lean`) & Bidirectional Type Checker (`TypeCheck.lean`)
+- **Changes**:
+  - Extended `Titanium/Kernel/Env.lean` with `Decl.value : Option Expr := none` and `Env.find`.
+  - Created `Titanium/Kernel/Reduce.lean` (`whnf` with β/δ/ζ reduction, `listLevelEqb`, `isDefEq` with η-expansion).
+  - Created `Titanium/Kernel/TypeCheck.lean` (`ctxGet`, `ensureSort`, `inferType` for all `Expr` constructors including impredicative `imax` on `forallE`, `checkDecl`).
+  - Registered both modules in `Titanium.lean` and `Titanium/Audit.lean`.
+  - Appended Task 20 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (38 jobs); `Audit.lean` verified `61 Kernel (0 axioms), 13 Metatheory, 74 Codegen targets (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(kernel): add constructive WHNF reduction, definitional equality, and bidirectional type checker`
