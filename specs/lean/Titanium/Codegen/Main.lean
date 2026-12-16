@@ -24,11 +24,14 @@ def main (_args : List String) : IO UInt32 := do
   let tcSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/TypeCheck.lean"
   let indSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/Inductive.lean"
   let bytecodeSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/Bytecode.lean"
+  let exprArenaSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/ExprArena.lean"
   let tlaEnvSpec ← IO.FS.readFile "specs/tla/KernelEnvLifecycle.tla"
   let tlaParSpec ← IO.FS.readFile "specs/tla/ParallelTypeChecker.tla"
   let tlaIndSpec ← IO.FS.readFile "specs/tla/InductiveKernelSafety.tla"
+  let tlaArenaSpec ← IO.FS.readFile "specs/tla/ExprArenaSafety.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
-    levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec tlaEnvSpec tlaParSpec tlaIndSpec
+    levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
+    tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0

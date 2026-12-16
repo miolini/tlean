@@ -1,11 +1,13 @@
 import Titanium.Codegen.Lower
 import Titanium.Kernel.Bytecode
+import Titanium.Kernel.ExprArena
 
 namespace Titanium.Metatheory
 
 open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
+open Titanium.Kernel.ExprArena
 
 private def kernelFnEnv : List (String × MLIRFunc) :=
   [("tlean_level_max", lowerLevelMax), ("tlean_level_imax", lowerLevelIMax)]
@@ -447,5 +449,94 @@ theorem eval_lowerBytecodeStep_push :
   rfl
 
 end BytecodeVMProofs
+
+section ExprArenaVMProofs
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on empty EOF (`0`). -/
+theorem eval_lowerExprArenaChecker_empty_eof :
+    evalFuncStateful 2 vmFnEnv lowerExprArenaChecker [] [] =
+      Int.ofNat (runArenaBytes []) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on unknown opcode `[7, 0, 0, 0]` (`1`). -/
+theorem eval_lowerExprArenaChecker_rejectBadOpcode :
+    evalFuncStateful 2 vmFnEnv lowerExprArenaChecker [] (toStdin [7, 0, 0, 0]) =
+      Int.ofNat (runArenaBytes [7, 0, 0, 0]) :=
+  rfl
+
+private def arenaInitRegs (nid csp : Nat) : List (Reg × Int) :=
+  [ (Reg.named "nid", Int.ofNat nid)
+  , (Reg.named "csp", Int.ofNat csp)
+  , (Reg.named "err", 0)
+  , (Reg.named "done", 0)
+  , (Reg.named "c0", 0)
+  , (Reg.named "c1", 1)
+  , (Reg.named "c2", 2)
+  , (Reg.named "c3", 3)
+  , (Reg.named "c4", 4)
+  , (Reg.named "c5", 5)
+  , (Reg.named "c6", 6)
+  , (Reg.named "c7", 7)
+  , (Reg.named "c16", 16)
+  , (Reg.named "c256", 256)
+  ]
+
+private def arenaInitMem : List (Reg × List (Nat × Int)) :=
+  [ (Reg.named "n_tag", [(256, 0)])
+  , (Reg.named "n_a", [(256, 0)])
+  , (Reg.named "n_b", [(256, 0)])
+  , (Reg.named "n_val", [(256, 0)])
+  , (Reg.named "t_tag", [(256, 0)])
+  , (Reg.named "t_a", [(256, 0)])
+  , (Reg.named "t_b", [(256, 0)])
+  , (Reg.named "t_c", [(256, 0)])
+  , (Reg.named "w_tag", [(256, 0)])
+  , (Reg.named "w_a", [(256, 0)])
+  , (Reg.named "ctx", [(256, 0)])
+  ]
+
+private def arenaStepSummary (st : VMExecState) : Int × Int × Int × Int × Int × Int :=
+  match st with
+  | ⟨regs, mem, _⟩ =>
+    ( regGetInt regs (Reg.named "err_next")
+    , regGetInt regs (Reg.named "done_next")
+    , regGetInt regs (Reg.named "nid_next")
+    , listGetInt (memGet mem (Reg.named "n_val")) 0
+    , listGetInt (memGet mem (Reg.named "t_a")) 0
+    , listGetInt (memGet mem (Reg.named "n_val")) 256
+    )
+
+set_option maxRecDepth 20000 in
+/-- Single-step theorem on `lowerExprArenaStepOps`: `allocNode Sort 0` allocates valid `Sort 0 : Sort 1` at index `0`. -/
+theorem eval_lowerExprArenaStep_allocSort0 :
+    arenaStepSummary (evalOpsStateful 2 2 vmFnEnv lowerExprArenaStepOps
+      ⟨arenaInitRegs 0 0, arenaInitMem, [1, 0, 0, 0]⟩) = (0, 0, 1, 1, 1, 0) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Single-step theorem on `lowerExprArenaStepOps`: `checkType 0 0 0` on empty arena fails with `err_next = 1`. -/
+theorem eval_lowerExprArenaStep_checkTypeOOB :
+    arenaStepSummary (evalOpsStateful 2 2 vmFnEnv lowerExprArenaStepOps
+      ⟨arenaInitRegs 0 0, arenaInitMem, [6, 0, 0, 0]⟩) = (1, 1, 0, 0, 0, 0) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on `progArenaSort0` (`0`). -/
+theorem eval_lowerExprArenaChecker_validSort0 :
+    evalFuncStateful 4 vmFnEnv lowerExprArenaChecker [] (toStdin (encodeArenaProgram progArenaSort0)) =
+      Int.ofNat (runArenaBytes (encodeArenaProgram progArenaSort0)) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+/-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on `progArenaRejectUnboundBVar` (`1`). -/
+theorem eval_lowerExprArenaChecker_rejectUnboundBVar :
+    evalFuncStateful 4 vmFnEnv lowerExprArenaChecker []
+      (toStdin (encodeArenaProgram progArenaRejectUnboundBVar)) =
+      Int.ofNat (runArenaBytes (encodeArenaProgram progArenaRejectUnboundBVar)) :=
+  rfl
+
+end ExprArenaVMProofs
 
 end Titanium.Metatheory

@@ -409,3 +409,14 @@
   - `[PROVED: Lean 4]`: `lake build` (53 jobs, zero warnings); `Audit.lean` verified `249 Kernel (0 axioms), 98 Metatheory, 91 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
   - `[MODEL-CHECKED: IronTLA]`: `ExprArenaSafety.tla` (`1470` generated, `680` distinct states > 1, depth `8`, 0 errors); `ExprArenaSafety_Mutant.tla` caught.
 - **Commit**: `feat(kernel): add flat 0-axiom ExprArena WHNF/typecheck spec, correspondence proofs, and ExprArenaSafety TLA+`
+
+
+## 2026-12-16 - Task 40: Lower `lowerExprArenaChecker` (`@tlean_check_expr_arena`) to MLIR + Soundness Proofs
+- **Changes**:
+  - Added strict-forcing `strictStore` in `Titanium/Codegen/MLIR.lean` to prevent call-by-name thunk blowup during kernel reduction.
+  - Added `lowerExprArenaStepOps` and `lowerExprArenaChecker` (`@tlean_check_expr_arena() -> i64` over `memref<257xi64>` node/type/whnf/ctx arrays with sink slot `256` clamped to `0`), guarded `argc=11` dispatch (`arena_guard`) in `lowerMainCLI`, and 12-spec `Spec-SHA256` provenance in `Lower.lean`, `MLIREmitter.lean`, and `Main.lean`.
+  - Added 6 `[PROVED: Lean 4]` theorems in `CodegenSoundness.lean` (`eval_lowerExprArenaChecker_{empty_eof,rejectBadOpcode,validSort0,rejectUnboundBVar}` and `eval_lowerExprArenaStep_{allocSort0,checkTypeOOB}`).
+  - Appended Task 40 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (53 jobs, zero warnings); `Audit.lean` verified `249 Kernel (0 axioms), 104 Metatheory, 93 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(codegen): lower flat ExprArena checker to MLIR scf.while/memref with strict-forced soundness proofs`
