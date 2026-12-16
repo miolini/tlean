@@ -238,3 +238,14 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (41 jobs); `Audit.lean` verified `146 Kernel (0 axioms), 30 Metatheory, 79 Codegen targets (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(kernel): add universe level instantiation, arity checks, and neutral-head eta restriction`
+
+## 2026-12-16 - Task 26: Unbounded Level-to-MLIR Compiler Soundness & Universal `env_can_commit` Proofs
+- **Changes**:
+  - Refactored `Titanium/Codegen/MLIR.lean` to use disjoint typed SSA registers (`Reg.named`, `Reg.param`, `Reg.tmp`) and structural `evalOpsWith` semantics; updated `Titanium/Codegen/Lower.lean`.
+  - Upgraded `Titanium/Metatheory/CodegenSoundness.lean` with universally quantified theorems `eval_lowerEnvCanCommit`, `eval_lowerEnvCanCommit_rejects_any_{dup,self_cycle,missing_dep,cap_overflow}`, `evalOpsWith_append`, `eval_lowerLevelExpr_sound` (over all `l : Level`), and `eval_compileLevelFunc`.
+  - Updated `docs/TRACEABILITY.md` and appended Task 26 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (41 jobs, zero warnings); `Audit.lean` verified `146 Kernel (0 axioms), 36 Metatheory, 93 Codegen targets (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct states > 1) and `ParallelTypeChecker` (`33` distinct states > 1) + mutants caught.
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: 39e7cdfa5f1b0e8af3bc4f472d1a8e3f934bd14f24c148a28315db8675a08509`).
+- **Commit**: `feat(proof): prove unbounded Level-to-MLIR compiler soundness and universal env_can_commit correctness`

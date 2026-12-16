@@ -14,27 +14,34 @@ inductive CmpPred where
   | ult : CmpPred
   deriving BEq, Repr
 
+/-- Typed SSA register identifiers with disjoint namespaces for params and temporaries. -/
+inductive Reg where
+  | named : String → Reg
+  | param : Nat → Reg
+  | tmp : Nat → Reg
+  deriving BEq, DecidableEq, Repr
+
 /-- Typed MLIR SSA operations (subset of `arith` + `func` dialects). -/
 inductive MLIROp where
-  | constI64 (dst : String) (val : Nat)
-  | constI32 (dst : String) (val : Nat)
-  | addi64 (dst lhs rhs : String)
-  | andi64 (dst lhs rhs : String)
-  | andi1 (dst lhs rhs : String)
-  | cmpi64 (dst : String) (pred : CmpPred) (lhs rhs : String)
-  | cmpi32 (dst : String) (pred : CmpPred) (lhs rhs : String)
-  | selectI64 (dst cond tVal fVal : String)
-  | selectI32 (dst cond tVal fVal : String)
-  | callI64 (dst callee : String) (args : List String)
+  | constI64 (dst : Reg) (val : Nat)
+  | constI32 (dst : Reg) (val : Nat)
+  | addi64 (dst lhs rhs : Reg)
+  | andi64 (dst lhs rhs : Reg)
+  | andi1 (dst lhs rhs : Reg)
+  | cmpi64 (dst : Reg) (pred : CmpPred) (lhs rhs : Reg)
+  | cmpi32 (dst : Reg) (pred : CmpPred) (lhs rhs : Reg)
+  | selectI64 (dst cond tVal fVal : Reg)
+  | selectI32 (dst cond tVal fVal : Reg)
+  | callI64 (dst : Reg) (callee : String) (args : List Reg)
   deriving Repr
 
 /-- Typed MLIR function definition. -/
 structure MLIRFunc where
   name : String
-  params : List (String × MLIRType)
+  params : List (Reg × MLIRType)
   retTy : MLIRType
   ops : List MLIROp
-  retVal : String
+  retVal : Reg
   deriving Repr
 
 /-- Typed MLIR module with provenance comments and lowered functions. -/
@@ -44,14 +51,14 @@ structure MLIRModule where
   deriving Repr
 
 /-- Lookup a register value in the SSA environment. -/
-def regGet (env : List (String × Nat)) (name : String) : Nat :=
+def regGet (env : List (Reg × Nat)) (r : Reg) : Nat :=
   match env with
   | [] => 0
-  | (k, v) :: rest => if k == name then v else regGet rest name
+  | (k, v) :: rest => if k = r then v else regGet rest r
 
 /-- Bind a register value in the SSA environment. -/
-def regSet (env : List (String × Nat)) (name : String) (val : Nat) : List (String × Nat) :=
-  (name, val) :: env
+def regSet (env : List (Reg × Nat)) (r : Reg) (val : Nat) : List (Reg × Nat) :=
+  (r, val) :: env
 
 /-- Evaluate a comparison predicate on `Nat` values. -/
 def evalPred (pred : CmpPred) (a b : Nat) : Nat :=
@@ -60,63 +67,70 @@ def evalPred (pred : CmpPred) (a b : Nat) : Nat :=
   | .ugt => if a > b then 1 else 0
   | .ult => if a < b then 1 else 0
 
-mutual
-  /-- Evaluate a sequence of MLIR operations over a register map. -/
-  def evalOps (fuel : Nat) (fnEnv : List (String × MLIRFunc))
-      (ops : List MLIROp) (regs : List (String × Nat)) : List (String × Nat) :=
-    match fuel with
-    | 0 => regs
-    | fuel' + 1 =>
-      match ops with
-      | [] => regs
-      | op :: rest =>
-        let regs' := match op with
-          | .constI64 dst val => regSet regs dst val
-          | .constI32 dst val => regSet regs dst val
-          | .addi64 dst lhs rhs => regSet regs dst (regGet regs lhs + regGet regs rhs)
-          | .andi64 dst lhs rhs => regSet regs dst ((regGet regs lhs &&& regGet regs rhs))
-          | .andi1 dst lhs rhs =>
-            let v := if regGet regs lhs != 0 && regGet regs rhs != 0 then 1 else 0
-            regSet regs dst v
-          | .cmpi64 dst pred lhs rhs =>
-            regSet regs dst (evalPred pred (regGet regs lhs) (regGet regs rhs))
-          | .cmpi32 dst pred lhs rhs =>
-            regSet regs dst (evalPred pred (regGet regs lhs) (regGet regs rhs))
-          | .selectI64 dst cond tVal fVal =>
-            let v := if regGet regs cond != 0 then regGet regs tVal else regGet regs fVal
-            regSet regs dst v
-          | .selectI32 dst cond tVal fVal =>
-            let v := if regGet regs cond != 0 then regGet regs tVal else regGet regs fVal
-            regSet regs dst v
-          | .callI64 dst callee args =>
-            let argVals := args.map (regGet regs)
-            let res := match lookupFunc fnEnv callee with
-              | none => 0
-              | some f => evalFuncFuel fuel' fnEnv f argVals
-            regSet regs dst res
-        evalOps fuel' fnEnv rest regs'
+/-- Lookup a function in the module environment. -/
+def lookupFunc (fnEnv : List (String × MLIRFunc)) (name : String) : Option MLIRFunc :=
+  match fnEnv with
+  | [] => none
+  | (k, f) :: rest => if k == name then some f else lookupFunc rest name
 
-  /-- Lookup a function in the module environment. -/
-  def lookupFunc (fnEnv : List (String × MLIRFunc)) (name : String) : Option MLIRFunc :=
-    match fnEnv with
-    | [] => none
-    | (k, f) :: rest => if k == name then some f else lookupFunc rest name
+/-- Evaluate a sequence of MLIR operations structurally over `ops`, using `evalCall` for `callI64`. -/
+def evalOpsWith (evalCall : String → List Nat → Nat)
+    (ops : List MLIROp) (regs : List (Reg × Nat)) : List (Reg × Nat) :=
+  match ops with
+  | [] => regs
+  | op :: rest =>
+    let regs' := match op with
+      | .constI64 dst val => regSet regs dst val
+      | .constI32 dst val => regSet regs dst val
+      | .addi64 dst lhs rhs => regSet regs dst (regGet regs lhs + regGet regs rhs)
+      | .andi64 dst lhs rhs => regSet regs dst (regGet regs lhs &&& regGet regs rhs)
+      | .andi1 dst lhs rhs =>
+        let v := if regGet regs lhs != 0 && regGet regs rhs != 0 then 1 else 0
+        regSet regs dst v
+      | .cmpi64 dst pred lhs rhs =>
+        regSet regs dst (evalPred pred (regGet regs lhs) (regGet regs rhs))
+      | .cmpi32 dst pred lhs rhs =>
+        regSet regs dst (evalPred pred (regGet regs lhs) (regGet regs rhs))
+      | .selectI64 dst cond tVal fVal =>
+        let v := if regGet regs cond != 0 then regGet regs tVal else regGet regs fVal
+        regSet regs dst v
+      | .selectI32 dst cond tVal fVal =>
+        let v := if regGet regs cond != 0 then regGet regs tVal else regGet regs fVal
+        regSet regs dst v
+      | .callI64 dst callee args =>
+        let argVals := args.map (regGet regs)
+        regSet regs dst (evalCall callee argVals)
+    evalOpsWith evalCall rest regs'
 
-  /-- Bounded-fuel operational semantics for `MLIRFunc`. -/
-  def evalFuncFuel (fuel : Nat) (fnEnv : List (String × MLIRFunc))
-      (f : MLIRFunc) (argVals : List Nat) : Nat :=
-    match fuel with
+/-- Bounded-call-depth operational semantics for `MLIRFunc`. -/
+def evalFuncFuel (callFuel : Nat) (fnEnv : List (String × MLIRFunc))
+    (f : MLIRFunc) (argVals : List Nat) : Nat :=
+  let evalCall (callee : String) (args : List Nat) : Nat :=
+    match callFuel with
     | 0 => 0
-    | fuel' + 1 =>
-      let paramNames := f.params.map Prod.fst
-      let initRegs := (paramNames.zip argVals).reverse
-      let finalRegs := evalOps fuel' fnEnv f.ops initRegs
-      regGet finalRegs f.retVal
-end
+    | cf' + 1 =>
+      match lookupFunc fnEnv callee with
+      | none => 0
+      | some g => evalFuncFuel cf' fnEnv g args
+  let paramNames := f.params.map Prod.fst
+  let initRegs := (paramNames.zip argVals).reverse
+  let finalRegs := evalOpsWith evalCall f.ops initRegs
+  regGet finalRegs f.retVal
+
+/-- Evaluate a sequence of MLIR operations with `callFuel` bounding call depth. -/
+def evalOps (callFuel : Nat) (fnEnv : List (String × MLIRFunc))
+    (ops : List MLIROp) (regs : List (Reg × Nat)) : List (Reg × Nat) :=
+  evalOpsWith (fun callee args =>
+    match callFuel with
+    | 0 => 0
+    | cf' + 1 =>
+      match lookupFunc fnEnv callee with
+      | none => 0
+      | some g => evalFuncFuel cf' fnEnv g args) ops regs
 
 /-- Standard operational evaluation for `MLIRFunc`. -/
 def evalFunc (fnEnv : List (String × MLIRFunc)) (f : MLIRFunc) (argVals : List Nat) : Nat :=
-  evalFuncFuel 100 fnEnv f argVals
+  evalFuncFuel 16 fnEnv f argVals
 
 private def printType : MLIRType → String
   | .i1 => "i1"
@@ -128,30 +142,35 @@ private def printPred : CmpPred → String
   | .ugt => "ugt"
   | .ult => "ult"
 
+private def printReg : Reg → String
+  | .named s => s
+  | .param i => s!"p{i}"
+  | .tmp i => s!"lv_{i}"
+
 private def printOp (fnEnv : List (String × MLIRFunc)) : MLIROp → String
-  | .constI64 dst val => s!"    %{dst} = arith.constant {val} : i64"
-  | .constI32 dst val => s!"    %{dst} = arith.constant {val} : i32"
-  | .addi64 dst lhs rhs => s!"    %{dst} = arith.addi %{lhs}, %{rhs} : i64"
-  | .andi64 dst lhs rhs => s!"    %{dst} = arith.andi %{lhs}, %{rhs} : i64"
-  | .andi1 dst lhs rhs => s!"    %{dst} = arith.andi %{lhs}, %{rhs} : i1"
-  | .cmpi64 dst pred lhs rhs => s!"    %{dst} = arith.cmpi {printPred pred}, %{lhs}, %{rhs} : i64"
-  | .cmpi32 dst pred lhs rhs => s!"    %{dst} = arith.cmpi {printPred pred}, %{lhs}, %{rhs} : i32"
-  | .selectI64 dst cond tVal fVal => s!"    %{dst} = arith.select %{cond}, %{tVal}, %{fVal} : i64"
-  | .selectI32 dst cond tVal fVal => s!"    %{dst} = arith.select %{cond}, %{tVal}, %{fVal} : i32"
+  | .constI64 dst val => s!"    %{printReg dst} = arith.constant {val} : i64"
+  | .constI32 dst val => s!"    %{printReg dst} = arith.constant {val} : i32"
+  | .addi64 dst lhs rhs => s!"    %{printReg dst} = arith.addi %{printReg lhs}, %{printReg rhs} : i64"
+  | .andi64 dst lhs rhs => s!"    %{printReg dst} = arith.andi %{printReg lhs}, %{printReg rhs} : i64"
+  | .andi1 dst lhs rhs => s!"    %{printReg dst} = arith.andi %{printReg lhs}, %{printReg rhs} : i1"
+  | .cmpi64 dst pred lhs rhs => s!"    %{printReg dst} = arith.cmpi {printPred pred}, %{printReg lhs}, %{printReg rhs} : i64"
+  | .cmpi32 dst pred lhs rhs => s!"    %{printReg dst} = arith.cmpi {printPred pred}, %{printReg lhs}, %{printReg rhs} : i32"
+  | .selectI64 dst cond tVal fVal => s!"    %{printReg dst} = arith.select %{printReg cond}, %{printReg tVal}, %{printReg fVal} : i64"
+  | .selectI32 dst cond tVal fVal => s!"    %{printReg dst} = arith.select %{printReg cond}, %{printReg tVal}, %{printReg fVal} : i32"
   | .callI64 dst callee args =>
-    let argStr := String.intercalate ", " (args.map (fun a => s!"%{a}"))
+    let argStr := String.intercalate ", " (args.map (fun a => s!"%{printReg a}"))
     let sig := match lookupFunc fnEnv callee with
       | some f =>
-        let pTys := String.intercalate ", " (f.params.map (fun (p : String × MLIRType) => printType p.2))
+        let pTys := String.intercalate ", " (f.params.map (fun (p : Reg × MLIRType) => printType p.2))
         s!"({pTys}) -> {printType f.retTy}"
       | none => "() -> i64"
-    s!"    %{dst} = func.call @{callee}({argStr}) : {sig}"
+    s!"    %{printReg dst} = func.call @{callee}({argStr}) : {sig}"
 
 private def printFunc (fnEnv : List (String × MLIRFunc)) (f : MLIRFunc) : String :=
-  let paramStr := String.intercalate ", " (f.params.map (fun p => s!"%{p.1}: {printType p.2}"))
+  let paramStr := String.intercalate ", " (f.params.map (fun (p : Reg × MLIRType) => s!"%{printReg p.1}: {printType p.2}"))
   let header := s!"  func.func @{f.name}({paramStr}) -> {printType f.retTy} \{"
   let body := f.ops.map (printOp fnEnv)
-  let ret := s!"    return %{f.retVal} : {printType f.retTy}"
+  let ret := s!"    return %{printReg f.retVal} : {printType f.retTy}"
   String.intercalate "\n" ([header] ++ body ++ [ret, "  }"])
 
 /-- Thin pretty-printer from typed `MLIRModule` AST to MLIR text. -/

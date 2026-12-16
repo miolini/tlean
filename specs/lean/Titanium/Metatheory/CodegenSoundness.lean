@@ -5,34 +5,56 @@ namespace Titanium.Metatheory
 open Titanium.Codegen
 open Titanium.Kernel
 
-/-- Lowered `tlean_level_max` computes `Nat.max a b`. -/
-theorem eval_lowerLevelMax (a b : Nat) :
-    evalFunc [] lowerLevelMax [a, b] = Nat.max a b := by
+private def kernelFnEnv : List (String × MLIRFunc) :=
+  [("tlean_level_max", lowerLevelMax), ("tlean_level_imax", lowerLevelIMax)]
+
+/-- Lowered `tlean_level_max` computes `Nat.max a b` for all `a, b`. -/
+theorem eval_lowerLevelMax_fuel (cf a b : Nat) :
+    evalFuncFuel cf [] lowerLevelMax [a, b] = Nat.max a b := by
   by_cases h : b < a
-  · have h1 : evalFunc [] lowerLevelMax [a, b] = a := by
-      simp [evalFunc, evalFuncFuel, lowerLevelMax, evalOps, regSet, regGet, evalPred, h]
+  · have h1 : evalFuncFuel cf [] lowerLevelMax [a, b] = a := by
+      unfold evalFuncFuel
+      simp [lowerLevelMax, evalOpsWith, regSet, regGet, evalPred, h]
     rw [h1]; simp [Nat.max_def]; omega
-  · have h1 : evalFunc [] lowerLevelMax [a, b] = b := by
-      simp [evalFunc, evalFuncFuel, lowerLevelMax, evalOps, regSet, regGet, evalPred, h]
+  · have h1 : evalFuncFuel cf [] lowerLevelMax [a, b] = b := by
+      unfold evalFuncFuel
+      simp [lowerLevelMax, evalOpsWith, regSet, regGet, evalPred, h]
     rw [h1]; simp [Nat.max_def]; omega
 
-/-- Lowered `tlean_level_imax` computes `if b == 0 then 0 else Nat.max a b`. -/
-theorem eval_lowerLevelIMax (a b : Nat) :
-    evalFunc [("tlean_level_max", lowerLevelMax)] lowerLevelIMax [a, b] =
+theorem eval_lowerLevelMax (a b : Nat) :
+    evalFunc [] lowerLevelMax [a, b] = Nat.max a b :=
+  eval_lowerLevelMax_fuel 16 a b
+
+/-- Lowered `tlean_level_imax` computes `if b == 0 then 0 else Nat.max a b` for all `a, b`. -/
+theorem eval_lowerLevelIMax_fuel (cf a b : Nat) :
+    evalFuncFuel (cf + 1) kernelFnEnv lowerLevelIMax [a, b] =
       (if b == 0 then 0 else Nat.max a b) := by
   by_cases hb : b = 0
-  · subst hb; rfl
+  · subst hb
+    unfold evalFuncFuel
+    simp [lowerLevelIMax, evalOpsWith, regSet, regGet, evalPred]
   · by_cases h : b < a
-    · have h1 : evalFunc [("tlean_level_max", lowerLevelMax)] lowerLevelIMax [a, b] = a := by
-        simp [evalFunc, evalFuncFuel, lowerLevelIMax, lowerLevelMax, evalOps, lookupFunc,
-          regSet, regGet, evalPred, hb, h]
-      simp [h1, hb, Nat.max_def]
-      omega
-    · have h1 : evalFunc [("tlean_level_max", lowerLevelMax)] lowerLevelIMax [a, b] = b := by
-        simp [evalFunc, evalFuncFuel, lowerLevelIMax, lowerLevelMax, evalOps, lookupFunc,
-          regSet, regGet, evalPred, hb, h]
-      simp [h1, hb, Nat.max_def]
-      omega
+    · have h1 : evalFuncFuel (cf + 1) kernelFnEnv lowerLevelIMax [a, b] = a := by
+        unfold evalFuncFuel
+        simp only [kernelFnEnv, lowerLevelIMax, evalOpsWith, lookupFunc, regSet, regGet, evalPred,
+          List.map, List.zip, List.zipWith, List.reverse, Reg.named.injEq, String.reduceEq,
+          ↓reduceIte]
+        unfold evalFuncFuel
+        simp [lowerLevelMax, evalOpsWith, regSet, regGet, evalPred, hb, h]
+      simp [h1, hb, Nat.max_def]; omega
+    · have h1 : evalFuncFuel (cf + 1) kernelFnEnv lowerLevelIMax [a, b] = b := by
+        unfold evalFuncFuel
+        simp only [kernelFnEnv, lowerLevelIMax, evalOpsWith, lookupFunc, regSet, regGet, evalPred,
+          List.map, List.zip, List.zipWith, List.reverse, Reg.named.injEq, String.reduceEq,
+          ↓reduceIte]
+        unfold evalFuncFuel
+        simp [lowerLevelMax, evalOpsWith, regSet, regGet, evalPred, hb, h]
+      simp [h1, hb, Nat.max_def]; omega
+
+theorem eval_lowerLevelIMax (a b : Nat) :
+    evalFunc kernelFnEnv lowerLevelIMax [a, b] =
+      (if b == 0 then 0 else Nat.max a b) :=
+  eval_lowerLevelIMax_fuel 15 a b
 
 /-- Lowered `tlean_tc_sort_type` computes `u + 1` (`Sort u : Sort (u + 1)`). -/
 theorem eval_lowerSortType (u : Nat) :
@@ -40,77 +62,243 @@ theorem eval_lowerSortType (u : Nat) :
 
 /-- Lowered `tlean_tc_forall_sort` computes `if u2 == 0 then 0 else Nat.max u1 u2`. -/
 theorem eval_lowerForallSort (u1 u2 : Nat) :
-    evalFunc [("tlean_level_max", lowerLevelMax), ("tlean_level_imax", lowerLevelIMax)]
-      lowerForallSort [u1, u2] = (if u2 == 0 then 0 else Nat.max u1 u2) := by
-  by_cases h2 : u2 = 0
-  · subst h2; rfl
-  · by_cases h : u2 < u1
-    · have h1 : evalFunc [("tlean_level_max", lowerLevelMax), ("tlean_level_imax", lowerLevelIMax)]
-          lowerForallSort [u1, u2] = u1 := by
-        simp [evalFunc, evalFuncFuel, lowerForallSort, lowerLevelIMax, lowerLevelMax, evalOps,
-          lookupFunc, regSet, regGet, evalPred, h2, h]
-      simp [h1, h2, Nat.max_def]; omega
-    · have h1 : evalFunc [("tlean_level_max", lowerLevelMax), ("tlean_level_imax", lowerLevelIMax)]
-          lowerForallSort [u1, u2] = u2 := by
-        simp [evalFunc, evalFuncFuel, lowerForallSort, lowerLevelIMax, lowerLevelMax, evalOps,
-          lookupFunc, regSet, regGet, evalPred, h2, h]
-      simp [h1, h2, Nat.max_def]; omega
+    evalFunc kernelFnEnv lowerForallSort [u1, u2] =
+      (if u2 == 0 then 0 else Nat.max u1 u2) := by
+  have h : evalFunc kernelFnEnv lowerForallSort [u1, u2] =
+      evalFuncFuel 15 kernelFnEnv lowerLevelIMax [u1, u2] := by
+    unfold evalFunc evalFuncFuel
+    simp only [lowerForallSort, evalOpsWith, regSet, regGet, lookupFunc, kernelFnEnv,
+      List.map, List.zip, List.zipWith, List.reverse, ↓reduceIte]
+    rfl
+  rw [h]
+  exact eval_lowerLevelIMax_fuel 14 u1 u2
 
-/-- AST-compiled `compiledLevelExample` matches `Level.eval` on `.max (.succ (.param 0)) (.param 1)`. -/
-theorem eval_compiledLevelExample (p0 p1 : Nat) :
-    evalFunc [("tlean_level_max", lowerLevelMax)] compiledLevelExample [p0, p1] =
-      Level.eval (fun i => if i == 0 then p0 else p1) (.max (.succ (.param 0)) (.param 1)) := by
-  have hstruct : compiledLevelExample =
-      { name := "tlean_compiled_level_max_succ"
-        params := [("p0", .i64), ("p1", .i64)]
-        retTy := .i64
-        ops :=
-          [ .constI64 "lv_0" 1
-          , .addi64 "lv_1" "p0" "lv_0"
-          , .callI64 "lv_2" "tlean_level_max" ["lv_1", "p1"]
-          ]
-        retVal := "lv_2" } := rfl
-  rw [hstruct]
-  by_cases h : p1 < p0 + 1
-  · have h1 : evalFunc [("tlean_level_max", lowerLevelMax)]
-        { name := "tlean_compiled_level_max_succ"
-          params := [("p0", .i64), ("p1", .i64)]
-          retTy := .i64
-          ops :=
-            [ .constI64 "lv_0" 1
-            , .addi64 "lv_1" "p0" "lv_0"
-            , .callI64 "lv_2" "tlean_level_max" ["lv_1", "p1"]
-            ]
-          retVal := "lv_2" } [p0, p1] = p0 + 1 := by
-      simp [evalFunc, evalFuncFuel, lowerLevelMax, evalOps, lookupFunc, regSet, regGet, evalPred, h]
-    simp [h1, Level.eval, Nat.max_def]; omega
-  · have h1 : evalFunc [("tlean_level_max", lowerLevelMax)]
-        { name := "tlean_compiled_level_max_succ"
-          params := [("p0", .i64), ("p1", .i64)]
-          retTy := .i64
-          ops :=
-            [ .constI64 "lv_0" 1
-            , .addi64 "lv_1" "p0" "lv_0"
-            , .callI64 "lv_2" "tlean_level_max" ["lv_1", "p1"]
-            ]
-          retVal := "lv_2" } [p0, p1] = p1 := by
-      simp [evalFunc, evalFuncFuel, lowerLevelMax, evalOps, lookupFunc, regSet, regGet, evalPred, h]
-    simp [h1, Level.eval, Nat.max_def]; omega
+/-- Universal correctness of `lowerEnvCanCommit` over arbitrary `(e, d, b, c, k : Nat)`. -/
+theorem eval_lowerEnvCanCommit (e d b c k : Nat) :
+    evalFunc [] lowerEnvCanCommit [e, d, b, c, k] =
+      (if ((e &&& b == 0) && (d &&& b == 0) && ((d &&& e) == d) && decide (c < k)) then 1 else 0) := by
+  unfold evalFunc evalFuncFuel
+  simp [lowerEnvCanCommit, evalOpsWith, regSet, regGet, evalPred]
+  by_cases h1 : (e &&& b == 0) = true <;>
+  by_cases h2 : (d &&& b == 0) = true <;>
+  by_cases h3 : ((d &&& e) == d) = true <;>
+  by_cases h4 : c < k <;>
+  simp [h4, and_assoc]
 
-/-- Lowered `tlean_env_can_commit` accepts valid declaration commits. -/
-theorem eval_lowerEnvCanCommit_valid :
-    evalFunc [] lowerEnvCanCommit [1, 1, 2, 1, 3] = 1 := rfl
+/-- Universal rejection: any duplicate declaration (`e &&& b != 0`) is rejected. -/
+theorem eval_lowerEnvCanCommit_rejects_any_dup (e d b c k : Nat) (h : (e &&& b == 0) = false) :
+    evalFunc [] lowerEnvCanCommit [e, d, b, c, k] = 0 := by
+  simp [eval_lowerEnvCanCommit, h]
 
-/-- Lowered `tlean_env_can_commit` rejects duplicate declaration commits. -/
-theorem eval_lowerEnvCanCommit_rejects_dup :
-    evalFunc [] lowerEnvCanCommit [3, 1, 2, 2, 3] = 0 := rfl
+/-- Universal rejection: any self-cycle (`d &&& b != 0`) is rejected. -/
+theorem eval_lowerEnvCanCommit_rejects_any_self_cycle (e d b c k : Nat) (h : (d &&& b == 0) = false) :
+    evalFunc [] lowerEnvCanCommit [e, d, b, c, k] = 0 := by
+  simp [eval_lowerEnvCanCommit, h]
 
-/-- Lowered `tlean_env_can_commit` rejects self-cyclic declaration commits. -/
-theorem eval_lowerEnvCanCommit_rejects_self_cycle :
-    evalFunc [] lowerEnvCanCommit [1, 2, 2, 1, 3] = 0 := rfl
+/-- Universal rejection: any missing dependency (`d &&& e != d`) is rejected. -/
+theorem eval_lowerEnvCanCommit_rejects_any_missing_dep (e d b c k : Nat) (h : ((d &&& e) == d) = false) :
+    evalFunc [] lowerEnvCanCommit [e, d, b, c, k] = 0 := by
+  simp [eval_lowerEnvCanCommit, h]
 
-/-- Lowered `tlean_env_can_commit` rejects commits when capacity is full (`count == cap`). -/
-theorem eval_lowerEnvCanCommit_rejects_cap :
-    evalFunc [] lowerEnvCanCommit [1, 1, 2, 3, 3] = 0 := rfl
+/-- Universal rejection: any capacity overflow (`c >= k`) is rejected. -/
+theorem eval_lowerEnvCanCommit_rejects_any_cap_overflow (e d b c k : Nat) (h : ¬(c < k)) :
+    evalFunc [] lowerEnvCanCommit [e, d, b, c, k] = 0 := by
+  simp [eval_lowerEnvCanCommit, h]
+
+/-- Sequential compositionality of `evalOpsWith` over `ops1 ++ ops2`. -/
+theorem evalOpsWith_append (evalCall : String → List Nat → Nat)
+    (ops1 ops2 : List MLIROp) (regs : List (Reg × Nat)) :
+    evalOpsWith evalCall (ops1 ++ ops2) regs =
+      evalOpsWith evalCall ops2 (evalOpsWith evalCall ops1 regs) := by
+  induction ops1 generalizing regs with
+  | nil => rfl
+  | cons op rest ih =>
+    simp only [List.cons_append, evalOpsWith]
+    exact ih _
+
+private theorem regGet_regSet_ne (regs : List (Reg × Nat)) {r1 r2 : Reg} (v : Nat) (h : r1 ≠ r2) :
+    regGet (regSet regs r1 v) r2 = regGet regs r2 := by
+  simp [regGet, regSet, h]
+
+private theorem lowerLevelExpr_nextId_le (l : Level) (nextId : Nat) :
+    nextId ≤ (lowerLevelExpr l nextId).2.2 := by
+  induction l generalizing nextId with
+  | zero => simp [lowerLevelExpr]
+  | succ inner ih =>
+    simp only [lowerLevelExpr]
+    exact Nat.le_trans (ih nextId) (Nat.le_trans (Nat.le_succ _) (Nat.le_succ _))
+  | max l1 l2 ih1 ih2 =>
+    simp only [lowerLevelExpr]
+    exact Nat.le_trans (ih1 nextId) (Nat.le_trans (ih2 _) (Nat.le_succ _))
+  | imax l1 l2 ih1 ih2 =>
+    simp only [lowerLevelExpr]
+    exact Nat.le_trans (ih1 nextId) (Nat.le_trans (ih2 _) (Nat.le_succ _))
+  | param _ => simp [lowerLevelExpr]
+
+private def isFreshAbove (nextId : Nat) : Reg → Prop
+  | .tmp j => nextId ≤ j
+  | .named _ => False
+  | .param _ => False
+
+private theorem lowerLevelExpr_ret_not_fresh (l : Level) (nextId : Nat) :
+    ¬isFreshAbove (lowerLevelExpr l nextId).2.2 (lowerLevelExpr l nextId).2.1 := by
+  cases l <;> simp [lowerLevelExpr, isFreshAbove]
+
+private theorem lowerLevelExpr_preserves_non_fresh (evalCall : String → List Nat → Nat)
+    (l : Level) (nextId : Nat) (regs : List (Reg × Nat)) (r : Reg)
+    (hr : ¬isFreshAbove nextId r) :
+    regGet (evalOpsWith evalCall (lowerLevelExpr l nextId).1 regs) r = regGet regs r := by
+  induction l generalizing nextId regs with
+  | zero =>
+    simp only [lowerLevelExpr, evalOpsWith]
+    have hne : Reg.tmp nextId ≠ r := by
+      intro h; subst h; exact hr (Nat.le_refl nextId)
+    exact regGet_regSet_ne regs 0 hne
+  | succ inner ih =>
+    simp only [lowerLevelExpr, evalOpsWith_append, evalOpsWith]
+    have hle : nextId ≤ (lowerLevelExpr inner nextId).2.2 := lowerLevelExpr_nextId_le inner nextId
+    have hne1 : Reg.tmp (lowerLevelExpr inner nextId).2.2 ≠ r := by
+      intro h; rw [← h] at hr; exact hr hle
+    have hne2 : Reg.tmp ((lowerLevelExpr inner nextId).2.2 + 1) ≠ r := by
+      intro h; rw [← h] at hr; exact hr (Nat.le_trans hle (Nat.le_succ _))
+    rw [regGet_regSet_ne _ _ hne2, regGet_regSet_ne _ _ hne1]
+    exact ih nextId regs hr
+  | max l1 l2 ih1 ih2 =>
+    simp only [lowerLevelExpr, evalOpsWith_append, evalOpsWith]
+    have hle1 : nextId ≤ (lowerLevelExpr l1 nextId).2.2 := lowerLevelExpr_nextId_le l1 nextId
+    have hle2 : (lowerLevelExpr l1 nextId).2.2 ≤ (lowerLevelExpr l2 (lowerLevelExpr l1 nextId).2.2).2.2 :=
+      lowerLevelExpr_nextId_le l2 (lowerLevelExpr l1 nextId).2.2
+    have hne : Reg.tmp (lowerLevelExpr l2 (lowerLevelExpr l1 nextId).2.2).2.2 ≠ r := by
+      intro h; rw [← h] at hr; exact hr (Nat.le_trans hle1 hle2)
+    have hr1 : ¬isFreshAbove (lowerLevelExpr l1 nextId).2.2 r := by
+      cases r with
+      | tmp j => simp [isFreshAbove] at hr ⊢; omega
+      | named _ => simp [isFreshAbove]
+      | param _ => simp [isFreshAbove]
+    rw [regGet_regSet_ne _ _ hne, ih2 (lowerLevelExpr l1 nextId).2.2 _ hr1, ih1 nextId regs hr]
+  | imax l1 l2 ih1 ih2 =>
+    simp only [lowerLevelExpr, evalOpsWith_append, evalOpsWith]
+    have hle1 : nextId ≤ (lowerLevelExpr l1 nextId).2.2 := lowerLevelExpr_nextId_le l1 nextId
+    have hle2 : (lowerLevelExpr l1 nextId).2.2 ≤ (lowerLevelExpr l2 (lowerLevelExpr l1 nextId).2.2).2.2 :=
+      lowerLevelExpr_nextId_le l2 (lowerLevelExpr l1 nextId).2.2
+    have hne : Reg.tmp (lowerLevelExpr l2 (lowerLevelExpr l1 nextId).2.2).2.2 ≠ r := by
+      intro h; rw [← h] at hr; exact hr (Nat.le_trans hle1 hle2)
+    have hr1 : ¬isFreshAbove (lowerLevelExpr l1 nextId).2.2 r := by
+      cases r with
+      | tmp j => simp [isFreshAbove] at hr ⊢; omega
+      | named _ => simp [isFreshAbove]
+      | param _ => simp [isFreshAbove]
+    rw [regGet_regSet_ne _ _ hne, ih2 (lowerLevelExpr l1 nextId).2.2 _ hr1, ih1 nextId regs hr]
+  | param _ => rfl
+
+/-- Unbounded soundness of `lowerLevelExpr`: for ANY `l : Level`, executing its lowered
+    MLIR ops evaluates to `Level.eval v l` in the returned register. -/
+theorem eval_lowerLevelExpr_sound (cf : Nat) (v : Nat → Nat) (l : Level)
+    (nextId : Nat) (regs : List (Reg × Nat))
+    (hParams : ∀ id, regGet regs (.param id) = v id) :
+    regGet (evalOps (cf + 2) kernelFnEnv (lowerLevelExpr l nextId).1 regs)
+      (lowerLevelExpr l nextId).2.1 = Level.eval v l := by
+  simp only [evalOps]
+  induction l generalizing nextId regs with
+  | zero =>
+    simp [lowerLevelExpr, evalOpsWith, regGet, regSet, Level.eval]
+  | succ inner ih =>
+    simp only [lowerLevelExpr, evalOpsWith_append, evalOpsWith]
+    have hrf : ¬isFreshAbove (lowerLevelExpr inner nextId).2.2 (lowerLevelExpr inner nextId).2.1 :=
+      lowerLevelExpr_ret_not_fresh inner nextId
+    have hne_r1 : Reg.tmp (lowerLevelExpr inner nextId).2.2 ≠ (lowerLevelExpr inner nextId).2.1 := by
+      intro h; rw [← h] at hrf; exact hrf (Nat.le_refl _)
+    have h1 := ih nextId regs hParams
+    simp only [regGet, regSet, ↓reduceIte, hne_r1, Level.eval]
+    rw [h1]
+  | max l1 l2 ih1 ih2 =>
+    simp only [lowerLevelExpr, evalOpsWith_append, evalOpsWith]
+    have hParams1 : ∀ id, regGet (evalOpsWith
+        (fun callee args => match lookupFunc kernelFnEnv callee with
+          | none => 0
+          | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+        (lowerLevelExpr l1 nextId).1 regs) (.param id) = v id := fun id => by
+      rw [lowerLevelExpr_preserves_non_fresh _ l1 nextId regs (.param id) (by simp [isFreshAbove])]
+      exact hParams id
+    have h1 : regGet (evalOpsWith
+        (fun callee args => match lookupFunc kernelFnEnv callee with
+          | none => 0
+          | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+        (lowerLevelExpr l1 nextId).1 regs) (lowerLevelExpr l1 nextId).2.1 = Level.eval v l1 :=
+      ih1 nextId regs hParams
+    have h2 : regGet (evalOpsWith
+        (fun callee args => match lookupFunc kernelFnEnv callee with
+          | none => 0
+          | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+        (lowerLevelExpr l2 (lowerLevelExpr l1 nextId).2.2).1
+        (evalOpsWith (fun callee args => match lookupFunc kernelFnEnv callee with
+          | none => 0
+          | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+          (lowerLevelExpr l1 nextId).1 regs))
+        (lowerLevelExpr l2 (lowerLevelExpr l1 nextId).2.2).2.1 = Level.eval v l2 :=
+      ih2 (lowerLevelExpr l1 nextId).2.2 _ hParams1
+    have hpres1 := lowerLevelExpr_preserves_non_fresh
+      (fun callee args => match lookupFunc kernelFnEnv callee with
+        | none => 0
+        | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+      l2 (lowerLevelExpr l1 nextId).2.2
+      (evalOpsWith (fun callee args => match lookupFunc kernelFnEnv callee with
+        | none => 0
+        | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+        (lowerLevelExpr l1 nextId).1 regs)
+      (lowerLevelExpr l1 nextId).2.1 (lowerLevelExpr_ret_not_fresh l1 nextId)
+    simp only [regGet, regSet, ↓reduceIte, List.map]
+    erw [hpres1, h1, h2]
+    simp only [lookupFunc, kernelFnEnv, beq_iff_eq, ↓reduceIte]
+    exact eval_lowerLevelMax_fuel (cf + 1) (Level.eval v l1) (Level.eval v l2)
+  | imax l1 l2 ih1 ih2 =>
+    simp only [lowerLevelExpr, evalOpsWith_append, evalOpsWith]
+    have hParams1 : ∀ id, regGet (evalOpsWith
+        (fun callee args => match lookupFunc kernelFnEnv callee with
+          | none => 0
+          | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+        (lowerLevelExpr l1 nextId).1 regs) (.param id) = v id := fun id => by
+      rw [lowerLevelExpr_preserves_non_fresh _ l1 nextId regs (.param id) (by simp [isFreshAbove])]
+      exact hParams id
+    have h1 : regGet (evalOpsWith
+        (fun callee args => match lookupFunc kernelFnEnv callee with
+          | none => 0
+          | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+        (lowerLevelExpr l1 nextId).1 regs) (lowerLevelExpr l1 nextId).2.1 = Level.eval v l1 :=
+      ih1 nextId regs hParams
+    have h2 : regGet (evalOpsWith
+        (fun callee args => match lookupFunc kernelFnEnv callee with
+          | none => 0
+          | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+        (lowerLevelExpr l2 (lowerLevelExpr l1 nextId).2.2).1
+        (evalOpsWith (fun callee args => match lookupFunc kernelFnEnv callee with
+          | none => 0
+          | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+          (lowerLevelExpr l1 nextId).1 regs))
+        (lowerLevelExpr l2 (lowerLevelExpr l1 nextId).2.2).2.1 = Level.eval v l2 :=
+      ih2 (lowerLevelExpr l1 nextId).2.2 _ hParams1
+    have hpres1 := lowerLevelExpr_preserves_non_fresh
+      (fun callee args => match lookupFunc kernelFnEnv callee with
+        | none => 0
+        | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+      l2 (lowerLevelExpr l1 nextId).2.2
+      (evalOpsWith (fun callee args => match lookupFunc kernelFnEnv callee with
+        | none => 0
+        | some g => evalFuncFuel (cf + 1) kernelFnEnv g args)
+        (lowerLevelExpr l1 nextId).1 regs)
+      (lowerLevelExpr l1 nextId).2.1 (lowerLevelExpr_ret_not_fresh l1 nextId)
+    simp only [regGet, regSet, ↓reduceIte, List.map]
+    erw [hpres1, h1, h2]
+    simp only [lookupFunc, kernelFnEnv, beq_iff_eq, ↓reduceIte]
+    exact eval_lowerLevelIMax_fuel cf (Level.eval v l1) (Level.eval v l2)
+  | param id =>
+    simp [lowerLevelExpr, evalOpsWith, Level.eval, hParams id]
+
+/-- Unbounded corollary: `compileLevelFunc` preserves `Level.eval` for any `l : Level`. -/
+theorem eval_compileLevelFunc (name : String) (paramCount : Nat) (l : Level)
+    (v : Nat → Nat) (argVals : List Nat)
+    (hArgs : ∀ id, regGet (((List.range paramCount).map fun i => (Reg.param i, MLIRType.i64)).map Prod.fst |>.zip argVals).reverse (.param id) = v id) :
+    evalFunc kernelFnEnv (compileLevelFunc name paramCount l) argVals = Level.eval v l :=
+  eval_lowerLevelExpr_sound 14 v l 0 _ hArgs
 
 end Titanium.Metatheory
