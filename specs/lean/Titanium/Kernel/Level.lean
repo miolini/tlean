@@ -94,6 +94,27 @@ def normalize : Level → Level
     | .param _ => .imax n1 n2
   | .param id => .param id
 
+/-- Look up a universe parameter `id` in parallel lists `params` and `args` (0 axioms). -/
+def lookupLevelParam (params : List Nat) (args : List Level) (id : Nat) : Option Level :=
+  match params with
+  | [] => none
+  | p :: ps =>
+    match args with
+    | [] => none
+    | a :: as => if p == id then some a else lookupLevelParam ps as id
+
+/-- Instantiate universe parameters in `l` using `params -> args` (0 axioms). -/
+def subst (params : List Nat) (args : List Level) (l : Level) : Level :=
+  match l with
+  | .zero => .zero
+  | .succ inner => .succ (subst params args inner)
+  | .max l1 l2 => .max (subst params args l1) (subst params args l2)
+  | .imax l1 l2 => .imax (subst params args l1) (subst params args l2)
+  | .param id =>
+    match lookupLevelParam params args id with
+    | none => .param id
+    | some replacement => replacement
+
 end Level
 
 end Titanium.Kernel

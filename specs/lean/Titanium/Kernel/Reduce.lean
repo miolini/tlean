@@ -2,7 +2,7 @@ import Titanium.Kernel.Env
 
 namespace Titanium.Kernel
 
-/-- Fuel-bounded weak head normal form reduction (β, δ, ζ). Constructive (0 axioms). -/
+/-- Fuel-bounded weak head normal form reduction (beta, delta, zeta). Constructive (0 axioms). -/
 def whnf (fuel : Nat) (env : Env) (e : Expr) : Expr :=
   match fuel with
   | 0 => e
@@ -12,13 +12,16 @@ def whnf (fuel : Nat) (env : Env) (e : Expr) : Expr :=
     | .sort _ => e
     | .lam _ _ => e
     | .forallE _ _ => e
-    | .const name _ =>
+    | .const name ls =>
       match env.find name with
       | none => e
       | some d =>
-        match d.value with
-        | none => e
-        | some v => whnf fuel' env v
+        if ls.length == d.levelParams.length then
+          match d.value with
+          | none => e
+          | some v => whnf fuel' env (Expr.substLevels d.levelParams ls v)
+        else
+          e
     | .letE _ val body =>
       whnf fuel' env (Expr.instantiate val 0 body)
     | .app fn arg =>
@@ -44,7 +47,7 @@ def listLevelEqb (xs ys : List Level) : Bool :=
     | [] => false
     | y :: yr => Level.eqb (Level.normalize x) (Level.normalize y) && listLevelEqb xr yr
 
-/-- Fuel-bounded definitional equality (WHNF + structural + η-expansion). Constructive (0 axioms). -/
+/-- Fuel-bounded definitional equality (WHNF + structural + neutral-head eta). Constructive (0 axioms). -/
 def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
   match fuel with
   | 0 => false
@@ -67,7 +70,7 @@ def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
       | .sort u2 => Level.eqb (Level.normalize u1) (Level.normalize u2)
       | .const _ _ => false
       | .app _ _ => false
-      | .lam _ b2 => isDefEq fuel' env (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
+      | .lam _ _ => false
       | .forallE _ _ => false
       | .letE _ _ _ => false
     | .const n1 ls1 =>
@@ -92,18 +95,18 @@ def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
       match w2 with
       | .lam ty2 b2 => isDefEq fuel' env ty1 ty2 && isDefEq fuel' env b1 b2
       | .bvar _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
-      | .sort _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
+      | .sort _ => false
       | .const _ _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
       | .app _ _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
-      | .forallE _ _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
-      | .letE _ _ _ => isDefEq fuel' env b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
+      | .forallE _ _ => false
+      | .letE _ _ _ => false
     | .forallE ty1 b1 =>
       match w2 with
       | .bvar _ => false
       | .sort _ => false
       | .const _ _ => false
       | .app _ _ => false
-      | .lam _ b2 => isDefEq fuel' env (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
+      | .lam _ _ => false
       | .forallE ty2 b2 => isDefEq fuel' env ty1 ty2 && isDefEq fuel' env b1 b2
       | .letE _ _ _ => false
     | .letE _ _ _ =>
@@ -112,7 +115,7 @@ def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
       | .sort _ => false
       | .const _ _ => false
       | .app _ _ => false
-      | .lam _ b2 => isDefEq fuel' env (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
+      | .lam _ _ => false
       | .forallE _ _ => false
       | .letE _ _ _ => false
 

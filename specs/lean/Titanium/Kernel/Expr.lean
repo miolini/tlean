@@ -51,6 +51,17 @@ def hasLooseBVar (target : Nat) : Expr → Bool
   | .letE ty val body =>
     hasLooseBVar target ty || hasLooseBVar target val || hasLooseBVar (target + 1) body
 
+/-- Instantiate universe parameters across all `Level` occurrences in `e` (0 axioms). -/
+def substLevels (params : List Nat) (args : List Level) : Expr → Expr
+  | .bvar idx => .bvar idx
+  | .sort u => .sort (Level.subst params args u)
+  | .const name ls => .const name (ls.map (Level.subst params args))
+  | .app fn arg => .app (substLevels params args fn) (substLevels params args arg)
+  | .lam ty body => .lam (substLevels params args ty) (substLevels params args body)
+  | .forallE ty body => .forallE (substLevels params args ty) (substLevels params args body)
+  | .letE ty val body =>
+    .letE (substLevels params args ty) (substLevels params args val) (substLevels params args body)
+
 end Expr
 
 end Titanium.Kernel

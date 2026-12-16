@@ -33,10 +33,14 @@ def inferType (fuel : Nat) (env : Env) (ctx : List Expr) (e : Expr) : Except Str
       | none => .error "unbound bvar"
       | some ty => .ok (Expr.lift (idx + 1) 0 ty)
     | .sort u => .ok (.sort (.succ u))
-    | .const name _ =>
+    | .const name ls =>
       match env.find name with
       | none => .error "unknown constant"
-      | some d => .ok d.type
+      | some d =>
+        if ls.length == d.levelParams.length then
+          .ok (Expr.substLevels d.levelParams ls d.type)
+        else
+          .error "universe level arity mismatch"
     | .forallE dom body =>
       match inferType fuel' env ctx dom with
       | .error msg => .error msg

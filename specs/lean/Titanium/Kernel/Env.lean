@@ -2,9 +2,10 @@ import Titanium.Kernel.Expr
 
 namespace Titanium.Kernel
 
-/-- A kernel declaration with unique identifier, type, dependency list, and optional definition body. -/
+/-- A kernel declaration with unique identifier, universe parameters, type, deps, and optional body. -/
 structure Decl where
   name : Nat
+  levelParams : List Nat := []
   type : Expr
   deps : List Nat
   value : Option Expr := none

@@ -59,4 +59,52 @@ theorem checkDecl_rejects_ill_typed_def (env : Env) :
     ∃ msg, checkDecl 10 env { name := 1, type := .sort .zero, deps := [], value := some (.sort .zero) } = .error msg :=
   ⟨"definition value type mismatch", rfl⟩
 
+/-- `Level.subst` with empty parameter lists is the identity. -/
+theorem level_subst_nil (l : Level) : Level.subst [] [] l = l := by
+  induction l with
+  | zero => rfl
+  | succ inner ih => simp [Level.subst, ih]
+  | max l1 l2 ih1 ih2 => simp [Level.subst, ih1, ih2]
+  | imax l1 l2 ih1 ih2 => simp [Level.subst, ih1, ih2]
+  | param _ => rfl
+
+/-- `Expr.substLevels` with empty parameter lists is the identity. -/
+theorem expr_substLevels_nil (e : Expr) : Expr.substLevels [] [] e = e := by
+  induction e with
+  | bvar _ => rfl
+  | sort u => simp [Expr.substLevels, level_subst_nil]
+  | const name ls =>
+    simp [Expr.substLevels]
+    induction ls with
+    | nil => rfl
+    | cons x xs ih => simp [level_subst_nil, ih]
+  | app fn arg ih1 ih2 => simp [Expr.substLevels, ih1, ih2]
+  | lam ty body ih1 ih2 => simp [Expr.substLevels, ih1, ih2]
+  | forallE ty body ih1 ih2 => simp [Expr.substLevels, ih1, ih2]
+  | letE ty val body ih1 ih2 ih3 => simp [Expr.substLevels, ih1, ih2, ih3]
+
+/-- `isDefEq` immediately rejects comparing a lambda to a sort (no eta). -/
+theorem isDefEq_lam_sort_false (fuel : Nat) (env : Env) (ty body : Expr) (u : Level) :
+    isDefEq (fuel + 1) env (.lam ty body) (.sort u) = false := by
+  cases fuel <;> rfl
+
+/-- `isDefEq` immediately rejects comparing a sort to a lambda (no eta). -/
+theorem isDefEq_sort_lam_false (fuel : Nat) (env : Env) (u : Level) (ty body : Expr) :
+    isDefEq (fuel + 1) env (.sort u) (.lam ty body) = false := by
+  cases fuel <;> rfl
+
+/-- `inferType` rejects constant references with mismatched universe parameter arity. -/
+theorem inferType_const_arity_mismatch :
+    ∃ msg, inferType 10
+      { decls := [{ name := 1, levelParams := [0], type := .sort (.param 0), deps := [] }]
+      , capacity := 4 } [] (.const 1 []) = .error msg :=
+  ⟨"universe level arity mismatch", rfl⟩
+
+/-- `inferType` instantiates universe parameters in constant types. -/
+theorem inferType_const_level_subst :
+    inferType 10
+      { decls := [{ name := 1, levelParams := [0], type := .sort (.param 0), deps := [] }]
+      , capacity := 4 } [] (.const 1 [.succ .zero]) = .ok (.sort (.succ .zero)) :=
+  rfl
+
 end Titanium.Metatheory

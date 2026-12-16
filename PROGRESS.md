@@ -227,3 +227,14 @@
   - `git fsck --full` exited 0 cleanly.
   - `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings and zero Unicode dashes (`Deterministic MLIR SHA-256: 95932e87b15103d98776bf61c3ce994be474f1b88e155304ab1e2e394ed6cb3c`).
 - **Commit**: `chore: fix em-dash in generated IR header, clean .git AppleDouble pack files, and add Law 7 gate`
+
+## 2026-12-16 - Task 25: Universe Level Instantiation, Arity Checks, & Neutral-Head Eta Restriction
+- **Changes**:
+  - Added `lookupLevelParam` and `Level.subst` in `Titanium/Kernel/Level.lean`, `Expr.substLevels` in `Titanium/Kernel/Expr.lean`, and `Decl.levelParams` in `Titanium/Kernel/Env.lean`.
+  - Updated `whnf` and `inferType` (`.const name ls`) to enforce universe parameter arity and instantiate `d.levelParams -> ls` on `d.value` and `d.type`.
+  - Restricted eta-expansion in `isDefEq` (`Titanium/Kernel/Reduce.lean`) to neutral heads (`.bvar`, `.const`, `.app`) only; `.lam` vs `.sort`/`.forallE`/`.letE` returns `false` immediately.
+  - Added 6 theorems in `Titanium/Metatheory/ReduceSoundness.lean` (`level_subst_nil`, `expr_substLevels_nil`, `isDefEq_lam_sort_false`, `isDefEq_sort_lam_false`, `inferType_const_arity_mismatch`, `inferType_const_level_subst`).
+  - Appended Task 25 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (41 jobs); `Audit.lean` verified `146 Kernel (0 axioms), 30 Metatheory, 79 Codegen targets (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(kernel): add universe level instantiation, arity checks, and neutral-head eta restriction`
