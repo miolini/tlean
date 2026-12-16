@@ -434,3 +434,14 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`), `ExprArenaSafety` (`680` distinct, `1470` generated, depth `8`) + 4 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings (`Deterministic MLIR SHA-256: 1ab375062f46ea701a105bade99740dfaf8db29a6095a49d4f7de9b578a62a6e`, 12/12 `Spec-SHA256` headers verified, `./build/tlean` `argc=1..9` -> `0, 0, 3, 0, 1, 1, 0, 1, 0`, `.tkbc` stdin -> `0, 0, 0, 1, 1, 1`, `.tebc` stdin -> `0, 0, 0, 0, 1, 1, 1`, Official Lean `4.37.0-rc2` accepted 3 positive tests with `-DwarningAsError=true` and rejected 4 negative tests).
 - **Commit**: `feat(tests): emit spec-verified .tebc ExprArena tests and verify all Phase 5 SDD gates`
+
+
+
+## 2026-12-16 - Task 42: Harden `ExprArena` Scope-Tree Soundness, WHNF Domain Matching, & `Const` Table
+- **Changes**:
+  - Updated `specs/lean/Titanium/Kernel/ExprArena.lean`: added `scope` tracking on `ArenaNode`, `curScope`/`nextScope`/`ctxScopes`/`scopeParents`/`scopeDoms`/`consts` to `ExprArenaState`, `scopeAccessible`, `bodyScopeValid`, `domMatchesType`, `typeSummaryOfNode` (resolving `ForallE` codomains and WHNF `Sort u`), `Const` (`tag = 2`) & `commitConst` (`op = 7`), closed-scope enforcement on `checkWhnf`/`checkType`/`commitConst`, and 4 new test programs (`progArenaWhnfDomBeta`, `progArenaConstApp`, `progArenaRejectBinderForge`, `progArenaRejectEscapedBVar`).
+  - Updated `specs/lean/Titanium/Metatheory/ExprArenaSoundness.lean`: proved all 4 new `.tebc` programs and `exprArena_constApp_corresponds_to_kernel`.
+  - Appended Task 42 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (59 jobs, zero warnings); `Audit.lean` verified `266 Kernel (0 axioms), 109 Metatheory, 93 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `fix(kernel): enforce ExprArena binder scope tree, WHNF domain matching, and Const table`
