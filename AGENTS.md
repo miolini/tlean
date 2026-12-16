@@ -1,6 +1,6 @@
-# TitaniumLEAN (TLEAN) — Agent & Contributor Constitution (`AGENTS.md`)
+# TitaniumLEAN (TLEAN) - Agent & Contributor Constitution (`AGENTS.md`)
 
-> **Mission**: TitaniumLEAN (**TLEAN**, CLI tool: `tlean`) is a **drop-in replacement for official Lean 4 (`lean`)** and the only truly Spec-Driven Developed (SDD) reimplementation of Lean. Every mathematical rule, operational semantics, runtime state machine, and executable instruction is formally specified first, machine-verified, and compiled exclusively to LLVM IR / MLIR from those specifications. See [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) for the full community trust boundary and audit specification.
+> **Mission**: TitaniumLEAN (**TLEAN**, CLI tool: `tlean`) is a **drop-in replacement for official Lean 4 (`lean`)** and a Spec-Driven Developed (SDD) reimplementation of Lean. Every mathematical rule, operational semantics, runtime state machine, and executable instruction is formally specified first, machine-verified, and compiled exclusively to LLVM IR / MLIR from those specifications. See [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) for the full community trust boundary and audit specification.
 
 ---
 
@@ -15,21 +15,21 @@ Every kernel rule, type-theoretic judgment, reduction rule, memory/concurrency s
    - Validated using **official Lean 4** (`lake build`, pinned to `leanprover/lean4:v4.37.0-rc2`) until Stage 1 self-hosting is achieved.
    - **Strict Axiom Allowlist**:
      - *Metatheory proofs*: ONLY `propext`, `Quot.sound`, and (only where non-constructive mathematics is unavoidable) `Classical.choice`.
-     - *Executable kernel specs & codegen (`Titanium/Kernel/`, `Titanium/Codegen/`)*: Constructive only — **NO** `Classical.choice`, **NO** `noncomputable`.
+     - *Executable kernel specs & codegen (`Titanium/Kernel/`, `Titanium/Codegen/`)*: Constructive only: **NO** `Classical.choice`, **NO** `noncomputable`.
      - *Strictly forbidden everywhere in `specs/lean/`*: `sorry`, `admit`, `sorryAx`, custom `axiom` declarations, `native_decide`, `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by ...]`, `@[extern ...]`, `dbg_trace`, and `partial` in verified kernel specifications.
    - **Automated Axiom Audit**: `specs/lean/Titanium/Audit.lean` **MUST** run as part of `lake build`, dynamically scan the entire `Titanium.*` namespace (no manual symbol lists; default-deny on unknown sub-namespaces), and mechanically enforce the axiom allowlist and 0-`unsafe` policy on all declarations.
 2. **TLA+ Specifications (`specs/tla/`)**:
    - Cover state machines, concurrency/parallel checking, memory/arena/RC lifecycle, environment import DAGs, and checker protocol safety & liveness invariants.
-   - Model-checked **exclusively with IronTLA (`irontla`)** for extreme speed. **Java TLC (`tla2tools.jar`) is strictly forbidden.**
+   - Model-checked **exclusively with IronTLA (`irontla`)**. **Java TLC (`tla2tools.jar`) is strictly forbidden.**
    - **Anti-Vacuity & Mutation Checks**: Every run must verify `distinct states > 1`, document finite `.cfg` bounds explicitly, include at least one negative/mutation sanity check proving safety violations are caught, and record the `irontla` version/commit, distinct states, total states, and diameter in `PROGRESS.md`.
 
-### Law 3: Auto-Generated LLVM IR / MLIR Only — Zero Hand-Written Implementation Code
+### Law 3: Auto-Generated LLVM IR / MLIR Only (Zero Hand-Written Implementation Code)
 - **All executable code SHALL be auto-generated in LLVM IR (`.ll`) and/or MLIR (`.mlir`) solely from the Lean 4 and TLA+ model specifications (`specs/lean/` and `specs/tla/`).**
-- **Zero hand-written `.ll` or `.mlir` anywhere**: Hand-writing or manually editing `.ll` or `.mlir` files is **strictly forbidden** — including bootstrap stubs, runtime shims, memory allocators, syscall wrappers, or manual IR patches.
+- **Zero hand-written `.ll` or `.mlir` anywhere**: Hand-writing or manually editing `.ll` or `.mlir` files is **strictly forbidden**, including bootstrap stubs, runtime shims, memory allocators, syscall wrappers, or manual IR patches.
 - **Zero hand-written host-language implementation code**: No hand-written C, C++, Rust, Go, or Python files for any kernel, runtime, memory manager, parser, elaborator, or compiler logic. No unverified C/Rust FFI libraries may be linked into the kernel or runtime.
 - **Mechanical enforcement**:
   - `git ls-files '*.ll' '*.mlir'` **MUST** always be empty (generated IR is never committed).
-  - Every generated `.ll` / `.mlir` file **MUST** begin with a deterministic `AUTO-GENERATED FROM MODEL SPECS — DO NOT EDIT` provenance header containing SHA-256 hashes of input spec files.
+  - Every generated `.ll` / `.mlir` file **MUST** begin with a deterministic `AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT` provenance header containing SHA-256 hashes of input spec files.
   - Any `.ll` or `.mlir` file that is not bit-for-bit reproducible from the model specs is a constitution violation.
 - **Build orchestration**: Thin CI/build orchestration wrappers may only invoke pinned tools (`lake`, `irontla`, LLVM 23) and **MUST** contain zero compiler or kernel logic.
 - **Emitter placement & typed-AST rule**: The code generator itself lives inside the Lean 4 specification project (`specs/lean/Titanium/Codegen/`). Raw MLIR/LLVM text templates outside `Titanium/Codegen/MLIR.lean`'s `printModule` serializer are **strictly forbidden**: every lowered kernel operation **MUST** be constructed via the typed `MLIR` AST and accompanied by a `[PROVED: Lean 4]` semantic-preservation theorem in `Titanium/Metatheory/CodegenSoundness.lean`. During Stage 0, official Lean 4 verifies the specs and executes the emitter to produce `.mlir`/`.ll`, which LLVM 23 compiles into the native Stage 1 `tlean` binary (`build/tlean`), targeting bit-for-bit Stage 2 self-hosting.
@@ -52,6 +52,11 @@ Every generated `.mlir` and `.ll` file under `generated/` **MUST** be determinis
 ### Law 6: Kernel TCB Isolation & Honest Claim Discipline
 - **Kernel vs. Frontend Isolation**: Strictly isolate `specs/lean/Titanium/Kernel/` (small, audited trusted kernel) from `specs/lean/Titanium/Frontend/` (parser, elaborator, tactics, CLI). A frontend bug must never allow an invalid proof term to pass the kernel.
 - **Assurance Taxonomy**: All claims in docs, commits, and `PROGRESS.md` **MUST** follow the exact taxonomy in [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md): `[PROVED: Lean 4]`, `[MODEL-CHECKED: IronTLA]`, `[VERIFIED-IR: LLVM 23]`, `[DIFF-TESTED: Lean 4]`. Never conflate bounded model checking or differential testing with unbounded mathematical proof.
+
+### Law 7: Direct Technical Writing (No AI Slop, No Em-Dashes)
+- **No em-dashes or en-dashes**: Never use Unicode em-dashes (`U+2014`) or en-dashes (`U+2013`) in documentation, code comments, commit messages, or generated headers. Use periods, colons, commas, parentheses, or ASCII `-`.
+- **No AI slop**: Avoid filler, hype, buzzword padding (e.g., "delve", "tapestry", "seamless", "comprehensive", "it is worth noting", "not just X, it's Y"), emoji clutter, or padded restatements of obvious code.
+- **Direct engineering prose**: State rules, invariants, commands, and diffs plainly and concisely.
 
 ---
 
@@ -116,8 +121,9 @@ Every feature or change **MUST** pass all applicable gates in order:
 ## 5. Strict Prohibitions
 
 - **NO** `sorry`, `admit`, `sorryAx`, custom `axiom`, `native_decide`, `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by ...]`, `@[extern ...]`, `dbg_trace`, or `partial` in verified kernel specs under `specs/lean/`.
-- **NO** Java TLC (`tla2tools.jar`) — **IronTLA only**, and **NO** vacuous TLA+ checks (`distinct states <= 1`).
+- **NO** Java TLC (`tla2tools.jar`): **IronTLA only**, and **NO** vacuous TLA+ checks (`distinct states <= 1`).
 - **NO** hand-written `.ll` or `.mlir` implementation files (not even stubs, shims, or manual patches), **NO** committing `.ll`/`.mlir` to git, and **NO** hand-written C, C++, Rust, Go, or Python kernel/runtime/compiler code (or unverified FFI).
 - **NO** nondeterministic timestamps, absolute host paths, or usernames in generated IR, and **NO** machine-specific paths in tracked documentation.
 - **NO** skipping any verification gate in the 8-Step SDD Loop.
 - **NO** editing or deleting historical entries in `PROGRESS.md`.
+- **NO** AI slop or Unicode em-dashes (`U+2014`) / en-dashes (`U+2013`) in documentation, comments, specs, or commit messages.

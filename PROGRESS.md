@@ -158,3 +158,10 @@
 - **Verification**:
   - `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings across all gates (`44 Kernel (0 axioms), 13 Metatheory, 74 Codegen`, IronTLA `4864` distinct states > 1, `Spec-SHA256` verified, `./build/tlean` & Official `lean` differential checks passed).
 - **Commit**: `docs: codify Phase 1 lessons learned, typed-AST codegen rule, default-deny audit, and zero-warning gates`
+
+## 2026-12-16 - Task 20: Ban AI Slop and Em-Dashes in `AGENTS.md`
+- **Changes**:
+  - Removed all Unicode em-dashes and hype phrasing from `AGENTS.md`, added Law 7 (Direct Technical Writing: No AI Slop, No Em-Dashes), and added the matching prohibition in Section 5.
+  - Appended Task 20 entry to `PROGRESS.md`.
+- **Verification**: Verified `AGENTS.md` contains zero `U+2014` or `U+2013` characters.
+- **Commit**: `docs: ban AI slop and em-dashes in AGENTS.md`
