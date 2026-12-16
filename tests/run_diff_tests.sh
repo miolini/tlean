@@ -10,6 +10,32 @@ if [ -n "$(git ls-files '*.ll' '*.mlir')" ]; then
   exit 1
 fi
 
+echo "=== Gate 0b: Law 7 Unicode dash check (no em-dash/en-dash) ==="
+python3 -c '
+import glob, sys
+paths = sorted(
+  glob.glob("AGENTS.md")
+  + glob.glob("README.md")
+  + glob.glob("docs/*.md")
+  + glob.glob("specs/lean/Titanium/**/*.lean", recursive=True)
+  + glob.glob("specs/tla/*.tla")
+  + glob.glob("tests/**/*", recursive=True)
+)
+bad = []
+for p in paths:
+  try:
+    text = open(p, encoding="utf-8").read()
+  except IsADirectoryError:
+    continue
+  for i, line in enumerate(text.splitlines(), 1):
+    if "\u2014" in line or "\u2013" in line:
+      bad.append(f"{p}:{i}")
+if bad:
+  print("ERROR: Unicode em-dash/en-dash found in: " + ", ".join(bad), file=sys.stderr)
+  sys.exit(1)
+'
+echo "[OK] Zero Unicode dashes in tracked docs, specs, and tests."
+
 echo "=== Gate 1 & 2: Official Lean 4 specs, proofs & namespace-wide Audit.lean ==="
 (cd specs/lean && lake build)
 
@@ -64,6 +90,15 @@ while IFS= read -r line; do
   echo "[OK] Verified Spec-SHA256: $spec_path ($spec_hash)"
 done < <(grep '^// Spec-SHA256:' generated/tlean_kernel.mlir)
 echo "[OK] Deterministic MLIR SHA-256: $H1"
+python3 -c '
+import sys
+text = open("generated/tlean_kernel.mlir", encoding="utf-8").read()
+for i, line in enumerate(text.splitlines(), 1):
+  if "\u2014" in line or "\u2013" in line:
+    print(f"ERROR: Unicode dash in generated/tlean_kernel.mlir:{i}", file=sys.stderr)
+    sys.exit(1)
+'
+echo "[OK] Zero Unicode dashes in generated/tlean_kernel.mlir."
 
 echo "=== Gate 5 & 6: LLVM 23 verification, lowering & native binary ==="
 "$LLVM_BIN/mlir-opt" --verify-diagnostics generated/tlean_kernel.mlir \

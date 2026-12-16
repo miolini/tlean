@@ -216,3 +216,14 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 7894b08c90903e59a28c27a579d18814171ed7732118b78ebf8628e3caea7c9d`), all 6 `Spec-SHA256` headers verified, zero-warning `mlir-opt`/`opt`/`clang -Werror` build of `build/tlean`.
   - `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` passed all gates (`argc=1..7` -> `0, 0, 3, 0, 1, 1, 0`; Official Lean `4.37.0-rc2` accepted both positive tests with `-DwarningAsError=true` and rejected both negative tests).
 - **Commit**: `feat(codegen): add Level AST compiler, TypeCheck MLIR lowering, and Phase 2 differential tests`
+
+## 2026-12-16 - Task 24: Fix Em-Dash in Generated IR Header, Clean .git AppleDouble Files, & Add Law 7 Gate
+- **Changes**:
+  - Removed macOS AppleDouble `._*` files under `.git/` and verified `git fsck --full` passes with zero warnings.
+  - Replaced Unicode em-dash in `specs/lean/Titanium/Codegen/Lower.lean` provenance header with ASCII `-`.
+  - Added mechanical Gate 0b (Law 7 Unicode-dash check) and generated-IR Unicode-dash check to `tests/run_diff_tests.sh`.
+  - Appended Task 24 entry to `PROGRESS.md`.
+- **Verification**:
+  - `git fsck --full` exited 0 cleanly.
+  - `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings and zero Unicode dashes (`Deterministic MLIR SHA-256: 95932e87b15103d98776bf61c3ce994be474f1b88e155304ab1e2e394ed6cb3c`).
+- **Commit**: `chore: fix em-dash in generated IR header, clean .git AppleDouble pack files, and add Law 7 gate`

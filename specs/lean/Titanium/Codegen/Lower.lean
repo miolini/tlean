@@ -209,7 +209,7 @@ def lowerMainCLI : MLIRFunc :=
 def buildKernelModule
     (levelSpec envSpec reduceSpec tcSpec tlaEnvSpec tlaParSpec : String) : MLIRModule :=
   { provenance :=
-      [ "AUTO-GENERATED FROM MODEL SPECS — DO NOT EDIT BY HAND"
+      [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Env.lean {sha256Hex envSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Reduce.lean {sha256Hex reduceSpec}"
