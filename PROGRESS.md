@@ -112,3 +112,11 @@
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (23 jobs); `Audit.lean` verified 8 constructive targets (0 axioms) and 9 allowlist targets.
   - `[VERIFIED-IR: LLVM 23]`: `tlean-emit` produced bit-for-bit identical `generated/tlean_kernel.mlir` across 2 runs (SHA-256 `089eedacb964dc61e6e3d12b8d008668073da52dd7a4a16b75eeaa4078baa4db`, FNV64 `b995e980b81881eb`); `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2` compiled `build/tlean`, which exited 0; `git ls-files '*.ll' '*.mlir'` is empty.
 - **Commit**: `feat(codegen): add spec-driven deterministic MLIR emitter and TRACEABILITY.md`
+
+## 2026-12-16 — Task 15: Positive & Adversarial Negative Differential Test Suite
+- **Changes**:
+  - Created `tests/positive/level_and_env.lean`, `tests/negative/bad_universe_and_dup.lean`, and `tests/run_diff_tests.sh` orchestrating all 8 SDD gates end-to-end.
+  - Appended Task 15 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` passed all gates (exit 0): zero tracked `.ll`/`.mlir`, `lake build` + `Audit.lean` (8 constructive 0-axiom + 9 allowlist targets), IronTLA `0.18.0` (30,017 total / 4,864 distinct / depth 17 + mutant caught), deterministic `tlean-emit` (`SHA-256: 089eedacb964dc61e6e3d12b8d008668073da52dd7a4a16b75eeaa4078baa4db`), LLVM 23 lowering & `./build/tlean` exit 0, Official Lean `4.37.0-rc2` accepted positive test and rejected negative test.
+- **Commit**: `test: add positive and adversarial negative differential test suite`
