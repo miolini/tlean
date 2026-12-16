@@ -7,6 +7,7 @@ import Titanium.Kernel.TypeCheck
 import Titanium.Kernel.Inductive
 import Titanium.Metatheory.LevelSoundness
 import Titanium.Metatheory.ReduceSoundness
+import Titanium.Metatheory.InductiveSoundness
 import Titanium.Metatheory.CodegenSoundness
 import Titanium.Codegen.MLIREmitter
 

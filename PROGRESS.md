@@ -259,3 +259,12 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (43 jobs); `Audit.lean` verified `177 Kernel (0 axioms), 36 Metatheory, 93 Codegen targets (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(kernel): add Inductive strict positivity, large-elim guard, iota/quotient reduction, and proof irrelevance`
+
+## 2026-12-16 - Task 28: `InductiveSoundness` & Proof-Irrelevance Metatheory Proofs
+- **Changes**:
+  - Created `specs/lean/Titanium/Metatheory/InductiveSoundness.lean` proving `isStrictlyPositive_accepts_nat_succ`, `isStrictlyPositive_rejects_negative`, `allowLargeElim_type_ind`, `allowLargeElim_false_prop`, `allowLargeElim_into_prop`, `allowLargeElim_rejects_or_into_type`, `isDefEqCtx_proof_irrel`, `isDefEq_distinct_bvars_false`, and `reduceQuotLift_eq`.
+  - Registered `InductiveSoundness` in `Titanium.lean` and `Titanium/Audit.lean`.
+  - Appended Task 28 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (45 jobs); `Audit.lean` verified `181 Kernel (0 axioms), 45 Metatheory, 93 Codegen targets (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(proof): add InductiveSoundness and proof-irrelevance metatheory proofs`
