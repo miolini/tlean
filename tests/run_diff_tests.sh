@@ -56,7 +56,7 @@ echo "=== Gate 5 & 6: LLVM 23 verification, lowering & native binary ==="
 "$LLVM_BIN/mlir-translate" --mlir-to-llvmir generated/tlean_kernel.llvm.mlir -o generated/tlean_kernel.ll
 "$LLVM_BIN/opt" -passes=verify generated/tlean_kernel.ll -o /dev/null
 mkdir -p build
-"$LLVM_BIN/clang" -O2 -Wno-override-module generated/tlean_kernel.ll -o build/tlean
+"$LLVM_BIN/clang" -O2 -Wno-override-module -Werror generated/tlean_kernel.ll -o build/tlean
 
 echo "=== Gate 7: Differential tests (build/tlean CLI & Official Lean 4) ==="
 run_expect_rc() {
@@ -79,7 +79,7 @@ run_expect_rc 0 ./build/tlean commit_ok a b
 run_expect_rc 1 ./build/tlean commit_dup a b c
 echo "[OK] ./build/tlean differential modes (argc=1..5) matched expected exit codes (0, 0, 3, 0, 1)."
 
-lean tests/positive/level_and_env.lean
+lean -DwarningAsError=true tests/positive/level_and_env.lean
 echo "[OK] Official Lean 4 accepted tests/positive/level_and_env.lean"
 if lean tests/negative/bad_universe_and_dup.lean >/dev/null 2>&1; then
   echo "ERROR: Official Lean 4 unexpectedly accepted negative test!" >&2

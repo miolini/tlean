@@ -51,6 +51,8 @@ private def isCompilerAux (nm : Name) : Bool :=
         metaCount := metaCount + 1
       else if s.startsWith "Titanium.Codegen." then
         codegenCount := codegenCount + 1
+      else
+        throwError "Audit failure: uncategorized namespace for {nm}"
   if kernelCount == 0 || metaCount == 0 || codegenCount == 0 then
     throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, meta={metaCount}, codegen={codegenCount})"
   IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {metaCount} Metatheory, {codegenCount} Codegen targets (allowlist only, 0 unsafe)."

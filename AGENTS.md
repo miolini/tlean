@@ -17,7 +17,7 @@ Every kernel rule, type-theoretic judgment, reduction rule, memory/concurrency s
      - *Metatheory proofs*: ONLY `propext`, `Quot.sound`, and (only where non-constructive mathematics is unavoidable) `Classical.choice`.
      - *Executable kernel specs & codegen (`Titanium/Kernel/`, `Titanium/Codegen/`)*: Constructive only — **NO** `Classical.choice`, **NO** `noncomputable`.
      - *Strictly forbidden everywhere in `specs/lean/`*: `sorry`, `admit`, `sorryAx`, custom `axiom` declarations, `native_decide`, `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by ...]`, `@[extern ...]`, `dbg_trace`, and `partial` in verified kernel specifications.
-   - **Automated Axiom Audit**: `specs/lean/Titanium/Audit.lean` **MUST** run as part of `lake build` and mechanically enforce the axiom allowlist on all exported theorems and kernel definitions.
+   - **Automated Axiom Audit**: `specs/lean/Titanium/Audit.lean` **MUST** run as part of `lake build`, dynamically scan the entire `Titanium.*` namespace (no manual symbol lists; default-deny on unknown sub-namespaces), and mechanically enforce the axiom allowlist and 0-`unsafe` policy on all declarations.
 2. **TLA+ Specifications (`specs/tla/`)**:
    - Cover state machines, concurrency/parallel checking, memory/arena/RC lifecycle, environment import DAGs, and checker protocol safety & liveness invariants.
    - Model-checked **exclusively with IronTLA (`irontla`)** for extreme speed. **Java TLC (`tla2tools.jar`) is strictly forbidden.**
@@ -32,7 +32,7 @@ Every kernel rule, type-theoretic judgment, reduction rule, memory/concurrency s
   - Every generated `.ll` / `.mlir` file **MUST** begin with a deterministic `AUTO-GENERATED FROM MODEL SPECS — DO NOT EDIT` provenance header containing SHA-256 hashes of input spec files.
   - Any `.ll` or `.mlir` file that is not bit-for-bit reproducible from the model specs is a constitution violation.
 - **Build orchestration**: Thin CI/build orchestration wrappers may only invoke pinned tools (`lake`, `irontla`, LLVM 23) and **MUST** contain zero compiler or kernel logic.
-- **Emitter placement**: The code generator itself lives inside the Lean 4 specification project (`specs/lean/Titanium/Codegen/`). During Stage 0, official Lean 4 verifies the specs and executes the emitter to produce `.mlir`/`.ll`, which LLVM 23 compiles into the native Stage 1 `tlean` binary (`build/tlean`), targeting bit-for-bit Stage 2 self-hosting.
+- **Emitter placement & typed-AST rule**: The code generator itself lives inside the Lean 4 specification project (`specs/lean/Titanium/Codegen/`). Raw MLIR/LLVM text templates outside `Titanium/Codegen/MLIR.lean`'s `printModule` serializer are **strictly forbidden**: every lowered kernel operation **MUST** be constructed via the typed `MLIR` AST and accompanied by a `[PROVED: Lean 4]` semantic-preservation theorem in `Titanium/Metatheory/CodegenSoundness.lean`. During Stage 0, official Lean 4 verifies the specs and executes the emitter to produce `.mlir`/`.ll`, which LLVM 23 compiles into the native Stage 1 `tlean` binary (`build/tlean`), targeting bit-for-bit Stage 2 self-hosting.
 
 ### Law 4: Deterministic Provenance & Traceability
 Every generated `.mlir` and `.ll` file under `generated/` **MUST** be deterministically reproducible and embed provenance metadata referencing repo-relative specification paths, SHA-256 hashes of input spec files, and pinned tool versions.
@@ -77,7 +77,8 @@ TitaniumLEAN/
 ├── tests/                  # Positive & adversarial negative differential suites vs Lean 4
 └── docs/
     ├── TRUST_MODEL.md      # TCB, axiom policy, and community audit checklist
-    └── TRACEABILITY.md     # Spec -> invariant/theorem -> IR traceability matrix
+    ├── TRACEABILITY.md     # Spec -> invariant/theorem -> IR traceability matrix
+    └── LESSONS_LEARNED.md  # Append-only root-cause & mechanized-prevention log
 ```
 
 ---
@@ -94,7 +95,9 @@ TitaniumLEAN/
 
 ---
 
-## 4. Hardened SDD Loop (8-Step Gate)
+## 4. Hardened SDD Loop (8-Step Gate + Step 9 Retrospective)
+
+> **No Prose-Only Rules & Zero-Warning Policy**: Every rule in `AGENTS.md` or `TRUST_MODEL.md` must have a mechanical gate (`Audit.lean`, IronTLA, or `tests/run_diff_tests.sh`), and builds/tests enforce zero warnings (`-DwarningAsError=true` on `lean`, `-Werror` on `clang`).
 
 Every feature or change **MUST** pass all applicable gates in order:
 
@@ -106,6 +109,7 @@ Every feature or change **MUST** pass all applicable gates in order:
 6. **Lower & Compile**: Lower `.mlir` -> `.ll` (`mlir-translate --mlir-to-llvmir`) and compile to native objects/binaries via LLVM 23 (`opt`, `llc`, `clang`) into `build/`.
 7. **Differential Test**: Run both **positive** and **adversarial negative** differential tests (`tests/`) verifying drop-in compatibility (CLI behavior, accepted/rejected programs, types, and reductions) against Official Lean 4 (`4.37.0-rc2`).
 8. **Log & Commit**: Append an entry to `PROGRESS.md` (with exact Assurance Taxonomy tags and IronTLA metrics) and create an atomic git commit.
+9. **Adversarial Retrospective & Gate Hardening (End of Phase/Milestone)**: Review all phase changes as a skeptical Lean community auditor, tag any root causes, mechanize prevention (type constraint, `Audit.lean` rule, TLA+ invariant, or `tests/run_diff_tests.sh` assertion), and append to `docs/LESSONS_LEARNED.md`.
 
 ---
 

@@ -148,3 +148,13 @@
   - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` verified `KernelEnvLifecycle.cfg` (`30,017` total states, `4,864` distinct states > 1, depth `17`, 0 errors) and caught mutant violation.
   - `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings across all gates (`Deterministic MLIR SHA-256: 406b9e1f1014b4411741f69edde6979650b59fa62d581c508c81cdf418881ac4`).
 - **Commit**: `test: harden TLA+ acyclicity, SHA-256 provenance check, and real differential tests`
+
+## 2026-12-16 — Task 19: Codify Phase 1 Lessons Learned & Recursive Self-Improvement Gate
+- **Changes**:
+  - Created append-only `docs/LESSONS_LEARNED.md` recording Phase 1 root causes and mechanized preventions.
+  - Hardened `AGENTS.md` (default-deny namespace-wide `Audit.lean` rule, Law 3 typed-AST + `CodegenSoundness.lean` proof rule banning raw MLIR templates, Step 9 Adversarial Retrospective & Gate Hardening, and No Prose-Only Rules / Zero-Warning Policy).
+  - Added default-deny uncategorized-namespace rejection to `specs/lean/Titanium/Audit.lean` and `-DwarningAsError=true` / `-Werror` to `tests/run_diff_tests.sh`.
+  - Appended Task 19 entry to `PROGRESS.md`.
+- **Verification**:
+  - `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 with zero warnings across all gates (`44 Kernel (0 axioms), 13 Metatheory, 74 Codegen`, IronTLA `4864` distinct states > 1, `Spec-SHA256` verified, `./build/tlean` & Official `lean` differential checks passed).
+- **Commit**: `docs: codify Phase 1 lessons learned, typed-AST codegen rule, default-deny audit, and zero-warning gates`
