@@ -396,3 +396,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `lake build` (49 jobs, zero warnings); `Audit.lean` verified `205 Kernel (0 axioms), 89 Metatheory, 91 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `fix(codegen): align 64-bit unsigned evalPredInt, preserve sink slot 256, and prove lowerBytecodeStepOps`
+
+
+## 2026-12-16 - Task 39: Flat `Expr` Arena Spec (`ExprArena.lean`), Kernel Correspondence Proofs, & `ExprArenaSafety.tla`
+- **Changes**:
+  - Created `specs/lean/Titanium/Kernel/ExprArena.lean` (0 axioms): flat `ArenaNode` pool (`Sort`, `BVar`, `App`, `Lam`, `ForallE`, `LetE`), `arenaDecode`, 4-byte `TEBC v1` instruction set (`halt`, `allocNode`, `allocLet`, `pushCtx`, `popCtx`, `checkWhnf`, `checkType`), `stepArena`, `runArenaFrom`, `runArenaBytes`, and 7 positive/adversarial negative test programs.
+  - Created `specs/lean/Titanium/Metatheory/ExprArenaSoundness.lean`: proved all 7 `.tebc` test programs and correspondence theorems (`exprArena_betaId_corresponds_to_kernel`, `exprArena_zetaLet_corresponds_to_kernel`) linking `arenaDecode` directly to `whnf` and `inferType`.
+  - Created `specs/tla/ExprArenaSafety.{tla,cfg}` (`MaxNodes = 4, MaxCtx = 2`) and `specs/tla/ExprArenaSafety_Mutant.{tla,cfg}`.
+  - Imported `ExprArena` and `ExprArenaSoundness` in `Titanium.lean` and `Audit.lean`.
+  - Appended Task 39 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (53 jobs, zero warnings); `Audit.lean` verified `249 Kernel (0 axioms), 98 Metatheory, 91 Codegen lowering (0 axioms), 49 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `ExprArenaSafety.tla` (`1470` generated, `680` distinct states > 1, depth `8`, 0 errors); `ExprArenaSafety_Mutant.tla` caught.
+- **Commit**: `feat(kernel): add flat 0-axiom ExprArena WHNF/typecheck spec, correspondence proofs, and ExprArenaSafety TLA+`
