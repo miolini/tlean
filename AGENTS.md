@@ -1,6 +1,6 @@
 # TitaniumLEAN — Agent & Contributor Constitution (`AGENTS.md`)
 
-> **Mission**: TitaniumLEAN is the only truly Spec-Driven Developed (SDD) reimplementation of Lean (Lean 4). Every mathematical rule, operational semantics, runtime state machine, and executable instruction is formally specified first, machine-verified, and compiled exclusively to LLVM IR / MLIR from those specifications.
+> **Mission**: TitaniumLEAN is the only truly Spec-Driven Developed (SDD) reimplementation of Lean (Lean 4). Every mathematical rule, operational semantics, runtime state machine, and executable instruction is formally specified first, machine-verified, and compiled exclusively to LLVM IR / MLIR from those specifications. See [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) for the full community trust boundary and audit specification.
 
 ---
 
@@ -9,32 +9,44 @@
 ### Law 1: Spec-First, Spec-Only Source of Truth
 Every kernel rule, type-theoretic judgment, reduction rule, memory/concurrency state machine, and lowering pass **MUST** originate in formal specifications under `specs/lean/` and `specs/tla/`. Code without a corresponding, verified specification is forbidden.
 
-### Law 2: Dual-Specification Discipline
+### Law 2: Dual-Specification Discipline & Anti-Vacuity
 1. **Lean 4 Specifications (`specs/lean/`)**:
    - Cover type theory, universe levels, expressions (De Bruijn indices), lifting/substitution, WHNF & reduction, definitional equality, inductive/quotient rules, environment validity, and verified lowering/codegen.
    - Validated using **official Lean 4** (`lake build`, pinned to `leanprover/lean4:v4.37.0-rc2`) until Stage 1 self-hosting is achieved.
-   - **Zero `sorry`**, **zero `admit`**, and **zero unapproved axioms** (audited via `#print axioms`).
+   - **Strict Axiom Allowlist**:
+     - *Metatheory proofs*: ONLY `propext`, `Quot.sound`, and (only where non-constructive mathematics is unavoidable) `Classical.choice`.
+     - *Executable kernel specs & codegen (`Titanium/Kernel/`, `Titanium/Codegen/`)*: Constructive only — **NO** `Classical.choice`, **NO** `noncomputable`.
+     - *Strictly forbidden everywhere in `specs/lean/`*: `sorry`, `admit`, `sorryAx`, custom `axiom` declarations, `native_decide`, `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by ...]`, `@[extern ...]`, `dbg_trace`, and `partial` in verified kernel specifications.
+   - **Automated Axiom Audit**: `specs/lean/Titanium/Audit.lean` **MUST** run as part of `lake build` and mechanically enforce the axiom allowlist on all exported theorems and kernel definitions.
 2. **TLA+ Specifications (`specs/tla/`)**:
    - Cover state machines, concurrency/parallel checking, memory/arena/RC lifecycle, environment import DAGs, and checker protocol safety & liveness invariants.
-   - Model-checked **exclusively with IronTLA (`irontla`)** for extreme speed.
-   - **Java TLC (`tla2tools.jar`) is strictly forbidden.**
+   - Model-checked **exclusively with IronTLA (`irontla`)** for extreme speed. **Java TLC (`tla2tools.jar`) is strictly forbidden.**
+   - **Anti-Vacuity & Mutation Checks**: Every run must verify `distinct states > 1`, document finite `.cfg` bounds explicitly, include at least one negative/mutation sanity check proving safety violations are caught, and record the `irontla` version/commit, distinct states, total states, and diameter in `PROGRESS.md`.
 
 ### Law 3: Generated LLVM IR / MLIR Only
 - **All executable code SHALL be generated in LLVM IR (`.ll`) and/or MLIR (`.mlir`) solely from the Lean 4 and TLA+ specifications.**
-- **Zero hand-written implementation code**: No hand-written C, C++, Rust, Go, Python, or hand-edited `.ll`/`.mlir` files for any kernel, runtime, or compiler logic.
+- **Zero hand-written implementation code**: No hand-written C, C++, Rust, Go, Python, or hand-edited `.ll`/`.mlir` files for any kernel, runtime, memory manager, parser, elaborator, or compiler logic. No unverified C/Rust FFI libraries may be linked into the kernel or runtime.
+- **Build orchestration**: Thin CI/build orchestration wrappers may only invoke pinned tools (`lake`, `irontla`, LLVM 23) and **MUST** contain zero compiler or kernel logic.
 - **Emitter placement**: The code generator itself lives inside the Lean 4 specification project (`specs/lean/Titanium/Codegen/`). During Stage 0, official Lean 4 verifies the specs and executes the emitter to produce `.mlir`/`.ll`, which LLVM 23 compiles into the native Stage 1 binary, targeting bit-for-bit Stage 2 self-hosting.
 
-### Law 4: Provenance & Traceability
-Every generated `.mlir` and `.ll` file under `generated/` **MUST** embed provenance metadata (comments/attributes) referencing the originating Lean 4 / TLA+ specification modules and content hashes. Generated files are deterministically reproducible build outputs and **MUST NEVER** be edited by hand.
+### Law 4: Deterministic Provenance & Traceability
+Every generated `.mlir` and `.ll` file under `generated/` **MUST** be deterministically reproducible and embed provenance metadata referencing repo-relative specification paths, SHA-256 hashes of input spec files, and pinned tool versions.
+- **Strictly forbidden in generated IR**: Wall-clock timestamps, absolute host filesystem paths, usernames, hostnames, or nondeterministic map ordering.
+- **Traceability Matrix**: `docs/TRACEABILITY.md` **MUST** map Lean 4 specs and TLA+ actions/invariants to generated IR modules and runtime assertions.
+- Generated files **MUST NEVER** be edited by hand.
 
 ### Law 5: Small Atomic Tasks + Append-Only `PROGRESS.md` + Commit
 - Work in small, verifiable, atomic tasks.
 - After every completed task, **append** a concise, dated entry to `PROGRESS.md` documenting:
   - What changed
-  - Which Lean 4 proofs, IronTLA checks, and LLVM/MLIR verifications ran
+  - Which Lean 4 proofs (`Audit.lean`), IronTLA checks (with state counts), and LLVM/MLIR verifications ran
   - Commit scope
 - **Never** rewrite, reorder, or delete prior entries in `PROGRESS.md`.
 - Create a clean git commit immediately after appending `PROGRESS.md`.
+
+### Law 6: Kernel TCB Isolation & Honest Claim Discipline
+- **Kernel vs. Frontend Isolation**: Strictly isolate `specs/lean/Titanium/Kernel/` (small, audited trusted kernel) from `specs/lean/Titanium/Frontend/` (parser, elaborator, tactics, CLI). A frontend bug must never allow an invalid proof term to pass the kernel.
+- **Assurance Taxonomy**: All claims in docs, commits, and `PROGRESS.md` **MUST** follow the exact taxonomy in [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md): `[PROVED: Lean 4]`, `[MODEL-CHECKED: IronTLA]`, `[VERIFIED-IR: LLVM 23]`, `[DIFF-TESTED: Lean 4]`. Never conflate bounded model checking or differential testing with unbounded mathematical proof.
 
 ---
 
@@ -42,31 +54,38 @@ Every generated `.mlir` and `.ll` file under `generated/` **MUST** embed provena
 
 ```text
 TitaniumLEAN/
-├── AGENTS.md           # Hardened SDD constitution (this file)
-├── README.md           # Project overview, architecture, and roadmap
-├── PROGRESS.md         # Append-only task & verification log
-├── .gitignore          # Excludes .lake/, generated/, build/, binaries
+├── AGENTS.md               # Hardened SDD constitution (this file)
+├── README.md               # Project overview, architecture, and roadmap
+├── PROGRESS.md             # Append-only task & verification log
+├── .gitignore              # Excludes .lake/, generated/, build/, binaries
 ├── specs/
-│   ├── lean/           # Lean 4 Lake project (lakefile.toml, lean-toolchain)
-│   │   └── Titanium/   # Kernel specs, metatheory proofs, and Codegen/ emitter
-│   └── tla/            # TLA+ (.tla + .cfg) specs checked exclusively with irontla
-├── generated/          # Deterministically generated .mlir and .ll (gitignored)
-├── build/              # Lowered object files and native binaries (gitignored)
-├── tests/              # Differential test suites vs official Lean 4
-└── docs/               # Architecture Decision Records (ADRs) & traceability
+│   ├── lean/               # Lean 4 Lake project (lakefile.toml, lean-toolchain)
+│   │   └── Titanium/
+│   │       ├── Kernel/     # Minimal trusted kernel specs
+│   │       ├── Metatheory/ # Soundness & type-theory proofs
+│   │       ├── Frontend/   # Untrusted parser, elaborator, CLI specs
+│   │       ├── Codegen/    # Verified MLIR / LLVM IR emitter
+│   │       └── Audit.lean  # Automated axiom & construct allowlist checker
+│   └── tla/                # TLA+ (.tla + .cfg) specs checked exclusively with irontla
+├── generated/              # Deterministically generated .mlir and .ll (gitignored)
+├── build/                  # Lowered object files and native binaries (gitignored)
+├── tests/                  # Positive & adversarial negative differential suites vs Lean 4
+└── docs/
+    ├── TRUST_MODEL.md      # TCB, axiom policy, and community audit checklist
+    └── TRACEABILITY.md     # Spec -> invariant/theorem -> IR traceability matrix
 ```
 
 ---
 
-## 3. Toolchain & Verification Commands
+## 3. Portable Toolchain & Verification Commands
 
 | Tool | Purpose | Command / Location |
 | :--- | :--- | :--- |
-| **Official Lean 4** | Validate Lean specs & proofs, run Stage-0 emitter | `lean --version` (`4.37.0-rc2`), `lake build` |
-| **IronTLA** | Exhaustive TLA+ model checking (exclusive) | `${IRONTLA:-irontla} -config <spec>.cfg <spec>.tla` |
-| **LLVM / MLIR 23** | Verify, lower, and compile `.mlir` / `.ll` | `/opt/homebrew/opt/llvm/bin/{mlir-opt,mlir-translate,opt,llc,clang}` |
+| **Official Lean 4** | Validate Lean specs, proofs & `Audit.lean`; run Stage-0 emitter | `lean --version` (`4.37.0-rc2`), `lake build` |
+| **IronTLA** | Exhaustive TLA+ model checking (exclusive; [miolini/irontla](https://github.com/miolini/irontla)) | `${IRONTLA:-irontla} -config <spec>.cfg <spec>.tla` |
+| **LLVM / MLIR 23** | Verify, lower, and compile `.mlir` / `.ll` | `${LLVM_BIN:-/opt/homebrew/opt/llvm/bin}/{mlir-opt,mlir-translate,opt,llc,clang}` (or on `PATH` on Linux) |
 
-> **Note on IronTLA**: If `irontla` is not on `PATH`, set `IRONTLA` (or build from `/Users/mio/MioLab/work/irontla`). Never substitute Java TLC.
+> **Note**: Never substitute Java TLC (`tla2tools.jar`) for IronTLA, and never hardcode machine-specific `/Users/...` or `/home/...` paths in tracked documentation or scripts.
 
 ---
 
@@ -75,20 +94,21 @@ TitaniumLEAN/
 Every feature or change **MUST** pass all applicable gates in order:
 
 1. **Specify**: Define or update the Lean 4 specification (`specs/lean/`) and/or TLA+ specification (`specs/tla/`).
-2. **Prove (Lean 4)**: Run `lake build` and verify zero `sorry`, zero `admit`, and clean `#print axioms` output.
-3. **Model-Check (IronTLA)**: Run `${IRONTLA:-irontla} -config <spec>.cfg <spec>.tla` and verify zero invariant, property, or deadlock violations.
-4. **Emit IR**: Regenerate `.mlir` / `.ll` outputs into `generated/` solely via the Lean 4 emitter (`specs/lean/Titanium/Codegen/`).
-5. **Verify IR**: Validate generated IR using `/opt/homebrew/opt/llvm/bin/mlir-opt --verify-diagnostics` and/or `/opt/homebrew/opt/llvm/bin/opt -passes=verify`.
+2. **Prove & Audit (Lean 4)**: Run `lake build` (including `Audit.lean`) and verify zero `sorry`, zero `admit`, zero forbidden constructs, and clean `#print axioms` allowlist output.
+3. **Model-Check (IronTLA)**: Run `${IRONTLA:-irontla} -config <spec>.cfg <spec>.tla`, verify `distinct states > 1` (anti-vacuity), and confirm zero invariant, property, or deadlock violations.
+4. **Emit Deterministic IR**: Regenerate `.mlir` / `.ll` outputs into `generated/` solely via the Lean 4 emitter (`specs/lean/Titanium/Codegen/`) with deterministic SHA-256 provenance headers (zero timestamps or host paths).
+5. **Verify IR**: Validate generated IR using `${LLVM_BIN:-/opt/homebrew/opt/llvm/bin}/mlir-opt --verify-diagnostics` and/or `${LLVM_BIN:-/opt/homebrew/opt/llvm/bin}/opt -passes=verify`.
 6. **Lower & Compile**: Lower `.mlir` -> `.ll` (`mlir-translate --mlir-to-llvmir`) and compile to native objects/binaries via LLVM 23 (`opt`, `llc`, `clang`) into `build/`.
-7. **Differential Test**: Run differential tests (`tests/`) comparing TitaniumLEAN behavior against official Lean 4 (`4.37.0-rc2`).
-8. **Log & Commit**: Append an entry to `PROGRESS.md` and create an atomic git commit.
+7. **Differential Test**: Run both **positive** and **adversarial negative** differential tests (`tests/`) comparing TitaniumLEAN behavior against Official Lean 4 (`4.37.0-rc2`).
+8. **Log & Commit**: Append an entry to `PROGRESS.md` (with exact Assurance Taxonomy tags and IronTLA metrics) and create an atomic git commit.
 
 ---
 
 ## 5. Strict Prohibitions
 
-- **NO** `sorry`, `admit`, or unapproved custom axioms in `specs/lean/`.
-- **NO** Java TLC (`tla2tools.jar`) — **IronTLA only**.
-- **NO** hand-written `.ll` or `.mlir` implementation files, and **NO** hand-written C, C++, Rust, Go, or Python kernel/runtime/compiler code.
+- **NO** `sorry`, `admit`, `sorryAx`, custom `axiom`, `native_decide`, `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by ...]`, `@[extern ...]`, `dbg_trace`, or `partial` in verified kernel specs under `specs/lean/`.
+- **NO** Java TLC (`tla2tools.jar`) — **IronTLA only**, and **NO** vacuous TLA+ checks (`distinct states <= 1`).
+- **NO** hand-written `.ll` or `.mlir` implementation files, and **NO** hand-written C, C++, Rust, Go, or Python kernel/runtime/compiler code (or unverified FFI).
+- **NO** nondeterministic timestamps, absolute host paths, or usernames in generated IR, and **NO** machine-specific paths in tracked documentation.
 - **NO** skipping any verification gate in the 8-Step SDD Loop.
 - **NO** editing or deleting historical entries in `PROGRESS.md`.

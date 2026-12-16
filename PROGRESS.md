@@ -37,3 +37,10 @@
   - Appended Task 5 entry to `PROGRESS.md`.
 - **Verification**: Verified zero machine-specific `/Users/` paths and full alignment with SDD Iron Laws.
 - **Commit**: `docs: add TRUST_MODEL.md defining TCB, axiom policy, and community audit guarantees`
+
+## 2026-12-16 — Task 6: Harden `AGENTS.md`
+- **Changes**:
+  - Updated `AGENTS.md` to enforce the strict Lean 4 axiom allowlist and `Audit.lean` automation, ban `native_decide`/`Lean.ofReduceBool`/`Lean.trustCompiler`/`unsafe`/`implemented_by`/`@[extern]`/`partial` in kernel specs, add TLA+ anti-vacuity (`distinct states > 1`) and mutation check rules, mandate deterministic SHA-256 provenance without timestamps or host paths, add Law 6 (Kernel TCB Isolation & Honest Claim Discipline), and make toolchain paths portable.
+  - Appended Task 6 entry to `PROGRESS.md`.
+- **Verification**: Verified alignment with `docs/TRUST_MODEL.md` and zero machine-specific `/Users/` paths.
+- **Commit**: `docs: harden AGENTS.md with axiom allowlist, TLA+ anti-vacuity, TCB isolation, and portable tooling`
