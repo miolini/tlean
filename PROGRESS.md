@@ -496,3 +496,14 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`), `ExprArenaSafety` (`22522` distinct, `41847` generated, depth `10`) + 4 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 5acc0a5b0601f170743d3eee5f55ac419a5cdcb0641a7b90e2df0c3716defde3`, 12/12 `Spec-SHA256` headers verified, `./build/tlean --version` -> `TitaniumLEAN (tlean) 0.1.0 (Lean 4.37.0-rc2 compatible)`, `--check-tebc` `0,0,0,0,0,0,1,1,1,1,1` + missing `2`, `--check-tkbc` `0,0,0,1,1,1` + missing `2`).
 - **Commit**: `feat(tests): wire scope-tree/Const .tebc tests, CLI file-I/O diff checks, and Phase 6 docs`
+
+
+## 2026-12-16 - Task 47: Canonical Type-Node Representation in `ExprArena.lean` & `ExprArenaSoundness.lean`
+- **Changes**:
+  - Replaced lossy `(tyTag, tyA, tyB, tyC)` flattening in `specs/lean/Titanium/Kernel/ExprArena.lean` with canonical `(tyKind, tyVal, tyCodKind, tyCodVal)` (`0` = `Sort`, `1` = `NodeRef`, `2` = `LamPi`), added `typeOfTypeNode`, `nodeShallowEq`, `domMatchesType` (handling higher-order `ForallE` vs `LamPi`/`NodeRef`), `BVar 0` codomain substitution in `App` and `LetE`, closed-codomain checks, and `checkType` support for `Sort`/`ForallE`/`NodeRef`.
+  - Added 5 new test programs (`progArenaCurriedConst`, `progArenaRejectCurriedForge`, `progArenaHigherOrder`, `progArenaRejectHigherOrderMismatch`, `progArenaDepApp`).
+  - Proved all 5 programs and `exprArena_{curriedConst,depApp}_corresponds_to_kernel` in `specs/lean/Titanium/Metatheory/ExprArenaSoundness.lean`.
+  - Appended Task 47 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (59 jobs, zero warnings); `Audit.lean` verified `273 Kernel (0 axioms), 121 Metatheory, 118 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `fix(kernel): replace ExprArena type flattening with canonical TypeRef for curried/HO/dep soundness`

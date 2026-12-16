@@ -9,10 +9,10 @@ structure ArenaNode where
   b : Nat
   c : Nat
   valid : Bool
-  tyTag : Nat
-  tyA : Nat
-  tyB : Nat
-  tyC : Nat
+  tyKind : Nat
+  tyVal : Nat
+  tyCodKind : Nat
+  tyCodVal : Nat
   whnfTag : Nat
   whnfA : Nat
   scope : Nat
@@ -21,7 +21,8 @@ structure ArenaNode where
 /-- Default invalid node returned on out-of-bounds reads. -/
 def emptyNode : ArenaNode :=
   { tag := 0, a := 0, b := 0, c := 0, valid := false
-  , tyTag := 0, tyA := 0, tyB := 0, tyC := 0, whnfTag := 0, whnfA := 0, scope := 0 }
+  , tyKind := 0, tyVal := 0, tyCodKind := 0, tyCodVal := 0
+  , whnfTag := 0, whnfA := 0, scope := 0 }
 
 /-- Constructive 0-axiom lookup by allocation index `idx`. -/
 def arenaGet (nodes : List ArenaNode) (idx : Nat) : ArenaNode :=
@@ -72,10 +73,48 @@ def bodyScopeValid (scopeParents scopeDoms : List Nat) (bodyScope curScope dom :
     (natGet scopeParents bodyScope 256 == curScope &&
      natGet scopeDoms bodyScope 256 == dom)
 
-/-- Domain type matches `arg`'s type either structurally or via WHNF `Sort u`. -/
-def domMatchesType (domN : ArenaNode) (tyTag tyA tyB : Nat) : Bool :=
-  (domN.tag == tyTag && domN.a == tyA && domN.b == tyB) ||
-    (domN.whnfTag == 0 && tyTag == 0 && domN.whnfA == tyA)
+/-- Canonical `(tyKind, tyVal)` for a type node ID `tyId`. -/
+def typeOfTypeNode (nodes : List ArenaNode) (tyId : Nat) : Nat × Nat :=
+  let n := arenaGet nodes tyId
+  if n.whnfTag == 0 then
+    (0, n.whnfA)
+  else
+    (1, tyId)
+
+/-- Shallow structural/WHNF equality on closed/atomic arena node IDs. -/
+def nodeShallowEq (nodes : List ArenaNode) (id1 id2 : Nat) : Bool :=
+  if id1 == id2 then
+    true
+  else
+    let n1 := arenaGet nodes id1
+    let n2 := arenaGet nodes id2
+    (n1.whnfTag == 0 && n2.whnfTag == 0 && n1.whnfA == n2.whnfA) ||
+      (n1.tag == 2 && n2.tag == 2 && n1.a == n2.a)
+
+/-- Domain type `domId` matches `arg`'s canonical type (`Sort`, `NodeRef`, or `LamPi`). -/
+def domMatchesType (nodes : List ArenaNode) (domId : Nat) (arg : ArenaNode) : Bool :=
+  let domN := arenaGet nodes domId
+  if domN.whnfTag == 0 then
+    (arg.tyKind == 0 && arg.tyVal == domN.whnfA) ||
+      (arg.tyKind == 1 &&
+       (arenaGet nodes arg.tyVal).whnfTag == 0 &&
+       (arenaGet nodes arg.tyVal).whnfA == domN.whnfA)
+  else if domN.tag == 5 then
+    if arg.tyKind == 1 then
+      arg.tyVal == domId ||
+        (let atN := arenaGet nodes arg.tyVal
+         atN.tag == 5 && nodeShallowEq nodes domN.a atN.a && nodeShallowEq nodes domN.b atN.b)
+    else if arg.tyKind == 2 then
+      nodeShallowEq nodes domN.a arg.tyVal &&
+        (let domCod := arenaGet nodes domN.b
+         if domCod.whnfTag == 0 then
+           arg.tyCodKind == 0 && arg.tyCodVal == domCod.whnfA
+         else
+           arg.tyCodKind == 1 && nodeShallowEq nodes domN.b arg.tyCodVal)
+    else
+      false
+  else
+    arg.tyKind == 1 && nodeShallowEq nodes domId arg.tyVal
 
 /-- Decode an arena node back into a `Titanium.Kernel.Expr` (0 axioms). -/
 def arenaDecode (fuel : Nat) (nodes : List ArenaNode) (id : Nat) : Option Expr :=
@@ -165,30 +204,22 @@ structure ExprArenaState where
   done : Bool := false
   deriving BEq, Repr
 
-private def typeSummaryOfNode (nodes : List ArenaNode) (n : ArenaNode) : Nat × Nat × Nat × Nat :=
-  if n.whnfTag == 0 then
-    (0, n.whnfA, 0, 0)
-  else if n.tag == 5 then
-    let codN := arenaGet nodes n.b
-    (5, n.a, codN.tag, codN.a)
-  else
-    (n.tag, n.a, n.b, n.c)
-
 private def mkCheckedNode (nodes : List ArenaNode) (ctx scopeParents scopeDoms consts : List Nat)
     (curScope tag a b c : Nat) : ArenaNode :=
   let id := nodes.length
   match tag with
   | 0 =>
     { tag := 0, a := a, b := 0, c := 0, valid := true
-    , tyTag := 0, tyA := a + 1, tyB := 0, tyC := 0, whnfTag := 0, whnfA := a, scope := curScope }
+    , tyKind := 0, tyVal := a + 1, tyCodKind := 0, tyCodVal := 0
+    , whnfTag := 0, whnfA := a, scope := curScope }
   | 1 =>
     match ctxGetOpt ctx a with
     | none => emptyNode
-    | some tyN =>
-      let n := arenaGet nodes tyN
-      let ts := typeSummaryOfNode nodes n
+    | some tyId =>
+      let n := arenaGet nodes tyId
+      let tv := typeOfTypeNode nodes tyId
       { tag := 1, a := a, b := 0, c := 0, valid := n.valid
-      , tyTag := ts.1, tyA := ts.2.1, tyB := ts.2.2.1, tyC := ts.2.2.2
+      , tyKind := tv.1, tyVal := tv.2, tyCodKind := 0, tyCodVal := 0
       , whnfTag := 1, whnfA := a, scope := curScope }
   | 2 =>
     if a < consts.length then
@@ -196,9 +227,9 @@ private def mkCheckedNode (nodes : List ArenaNode) (ctx scopeParents scopeDoms c
       if tyId < id then
         let n := arenaGet nodes tyId
         if n.valid then
-          let ts := typeSummaryOfNode nodes n
+          let tv := typeOfTypeNode nodes tyId
           { tag := 2, a := a, b := 0, c := 0, valid := true
-          , tyTag := ts.1, tyA := ts.2.1, tyB := ts.2.2.1, tyC := ts.2.2.2
+          , tyKind := tv.1, tyVal := tv.2, tyCodKind := 0, tyCodVal := 0
           , whnfTag := 2, whnfA := a, scope := curScope }
         else
           emptyNode
@@ -211,22 +242,73 @@ private def mkCheckedNode (nodes : List ArenaNode) (ctx scopeParents scopeDoms c
       let fnN := arenaGet nodes a
       let argN := arenaGet nodes b
       if fnN.valid && argN.valid &&
-         scopeAccessible fnN.scope curScope && scopeAccessible argN.scope curScope &&
-         fnN.tyTag == 5 then
-        let domN := arenaGet nodes fnN.tyA
-        if domMatchesType domN argN.tyTag argN.tyA argN.tyB then
-          let (wt, wa) :=
-            if fnN.tag == 4 then
-              let bodyN := arenaGet nodes fnN.b
-              if bodyN.tag == 1 && bodyN.a == 0 then
-                (argN.whnfTag, argN.whnfA)
-              else
-                (bodyN.whnfTag, bodyN.whnfA)
+         scopeAccessible fnN.scope curScope && scopeAccessible argN.scope curScope then
+        let (wt, wa) :=
+          if fnN.tag == 4 then
+            let bodyN := arenaGet nodes fnN.b
+            if bodyN.tag == 1 && bodyN.a == 0 then
+              (argN.whnfTag, argN.whnfA)
             else
-              (3, a)
-          { tag := 3, a := a, b := b, c := 0, valid := true
-          , tyTag := fnN.tyB, tyA := fnN.tyC, tyB := 0, tyC := 0
-          , whnfTag := wt, whnfA := wa, scope := curScope }
+              (bodyN.whnfTag, bodyN.whnfA)
+          else
+            (3, a)
+        if fnN.tyKind == 1 then
+          let piN := arenaGet nodes fnN.tyVal
+          if piN.tag == 5 && domMatchesType nodes piN.a argN then
+            let codN := arenaGet nodes piN.b
+            if codN.tag == 1 && codN.a == 0 then
+              let (rk, rv) := if argN.whnfTag == 0 then (0, argN.whnfA) else (1, b)
+              { tag := 3, a := a, b := b, c := 0, valid := true
+              , tyKind := rk, tyVal := rv, tyCodKind := 0, tyCodVal := 0
+              , whnfTag := wt, whnfA := wa, scope := curScope }
+            else if codN.whnfTag == 0 then
+              { tag := 3, a := a, b := b, c := 0, valid := true
+              , tyKind := 0, tyVal := codN.whnfA, tyCodKind := 0, tyCodVal := 0
+              , whnfTag := wt, whnfA := wa, scope := curScope }
+            else if codN.scope == 0 then
+              { tag := 3, a := a, b := b, c := 0, valid := true
+              , tyKind := 1, tyVal := piN.b, tyCodKind := 0, tyCodVal := 0
+              , whnfTag := wt, whnfA := wa, scope := curScope }
+            else
+              emptyNode
+          else
+            emptyNode
+        else if fnN.tyKind == 2 then
+          if domMatchesType nodes fnN.tyVal argN then
+            if fnN.tyCodKind == 0 then
+              { tag := 3, a := a, b := b, c := 0, valid := true
+              , tyKind := 0, tyVal := fnN.tyCodVal, tyCodKind := 0, tyCodVal := 0
+              , whnfTag := wt, whnfA := wa, scope := curScope }
+            else if fnN.tyCodKind == 1 then
+              let codN := arenaGet nodes fnN.tyCodVal
+              if codN.tag == 1 && codN.a == 0 then
+                let (rk, rv) := if argN.whnfTag == 0 then (0, argN.whnfA) else (1, b)
+                { tag := 3, a := a, b := b, c := 0, valid := true
+                , tyKind := rk, tyVal := rv, tyCodKind := 0, tyCodVal := 0
+                , whnfTag := wt, whnfA := wa, scope := curScope }
+              else if codN.whnfTag == 0 then
+                { tag := 3, a := a, b := b, c := 0, valid := true
+                , tyKind := 0, tyVal := codN.whnfA, tyCodKind := 0, tyCodVal := 0
+                , whnfTag := wt, whnfA := wa, scope := curScope }
+              else if codN.scope == 0 then
+                { tag := 3, a := a, b := b, c := 0, valid := true
+                , tyKind := 1, tyVal := fnN.tyCodVal, tyCodKind := 0, tyCodVal := 0
+                , whnfTag := wt, whnfA := wa, scope := curScope }
+              else
+                emptyNode
+            else if fnN.tyCodKind == 2 then
+              let innerLam := arenaGet nodes fnN.tyCodVal
+              if innerLam.valid && innerLam.tyKind == 2 then
+                { tag := 3, a := a, b := b, c := 0, valid := true
+                , tyKind := 2, tyVal := innerLam.tyVal
+                , tyCodKind := innerLam.tyCodKind, tyCodVal := innerLam.tyCodVal
+                , whnfTag := wt, whnfA := wa, scope := curScope }
+              else
+                emptyNode
+            else
+              emptyNode
+          else
+            emptyNode
         else
           emptyNode
       else
@@ -237,11 +319,12 @@ private def mkCheckedNode (nodes : List ArenaNode) (ctx scopeParents scopeDoms c
     if a < id && b < id then
       let domN := arenaGet nodes a
       let bodyN := arenaGet nodes b
-      if domN.valid && bodyN.valid && domN.tyTag == 0 &&
+      if domN.valid && bodyN.valid && domN.tyKind == 0 &&
          scopeAccessible domN.scope curScope &&
          bodyScopeValid scopeParents scopeDoms bodyN.scope curScope a then
+        let cv := if bodyN.tyKind == 2 then b else bodyN.tyVal
         { tag := 4, a := a, b := b, c := 0, valid := true
-        , tyTag := 5, tyA := a, tyB := bodyN.tyTag, tyC := bodyN.tyA
+        , tyKind := 2, tyVal := a, tyCodKind := bodyN.tyKind, tyCodVal := cv
         , whnfTag := 4, whnfA := a, scope := curScope }
       else
         emptyNode
@@ -251,12 +334,12 @@ private def mkCheckedNode (nodes : List ArenaNode) (ctx scopeParents scopeDoms c
     if a < id && b < id then
       let domN := arenaGet nodes a
       let bodyN := arenaGet nodes b
-      if domN.valid && bodyN.valid && domN.tyTag == 0 && bodyN.tyTag == 0 &&
+      if domN.valid && bodyN.valid && domN.tyKind == 0 && bodyN.tyKind == 0 &&
          scopeAccessible domN.scope curScope &&
          bodyScopeValid scopeParents scopeDoms bodyN.scope curScope a then
-        let imax := if bodyN.tyA == 0 then 0 else Nat.max domN.tyA bodyN.tyA
+        let imax := if bodyN.tyVal == 0 then 0 else Nat.max domN.tyVal bodyN.tyVal
         { tag := 5, a := a, b := b, c := 0, valid := true
-        , tyTag := 0, tyA := imax, tyB := 0, tyC := 0
+        , tyKind := 0, tyVal := imax, tyCodKind := 0, tyCodVal := 0
         , whnfTag := 5, whnfA := a, scope := curScope }
       else
         emptyNode
@@ -267,18 +350,43 @@ private def mkCheckedNode (nodes : List ArenaNode) (ctx scopeParents scopeDoms c
       let tyN := arenaGet nodes a
       let valN := arenaGet nodes b
       let bodyN := arenaGet nodes c
-      if tyN.valid && valN.valid && bodyN.valid && tyN.tyTag == 0 &&
+      if tyN.valid && valN.valid && bodyN.valid && tyN.tyKind == 0 &&
          scopeAccessible tyN.scope curScope && scopeAccessible valN.scope curScope &&
          bodyScopeValid scopeParents scopeDoms bodyN.scope curScope a &&
-         domMatchesType tyN valN.tyTag valN.tyA valN.tyB then
+         domMatchesType nodes a valN then
         let (wt, wa) :=
           if bodyN.tag == 1 && bodyN.a == 0 then
             (valN.whnfTag, valN.whnfA)
           else
             (bodyN.whnfTag, bodyN.whnfA)
-        { tag := 6, a := a, b := b, c := c, valid := true
-        , tyTag := bodyN.tyTag, tyA := bodyN.tyA, tyB := bodyN.tyB, tyC := bodyN.tyC
-        , whnfTag := wt, whnfA := wa, scope := curScope }
+        if bodyN.tyKind == 0 then
+          { tag := 6, a := a, b := b, c := c, valid := true
+          , tyKind := 0, tyVal := bodyN.tyVal, tyCodKind := 0, tyCodVal := 0
+          , whnfTag := wt, whnfA := wa, scope := curScope }
+        else if bodyN.tyKind == 1 then
+          let btN := arenaGet nodes bodyN.tyVal
+          if btN.tag == 1 && btN.a == 0 then
+            let (rk, rv) := if valN.whnfTag == 0 then (0, valN.whnfA) else (1, b)
+            { tag := 6, a := a, b := b, c := c, valid := true
+            , tyKind := rk, tyVal := rv, tyCodKind := 0, tyCodVal := 0
+            , whnfTag := wt, whnfA := wa, scope := curScope }
+          else if btN.whnfTag == 0 then
+            { tag := 6, a := a, b := b, c := c, valid := true
+            , tyKind := 0, tyVal := btN.whnfA, tyCodKind := 0, tyCodVal := 0
+            , whnfTag := wt, whnfA := wa, scope := curScope }
+          else if btN.scope == 0 then
+            { tag := 6, a := a, b := b, c := c, valid := true
+            , tyKind := 1, tyVal := bodyN.tyVal, tyCodKind := 0, tyCodVal := 0
+            , whnfTag := wt, whnfA := wa, scope := curScope }
+          else
+            emptyNode
+        else if bodyN.tyKind == 2 && bodyN.scope == 0 then
+          { tag := 6, a := a, b := b, c := c, valid := true
+          , tyKind := 2, tyVal := bodyN.tyVal
+          , tyCodKind := bodyN.tyCodKind, tyCodVal := bodyN.tyCodVal
+          , whnfTag := wt, whnfA := wa, scope := curScope }
+        else
+          emptyNode
       else
         emptyNode
     else
@@ -309,7 +417,7 @@ def stepArena (st : ExprArenaState) (op a b c : Nat) : ExprArenaState :=
         { st with err := true, done := true }
       else
         let tyN := arenaGet st.nodes a
-        if tyN.valid && tyN.tyTag == 0 && scopeAccessible tyN.scope st.curScope then
+        if tyN.valid && tyN.tyKind == 0 && scopeAccessible tyN.scope st.curScope then
           let newSc := st.nextScope + 1
           { st with
             ctx := a :: st.ctx
@@ -342,7 +450,15 @@ def stepArena (st : ExprArenaState) (op a b c : Nat) : ExprArenaState :=
         { st with err := true, done := true }
       else
         let n := arenaGet st.nodes a
-        if n.valid && n.scope == 0 && n.tyTag == b && n.tyA == c then
+        let typeOk :=
+          if b == 0 then
+            n.tyKind == 0 && n.tyVal == c
+          else if b == 5 then
+            (n.tyKind == 1 && (arenaGet st.nodes n.tyVal).tag == 5 && (arenaGet st.nodes n.tyVal).a == c) ||
+              (n.tyKind == 2 && n.tyVal == c)
+          else
+            n.tyKind == 1 && (arenaGet st.nodes n.tyVal).tag == b && (arenaGet st.nodes n.tyVal).a == c
+        if n.valid && n.scope == 0 && typeOk then
           st
         else
           { st with err := true, done := true }
@@ -351,7 +467,7 @@ def stepArena (st : ExprArenaState) (op a b c : Nat) : ExprArenaState :=
         { st with err := true, done := true }
       else
         let tyN := arenaGet st.nodes a
-        if tyN.valid && tyN.tyTag == 0 && tyN.scope == 0 then
+        if tyN.valid && tyN.tyKind == 0 && tyN.scope == 0 then
           { st with consts := natPush st.consts a }
         else
           { st with err := true, done := true }
@@ -512,6 +628,97 @@ def progArenaRejectEscapedBVar : List ArenaInstr :=
   , .allocNode 1 0 0
   , .popCtx
   , .checkType 1 0 0
+  , .halt
+  ]
+
+/-- Positive test: curried `Const 0 : Prop -> Prop -> Type 0` applied twice to `Const 1 : Prop` has type `Type 0` (`Sort 1`). -/
+def progArenaCurriedConst : List ArenaInstr :=
+  [ .allocNode 0 0 0
+  , .allocNode 0 1 0
+  , .allocNode 5 0 1
+  , .allocNode 5 0 2
+  , .commitConst 3
+  , .commitConst 0
+  , .allocNode 2 0 0
+  , .allocNode 2 1 0
+  , .allocNode 3 4 5
+  , .allocNode 3 6 5
+  , .checkType 7 0 1
+  , .halt
+  ]
+
+/-- Negative test: curried `Const 0 : Prop -> Prop -> Type 0` applied twice claiming `Prop` (`Sort 0`) must fail (`1`). -/
+def progArenaRejectCurriedForge : List ArenaInstr :=
+  [ .allocNode 0 0 0
+  , .allocNode 0 1 0
+  , .allocNode 5 0 1
+  , .allocNode 5 0 2
+  , .commitConst 3
+  , .commitConst 0
+  , .allocNode 2 0 0
+  , .allocNode 2 1 0
+  , .allocNode 3 4 5
+  , .allocNode 3 6 5
+  , .checkType 7 0 0
+  , .halt
+  ]
+
+/-- Positive test: higher-order `Const 0 : (Prop -> Prop) -> Prop` applied to `λ (p : Prop) => p` has type `Prop`. -/
+def progArenaHigherOrder : List ArenaInstr :=
+  [ .allocNode 0 0 0
+  , .pushCtx 0
+  , .allocNode 0 0 0
+  , .popCtx
+  , .allocNode 5 0 1
+  , .pushCtx 2
+  , .allocNode 0 0 0
+  , .popCtx
+  , .allocNode 5 2 3
+  , .commitConst 4
+  , .allocNode 2 0 0
+  , .pushCtx 0
+  , .allocNode 1 0 0
+  , .popCtx
+  , .allocNode 4 0 6
+  , .allocNode 3 5 7
+  , .checkType 8 0 0
+  , .halt
+  ]
+
+/-- Negative test: higher-order `Const 0 : (Prop -> Prop) -> Prop` applied to `λ (_ : Prop) => Type 0` must fail (`1`). -/
+def progArenaRejectHigherOrderMismatch : List ArenaInstr :=
+  [ .allocNode 0 0 0
+  , .pushCtx 0
+  , .allocNode 0 0 0
+  , .popCtx
+  , .allocNode 5 0 1
+  , .pushCtx 2
+  , .allocNode 0 0 0
+  , .popCtx
+  , .allocNode 5 2 3
+  , .commitConst 4
+  , .allocNode 2 0 0
+  , .pushCtx 0
+  , .allocNode 0 1 0
+  , .popCtx
+  , .allocNode 4 0 6
+  , .allocNode 3 5 7
+  , .checkType 8 0 0
+  , .halt
+  ]
+
+/-- Positive test: dependent `Const 0 : ∀ (A : Type 0), A` applied to `Prop` has type `Prop` (`Sort 0`). -/
+def progArenaDepApp : List ArenaInstr :=
+  [ .allocNode 0 1 0
+  , .pushCtx 0
+  , .allocNode 1 0 0
+  , .popCtx
+  , .allocNode 5 0 1
+  , .commitConst 2
+  , .allocNode 2 0 0
+  , .allocNode 0 0 0
+  , .allocNode 3 3 4
+  , .checkType 5 0 0
   , .halt
   ]
 
