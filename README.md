@@ -8,17 +8,20 @@ There is no hand-written C, Rust, Python, or LLVM IR in this repo. Instead, the 
 
 ```bash
 make build    # build ./build/tlean
-make verify   # run the full test and check suite
+make stage2   # self-host Stage 2 ./build/tlean_stage2 without official Lean
+make verify   # run the full test and check suite (Gates 0-8)
 ```
 
 Basic commands:
 
 ```bash
-./build/tlean file.lean                  # type-check a Lean file
-./build/tlean --stdin < file.lean        # read from stdin
-./build/tlean --check-export file.export # check a lean4export file
-./build/tlean --audit-project specs/lean # check project specs against repo rules
-./build/tlean --self-test                # run built-in checks
+./build/tlean file.lean                                # type-check a Lean file
+./build/tlean --run file.lean                          # evaluate #eval definitions in a Lean file
+./build/tlean --stdin < file.lean                      # read from stdin
+./build/tlean --self-host . generated/stage2/tlean_kernel.mlir  # emit MLIR without official Lean
+./build/tlean --check-export file.export               # check a lean4export file
+./build/tlean --audit-project specs/lean               # check project specs against repo rules
+./build/tlean --self-test                              # run built-in checks
 ./build/tlean --help
 ```
 
@@ -35,10 +38,11 @@ Exit codes: `0` means ok, `1` means the check failed, `2` means bad flags or a m
 
 - Core Lean 4 kernel checking (universes, expressions, reduction, inductives, quotients, projections)
 - Checking `lean4export` files, including live output from Official Lean 4
-- Direct `.lean` file checking for the core language subset
-- Built-in project auditor (`--audit-project`) and SHA-256 (`--sha256`)
+- Direct `.lean` file checking and `#eval` execution (`--run`), including `namespace`/`section`/`open`/`private`/`protected`, `Bool` + `if ... then ... else ...`, and `by` tactics (`rfl`, `exact`, `assumption`, `intro`, `apply`)
+- Full Stage-2 / Stage-3 self-hosting (`--self-host`, `make stage2`, bit-for-bit `Stage 1 == Stage 2 == Stage 3` MLIR parity with `lean` and `lake` stripped from `PATH`)
+- Built-in project auditor (`--audit-project`) and FIPS 180-4 SHA-256 (`--sha256`)
 
-Still in progress: full Stage-2 self-hosting (building `tlean` with `tlean` alone, no official `lean` needed) and wider `.lean` syntax/tactic support.
+Wider Lean 4 stdlib and tactic coverage continues to grow while keeping 0 axioms in the kernel, frontend, and pure codegen specs.
 
 ## What you need
 

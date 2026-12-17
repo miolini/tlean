@@ -429,9 +429,10 @@ for neg in tests/negative/*.lean; do
 done
 
 echo "=== Gate 7b: Native ./build/tlean drop-in Lean 4 CLI & .lean differential tests ==="
-run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "1.0.0" ]'
-run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "1.0.0" ]'
-run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-1.0.0"'
+run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "2.0.0" ]'
+run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "2.0.0" ]'
+run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-2.0.0"'
+run_expect_rc 0 bash -c './build/tlean --features | grep -q "stage2-self-hosted"'
 run_expect_rc 0 ./build/tlean tests/positive/kernel_typecheck.lean
 run_expect_rc 0 ./build/tlean tests/positive/inductive_and_prop_irrel.lean
 run_expect_rc 0 ./build/tlean tests/positive/level_and_env.lean

@@ -1061,3 +1061,14 @@
   - `[MODEL-CHECKED: IronTLA]`: All 7 TLA+ specs (`KernelEnvLifecycle` 4864 distinct, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34) + 7 mutants passed.
   - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, confirming `Stage 1 == Stage 2 == Stage 3` parity and 3-oracle agreement (Official Lean 4 `4.37.0-rc2`, `Frontend.checkLeanSource`, `./build/tlean`, `./build/tlean_stage2`) on `surface_parity.lean` (0) and `bad_tactic_and_if.lean` (1).
 - **Commit scope**: `Task 87: add namespace/open/Bool/if/by-tactic surface parity across Lean spec and native codegen`.
+
+## 2026-12-17 - Task 88: `v2.0.0` Release Polish & Clean-Room Verification
+
+- **What changed**:
+  - Bumped `VERSION` and `specs/lean/Titanium/Codegen/Lower.lean` CLI strings (`--version`, `-V`, `--short-version`, `--features`, `--help`, usage error) to `2.0.0` (`stage2-self-hosted`, `--run`, `--self-host`), and updated `tests/run_diff_tests.sh` Gate 7b version assertions.
+  - Updated `README.md`, `CHANGELOG.md`, `SECURITY.md`, `docs/TRACEABILITY.md`, `docs/TRUST_MODEL.md`, and `docs/LESSONS_LEARNED.md` (Lesson 18 retrospective) for `v2.0.0` self-hosting and public `.lean` surface parity.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (315 Kernel 0 axioms, 335 Frontend 0 axioms, 224 Metatheory, 698 Codegen lowering 0 axioms, 77 Codegen stdlib-boundary allowlist only, 0 unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: All 7 TLA+ specs (`KernelEnvLifecycle` 4864 distinct, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34) + 7 mutants passed.
+  - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Clean-room `make verify` (Gates 0-8) exited `0` including `Stage 1 == Stage 2 == Stage 3` parity without `lean`/`lake` in `PATH`, and `DESTDIR=/tmp/tlean-stage make install` verified `/usr/local/bin/tlean --version` (`2.0.0`), `--self-test`, and `--features`.
+- **Commit scope**: `Task 88: release v2.0.0 self-hosted polish, docs, and clean-room verification`.

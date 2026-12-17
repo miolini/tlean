@@ -129,3 +129,5 @@ Any third party can independently audit TitaniumLEAN from a clean checkout (or r
    ```
 5. **Run Positive & Adversarial Differential Tests**:
    Execute `make verify` (or `tests/run_diff_tests.sh`) against Official Lean 4 (`v4.37.0-rc2`) and verify 100% agreement on accepted cases, adversarial negative rejections, and the live Official Lean 4 export round-trip oracle (`tests/positive/live_export_oracle.lean`).
+6. **Verify Clean-Room Stage 2 / Stage 3 Self-Hosting**:
+   Run `make stage2` and confirm Gate 8 passes with `lean`, `lake`, and `elan` stripped from `PATH`: `Stage 1 == Stage 2 == Stage 3` MLIR SHA-256 bit-for-bit parity, live source-mutation anti-quine check on `Level.lean`, and `build/tlean_stage2` execution (`--self-test`, `--audit-project`, `--run`, and `.lean` differential fixtures).

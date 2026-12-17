@@ -3,6 +3,17 @@
 All notable changes to TitaniumLEAN (**TLEAN**) are documented in this file.
 For detailed per-task verification logs, see [`PROGRESS.md`](PROGRESS.md).
 
+## [2.0.0] - 2026-12-17
+
+### Added & Verified
+- **Full Native Self-Hosting (`SelfHostParseLower.lean`, `SelfHostEvalLower.lean`, `SelfHostSafety.tla`, `SelfHostSoundness.lean`)**:
+  - Added `--self-host <root> <out.mlir>` and `--run <file.lean>` in native MLIR/LLVM 23 with 0 axioms on `selfHostEvalLowerFuncs` and `selfHostParseLowerFuncs`.
+  - Added `make stage2` (`build/tlean_stage2`) and Gate 8 in `tests/run_diff_tests.sh`: strips `lean`/`lake`/`elan` from `PATH`, verifies bit-for-bit `Stage 1 == Stage 2 == Stage 3` MLIR SHA-256 parity, runs a live source-mutation anti-quine check on `Level.lean`, and tests `build/tlean_stage2` across `--self-test`, `--audit-project`, `--run`, and `.lean` fixtures.
+  - Model-checked `SelfHostSafety.tla` (`65` total states, `34` distinct states > 1) + `SelfHostSafety_Mutant.tla`.
+- **Public Lean 4 Surface Feature Parity (`Frontend/Surface.lean`, `SurfaceLower.lean`, `SurfaceParseLower.lean`, `KernelLower.lean`, `SurfaceSoundness.lean`)**:
+  - Added `namespace`/`end`/`section`/`open`/`private`/`protected` declarations, `Bool` (`true`, `false`, `Bool.rec` iota-reduction in both `Reduce.lean` and `KernelLower.lean`) + `if ... then ... else ...`, and `by` tactic mode (`rfl`, `exact`, `assumption`, `intro`, `apply` including newline-separated tactic blocks).
+  - Verified triple-oracle parity (`Official Lean 4 v4.37.0-rc2`, `Frontend.checkLeanSource`, `./build/tlean`, `./build/tlean_stage2`) on `tests/positive/surface_parity.lean` and `tests/negative/bad_tactic_and_if.lean` (`9/9` `.lean` parity checks in `Main.lean`, `335` Frontend declarations at `0` axioms, `698` Codegen lowering declarations at `0` axioms).
+
 ## [1.0.0] - 2026-12-17
 
 ### Added & Verified

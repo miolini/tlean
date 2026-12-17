@@ -4,9 +4,9 @@
 
 TitaniumLEAN (**TLEAN**) is a spec-driven, zero-hand-written-IR Lean 4 kernel checker. Its trusted computing base (TCB) and assurance boundaries are documented in [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md).
 
-Because TLEAN parses untrusted external proof artifacts (`.export`, `.tebc`, `.tkbc`), high-priority security issues include:
+Because TLEAN parses untrusted external proof artifacts (`.lean`, `.export`, `.tebc`, `.tkbc`) and self-hosts specification emitters (`--self-host`, `--run`), high-priority security issues include:
 
-- **Kernel soundness bypasses**: Any ill-typed term, invalid universe level, invalid inductive/quotient elimination, or malformed `.export` / `.tebc` / `.tkbc` input accepted by `tlean` (exit `0`) that should be rejected (exit `1`).
+- **Kernel soundness bypasses**: Any ill-typed term, invalid universe level, invalid inductive/quotient elimination, or malformed `.lean` / `.export` / `.tebc` / `.tkbc` input accepted by `tlean` (exit `0`) that should be rejected (exit `1`).
 - **Memory safety / UB in generated IR**: Out-of-bounds table writes, uninitialized `memref` reads, or integer overflow in `generated/tlean_kernel.mlir` or the compiled `build/tlean` binary.
 - **Audit / provenance bypasses**: Any way to sneak forbidden axioms, `unsafe`, `partial`, or nondeterministic content past `Titanium/Audit.lean` or `tests/run_diff_tests.sh`.
 
@@ -24,7 +24,8 @@ Please do not open a public issue with exploit details for an unpatched soundnes
 
 | Version | Status |
 | :--- | :--- |
-| `1.0.0` (`main`) | Active release & security fixes |
-| `0.3.0` | Superseded by `1.0.0` |
-| `0.2.0` | Superseded by `1.0.0` |
-| `0.1.0` | Superseded by `1.0.0` |
+| `2.0.0` (`main`) | Active release & security fixes |
+| `1.0.0` | Superseded by `2.0.0` |
+| `0.3.0` | Superseded by `2.0.0` |
+| `0.2.0` | Superseded by `2.0.0` |
+| `0.1.0` | Superseded by `2.0.0` |
