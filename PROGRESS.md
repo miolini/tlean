@@ -776,3 +776,15 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 1db0603e4995b457295ddc1f28e38f3b8a69665d76874d29b35490382b6aab27`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `26/26` `tlean-emit` parity checks and native `--check-export <file|->` (`11` valid, `18` adversarial negative, stdin, `dir=2`, `missing=2`) passed.
 - **Commit**: `test(export): add curried/dependent, CRLF, EOF, empty, dir, and stdin robustness checks`
+
+### Task 69: `v0.2.0` Documentation Sync, Lesson 15, and Final Clean-Room Release Audit
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated [`README.md`](README.md), [`CHANGELOG.md`](CHANGELOG.md), [`SECURITY.md`](SECURITY.md), [`docs/TRACEABILITY.md`](docs/TRACEABILITY.md), and [`docs/LESSONS_LEARNED.md`](docs/LESSONS_LEARNED.md) (Lesson 15) for `v0.2.0`.
+  - Executed clean-room `make clean && make audit` and staged `DESTDIR` `make install` + stdin live-export verification.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `make clean && make audit` (`lake build` `68` jobs, `0` warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 163 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `348`/`946` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 1db0603e4995b457295ddc1f28e38f3b8a69665d76874d29b35490382b6aab27`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0` (`26/26` `.export` parity checks, `11` positive + `18` negative `.export` fixtures, live Official Lean 4 export round-trip over file & stdin); staged `make install` (`--version`: `0.2.0`, `--self-test`: `OK`, `lean4_live_export.export` via `--check-export -`: `0`) passed; `git ls-files '*.ll' '*.mlir'` empty.
+- **Commit**: `docs(release): update docs to v0.2.0, append Lesson 15, and record final audit`

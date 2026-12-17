@@ -24,4 +24,5 @@ Please do not open a public issue with exploit details for an unpatched soundnes
 
 | Version | Status |
 | :--- | :--- |
-| `0.1.0` (`main`) | Active development & security fixes |
+| `0.2.0` (`main`) | Active development & security fixes |
+| `0.1.0` | Superseded by `0.2.0` |

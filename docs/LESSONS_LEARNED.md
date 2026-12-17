@@ -86,3 +86,10 @@
       - Expanded `lowerExportStepOpsWith` to 4,096 ID slots (`memref<4097xi64>`) with `#QUOT` support, added `lowerMainCLI` (`--help`/`-h`, `--version`/`-v`, `--self-test`, exit `2` on invalid arguments), and proved corresponding bounds/semantics in `ExportSoundness.lean` and `CodegenExportSoundness.lean`.
       - Added `tests/positive/live_export_oracle.lean` to `tests/run_diff_tests.sh` to compile live Lean 4 `v4.37.0-rc2` declarations, emit `lean4export` output, verify native `tlean --check-export` acceptance (`0`), and verify tampered `#DEF` rejection (`1`).
       - Added Gate 0c in `tests/run_diff_tests.sh` to reject hardcoded machine-specific home-directory paths in tracked files while preserving append-only `PROGRESS.md` history.
+
+15. **Phase 8 (`v0.2.0` CLI Hardening, Multi-Binder/Dependent Export, & POSIX Directory `ferror` Fix)**:
+    - *Root Cause*: Legacy `argc = 4..11` positional dispatch in `lowerMainCLI` caused arbitrary multi-argument invocations (e.g., `tlean a b c ...`) to run internal tests or block on stdin instead of exiting `2`; `--check-export` only handled single-binder `bvar 0`; and on POSIX, `fopen(dir, "rb")` succeeds while `fgetc` immediately returns `EOF` (`EISDIR`), causing directory paths and 0-byte files to exit `0` instead of failing closed.
+    - *Mechanized Prevention*:
+      - Eliminated positional-`argc` trapdoors in `lowerMainCLI`, added `-` stdin piping (`@tlean_check_export_stdin`) and explicit `--internal-diff <mode>`, and asserted `Usage:` + exit `2` for bare `tlean` and multi-arg junk in `tests/run_diff_tests.sh`.
+      - Extended `lowerExportStepOpsWith`, `ExportCheckerSafety.tla` (`348` distinct states), `CodegenExportSoundness.lean` (5 new theorems), and `live_export_oracle.lean` to cover `#EV 1`, curried 2-binder lambdas (`LamPi2`), and polymorphic dependent identity (`DepIdLam`).
+      - Added `ferror(fp)` check in `lowerExportFileChecker` (`dir -> exit 2`), `past_l0 == 1` non-empty check (`empty -> exit 1`), and `parseExportChars_rejectEmpty` in `ExportSoundness.lean`, verified by `26/26` `tlean-emit` parity checks.
