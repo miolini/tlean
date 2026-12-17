@@ -1,0 +1,23 @@
+0.1.0
+#QUOT
+1 #US 0
+1 #ES 0
+2 #ES 1
+3 #EP #BD 0 1 1
+4 #EP #BD 0 1 3
+5 #EV 0
+6 #EV 1
+7 #EL #BD 0 1 6
+8 #EL #BD 0 1 7
+#DEF 1 4 8
+9 #EL #BD 0 1 5
+10 #EL #BD 0 1 9
+#DEF 2 4 10
+11 #EP #BD 0 5 6
+12 #EP #BD 0 2 11
+13 #EL #BD 0 5 5
+14 #EL #BD 0 2 13
+#DEF 3 12 14
+15 #EP #BD 0 1 11
+16 #EL #BD 0 1 13
+#DEF 4 15 16

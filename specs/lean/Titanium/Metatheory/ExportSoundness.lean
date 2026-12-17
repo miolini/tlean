@@ -94,4 +94,8 @@ theorem parseExportChars_rejectDupQuot :
     (parseExportChars "0.1.0\n#QUOT\n#QUOT\n".toList).isOk = false :=
   rfl
 
+theorem parseExportChars_rejectEmpty :
+    (parseExportChars "".toList).isOk = false :=
+  rfl
+
 end Titanium.Metatheory

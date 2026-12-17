@@ -1878,6 +1878,7 @@ def lowerExportFileChecker : MLIRFunc :=
           , .constI64 (R "c4262") 4262
           , .constI64 (R "c21805") 21805
           , .constI64 (R "c579060") 579060
+          , .constI32 (R "rc0") 0
           , .addrOf (R "prb") "str_rb"
           , .callExtern (R "fp") "fopen" [R "path", R "prb"] [.ptr, .ptr] .ptr
           , .nullPtr (R "nullp")
@@ -1945,9 +1946,14 @@ def lowerExportFileChecker : MLIRFunc :=
               (lowerExportStepOpsWith (fun r => .callExtern r "fgetc" [R "fp"] [.ptr] .i32))
               [R "in_tag_next", R "tag_code_next", R "line_tag_next", R "cur_num_next", R "has_num_next", R "ntok_next", R "past_l0_next", R "bad_ch_next", R "seen_dot_next", R "tag_pos_next", R "quot_init_next", R "err_next", R "done_next"]
           , .ops
-              [ .callExtern (R "fcl") "fclose" [R "fp"] [.ptr] .i32
+              [ .callExtern (R "ferr") "ferror" [R "fp"] [.ptr] .i32
+              , .cmpi32 (R "ferr_is0") .eq (R "ferr") (R "rc0")
+              , .callExtern (R "fcl") "fclose" [R "fp"] [.ptr] .i32
               , .cmpi64 (R "err_is_zero") .eq (Reg.proj "exvm" 11) (R "c0")
-              , .selectI64 (R "then_rc") (R "err_is_zero") (R "c0") (R "c1")
+              , .cmpi64 (R "has_hdr") .eq (Reg.proj "exvm" 6) (R "c1")
+              , .andi1 (R "ex_ok") (R "err_is_zero") (R "has_hdr")
+              , .selectI64 (R "check_rc") (R "ex_ok") (R "c0") (R "c1")
+              , .selectI64 (R "then_rc") (R "ferr_is0") (R "check_rc") (R "c2")
               ]
           ]
           (R "then_rc")
@@ -2066,7 +2072,9 @@ def lowerExportStdinChecker : MLIRFunc :=
           [R "in_tag_next", R "tag_code_next", R "line_tag_next", R "cur_num_next", R "has_num_next", R "ntok_next", R "past_l0_next", R "bad_ch_next", R "seen_dot_next", R "tag_pos_next", R "quot_init_next", R "err_next", R "done_next"]
       , .ops
           [ .cmpi64 (R "err_is_zero") .eq (Reg.proj "exvm" 11) (R "c0")
-          , .selectI64 (R "stdin_rc") (R "err_is_zero") (R "c0") (R "c1")
+          , .cmpi64 (R "has_hdr") .eq (Reg.proj "exvm" 6) (R "c1")
+          , .andi1 (R "ex_ok") (R "err_is_zero") (R "has_hdr")
+          , .selectI64 (R "stdin_rc") (R "ex_ok") (R "c0") (R "c1")
           ]
       ]
     retVal := R "stdin_rc"
@@ -2511,6 +2519,7 @@ def buildKernelModule
       , { name := "strcmp", params := [.ptr, .ptr], retTy := .i32 }
       , { name := "fopen", params := [.ptr, .ptr], retTy := .ptr }
       , { name := "fgetc", params := [.ptr], retTy := .i32 }
+      , { name := "ferror", params := [.ptr], retTy := .i32 }
       , { name := "fclose", params := [.ptr], retTy := .i32 }
       ]
     funcs :=

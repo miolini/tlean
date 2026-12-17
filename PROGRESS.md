@@ -763,3 +763,16 @@
   - `[VERIFIED-IR: LLVM 23]`: `make clean && make build` produced deterministic MLIR (`SHA-256: ec034c31923ea29a053189eb3e4e50f3b0ada2c669157a296f2886506d4fc36c`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: Staged `DESTDIR=/tmp/tlean-stage make install` (`--self-test`: `OK`, `--version`: `0.2.0`) and `make verify` exited `0`.
 - **Commit**: `build(ci): make LLVM_BIN auto-detection portable and harden CI + install checks`
+
+### Task 68: Edge-Case and Adversarial Public Robustness Suite (Empty/Directory Fail-Closed)
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated `parseLinesGo` in [`specs/lean/Titanium/Frontend/Export.lean`](specs/lean/Titanium/Frontend/Export.lean) to reject empty input (`"export: empty input"`) and proved `parseExportChars_rejectEmpty` in [`specs/lean/Titanium/Metatheory/ExportSoundness.lean`](specs/lean/Titanium/Metatheory/ExportSoundness.lean).
+  - Updated `lowerExportFileChecker`, `lowerExportStdinChecker`, and `buildKernelModule.externs` in [`specs/lean/Titanium/Codegen/Lower.lean`](specs/lean/Titanium/Codegen/Lower.lean) to require non-empty input (`past_l0 == 1`) and check `ferror(fp) == 0` before `fclose(fp)` so directories return `2` (`cannot open file`) and empty files return `1` (`export kernel check rejected`).
+  - Added 8 new `.export` fixtures (`valid_k_and_poly_id`, `valid_crlf`, `valid_no_trailing_nl`, `reject_k_wrong_type`, `reject_poly_id_wrong_ret`, `reject_open_lam_bv1_def`, `reject_open_dep_pi_ax`, `reject_empty`), registered all 8 in [`specs/lean/Titanium/Codegen/Main.lean`](specs/lean/Titanium/Codegen/Main.lean) (`26` parity checks), and added file/stdin/directory assertions in [`tests/run_diff_tests.sh`](tests/run_diff_tests.sh).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 163 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `348`/`946` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 1db0603e4995b457295ddc1f28e38f3b8a69665d76874d29b35490382b6aab27`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `26/26` `tlean-emit` parity checks and native `--check-export <file|->` (`11` valid, `18` adversarial negative, stdin, `dir=2`, `missing=2`) passed.
+- **Commit**: `test(export): add curried/dependent, CRLF, EOF, empty, dir, and stdin robustness checks`

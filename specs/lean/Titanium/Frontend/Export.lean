@@ -428,7 +428,7 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
                 .error "export: unsupported tag"
 
 private def parseLinesGo (isFirstLine : Bool) (st : ExportState) : List (List Char) → Except String ExportState
-  | [] => .ok st
+  | [] => if isFirstLine then .error "export: empty input" else .ok st
   | line :: rest =>
     let toks := splitSpacesCharsGo [] [] line
     match toks with
