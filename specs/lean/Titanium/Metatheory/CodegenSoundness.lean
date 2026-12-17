@@ -448,4 +448,101 @@ theorem eval_lowerBytecodeStep_push :
 
 end BytecodeVMProofs
 
+section HeapAndNestedCFProofs
+
+open Titanium.Codegen
+
+private abbrev R := Reg.named
+
+/-- Heap pointer `gepI64`/`storeI64Ptr`/`loadI64Ptr` preserves stored `i64` values. -/
+theorem evalFuncStateful_heap_gep_store_load :
+    let f : MLIRFunc :=
+      { name := "heap_test"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") 16
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .constI64 (R "idx") 5
+          , .constI64 (R "v") 1337
+          , .gepI64 (R "p") (R "st") (R "idx")
+          , .storeI64Ptr (R "v") (R "p")
+          , .loadI64Ptr (R "out") (R "p")
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "out" }
+    evalFuncStateful 4 [("heap_test", f)] f [] [] = 1337 :=
+  rfl
+
+/-- `whileStmts` with nested `ifI64` computes the sum of `0..3` skipped-even (`1 + 3 = 4`). -/
+theorem evalFuncStateful_whileStmts_nested_if :
+    let f : MLIRFunc :=
+      { name := "while_stmts_test"
+        params := []
+        retTy := .i64
+        ops := []
+        stmts :=
+          [ .ops
+              [ .constI64 (R "c0") 0
+              , .constI64 (R "c1") 1
+              , .constI64 (R "c4") 4
+              ]
+          , .whileStmts "lp" [R "c0", R "c0"]
+              [R "ci", R "cs"]
+              [ .cmpi64 (R "cond") .ult (R "ci") (R "c4") ]
+              (R "cond")
+              [R "bi", R "bs"]
+              [ .ops [ .andi64 (R "odd") (R "bi") (R "c1")
+                     , .cmpi64 (R "is_odd") .eq (R "odd") (R "c1") ]
+              , .ifI64 (R "bs_next") (R "is_odd")
+                  [ .ops [ .addi64 (R "sum_add") (R "bs") (R "bi") ] ]
+                  (R "sum_add")
+                  [ .ops [] ]
+                  (R "bs")
+              , .ops [ .addi64 (R "bi_next") (R "bi") (R "c1") ]
+              ]
+              [R "bi_next", R "bs_next"]
+          ]
+        retVal := .proj "lp" 1 }
+    evalFuncStateful 10 [("while_stmts_test", f)] f [] [] = 4 :=
+  rfl
+
+/-- `callI64` to a stateful helper mutating heap `%st` is visible to the caller's `loadI64Ptr`. -/
+theorem evalFuncStateful_call_mutates_heap :
+    let helper : MLIRFunc :=
+      { name := "helper_write"
+        params := [(R "st", .ptr), (R "idx", .i64), (R "val", .i64)]
+        retTy := .i64
+        ops := []
+        stmts :=
+          [ .ops
+              [ .gepI64 (R "p") (R "st") (R "idx")
+              , .storeI64Ptr (R "val") (R "p")
+              , .constI64 (R "ok") 1
+              ] ]
+        retVal := R "ok" }
+    let caller : MLIRFunc :=
+      { name := "caller"
+        params := []
+        retTy := .i64
+        ops := []
+        stmts :=
+          [ .ops
+              [ .constI64 (R "sz") 16
+              , .constI64 (R "c8") 8
+              , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+              , .constI64 (R "idx") 3
+              , .constI64 (R "val") 99
+              , .callI64 (R "rc") "helper_write" [R "st", R "idx", R "val"]
+              , .gepI64 (R "p") (R "st") (R "idx")
+              , .loadI64Ptr (R "out") (R "p")
+              , .callVoidExtern "free" [R "st"] [.ptr]
+              ] ]
+        retVal := R "out" }
+    evalFuncStateful 4 [("helper_write", helper), ("caller", caller)] caller [] [] = 99 :=
+  rfl
+
+end HeapAndNestedCFProofs
+
 end Titanium.Metatheory

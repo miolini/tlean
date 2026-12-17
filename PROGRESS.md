@@ -871,3 +871,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 98f2263d755a65c05ae115a73e1b7a368eaea409f68f461a1b5364866ec1c4de`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `35/35` `.export` parity checks, `15` positive + `23` adversarial negative `.export` fixtures, triple-oracle live parity (`Official Lean 4` vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export`), and staged `make install` (`--version`: `0.3.0`, `--self-test`: `OK`, `valid_struct_proj.export` & `lean4_live_export.export` via `--check-export -`: `0`) passed; `git ls-files '*.ll' '*.mlir'` empty.
 - **Commit**: `docs(release): update docs to v0.3.0, append Lesson 16, and record clean-room audit`
+
+
+### Task 76: Typed MLIR Heap Pointer & Nested Control-Flow Infrastructure (`MLIR.lean` + `CodegenSoundness.lean`)
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated [`specs/lean/Titanium/Codegen/MLIR.lean`](specs/lean/Titanium/Codegen/MLIR.lean): added `MLIRType.void`, `MLIROp.{mulI64, callVoidExtern, extui8to64, trunci64to8, gepI64, loadI64Ptr, storeI64Ptr, gepI8, loadI8Ptr, storeI8Ptr}`, and `MLIRStmt.whileStmts` (nested `MLIRStmt` loop body).
+  - Updated the stateful MLIR evaluator (`evalOpsTrieWith`, `evalWhileStmtsWith`, `evalStmtMemWith`, `evalStmtsMemWith`, `evalFuncStatefulMem`) to model `__heap` pointer loads/stores and thread heap memory across `callI64` calls to stateful helpers while keeping all existing `evalOpsStatefulWith`/`evalFuncStateful` signatures intact; updated `Audit.lean` `codegenStdlibBoundary`.
+  - Proved `evalFuncStateful_heap_gep_store_load`, `evalFuncStateful_whileStmts_nested_if`, and `evalFuncStateful_call_mutates_heap` in [`specs/lean/Titanium/Metatheory/CodegenSoundness.lean`](specs/lean/Titanium/Metatheory/CodegenSoundness.lean).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 20 Frontend (0 axioms), 187 Metatheory, 134 Codegen lowering (0 axioms), 70 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `668`/`1834` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 98f2263d755a65c05ae115a73e1b7a368eaea409f68f461a1b5364866ec1c4de`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; all Gate 7 differential and triple-oracle checks passed.
+- **Commit**: `feat(codegen): add heap pointer ops, whileStmts, and mem-threading MLIR evaluator`
