@@ -724,3 +724,16 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: a9d02b421f1adaa436e55fd4a6a9418d32727996cab157100738570951256d56`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; interactive `./build/tlean` smoke tests passed (`--help`: `0`, `--version`: `0`, `-v`: `0`, `--self-test`: `0`, `--unknown`: `2`, `--check-export tests/export/valid_large_300.export`: `0`, `--check-export generated/tests/lean4_live_export.export`: `0`, `--check-export generated/tests/lean4_live_export_tampered.export`: `1`); `git ls-files '*.ll' '*.mlir'` empty.
 - **Commit**: `chore(release): record final v0.1.0 audit and verification in PROGRESS.md`
+
+### Task 65: Production CLI Hardening, Stdin Piping (`-`), and Explicit Diagnostics
+- **Date**: 2026-12-17
+- **Changes**:
+  - Added `lowerExportStdinChecker` (`@tlean_check_export_stdin`) in [`specs/lean/Titanium/Codegen/Lower.lean`](specs/lean/Titanium/Codegen/Lower.lean) sharing `lowerExportStepOpsWith` with `lowerExportFileChecker`.
+  - Overhauled `lowerMainCLI` in [`specs/lean/Titanium/Codegen/Lower.lean`](specs/lean/Titanium/Codegen/Lower.lean) to remove all legacy positional-`argc` trapdoors (`argc = 4..11`), bump version strings to `0.2.0`, add `-` stdin piping for `--check-export`, `--check-tebc`, and `--check-tkbc`, add `--internal-diff <mode>`, print explicit diagnostics (`[tlean] error: ...`), and exit `2` on bare `tlean` or any invalid flag/argument count.
+  - Updated [`tests/run_diff_tests.sh`](tests/run_diff_tests.sh) to test `--internal-diff <mode>`, `-` stdin piping for all three checkers, strict exit `2` on invalid `argc`/`flags`, and diagnostic messages.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 157 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `260`/`694` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 9335ce880588ad0953b64bd878c6ff73c61224da7da865f0742ad83868468090`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; Gate 0, 0b, 0c, and all Gate 7 CLI/stdin/diagnostic/export tests passed.
+- **Commit**: `feat(cli): harden CLI dispatch, add stdin piping (-), and emit diagnostics`

@@ -1855,10 +1855,124 @@ def lowerExportFileChecker : MLIRFunc :=
     retVal := R "file_rc"
   }
 
+/-- Lower `lean4export` ASCII subset checker over `stdin` (`@getchar`). -/
+def lowerExportStdinChecker : MLIRFunc :=
+  { name := "tlean_check_export_stdin"
+    params := []
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
+          , .constI64 (R "c8") 8
+          , .constI64 (R "c9") 9
+          , .constI64 (R "c10") 10
+          , .constI64 (R "c13") 13
+          , .constI64 (R "c32") 32
+          , .constI64 (R "c35") 35
+          , .constI64 (R "c46") 46
+          , .constI64 (R "c48") 48
+          , .constI64 (R "c56") 56
+          , .constI64 (R "c58") 58
+          , .constI64 (R "c64") 64
+          , .constI64 (R "c65") 65
+          , .constI64 (R "c67") 67
+          , .constI64 (R "c68") 68
+          , .constI64 (R "c73") 73
+          , .constI64 (R "c83") 83
+          , .constI64 (R "c91") 91
+          , .constI64 (R "c161") 161
+          , .constI64 (R "c163") 163
+          , .constI64 (R "c172") 172
+          , .constI64 (R "c176") 176
+          , .constI64 (R "c179") 179
+          , .constI64 (R "c182") 182
+          , .constI64 (R "c186") 186
+          , .constI64 (R "c457") 457
+          , .constI64 (R "c467") 467
+          , .constI64 (R "c685") 685
+          , .constI64 (R "c691") 691
+          , .constI64 (R "c4096") 4096
+          , .constI64 (R "c4262") 4262
+          , .constI64 (R "c21805") 21805
+          , .constI64 (R "c579060") 579060
+          , .bufAlloca (R "tok") 4097
+          , .bufAlloca (R "u_val") 4097
+          , .bufAlloca (R "u_def") 4097
+          , .bufAlloca (R "e_tag") 4097
+          , .bufAlloca (R "e_a") 4097
+          , .bufAlloca (R "e_b") 4097
+          , .bufAlloca (R "e_tt") 4097
+          , .bufAlloca (R "e_tc") 4097
+          , .bufAlloca (R "e_ta") 4097
+          , .bufAlloca (R "e_def") 4097
+          , .bufAlloca (R "c_ty") 4097
+          , .bufAlloca (R "c_def") 4097
+          , .bufStore (R "c0") (R "tok") (R "c4096") 4097 "ex_is_tok"
+          , .bufStore (R "c0") (R "u_val") (R "c0") 4097 "ex_is_uv0"
+          , .bufStore (R "c0") (R "u_val") (R "c4096") 4097 "ex_is_uv"
+          , .bufStore (R "c0") (R "u_def") (R "c4096") 4097 "ex_is_ud"
+          , .bufStore (R "c0") (R "e_tag") (R "c4096") 4097 "ex_is_etg"
+          , .bufStore (R "c0") (R "e_a") (R "c4096") 4097 "ex_is_ea"
+          , .bufStore (R "c0") (R "e_b") (R "c4096") 4097 "ex_is_eb"
+          , .bufStore (R "c0") (R "e_tt") (R "c4096") 4097 "ex_is_ett"
+          , .bufStore (R "c0") (R "e_tc") (R "c4096") 4097 "ex_is_etc"
+          , .bufStore (R "c0") (R "e_ta") (R "c4096") 4097 "ex_is_eta"
+          , .bufStore (R "c0") (R "e_def") (R "c4096") 4097 "ex_is_ed"
+          , .bufStore (R "c0") (R "c_ty") (R "c4096") 4097 "ex_is_cty"
+          , .bufStore (R "c0") (R "c_def") (R "c4096") 4097 "ex_is_cd"
+          ]
+      , .whileI64 "exinit" [R "c0"]
+          [R "zi"]
+          [ .cmpi64 (R "zi_lt") .ult (R "zi") (R "c4096") ]
+          (R "zi_lt")
+          [R "zidx"]
+          [ .bufStore (R "c0") (R "tok") (R "zidx") 4097 "zi_tok"
+          , .bufStore (R "c0") (R "u_val") (R "zidx") 4097 "zi_uv"
+          , .bufStore (R "c0") (R "u_def") (R "zidx") 4097 "zi_ud"
+          , .bufStore (R "c0") (R "e_tag") (R "zidx") 4097 "zi_etg"
+          , .bufStore (R "c0") (R "e_a") (R "zidx") 4097 "zi_ea"
+          , .bufStore (R "c0") (R "e_b") (R "zidx") 4097 "zi_eb"
+          , .bufStore (R "c0") (R "e_tt") (R "zidx") 4097 "zi_ett"
+          , .bufStore (R "c0") (R "e_tc") (R "zidx") 4097 "zi_etc"
+          , .bufStore (R "c0") (R "e_ta") (R "zidx") 4097 "zi_eta"
+          , .bufStore (R "c0") (R "e_def") (R "zidx") 4097 "zi_ed"
+          , .bufStore (R "c0") (R "c_ty") (R "zidx") 4097 "zi_cty"
+          , .bufStore (R "c0") (R "c_def") (R "zidx") 4097 "zi_cd"
+          , .addi64 (R "zidx_next") (R "zidx") (R "c1")
+          ]
+          [R "zidx_next"]
+      , .ops
+          [ .bufStore (R "c1") (R "u_def") (R "c0") 4097 "ex_is_ud0"
+          ]
+      , .whileI64 "exvm" [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0"]
+          [R "c_it", R "c_tc", R "c_lt", R "c_cn", R "c_hn", R "c_nt", R "c_pl0", R "c_bch", R "c_sdot", R "c_tp", R "c_qi", R "c_err", R "c_done"]
+          [ .cmpi64 (R "not_done") .eq (R "c_done") (R "c0")
+          , .cmpi64 (R "no_err") .eq (R "c_err") (R "c0")
+          , .andi1 (R "keep_going") (R "not_done") (R "no_err")
+          ]
+          (R "keep_going")
+          [R "in_tag", R "tag_code", R "line_tag", R "cur_num", R "has_num", R "ntok", R "past_l0", R "bad_ch", R "seen_dot", R "tag_pos", R "quot_init", R "err", R "done"]
+          (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+          [R "in_tag_next", R "tag_code_next", R "line_tag_next", R "cur_num_next", R "has_num_next", R "ntok_next", R "past_l0_next", R "bad_ch_next", R "seen_dot_next", R "tag_pos_next", R "quot_init_next", R "err_next", R "done_next"]
+      , .ops
+          [ .cmpi64 (R "err_is_zero") .eq (Reg.proj "exvm" 11) (R "c0")
+          , .selectI64 (R "stdin_rc") (R "err_is_zero") (R "c0") (R "c1")
+          ]
+      ]
+    retVal := R "stdin_rc"
+  }
+
 /-- Lower CLI entrypoint `@main(%argc: i32, %argv: !llvm.ptr) -> i32` supporting
-    `--version`, `--check-tebc <file>`, `--check-tkbc <file>`, `--check-export <file>`,
-    self-check (`argc=1`), differential mode dispatch (`argc=2..9`), stdin bytecode VM (`argc=10`),
-    and stdin flat ExprArena checker (`argc=11`). -/
+    `--help`/`-h`, `--version`/`-v`, `--self-test`, `--check-export <file|->`,
+    `--check-tebc <file|->`, `--check-tkbc <file|->`, and `--internal-diff <mode>`.
+    All unrecognized flags or argument counts print usage and exit `2`. -/
 def lowerMainCLI : MLIRFunc :=
   { name := "main"
     params := [(R "argc", .i32), (R "argv", .ptr)]
@@ -1875,14 +1989,6 @@ def lowerMainCLI : MLIRFunc :=
       , .constI32 (R "a1") 1
       , .constI32 (R "a2") 2
       , .constI32 (R "a3") 3
-      , .constI32 (R "a4") 4
-      , .constI32 (R "a5") 5
-      , .constI32 (R "a6") 6
-      , .constI32 (R "a7") 7
-      , .constI32 (R "a8") 8
-      , .constI32 (R "a9") 9
-      , .constI32 (R "a10") 10
-      , .constI32 (R "a11") 11
       , .constI32 (R "rc0") 0
       , .constI32 (R "rc1") 1
       , .constI32 (R "rc2") 2
@@ -1934,27 +2040,40 @@ def lowerMainCLI : MLIRFunc :=
       , .andi1 (R "u1") (R "t1") (R "t2")
       , .andi1 (R "u2") (R "t3") (R "t4")
       , .andi1 (R "all_ok") (R "u1") (R "u2")
-      , .selectI32 (R "self_rc") (R "all_ok") (R "rc0") (R "rc1")
-      , .selectI32 (R "imax0_rc") (R "ok_imax_z") (R "rc0") (R "rc1")
-      , .selectI32 (R "imax32_rc") (R "ok_imax_nz") (R "rc3") (R "rc1")
-      , .selectI32 (R "commit_ok_rc") (R "ok_commit") (R "rc0") (R "rc1")
-      , .selectI32 (R "commit_dup_rc") (R "ok_dup") (R "rc1") (R "rc0")
-      , .selectI32 (R "sort0_rc") (R "ok_sort0") (R "rc1") (R "rc0")
-      , .selectI32 (R "forall_prop_rc") (R "ok_forall_prop") (R "rc0") (R "rc1")
-      , .selectI32 (R "or_type_rc") (R "ok_or_type") (R "rc1") (R "rc0")
-      , .selectI32 (R "pirrel_rc") (R "ok_pirrel") (R "rc0") (R "rc1")
+      , .selectI64 (R "imax0_rc64") (R "ok_imax_z") (R "c0") (R "c1")
+      , .selectI64 (R "imax32_rc64") (R "ok_imax_nz") (R "c3") (R "c1")
+      , .selectI64 (R "commit_ok_rc64") (R "ok_commit") (R "c0") (R "c1")
+      , .selectI64 (R "commit_dup_rc64") (R "ok_dup") (R "c1") (R "c0")
+      , .selectI64 (R "sort0_rc64") (R "ok_sort0") (R "c1") (R "c0")
+      , .selectI64 (R "forall_prop_rc64") (R "ok_forall_prop") (R "c0") (R "c1")
+      , .selectI64 (R "or_type_rc64") (R "ok_or_type") (R "c1") (R "c0")
+      , .selectI64 (R "pirrel_rc64") (R "ok_pirrel") (R "c0") (R "c1")
       , .cmpi32 (R "is_a1") .eq (R "argc") (R "a1")
       , .cmpi32 (R "is_a2") .eq (R "argc") (R "a2")
       , .cmpi32 (R "is_a3") .eq (R "argc") (R "a3")
-      , .cmpi32 (R "is_a4") .eq (R "argc") (R "a4")
-      , .cmpi32 (R "is_a5") .eq (R "argc") (R "a5")
-      , .cmpi32 (R "is_a6") .eq (R "argc") (R "a6")
-      , .cmpi32 (R "is_a7") .eq (R "argc") (R "a7")
-      , .cmpi32 (R "is_a8") .eq (R "argc") (R "a8")
-      , .cmpi32 (R "is_a9") .eq (R "argc") (R "a9")
-      , .cmpi32 (R "is_a10") .eq (R "argc") (R "a10")
-      , .cmpi32 (R "is_a11") .eq (R "argc") (R "a11")
+      , .ori1 (R "is_a12") (R "is_a1") (R "is_a2")
+      , .ori1 (R "is_known_argc") (R "is_a12") (R "is_a3")
+      , .selectI64 (R "other_argc64") (R "is_known_argc") (R "c0") (R "c1")
+      , .cmpi64 (R "is_other_argc") .eq (R "other_argc64") (R "c1")
           ]
+      , .ifI64 (R "cli_a1_res") (R "is_a1")
+          [ .ops
+              [ .addrOf (R "p_uerr1") "str_usage_err"
+              , .callExtern (R "pu1_rc") "puts" [R "p_uerr1"] [.ptr] .i32
+              ]
+          ]
+          (R "c2")
+          []
+          (R "c2")
+      , .ifI64 (R "cli_other_res") (R "is_other_argc")
+          [ .ops
+              [ .addrOf (R "p_uerro") "str_usage_err"
+              , .callExtern (R "puo_rc") "puts" [R "p_uerro"] [.ptr] .i32
+              ]
+          ]
+          (R "c2")
+          []
+          (R "c2")
       , .ifI64 (R "cli_a2_res") (R "is_a2")
           [ .ops
               [ .gepPtr (R "a2_p1") (R "argv") (R "c1")
@@ -2016,21 +2135,11 @@ def lowerMainCLI : MLIRFunc :=
                       ]
                       (R "st_rc")
                       [ .ops
-                          [ .addrOf (R "p_leg2") "str_flag_legacy_imax0"
-                          , .callExtern (R "cmp_leg2") "strcmp" [R "a2_arg1", R "p_leg2"] [.ptr, .ptr] .i32
-                          , .cmpi32 (R "is_leg2") .eq (R "cmp_leg2") (R "rc0")
+                          [ .addrOf (R "p_uerr2") "str_usage_err"
+                          , .callExtern (R "pu2_rc") "puts" [R "p_uerr2"] [.ptr] .i32
                           ]
-                      , .ifI64 (R "leg2_out") (R "is_leg2")
-                          []
-                          (R "c3")
-                          [ .ops
-                              [ .addrOf (R "p_uerr2") "str_usage_err"
-                              , .callExtern (R "pu2_rc") "puts" [R "p_uerr2"] [.ptr] .i32
-                              ]
-                          ]
-                          (R "c2")
                       ]
-                      (R "leg2_out")
+                      (R "c2")
                   ]
                   (R "st_out")
               ]
@@ -2038,53 +2147,178 @@ def lowerMainCLI : MLIRFunc :=
           ]
           (R "ver_out")
           []
-          (R "c3")
+          (R "c2")
       , .ifI64 (R "cli_a3_res") (R "is_a3")
           [ .ops
               [ .gepPtr (R "a3_p1") (R "argv") (R "c1")
               , .loadPtr (R "a3_arg1") (R "a3_p1")
               , .gepPtr (R "a3_p2") (R "argv") (R "c2")
               , .loadPtr (R "a3_arg2") (R "a3_p2")
+              , .addrOf (R "p_dash") "str_dash"
+              , .callExtern (R "cmp_dash") "strcmp" [R "a3_arg2", R "p_dash"] [.ptr, .ptr] .i32
+              , .cmpi32 (R "is_dash") .eq (R "cmp_dash") (R "rc0")
               , .addrOf (R "p_tebc_flag") "str_flag_check_tebc"
               , .callExtern (R "cmp_tebc") "strcmp" [R "a3_arg1", R "p_tebc_flag"] [.ptr, .ptr] .i32
               , .cmpi32 (R "is_tebc") .eq (R "cmp_tebc") (R "rc0")
               ]
           , .ifI64 (R "a3_tebc_out") (R "is_tebc")
-              [ .ops
-                  [ .callI64 (R "tebc_rc") "tlean_check_expr_arena_file" [R "a3_arg2"]
+              [ .ifI64 (R "tebc_rc") (R "is_dash")
+                  [ .ops [ .callI64 (R "tebc_sin_rc") "tlean_check_expr_arena" [] ] ]
+                  (R "tebc_sin_rc")
+                  [ .ops [ .callI64 (R "tebc_f_rc") "tlean_check_expr_arena_file" [R "a3_arg2"] ] ]
+                  (R "tebc_f_rc")
+              , .ops
+                  [ .cmpi64 (R "tebc_is0") .eq (R "tebc_rc") (R "c0")
+                  , .cmpi64 (R "tebc_is1") .eq (R "tebc_rc") (R "c1")
                   ]
+              , .ifI64 (R "tebc_diag") (R "tebc_is0")
+                  []
+                  (R "c0")
+                  [ .ifI64 (R "tebc_err_diag") (R "tebc_is1")
+                      [ .ops
+                          [ .addrOf (R "p_err_tebc") "str_err_tebc"
+                          , .callExtern (R "pet_rc") "puts" [R "p_err_tebc"] [.ptr] .i32
+                          ]
+                      ]
+                      (R "c1")
+                      [ .ops
+                          [ .addrOf (R "p_err_io1") "str_err_io"
+                          , .callExtern (R "peio1_rc") "puts" [R "p_err_io1"] [.ptr] .i32
+                          ]
+                      ]
+                      (R "c2")
+                  ]
+                  (R "tebc_err_diag")
               ]
-              (R "tebc_rc")
+              (R "tebc_diag")
               [ .ops
                   [ .addrOf (R "p_tkbc_flag") "str_flag_check_tkbc"
                   , .callExtern (R "cmp_tkbc") "strcmp" [R "a3_arg1", R "p_tkbc_flag"] [.ptr, .ptr] .i32
                   , .cmpi32 (R "is_tkbc") .eq (R "cmp_tkbc") (R "rc0")
                   ]
               , .ifI64 (R "a3_tkbc_out") (R "is_tkbc")
-                  [ .ops
-                      [ .callI64 (R "tkbc_rc") "tlean_run_bytecode_file" [R "a3_arg2"]
+                  [ .ifI64 (R "tkbc_rc") (R "is_dash")
+                      [ .ops [ .callI64 (R "tkbc_sin_rc") "tlean_run_bytecode" [] ] ]
+                      (R "tkbc_sin_rc")
+                      [ .ops [ .callI64 (R "tkbc_f_rc") "tlean_run_bytecode_file" [R "a3_arg2"] ] ]
+                      (R "tkbc_f_rc")
+                  , .ops
+                      [ .cmpi64 (R "tkbc_is0") .eq (R "tkbc_rc") (R "c0")
+                      , .cmpi64 (R "tkbc_is1") .eq (R "tkbc_rc") (R "c1")
                       ]
+                  , .ifI64 (R "tkbc_diag") (R "tkbc_is0")
+                      []
+                      (R "c0")
+                      [ .ifI64 (R "tkbc_err_diag") (R "tkbc_is1")
+                          [ .ops
+                              [ .addrOf (R "p_err_tkbc") "str_err_tkbc"
+                              , .callExtern (R "pek_rc") "puts" [R "p_err_tkbc"] [.ptr] .i32
+                              ]
+                          ]
+                          (R "c1")
+                          [ .ops
+                              [ .addrOf (R "p_err_io2") "str_err_io"
+                              , .callExtern (R "peio2_rc") "puts" [R "p_err_io2"] [.ptr] .i32
+                              ]
+                          ]
+                          (R "c2")
+                      ]
+                      (R "tkbc_err_diag")
                   ]
-                  (R "tkbc_rc")
+                  (R "tkbc_diag")
                   [ .ops
                       [ .addrOf (R "p_exp_flag") "str_flag_check_export"
                       , .callExtern (R "cmp_exp") "strcmp" [R "a3_arg1", R "p_exp_flag"] [.ptr, .ptr] .i32
                       , .cmpi32 (R "is_exp") .eq (R "cmp_exp") (R "rc0")
                       ]
                   , .ifI64 (R "a3_exp_out") (R "is_exp")
-                      [ .ops
-                          [ .callI64 (R "exp_rc") "tlean_check_export_file" [R "a3_arg2"]
+                      [ .ifI64 (R "exp_rc") (R "is_dash")
+                          [ .ops [ .callI64 (R "exp_sin_rc") "tlean_check_export_stdin" [] ] ]
+                          (R "exp_sin_rc")
+                          [ .ops [ .callI64 (R "exp_f_rc") "tlean_check_export_file" [R "a3_arg2"] ] ]
+                          (R "exp_f_rc")
+                      , .ops
+                          [ .cmpi64 (R "exp_is0") .eq (R "exp_rc") (R "c0")
+                          , .cmpi64 (R "exp_is1") .eq (R "exp_rc") (R "c1")
                           ]
-                      ]
-                      (R "exp_rc")
-                      [ .ops
-                          [ .addrOf (R "p_leg3") "str_flag_legacy_imax32"
-                          , .callExtern (R "cmp_leg3") "strcmp" [R "a3_arg1", R "p_leg3"] [.ptr, .ptr] .i32
-                          , .cmpi32 (R "is_leg3") .eq (R "cmp_leg3") (R "rc0")
-                          ]
-                      , .ifI64 (R "leg3_out") (R "is_leg3")
+                      , .ifI64 (R "exp_diag") (R "exp_is0")
                           []
-                          (R "c3")
+                          (R "c0")
+                          [ .ifI64 (R "exp_err_diag") (R "exp_is1")
+                              [ .ops
+                                  [ .addrOf (R "p_err_exp") "str_err_export"
+                                  , .callExtern (R "pex_rc") "puts" [R "p_err_exp"] [.ptr] .i32
+                                  ]
+                              ]
+                              (R "c1")
+                              [ .ops
+                                  [ .addrOf (R "p_err_io3") "str_err_io"
+                                  , .callExtern (R "peio3_rc") "puts" [R "p_err_io3"] [.ptr] .i32
+                                  ]
+                              ]
+                              (R "c2")
+                          ]
+                          (R "exp_err_diag")
+                      ]
+                      (R "exp_diag")
+                      [ .ops
+                          [ .addrOf (R "p_idiff_flag") "str_flag_internal_diff"
+                          , .callExtern (R "cmp_idiff") "strcmp" [R "a3_arg1", R "p_idiff_flag"] [.ptr, .ptr] .i32
+                          , .cmpi32 (R "is_idiff") .eq (R "cmp_idiff") (R "rc0")
+                          ]
+                      , .ifI64 (R "idiff_out") (R "is_idiff")
+                          [ .ops
+                              [ .addrOf (R "pm_imax0") "str_mode_imax0"
+                              , .callExtern (R "cm_imax0") "strcmp" [R "a3_arg2", R "pm_imax0"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_m_imax0") .eq (R "cm_imax0") (R "rc0")
+                              , .addrOf (R "pm_imax32") "str_mode_imax32"
+                              , .callExtern (R "cm_imax32") "strcmp" [R "a3_arg2", R "pm_imax32"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_m_imax32") .eq (R "cm_imax32") (R "rc0")
+                              , .addrOf (R "pm_cok") "str_mode_commit_ok"
+                              , .callExtern (R "cm_cok") "strcmp" [R "a3_arg2", R "pm_cok"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_m_cok") .eq (R "cm_cok") (R "rc0")
+                              , .addrOf (R "pm_cdup") "str_mode_commit_dup"
+                              , .callExtern (R "cm_cdup") "strcmp" [R "a3_arg2", R "pm_cdup"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_m_cdup") .eq (R "cm_cdup") (R "rc0")
+                              , .addrOf (R "pm_sort0") "str_mode_sort0"
+                              , .callExtern (R "cm_sort0") "strcmp" [R "a3_arg2", R "pm_sort0"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_m_sort0") .eq (R "cm_sort0") (R "rc0")
+                              , .addrOf (R "pm_fp") "str_mode_forall_prop"
+                              , .callExtern (R "cm_fp") "strcmp" [R "a3_arg2", R "pm_fp"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_m_fp") .eq (R "cm_fp") (R "rc0")
+                              , .addrOf (R "pm_ot") "str_mode_or_to_type"
+                              , .callExtern (R "cm_ot") "strcmp" [R "a3_arg2", R "pm_ot"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_m_ot") .eq (R "cm_ot") (R "rc0")
+                              , .addrOf (R "pm_pi") "str_mode_proof_irrel"
+                              , .callExtern (R "cm_pi") "strcmp" [R "a3_arg2", R "pm_pi"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_m_pi") .eq (R "cm_pi") (R "rc0")
+                              , .ori1 (R "mk1") (R "is_m_imax0") (R "is_m_imax32")
+                              , .ori1 (R "mk2") (R "is_m_cok") (R "is_m_cdup")
+                              , .ori1 (R "mk3") (R "is_m_sort0") (R "is_m_fp")
+                              , .ori1 (R "mk4") (R "is_m_ot") (R "is_m_pi")
+                              , .ori1 (R "mk12") (R "mk1") (R "mk2")
+                              , .ori1 (R "mk34") (R "mk3") (R "mk4")
+                              , .ori1 (R "is_valid_mode") (R "mk12") (R "mk34")
+                              , .selectI64 (R "m_r1") (R "is_m_pi") (R "pirrel_rc64") (R "c2")
+                              , .selectI64 (R "m_r2") (R "is_m_ot") (R "or_type_rc64") (R "m_r1")
+                              , .selectI64 (R "m_r3") (R "is_m_fp") (R "forall_prop_rc64") (R "m_r2")
+                              , .selectI64 (R "m_r4") (R "is_m_sort0") (R "sort0_rc64") (R "m_r3")
+                              , .selectI64 (R "m_r5") (R "is_m_cdup") (R "commit_dup_rc64") (R "m_r4")
+                              , .selectI64 (R "m_r6") (R "is_m_cok") (R "commit_ok_rc64") (R "m_r5")
+                              , .selectI64 (R "m_r7") (R "is_m_imax32") (R "imax32_rc64") (R "m_r6")
+                              , .selectI64 (R "m_res") (R "is_m_imax0") (R "imax0_rc64") (R "m_r7")
+                              ]
+                          , .ifI64 (R "idiff_diag") (R "is_valid_mode")
+                              []
+                              (R "m_res")
+                              [ .ops
+                                  [ .addrOf (R "p_uerr_m") "str_usage_err"
+                                  , .callExtern (R "pum_rc") "puts" [R "p_uerr_m"] [.ptr] .i32
+                                  ]
+                              ]
+                              (R "c2")
+                          ]
+                          (R "idiff_diag")
                           [ .ops
                               [ .addrOf (R "p_uerr3") "str_usage_err"
                               , .callExtern (R "pu3_rc") "puts" [R "p_uerr3"] [.ptr] .i32
@@ -2092,7 +2326,7 @@ def lowerMainCLI : MLIRFunc :=
                           ]
                           (R "c2")
                       ]
-                      (R "leg3_out")
+                      (R "idiff_out")
                   ]
                   (R "a3_exp_out")
               ]
@@ -2100,55 +2334,16 @@ def lowerMainCLI : MLIRFunc :=
           ]
           (R "a3_tebc_out")
           []
-          (R "c3")
-      , .whileI64 "bc_guard" [R "c2", R "c0"]
-          [R "g_rc", R "g_ran"]
-          [ .cmpi64 (R "not_ran") .eq (R "g_ran") (R "c0")
-          , .andi1 (R "run_bc") (R "is_a10") (R "not_ran")
-          ]
-          (R "run_bc")
-          [R "b_rc", R "b_ran"]
-          [ .callI64 (R "bc_res") "tlean_run_bytecode" []
-          ]
-          [R "bc_res", R "c1"]
-      , .whileI64 "arena_guard" [R "c2", R "c0"]
-          [R "ag_rc", R "ag_ran"]
-          [ .cmpi64 (R "a_not_ran") .eq (R "ag_ran") (R "c0")
-          , .andi1 (R "run_arena") (R "is_a11") (R "a_not_ran")
-          ]
-          (R "run_arena")
-          [R "ar_rc", R "ar_ran"]
-          [ .callI64 (R "ar_res") "tlean_check_expr_arena" []
-          ]
-          [R "ar_res", R "c1"]
+          (R "c2")
       , .ops
-          [ .cmpi64 (R "a2_is_legacy") .eq (R "cli_a2_res") (R "c3")
-          , .cmpi64 (R "a2_is_zero") .eq (R "cli_a2_res") (R "c0")
-          , .cmpi64 (R "a2_is_one") .eq (R "cli_a2_res") (R "c1")
-          , .selectI32 (R "a2_f12") (R "a2_is_one") (R "rc1") (R "rc2")
-          , .selectI32 (R "a2_flag_rc") (R "a2_is_zero") (R "rc0") (R "a2_f12")
-          , .selectI32 (R "a2_rc") (R "a2_is_legacy") (R "imax0_rc") (R "a2_flag_rc")
-          , .cmpi64 (R "a3_is_legacy") .eq (R "cli_a3_res") (R "c3")
-          , .cmpi64 (R "a3_is_zero") .eq (R "cli_a3_res") (R "c0")
-          , .cmpi64 (R "a3_is_one") .eq (R "cli_a3_res") (R "c1")
-          , .selectI32 (R "a3_f12") (R "a3_is_one") (R "rc1") (R "rc2")
-          , .selectI32 (R "a3_flag_rc") (R "a3_is_zero") (R "rc0") (R "a3_f12")
-          , .selectI32 (R "a3_rc") (R "a3_is_legacy") (R "imax32_rc") (R "a3_flag_rc")
-          , .cmpi64 (R "bc_ok") .eq (Reg.proj "bc_guard" 0) (R "c0")
-          , .selectI32 (R "bc_rc") (R "bc_ok") (R "rc0") (R "rc1")
-          , .cmpi64 (R "ar_ok") .eq (Reg.proj "arena_guard" 0) (R "c0")
-          , .selectI32 (R "ar_rc") (R "ar_ok") (R "rc0") (R "rc1")
-          , .selectI32 (R "d11") (R "is_a11") (R "ar_rc") (R "rc2")
-          , .selectI32 (R "d10") (R "is_a10") (R "bc_rc") (R "d11")
-          , .selectI32 (R "d9") (R "is_a9") (R "pirrel_rc") (R "d10")
-          , .selectI32 (R "d8") (R "is_a8") (R "or_type_rc") (R "d9")
-          , .selectI32 (R "d7") (R "is_a7") (R "forall_prop_rc") (R "d8")
-          , .selectI32 (R "d6") (R "is_a6") (R "sort0_rc") (R "d7")
-          , .selectI32 (R "d5") (R "is_a5") (R "commit_dup_rc") (R "d6")
-          , .selectI32 (R "d4") (R "is_a4") (R "commit_ok_rc") (R "d5")
-          , .selectI32 (R "d3") (R "is_a3") (R "a3_rc") (R "d4")
-          , .selectI32 (R "d2") (R "is_a2") (R "a2_rc") (R "d3")
-          , .selectI32 (R "exit_code") (R "is_a1") (R "self_rc") (R "d2")
+          [ .selectI64 (R "raw_rc64") (R "is_a2") (R "cli_a2_res") (R "cli_a3_res")
+          , .selectI64 (R "fin_rc64") (R "is_known_argc") (R "raw_rc64") (R "c2")
+          , .cmpi64 (R "fin_is0") .eq (R "fin_rc64") (R "c0")
+          , .cmpi64 (R "fin_is1") .eq (R "fin_rc64") (R "c1")
+          , .cmpi64 (R "fin_is3") .eq (R "fin_rc64") (R "c3")
+          , .selectI32 (R "fin_32") (R "fin_is3") (R "rc3") (R "rc2")
+          , .selectI32 (R "fin_12") (R "fin_is1") (R "rc1") (R "fin_32")
+          , .selectI32 (R "exit_code") (R "fin_is0") (R "rc0") (R "fin_12")
           ]
       ]
     retVal := R "exit_code"
@@ -2176,7 +2371,7 @@ def buildKernelModule
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals :=
-      [ { sym := "str_version", text := "TitaniumLEAN (tlean) 0.1.0 (Lean 4.37.0-rc2 compatible)" }
+      [ { sym := "str_version", text := "TitaniumLEAN (tlean) 0.2.0 (Lean 4.37.0-rc2 compatible)" }
       , { sym := "str_flag_version", text := "--version" }
       , { sym := "str_flag_v", text := "-v" }
       , { sym := "str_flag_help", text := "--help" }
@@ -2185,14 +2380,26 @@ def buildKernelModule
       , { sym := "str_flag_check_tebc", text := "--check-tebc" }
       , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
       , { sym := "str_flag_check_export", text := "--check-export" }
-      , { sym := "str_flag_legacy_imax0", text := "imax0" }
-      , { sym := "str_flag_legacy_imax32", text := "imax32" }
-      , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.1.0 - Spec-Driven Lean 4 Kernel Checker" }
-      , { sym := "str_help_2", text := "Usage: tlean [--help | -h | --version | -v | --self-test | --check-export <file> | --check-tebc <file> | --check-tkbc <file>]" }
+      , { sym := "str_flag_internal_diff", text := "--internal-diff" }
+      , { sym := "str_dash", text := "-" }
+      , { sym := "str_mode_imax0", text := "imax0" }
+      , { sym := "str_mode_imax32", text := "imax32" }
+      , { sym := "str_mode_commit_ok", text := "commit_ok" }
+      , { sym := "str_mode_commit_dup", text := "commit_dup" }
+      , { sym := "str_mode_sort0", text := "sort0" }
+      , { sym := "str_mode_forall_prop", text := "forall_prop" }
+      , { sym := "str_mode_or_to_type", text := "or_to_type" }
+      , { sym := "str_mode_proof_irrel", text := "proof_irrel" }
+      , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.2.0 - Spec-Driven Lean 4 Kernel Checker" }
+      , { sym := "str_help_2", text := "Usage: tlean [--help | -h | --version | -v | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->]" }
       , { sym := "str_help_3", text := "Exit codes: 0 = valid, 1 = kernel rejected, 2 = usage or I/O error" }
       , { sym := "str_selftest_ok", text := "[tlean] kernel self-test: OK" }
       , { sym := "str_selftest_fail", text := "[tlean] kernel self-test: FAIL" }
-      , { sym := "str_usage_err", text := "Usage: tlean [--help | --version | --self-test | --check-export <file> | --check-tebc <file> | --check-tkbc <file>]" }
+      , { sym := "str_usage_err", text := "Usage: tlean [--help | --version | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->]" }
+      , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
+      , { sym := "str_err_tebc", text := "[tlean] error: tebc kernel check rejected" }
+      , { sym := "str_err_tkbc", text := "[tlean] error: tkbc kernel check rejected" }
+      , { sym := "str_err_io", text := "[tlean] error: cannot open file" }
       , { sym := "str_rb", text := "rb" }
       ]
     externs :=
@@ -2217,6 +2424,7 @@ def buildKernelModule
       , lowerExprArenaChecker
       , lowerExprArenaFileChecker
       , lowerExportFileChecker
+      , lowerExportStdinChecker
       , lowerMainCLI
       ]
   }

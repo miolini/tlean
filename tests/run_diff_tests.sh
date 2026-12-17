@@ -172,26 +172,27 @@ run_expect_rc() {
   fi
 }
 
-run_expect_rc 0 ./build/tlean
-run_expect_rc 0 ./build/tlean imax0
-run_expect_rc 3 ./build/tlean imax32 a
-run_expect_rc 0 ./build/tlean commit_ok a b
-run_expect_rc 1 ./build/tlean commit_dup a b c
-run_expect_rc 1 ./build/tlean sort0 a b c d
-run_expect_rc 0 ./build/tlean forall_prop a b c d e
-run_expect_rc 1 ./build/tlean or_to_type a b c d e f
-run_expect_rc 0 ./build/tlean proof_irrel a b c d e f g
-echo "[OK] ./build/tlean differential modes (argc=1..9) matched expected exit codes (0, 0, 3, 0, 1, 1, 0, 1, 0)."
+run_expect_rc 2 ./build/tlean >/dev/null
+run_expect_rc 0 ./build/tlean --internal-diff imax0
+run_expect_rc 3 ./build/tlean --internal-diff imax32
+run_expect_rc 0 ./build/tlean --internal-diff commit_ok
+run_expect_rc 1 ./build/tlean --internal-diff commit_dup
+run_expect_rc 1 ./build/tlean --internal-diff sort0
+run_expect_rc 0 ./build/tlean --internal-diff forall_prop
+run_expect_rc 1 ./build/tlean --internal-diff or_to_type
+run_expect_rc 0 ./build/tlean --internal-diff proof_irrel
+run_expect_rc 2 ./build/tlean --internal-diff unknown_mode >/dev/null
+echo "[OK] ./build/tlean --internal-diff modes matched expected exit codes (0, 3, 0, 1, 1, 0, 1, 0; invalid=2)."
 
 run_expect_stdin_rc() {
   local expected="$1"
   local bc_file="$2"
   set +e
-  ./build/tlean bc a b c d e f g h < "$bc_file"
+  ./build/tlean --check-tkbc - < "$bc_file" >/dev/null
   local actual=$?
   set -e
   if [ "$actual" -ne "$expected" ]; then
-    echo "ERROR: './build/tlean < $bc_file' exited $actual, expected $expected" >&2
+    echo "ERROR: './build/tlean --check-tkbc - < $bc_file' exited $actual, expected $expected" >&2
     exit 1
   fi
 }
@@ -208,11 +209,11 @@ run_expect_arena_stdin_rc() {
   local expected="$1"
   local tebc_file="$2"
   set +e
-  ./build/tlean arena a b c d e f g h i < "$tebc_file"
+  ./build/tlean --check-tebc - < "$tebc_file" >/dev/null
   local actual=$?
   set -e
   if [ "$actual" -ne "$expected" ]; then
-    echo "ERROR: './build/tlean < $tebc_file' exited $actual, expected $expected" >&2
+    echo "ERROR: './build/tlean --check-tebc - < $tebc_file' exited $actual, expected $expected" >&2
     exit 1
   fi
 }
@@ -261,7 +262,24 @@ fi
 run_expect_rc 2 ./build/tlean --unknown-flag >/dev/null
 run_expect_rc 2 ./build/tlean --check-export >/dev/null
 run_expect_rc 2 ./build/tlean --badflag foo >/dev/null
-echo "[OK] ./build/tlean CLI UX (--version/-v, --help/-h, --self-test, strict usage exit=2)"
+run_expect_rc 2 ./build/tlean foo bar baz >/dev/null
+run_expect_rc 2 ./build/tlean a b c d e f g h i >/dev/null
+bare_out="$(./build/tlean || true)"
+if ! echo "$bare_out" | grep -q "Usage:"; then
+  echo "ERROR: bare './build/tlean' did not print Usage: $bare_out" >&2
+  exit 1
+fi
+io_err_out="$(./build/tlean --check-export tests/export/nonexistent.export || true)"
+if ! echo "$io_err_out" | grep -q "cannot open file"; then
+  echo "ERROR: missing file did not print diagnostic: $io_err_out" >&2
+  exit 1
+fi
+rej_err_out="$(./build/tlean --check-export tests/export/reject_ill_typed_def.export || true)"
+if ! echo "$rej_err_out" | grep -q "export kernel check rejected"; then
+  echo "ERROR: rejected export did not print diagnostic: $rej_err_out" >&2
+  exit 1
+fi
+echo "[OK] ./build/tlean CLI UX (--version/-v, --help/-h, --self-test, strict usage exit=2, diagnostics)"
 
 run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_sort0.tebc
 run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_impred_prop.tebc
@@ -319,8 +337,10 @@ run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ec_univ_args.ex
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_bad_tag_pos.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ver_extra_tok.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_dup_quot.export
-run_expect_rc 2 ./build/tlean --check-export tests/export/nonexistent.export
-echo "[OK] ./build/tlean --check-export <file> matched Lean 4 Export checker (8 valid, 13 adversarial negative, missing=2)."
+run_expect_rc 2 ./build/tlean --check-export tests/export/nonexistent.export >/dev/null
+run_expect_rc 0 bash -c './build/tlean --check-export - < tests/export/valid_prop_id.export'
+run_expect_rc 1 bash -c './build/tlean --check-export - < tests/export/reject_ill_typed_def.export >/dev/null'
+echo "[OK] ./build/tlean --check-export <file|-> matched Lean 4 Export checker (8 valid, 13 adversarial negative, stdin, missing=2)."
 
 lean -DwarningAsError=true tests/positive/live_export_oracle.lean > generated/tests/lean4_live_export.export
 run_expect_rc 0 ./build/tlean --check-export generated/tests/lean4_live_export.export
