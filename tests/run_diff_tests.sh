@@ -361,6 +361,7 @@ run_expect_rc 0 ./build/tlean --check-export tests/export/valid_multi_binder_bet
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_poly_option_ind.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_proof_irrel_def.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_multi_univ_uv.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_rec_iota.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ill_typed_def.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_unbound_const.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_def_oob.export
@@ -386,6 +387,7 @@ run_expect_rc 1 ./build/tlean --check-export tests/export/reject_proj_prop_to_ty
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_nat_lit_undeclared.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_nested_neg_ind.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_bad_beta_def.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_rec_bad_ctor.export
 run_expect_rc 2 ./build/tlean --check-export tests/export/nonexistent.export >/dev/null
 run_expect_rc 2 ./build/tlean --check-export tests/export >/dev/null
 run_expect_rc 0 bash -c './build/tlean --check-export - < tests/export/valid_prop_id.export'
@@ -394,7 +396,7 @@ run_expect_rc 0 bash -c './build/tlean --check-export - < tests/export/valid_pol
 run_expect_rc 1 bash -c './build/tlean --check-export - < tests/export/reject_ill_typed_def.export >/dev/null'
 run_expect_rc 1 bash -c './build/tlean --check-export - < tests/export/reject_nested_neg_ind.export >/dev/null'
 run_expect_rc 1 bash -c './build/tlean --check-export - < tests/export/reject_empty.export >/dev/null'
-echo "[OK] ./build/tlean --check-export <file|-> matched Lean 4 Export checker (19 valid, 25 adversarial negative, stdin, dir=2, missing=2)."
+echo "[OK] ./build/tlean --check-export <file|-> matched Lean 4 Export checker (20 valid, 26 adversarial negative, stdin, dir=2, missing=2)."
 
 lean -DwarningAsError=true tests/positive/live_export_oracle.lean > generated/tests/lean4_live_export.export
 run_expect_rc 0 ./specs/lean/.lake/build/bin/tlean-emit --check-export-spec generated/tests/lean4_live_export.export
@@ -418,6 +420,316 @@ run_expect_rc 1 ./specs/lean/.lake/build/bin/tlean-emit --check-export-spec gene
 run_expect_rc 1 ./build/tlean --check-export generated/tests/lean4_live_export_tampered.export
 run_expect_rc 1 bash -c './build/tlean --check-export - < generated/tests/lean4_live_export_tampered.export >/dev/null'
 echo "[OK] Triple-oracle live parity (Official Lean 4 vs tlean-emit spec vs build/tlean native) accepted (0) and tampered #DEF rejected (1)."
+
+python3 -c '
+lines = ["0.1.0", "#QUOT", "1 #NS 0 m", "2 #NI 1 0", "3 #NI 1 1", "4 #NI 1 2",
+         "1 #US 0", "1 #ES 0", "2 #ES 1", "3 #EP #BD 1 1 1", "4 #EP #BD 1 1 3",
+         "#AX 2 1", "#AX 3 4", "5 #EC 2", "6 #EC 3"]
+cur = 5
+eid = 7
+for _ in range(35):
+    lines.append(f"{eid} #EA 6 {cur}")
+    lines.append(f"{eid+1} #EA {eid} {cur}")
+    cur = eid + 1
+    eid += 2
+dag_root = cur
+nid = 5
+for i in range(5000):
+    lines.append(f"{nid} #NI 1 {i + 10}")
+    lines.append(f"{eid} #EA 6 {cur}")
+    lines.append(f"{eid+1} #EA {eid} {dag_root}")
+    cur = eid + 1
+    eid += 2
+    # Pad extra shared identity apps to exceed 30,000 expr nodes
+    lines.append(f"{eid} #EL #BD 1 1 1")
+    lines.append(f"{eid+1} #EA 6 {cur}")
+    lines.append(f"{eid+2} #EA {eid+1} {cur}")
+    lines.append(f"{eid+3} #EA 6 {eid+2}")
+    lines.append(f"{eid+4} #EA {eid+3} {dag_root}")
+    eid += 5
+    lines.append(f"#DEF {nid} 1 {cur}")
+    nid += 1
+with open("generated/tests/stress_dag_30k.export", "w", encoding="utf-8") as f:
+    f.write("\n".join(lines) + "\n")
+lines.append(f"{nid} #NI 1 999999")
+lines.append(f"#DEF {nid} 1 2")
+with open("generated/tests/stress_dag_30k_tampered.export", "w", encoding="utf-8") as f:
+    f.write("\n".join(lines) + "\n")
+'
+run_expect_rc 0 ./build/tlean --check-export generated/tests/stress_dag_30k.export
+run_expect_rc 1 bash -c './build/tlean --check-export generated/tests/stress_dag_30k_tampered.export >/dev/null'
+echo "[OK] Mathlib-scale DAG stress test (5,000+ consts, 35,000+ exprs, 2^35 shared DAG memoization) passed (0) and tampered #DEF rejected (1)."
+
+if [ -d data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ] && lean +leanprover/lean4:v4.33.1 --version >/dev/null 2>&1; then
+  STDLIB433=$(lean +leanprover/lean4:v4.33.1 --print-libdir)
+  LEAN433="${STDLIB433%/lib/lean}/bin/lean"
+  LP433="data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean:$STDLIB433"
+  TMP_RIE=$(mktemp -d)
+  cat << 'EOF' > "$TMP_RIE/export_riemann_slice.lean"
+import Batteries.Logic
+open Lean
+
+structure St where
+  nextN : Nat := 1
+  nextU : Nat := 1
+  nextE : Nat := 1
+  names : Std.HashMap Name Nat := {}
+  univs : Std.HashMap Level Nat := (∅ : Std.HashMap Level Nat).insert .zero 0
+  exprs : Std.HashMap Expr Nat := {}
+  emitted : NameSet := {}
+  lines : Array String := #["0.1.0", "#QUOT"]
+
+abbrev M := StateT St IO
+
+partial def emitName (nm : Name) : M Nat := do
+  let st ← get
+  if let some id := st.names[nm]? then return id
+  match nm with
+  | .anonymous => return 0
+  | .str p s =>
+    let pid ← emitName p
+    let st' ← get
+    let id := st'.nextN
+    set { st' with nextN := id + 1, names := st'.names.insert nm id, lines := st'.lines.push s!"{id} #NS {pid} {s}" }
+    return id
+  | .num p k =>
+    let pid ← emitName p
+    let st' ← get
+    let id := st'.nextN
+    set { st' with nextN := id + 1, names := st'.names.insert nm id, lines := st'.lines.push s!"{id} #NI {pid} {k}" }
+    return id
+
+partial def emitLevel (l : Level) : M Nat := do
+  let st ← get
+  if let some id := st.univs[l]? then return id
+  match l with
+  | .zero => return 0
+  | .succ a =>
+    let ua ← emitLevel a
+    let st' ← get
+    let id := st'.nextU
+    set { st' with nextU := id + 1, univs := st'.univs.insert l id, lines := st'.lines.push s!"{id} #US {ua}" }
+    return id
+  | .max a b =>
+    let ua ← emitLevel a
+    let ub ← emitLevel b
+    let st' ← get
+    let id := st'.nextU
+    set { st' with nextU := id + 1, univs := st'.univs.insert l id, lines := st'.lines.push s!"{id} #UM {ua} {ub}" }
+    return id
+  | .imax a b =>
+    let ua ← emitLevel a
+    let ub ← emitLevel b
+    let st' ← get
+    let id := st'.nextU
+    set { st' with nextU := id + 1, univs := st'.univs.insert l id, lines := st'.lines.push s!"{id} #UIM {ua} {ub}" }
+    return id
+  | .param nm =>
+    let nid ← emitName nm
+    let st' ← get
+    let id := st'.nextU
+    set { st' with nextU := id + 1, univs := st'.univs.insert l id, lines := st'.lines.push s!"{id} #UP {nid}" }
+    return id
+  | .mvar _ => throw <| IO.userError "mvar level"
+
+def biTag : BinderInfo → String
+  | .default => "#BD"
+  | .implicit => "#BI"
+  | .strictImplicit => "#BS"
+  | .instImplicit => "#BC"
+
+partial def emitExpr (e : Expr) : M Nat := do
+  match e with
+  | .mdata _ inner => emitExpr inner
+  | _ =>
+    let st ← get
+    if let some id := st.exprs[e]? then return id
+    match e with
+    | .bvar i =>
+      let id := st.nextE
+      set { st with nextE := id + 1, exprs := st.exprs.insert e id, lines := st.lines.push s!"{id} #EV {i}" }
+      return id
+    | .sort l =>
+      let u ← emitLevel l
+      let st' ← get
+      let id := st'.nextE
+      set { st' with nextE := id + 1, exprs := st'.exprs.insert e id, lines := st'.lines.push s!"{id} #ES {u}" }
+      return id
+    | .const nm ls =>
+      let nid ← emitName nm
+      let uIds ← ls.mapM emitLevel
+      let st' ← get
+      let id := st'.nextE
+      let suf := if uIds.isEmpty then "" else " " ++ String.intercalate " " (uIds.map toString)
+      set { st' with nextE := id + 1, exprs := st'.exprs.insert e id, lines := st'.lines.push s!"{id} #EC {nid}{suf}" }
+      return id
+    | .app f a =>
+      let fid ← emitExpr f
+      let aid ← emitExpr a
+      let st' ← get
+      let id := st'.nextE
+      set { st' with nextE := id + 1, exprs := st'.exprs.insert e id, lines := st'.lines.push s!"{id} #EA {fid} {aid}" }
+      return id
+    | .lam nm d b bi =>
+      let nid ← emitName nm
+      let did ← emitExpr d
+      let bid ← emitExpr b
+      let st' ← get
+      let id := st'.nextE
+      set { st' with nextE := id + 1, exprs := st'.exprs.insert e id, lines := st'.lines.push s!"{id} #EL {biTag bi} {nid} {did} {bid}" }
+      return id
+    | .forallE nm d b bi =>
+      let nid ← emitName nm
+      let did ← emitExpr d
+      let bid ← emitExpr b
+      let st' ← get
+      let id := st'.nextE
+      set { st' with nextE := id + 1, exprs := st'.exprs.insert e id, lines := st'.lines.push s!"{id} #EP {biTag bi} {nid} {did} {bid}" }
+      return id
+    | .letE nm t v b _ =>
+      let nid ← emitName nm
+      let tid ← emitExpr t
+      let vid ← emitExpr v
+      let bid ← emitExpr b
+      let st' ← get
+      let id := st'.nextE
+      set { st' with nextE := id + 1, exprs := st'.exprs.insert e id, lines := st'.lines.push s!"{id} #EZ {nid} {tid} {vid} {bid}" }
+      return id
+    | .proj s idx se =>
+      let snid ← emitName s
+      let seid ← emitExpr se
+      let st' ← get
+      let id := st'.nextE
+      set { st' with nextE := id + 1, exprs := st'.exprs.insert e id, lines := st'.lines.push s!"{id} #EJ {snid} {idx} {seid}" }
+      return id
+    | .lit (.natVal n) =>
+      let st' ← get
+      let id := st'.nextE
+      set { st' with nextE := id + 1, exprs := st'.exprs.insert e id, lines := st'.lines.push s!"{id} #EN {n}" }
+      return id
+    | .lit (.strVal _) => throw <| IO.userError "strVal"
+    | .mdata _ inner => emitExpr inner
+    | _ => throw <| IO.userError "unsupported expr"
+
+partial def emitDecl (env : Environment) (nm : Name) : M Unit := do
+  let st ← get
+  if st.emitted.contains nm then return
+  let some ci := env.find? nm | return
+  match ci with
+  | .ctorInfo cti => emitDecl env cti.induct
+  | .inductInfo ii =>
+    let mut deps := ii.type.getUsedConstants
+    for c in ii.ctors do
+      if let some (.ctorInfo cti) := env.find? c then
+        deps := deps ++ cti.type.getUsedConstants
+    for d in deps do
+      if d != nm && !ii.ctors.contains d then emitDecl env d
+    let st1 ← get
+    if st1.emitted.contains nm then return
+    let nid ← emitName nm
+    let tid ← emitExpr ii.type
+    let ups ← ii.levelParams.mapM emitName
+    let mut cToks : List String := []
+    for c in ii.ctors do
+      if let some (.ctorInfo cti) := env.find? c then
+        let cnid ← emitName c
+        let ctid ← emitExpr cti.type
+        cToks := cToks ++ [toString cnid, toString ctid]
+    let cSuf := if cToks.isEmpty then "" else " " ++ String.intercalate " " cToks
+    let uSuf := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
+    modify fun s =>
+      let em := ii.ctors.foldl (·.insert ·) (s.emitted.insert nm)
+      { s with emitted := em, lines := s.lines.push s!"#IND {ii.numParams} {nid} {tid} {ii.ctors.length}{cSuf}{uSuf}" }
+  | .recInfo ri =>
+    let mut deps := ri.type.getUsedConstants
+    for r in ri.rules do deps := deps ++ r.rhs.getUsedConstants
+    for d in deps do
+      if d != nm then emitDecl env d
+    let st1 ← get
+    if st1.emitted.contains nm then return
+    let nid ← emitName nm
+    let tid ← emitExpr ri.type
+    let ups ← ri.levelParams.mapM emitName
+    let mut rToks : List String := []
+    for r in ri.rules do
+      let cnid ← emitName r.ctor
+      let rhsid ← emitExpr r.rhs
+      rToks := rToks ++ [toString cnid, toString r.nfields, toString rhsid]
+    let rSuf := if rToks.isEmpty then "" else " " ++ String.intercalate " " rToks
+    let uSuf := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
+    modify fun s => { s with emitted := s.emitted.insert nm, lines := s.lines.push s!"#REC {nid} {tid} {ri.numParams} {ri.numIndices} {ri.numMotives} {ri.numMinors} {ri.rules.length}{rSuf}{uSuf}" }
+  | .axiomInfo ai =>
+    for d in ai.type.getUsedConstants do
+      if d != nm then emitDecl env d
+    let st1 ← get
+    if st1.emitted.contains nm then return
+    let nid ← emitName nm
+    let tid ← emitExpr ai.type
+    let ups ← ai.levelParams.mapM emitName
+    let uSuf := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
+    modify fun s => { s with emitted := s.emitted.insert nm, lines := s.lines.push s!"#AX {nid} {tid}{uSuf}" }
+  | .defnInfo di =>
+    for d in di.type.getUsedConstants ++ di.value.getUsedConstants do
+      if d != nm then emitDecl env d
+    let st1 ← get
+    if st1.emitted.contains nm then return
+    let nid ← emitName nm
+    let tid ← emitExpr di.type
+    let vid ← emitExpr di.value
+    let ups ← di.levelParams.mapM emitName
+    let uSuf := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
+    modify fun s => { s with emitted := s.emitted.insert nm, lines := s.lines.push s!"#DEF {nid} {tid} {vid}{uSuf}" }
+  | .thmInfo ti =>
+    for d in ti.type.getUsedConstants ++ ti.value.getUsedConstants do
+      if d != nm then emitDecl env d
+    let st1 ← get
+    if st1.emitted.contains nm then return
+    let nid ← emitName nm
+    let tid ← emitExpr ti.type
+    let vid ← emitExpr ti.value
+    let ups ← ti.levelParams.mapM emitName
+    let uSuf := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
+    modify fun s => { s with emitted := s.emitted.insert nm, lines := s.lines.push s!"#DEF {nid} {tid} {vid}{uSuf}" }
+  | .opaqueInfo oi =>
+    for d in oi.type.getUsedConstants do
+      if d != nm then emitDecl env d
+    let st1 ← get
+    if st1.emitted.contains nm then return
+    let nid ← emitName nm
+    let tid ← emitExpr oi.type
+    let ups ← oi.levelParams.mapM emitName
+    let uSuf := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
+    modify fun s => { s with emitted := s.emitted.insert nm, lines := s.lines.push s!"#AX {nid} {tid}{uSuf}" }
+  | .quotInfo _ =>
+    modify fun s => { s with emitted := s.emitted.insert nm }
+
+#eval show MetaM Unit from do
+  let env ← getEnv
+  let targets : List Name := [`And, `Or, `Iff, `Exists, `True, `False, `and_comm, `or_comm, `not_and_iff_or_not_not, `exists_and_left]
+  let (_, st) ← (targets.forM (emitDecl env)).run {}
+  for ln in st.lines do
+    IO.println ln
+EOF
+  LEAN_PATH="$LP433" "$LEAN433" "$TMP_RIE/export_riemann_slice.lean" > generated/tests/riemann_env_live.export
+  rm -rf "$TMP_RIE"
+  run_expect_rc 0 ./build/tlean --check-export generated/tests/riemann_env_live.export
+  python3 -c '
+src = open("generated/tests/riemann_env_live.export", encoding="utf-8").read().splitlines()
+out = []
+tampered = False
+for ln in src:
+  if not tampered and ln.startswith("#DEF "):
+    parts = ln.split()
+    out.append(f"#DEF {parts[1]} 1 2")
+    tampered = True
+  else:
+    out.append(ln)
+assert tampered
+open("generated/tests/riemann_env_live_tampered.export", "w", encoding="utf-8").write("\n".join(out) + "\n")
+'
+  run_expect_rc 1 bash -c './build/tlean --check-export generated/tests/riemann_env_live_tampered.export >/dev/null'
+  echo "[OK] Live data/riemann_proof (Batteries.Logic, Lean 4.33.1) .export slice accepted (0) and tampered #DEF rejected (1)."
+fi
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"

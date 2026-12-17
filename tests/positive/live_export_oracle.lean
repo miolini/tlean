@@ -57,6 +57,9 @@ inductive MyOption (α : Type) : Type
 def myBetaZeta : MyBool :=
   (fun (x : MyBool) => let y : MyBool := x; y) MyBool.true
 
+def myRecIota : MyBool.rec (motive := fun _ => Type) MyBool (MyBool → MyBool) MyBool.false :=
+  MyBool.true
+
 -- Add genuine kernel Expr.proj and Expr.lit (.natVal 42) checked by Lean 4 kernel
 #eval show MetaM Unit from do
   Lean.addDecl (.defnDecl {
@@ -267,7 +270,7 @@ partial def emitExpr (e : Expr) : EmitM Nat := do
      `MyEmpty, `MyUnit, `MyBool, `MyPair, `MyAndProp,
      `myPairVal, `myPairFst, `myAndVal, `myAndLeft,
      `Nat, `myNat42,
-     `myCompose3, `myPairType, `MyOption, `myBetaZeta]
+     `myCompose3, `myPairType, `MyOption, `myBetaZeta, `MyBool.rec, `myRecIota]
   let (_, st) ← (do
     for nm in decls do
       if nm == `Nat then
@@ -311,6 +314,19 @@ partial def emitExpr (e : Expr) : EmitM Nat := do
           let ctorSuffix := if ctorTokens.isEmpty then "" else " " ++ String.intercalate " " ctorTokens
           modify fun (s : EmitSt) => {
             s with lines := s.lines ++ [s!"#IND {ii.numParams} {nid} {tid} {ii.ctors.length}{ctorSuffix}"] }
+        | some (.recInfo ri) =>
+          let nid ← emitName nm
+          let ups ← ri.levelParams.mapM emitName
+          let tid ← emitExpr ri.type
+          let mut ruleTokens : List String := []
+          for r in ri.rules do
+            let cnid ← emitName r.ctor
+            let rhsid ← emitExpr r.rhs
+            ruleTokens := ruleTokens ++ [toString cnid, toString r.nfields, toString rhsid]
+          let ruleSuffix := if ruleTokens.isEmpty then "" else " " ++ String.intercalate " " ruleTokens
+          let uSuffix := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
+          modify fun (s : EmitSt) => {
+            s with lines := s.lines ++ [s!"#REC {nid} {tid} {ri.numParams} {ri.numIndices} {ri.numMotives} {ri.numMinors} {ri.rules.length}{ruleSuffix}{uSuffix}"] }
         | some _ => throw <| IO.userError s!"unexpected decl kind {nm}"
   ).run {}
   for line in st.lines do

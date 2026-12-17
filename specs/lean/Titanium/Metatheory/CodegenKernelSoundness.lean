@@ -197,4 +197,110 @@ theorem eval_tlean_sha256_rotr32_vec :
       lowerSha256Rotr32 [0x12345678, 8] [] = 0x78123456 :=
   rfl
 
+set_option maxRecDepth 40000 in
+set_option maxHeartbeats 1600000 in
+/-- `@tlean_k_infer_type` populates `OFF_E_TY_CACHE` on a closed expr and hits the cache on repeat calls. -/
+theorem eval_tlean_k_infer_type_memo_hit :
+    let testFn : MLIRFunc :=
+      { name := "test_infer_memo"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .callI64 (R "init") "tlean_k_init" [R "st"]
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "f4") 4
+          , .callI64 (R "s0") "tlean_k_alloc_e" [R "st", R "c1", R "c0", R "c0", R "c0"]
+          , .callI64 (R "ts0") "tlean_k_infer_type" [R "st", R "s0", R "f4"]
+          , .constI64 (R "oc") OFF_E_TY_CACHE
+          , .addi64 (R "pc_idx") (R "oc") (R "s0")
+          , .gepI64 (R "pc") (R "st") (R "pc_idx")
+          , .loadI64Ptr (R "cached") (R "pc")
+          , .callI64 (R "ts1") "tlean_k_infer_type" [R "st", R "s0", R "f4"]
+          , .cmpi64 (R "ok1") .eq (R "cached") (R "ts0")
+          , .cmpi64 (R "ok2") .eq (R "ts1") (R "ts0")
+          , .andi1 (R "ok") (R "ok1") (R "ok2")
+          , .selectI64 (R "out") (R "ok") (R "c1") (R "c0")
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "out" }
+    evalFuncStateful 2 (("test_infer_memo", testFn) :: inferFnEnv) testFn [] [] = 1 :=
+  rfl
+
+def regRecFnEnv : List (String × MLIRFunc) :=
+  [ lowerKernelAllocU, lowerKernelAllocE, lowerKernelPoolLen
+  , lowerKernelWhnf, lowerKernelInferType, lowerKernelRegRec
+  ].map (fun f => (f.name, f))
+
+def reduceRecFnEnv : List (String × MLIRFunc) :=
+  [ lowerKernelAllocE, lowerKernelPoolLen
+  , lowerKernelESubstU, lowerKernelWhnf, lowerKernelReduceRec
+  ].map (fun f => (f.name, f))
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- `@tlean_k_reg_rec` registers a valid recursor and stores its rule pool. -/
+theorem eval_tlean_k_reg_rec_ok :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (K_UNEXT, 1)
+          , (K_ENEXT, 2)
+          , (OFF_E_TAG + 1, 1)
+          , (OFF_C_DEF + 12, 4)
+          , (OFF_P_VAL + 1, 1)
+          , (OFF_P_NEXT + 2, 1)
+          , (OFF_P_VAL + 3, 12)
+          , (OFF_P_NEXT + 3, 2)
+          ]) ]
+    let r := evalFuncStatefulMem 3 2 regRecFnEnv lowerKernelRegRec [0, 13, 1, 0, 0, 0, 0, 3, 0] initMem []
+    r.1 = 1 ∧
+    listGetInt (memGet r.2.1 (R "__heap")) (OFF_C_DEF + 13) = 5 ∧
+    listGetInt (memGet r.2.1 (R "__heap")) (OFF_C_REC_RULES + 13) = 3 :=
+  ⟨rfl, rfl, rfl⟩
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 400000 in
+/-- `@tlean_k_reduce_rec` iota-reduces a registered recursor application. -/
+theorem eval_tlean_k_reduce_rec_iota :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (OFF_C_DEF + 12, 4)
+          , (OFF_C_DEF + 13, 5)
+          , (OFF_C_REC_RULES + 13, 3)
+          , (OFF_P_VAL + 1, 1)
+          , (OFF_P_NEXT + 2, 1)
+          , (OFF_P_VAL + 3, 12)
+          , (OFF_P_NEXT + 3, 2)
+          , (OFF_E_TAG + 1, 2)
+          , (OFF_E_A + 1, 12)
+          , (OFF_E_TAG + 2, 2)
+          , (OFF_E_A + 2, 13)
+          , (OFF_E_TAG + 3, 3)
+          , (OFF_E_A + 3, 2)
+          , (OFF_E_B + 3, 1)
+          ]) ]
+    (evalFuncStatefulMem 2 2 reduceRecFnEnv lowerKernelReduceRec [0, 3, 0] initMem []).1 = 1 :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- `@tlean_k_u_eq`: `imax 1 1` normalizes and compares equal to `1` (`succ 0`). -/
+theorem eval_tlean_k_u_eq_imax_1_1 :
+    let uEqEnv : List (String × MLIRFunc) :=
+      [lowerKernelAllocU, lowerKernelUNorm, lowerKernelUEqRec, lowerKernelUEq].map (fun f => (f.name, f))
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (K_UNEXT, 3)
+          , (OFF_U_TAG + 1, 1)
+          , (OFF_U_A + 1, 0)
+          , (OFF_U_TAG + 2, 3)
+          , (OFF_U_A + 2, 1)
+          , (OFF_U_B + 2, 1)
+          ]) ]
+    (evalFuncStatefulMem 5 2 uEqEnv lowerKernelUEq [0, 2, 1] initMem []).1 = 1 :=
+  rfl
+
 end Titanium.Metatheory

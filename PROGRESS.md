@@ -1139,3 +1139,19 @@
   - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.20.1` passed all 9 TLA+ specs (`KernelEnvLifecycle` `4864`, `ParallelTypeChecker` `33`, `InductiveKernelSafety` `60`, `ExprArenaSafety` `22522`, `ExportCheckerSafety` `668`, `NativeKernelSafety` `3888`, `SelfHostSafety` `34`, `OleanLoaderSafety` `22`, `ElaboratorSafety` `1747` distinct states) + all 9 mutants caught.
   - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity and differential checks on official Lean 4 (`4.37.0-rc2`), `build/tlean`, and `build/tlean_stage2`.
 - **Commit scope**: `Task 93: expand by tactic engine (have, let, constructor, left/right, use, refine, trivial, contradiction, cases, rw, simp, ext)`.
+
+
+## 2026-12-17 - Task 94: Mathlib-Scale Kernel Arenas, Closed-Expr DAG Memoization, General `#REC` Iota Reduction, & Live `data/riemann_proof` Export Verification
+
+- **What changed**:
+  - Extended `specs/lean/Titanium/Frontend/Export.lean` (constructive `0`-axiom) with `ExportItem.recursor`, `parseRecRulesGo`, `recRulesCtorsOk`, and `#REC` parsing/kernel validation.
+  - Extended `specs/tla/NativeKernelSafety.{tla,cfg}` with `tyCache`, `CacheClosedType`, and `TyCacheValid` invariants.
+  - Scaled `specs/lean/Titanium/Codegen/KernelLower.lean` (`K_HEAP_WORDS = 27262976`, `U_CAP = 262144`, `E_CAP = 2097152`, `C_CAP = 262144`, `P_CAP = 2097152`, `CTX_CAP = 1024`, `WORK_CAP = 16384`, `OFF_E_TY_CACHE`), added `K_CTX_LEN == 0` DAG type-cache memoization in `tlean_k_infer_type`, added `@tlean_k_reg_rec` and `@tlean_k_reduce_rec` (hooked into `tlean_k_whnf`), and fixed `tlean_k_u_norm` (`max(succ a, succ b)` distribution and `imax(x, succ y)` delegation so `imax(1, 1) = 1`); shifted `SurfaceLower.lean` scratch offsets to `K_SCRATCH_BASE` (`22100000`) and updated `ExportLower.lean` `#REC` dispatch + `2M`/`256K` bounds.
+  - Added `eval_tlean_k_infer_type_memo_hit`, `eval_tlean_k_reg_rec_ok`, `eval_tlean_k_reduce_rec_iota`, and `eval_tlean_k_u_eq_imax_1_1` in `specs/lean/Titanium/Metatheory/CodegenKernelSoundness.lean`.
+  - Added `tests/export/valid_rec_iota.export` and `tests/export/reject_rec_bad_ctor.export` (updating `reject_def_oob.export` to `#DEF 300000 2 1` and `Main.lean` to `43` parity checks), extended `tests/positive/live_export_oracle.lean` with `MyBool.rec` and `myRecIota`, and added a 30k-node/5k-const $2^{35}$ DAG stress test plus live `data/riemann_proof` (`Batteries.Logic`, Lean `4.33.1`) `.export` kernel verification in `tests/run_diff_tests.sh`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (`315` Kernel `0` axioms, `539` Frontend `0` axioms, `241` Metatheory, `807` Codegen lowering `0` axioms, `77` stdlib-boundary, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.20.1` passed all 9 TLA+ specs (`NativeKernelSafety`: `59293` total states, `14580` distinct states, depth `15`; `KernelEnvLifecycle` `4864`, `ParallelTypeChecker` `33`, `InductiveKernelSafety` `60`, `ExprArenaSafety` `22522`, `ExportCheckerSafety` `668`, `SelfHostSafety` `34`, `OleanLoaderSafety` `22`, `ElaboratorSafety` `1747` distinct states) + all 9 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 5c9b23b1e9164b2a69761c8a7b7cc50ae5977a64b0bb70c2a9ba700efbf23904`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `43` `tlean-emit` parity checks, `20` valid + `26` negative `.export` fixtures, live `MyBool.rec` triple-oracle parity, 30k-node/5k-const DAG stress test, live `Batteries.Logic` `.export` slice (`0` accept / `1` tampered), and `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity.
+- **Commit scope**: `Task 94: scale kernel arenas, add DAG type memoization, general #REC iota, and Riemann/Mathlib export verification`.

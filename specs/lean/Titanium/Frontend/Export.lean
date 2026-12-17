@@ -9,6 +9,7 @@ open Titanium.Kernel
 inductive ExportItem where
   | decl : Decl → ExportItem
   | ind : Nat → Decl → List (Nat × Expr) → ExportItem
+  | recursor : Decl → RecInfo → ExportItem
   deriving Repr
 
 /-- Parsed state of a `lean4export` file (levels, expressions, declarations, and items). -/
@@ -203,6 +204,32 @@ private def parseIndCtors (exprs : List (Nat × Expr)) (decls : List Decl)
             | none => .error "export: unknown ctor type expr id in #IND"
             | some cTy => parseIndCtors exprs decls n rest ((cNid, cTy) :: acc)
 
+private def parseRecRulesGo (exprs : List (Nat × Expr)) (rem : Nat) (toks : List (List Char))
+    (acc : List RecRule) : Except String (List RecRule × List (List Char)) :=
+  match rem with
+  | 0 => .ok (acc.reverse, toks)
+  | rem' + 1 =>
+    match toks with
+    | [] => .error "export: malformed #REC rule"
+    | tCtor :: r1 =>
+      match r1 with
+      | [] => .error "export: malformed #REC rule"
+      | tNf :: r2 =>
+        match r2 with
+        | [] => .error "export: malformed #REC rule"
+        | tRhs :: rest =>
+          match parseThreeNats tCtor tNf tRhs with
+          | none => .error "export: invalid integer in #REC rule"
+          | some (ctorNid, nfields, rhsId) =>
+            match natLookup exprs rhsId with
+            | none => .error "export: unknown rhs expr id in #REC"
+            | some rhsE =>
+              parseRecRulesGo exprs rem' rest ({ ctorName := ctorNid, numFields := nfields, rhs := rhsE } :: acc)
+
+private def recRulesCtorsOk (decls : List Decl) : List RecRule → Bool
+  | [] => true
+  | r :: rs => if hasDeclName decls r.ctorName then recRulesCtorsOk decls rs else false
+
 private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (List Char)) :
     Except String ExportState :=
   match toks with
@@ -295,6 +322,59 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
                           .ok { st with
                             decls := st.decls ++ (indDecl :: ctorDecls)
                             items := st.items ++ [.ind numParams indDecl ctors] }
+    else if tokEq t0 ['#', 'R', 'E', 'C'] then
+      match r1 with
+      | [] => .error "export: malformed #REC line"
+      | tRec :: r2 =>
+        match r2 with
+        | [] => .error "export: malformed #REC line"
+        | tTy :: r3 =>
+          match r3 with
+          | [] => .error "export: malformed #REC line"
+          | tNp :: r4 =>
+            match r4 with
+            | [] => .error "export: malformed #REC line"
+            | tNidx :: r5 =>
+              match r5 with
+              | [] => .error "export: malformed #REC line"
+              | tNmot :: r6 =>
+                match r6 with
+                | [] => .error "export: malformed #REC line"
+                | tNmin :: r7 =>
+                  match r7 with
+                  | [] => .error "export: malformed #REC line"
+                  | tNrules :: rRest =>
+                    match parseThreeNats tRec tTy tNp with
+                    | none => .error "export: invalid header in #REC"
+                    | some (recNid, tyId, np) =>
+                      match parseThreeNats tNidx tNmot tNmin with
+                      | none => .error "export: invalid counts in #REC"
+                      | some (nidx, nmot, nmin) =>
+                        match parseCharsNat tNrules with
+                        | none => .error "export: invalid numRules in #REC"
+                        | some nrules =>
+                          if hasDeclName st.decls recNid then
+                            .error "export: duplicate declaration id in #REC"
+                          else
+                            match natLookup st.exprs tyId with
+                            | none => .error "export: unknown type expr id in #REC"
+                            | some tyE =>
+                              match parseRecRulesGo st.exprs nrules rRest [] with
+                              | .error msg => .error msg
+                              | .ok (rules, remToks) =>
+                                match parseNatList remToks with
+                                | none => .error "export: invalid universe param in #REC"
+                                | some uParams =>
+                                  let deps := dedupNatsGo [] (exprCollectDeps tyE)
+                                  let recDecl : Decl :=
+                                    { name := recNid, levelParams := uParams, type := tyE, deps := deps, value := none }
+                                  let recInfo : RecInfo :=
+                                    { name := recNid, levelParams := uParams, indName := 0
+                                    , numParams := np, numMotives := nmot, numMinors := nmin, numIndices := nidx
+                                    , rules := rules, isPropInd := false, canLargeElim := true }
+                                  .ok { st with
+                                    decls := st.decls ++ [recDecl]
+                                    items := st.items ++ [.recursor recDecl recInfo] }
     else if tokEq t0 ['#', 'Q', 'U', 'O', 'T'] then
       match r1 with
       | [] =>
@@ -701,6 +781,14 @@ private def checkItemsSeq (fuel : Nat) (env : Env) : List ExportItem → Except 
               match env2.addStructChecked si with
               | .error msg => .error msg
               | .ok env3 => checkItemsSeq fuel env3 rest
+    | .recursor recDecl recInfo =>
+      match checkDecl fuel env recDecl with
+      | .error msg => .error msg
+      | .ok env1 =>
+        if !recRulesCtorsOk env1.decls recInfo.rules then
+          .error "export: unknown constructor in #REC rule"
+        else
+          checkItemsSeq fuel { env1 with recs := recInfo :: env1.recs } rest
 
 /-- Parse `lean4export` chars and verify every declaration and inductive block using the trusted kernel (0 axioms). -/
 def checkExportChars (fuel : Nat) (cs : List Char) : Except String Env :=

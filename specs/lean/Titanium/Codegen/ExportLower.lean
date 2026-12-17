@@ -4,13 +4,14 @@ namespace Titanium.Codegen
 
 private abbrev R := Reg.named
 
-def OFF_EXP_U_MAP : Nat := 405000
-def OFF_EXP_U_DEF : Nat := 421500
-def OFF_EXP_E_MAP : Nat := 438000
-def OFF_EXP_E_DEF : Nat := 454500
-def OFF_EXP_TOK : Nat := 471000
-def EXP_CAP : Nat := 16384
-def EXP_TOK_CAP : Nat := 256
+def EXP_U_CAP : Nat := 262144
+def EXP_CAP : Nat := 2097152
+def EXP_TOK_CAP : Nat := 4096
+def OFF_EXP_U_MAP : Nat := 22100000
+def OFF_EXP_U_DEF : Nat := 22362144
+def OFF_EXP_E_MAP : Nat := 22624288
+def OFF_EXP_E_DEF : Nat := 24721440
+def OFF_EXP_TOK : Nat := 26818592
 
 private def stLoadArrE (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) baseOff
@@ -59,9 +60,10 @@ def lowerExportFullLine : MLIRFunc :=
            , .constI64 (R "c6") 6
            , .constI64 (R "c7") 7
            , .constI64 (R "c9") 9
-           , .constI64 (R "f32") 32
+           , .constI64 (R "f32") 256
            , .constI64 (R "ecap") EXP_CAP
-           , .constI64 (R "ccap") 4096
+           , .constI64 (R "ucap") EXP_U_CAP
+           , .constI64 (R "ccap") C_CAP
            , .cmpi64 (R "nt0") .eq (R "ntok") (R "c0")
            , .cmpi64 (R "nt1") .eq (R "ntok") (R "c1")
            , .cmpi64 (R "nt2") .eq (R "ntok") (R "c2")
@@ -87,6 +89,9 @@ def lowerExportFullLine : MLIRFunc :=
            stLoadArrE (R "t3") OFF_EXP_TOK (R "c3") 40 ++
            stLoadArrE (R "t4") OFF_EXP_TOK (R "c4") 50 ++
            [ .selectI64 (R "rt0") (R "nt_ge2") (R "t0") (R "t0")
+           , .cmpi64 (R "t0_ult") .ult (R "t0") (R "ucap")
+           , .cmpi64 (R "t1_ult") .ult (R "t1") (R "ucap")
+           , .cmpi64 (R "t2_ult") .ult (R "t2") (R "ucap")
            , .cmpi64 (R "t0_lt") .ult (R "t0") (R "ecap")
            , .cmpi64 (R "t1_lt") .ult (R "t1") (R "ecap")
            , .cmpi64 (R "t2_lt") .ult (R "t2") (R "ecap")
@@ -114,6 +119,7 @@ def lowerExportFullLine : MLIRFunc :=
            , .constI64 (R "kAX") 56
            , .constI64 (R "kDEF") 4262
            , .constI64 (R "kIND") 9668
+           , .constI64 (R "kREC") 18595
            , .constI64 (R "kQUOT") 579060
            , .cmpi64 (R "is_ns") .eq (R "line_tag") (R "kNS")
            , .cmpi64 (R "is_ni") .eq (R "line_tag") (R "kNI")
@@ -133,6 +139,7 @@ def lowerExportFullLine : MLIRFunc :=
            , .cmpi64 (R "is_ax") .eq (R "line_tag") (R "kAX")
            , .cmpi64 (R "is_def") .eq (R "line_tag") (R "kDEF")
            , .cmpi64 (R "is_ind") .eq (R "line_tag") (R "kIND")
+           , .cmpi64 (R "is_rec") .eq (R "line_tag") (R "kREC")
            , .cmpi64 (R "is_quot") .eq (R "line_tag") (R "kQUOT")
            ])
       , .ifI64 (R "res") (R "ver_ok")
@@ -178,17 +185,20 @@ def lowerExportFullLine : MLIRFunc :=
                       ]
                       (R "r_qt2")
                       [ .ops
-                          ([ .selectI64 (R "st0") (R "t0_lt") (R "t0") (R "c0")
+                          ([ .selectI64 (R "ust0") (R "t0_ult") (R "t0") (R "c0")
+                           , .selectI64 (R "ust1") (R "t1_ult") (R "t1") (R "c0")
+                           , .selectI64 (R "ust2") (R "t2_ult") (R "t2") (R "c0")
+                           , .selectI64 (R "st0") (R "t0_lt") (R "t0") (R "c0")
                            , .selectI64 (R "st1") (R "t1_lt") (R "t1") (R "c0")
                            , .selectI64 (R "st2") (R "t2_lt") (R "t2") (R "c0")
                            , .selectI64 (R "st3") (R "t3_lt") (R "t3") (R "c0")
                            , .selectI64 (R "st4") (R "t4_lt") (R "t4") (R "c0")
                            ] ++
-                           stLoadArrE (R "u0d") OFF_EXP_U_DEF (R "st0") 80 ++
-                           stLoadArrE (R "u1d") OFF_EXP_U_DEF (R "st1") 90 ++
-                           stLoadArrE (R "u2d") OFF_EXP_U_DEF (R "st2") 100 ++
-                           stLoadArrE (R "u1k") OFF_EXP_U_MAP (R "st1") 110 ++
-                           stLoadArrE (R "u2k") OFF_EXP_U_MAP (R "st2") 120 ++
+                           stLoadArrE (R "u0d") OFF_EXP_U_DEF (R "ust0") 80 ++
+                           stLoadArrE (R "u1d") OFF_EXP_U_DEF (R "ust1") 90 ++
+                           stLoadArrE (R "u2d") OFF_EXP_U_DEF (R "ust2") 100 ++
+                           stLoadArrE (R "u1k") OFF_EXP_U_MAP (R "ust1") 110 ++
+                           stLoadArrE (R "u2k") OFF_EXP_U_MAP (R "ust2") 120 ++
                            stLoadArrE (R "e0d") OFF_EXP_E_DEF (R "st0") 130 ++
                            stLoadArrE (R "e1d") OFF_EXP_E_DEF (R "st1") 140 ++
                            stLoadArrE (R "e2d") OFF_EXP_E_DEF (R "st2") 150 ++
@@ -212,16 +222,16 @@ def lowerExportFullLine : MLIRFunc :=
                            ])
                       , .ifI64 (R "r_u") (R "is_uany")
                           [ .ops
-                              [ .andi1 (R "up1") (R "nt2") (R "t0_lt")
+                              [ .andi1 (R "up1") (R "nt2") (R "t0_ult")
                               , .andi1 (R "up2") (R "t0_pos") (R "u0d0")
                               , .andi1 (R "up3") (R "up1") (R "up2")
                               , .andi1 (R "up_ok") (R "up3") (R "tp1")
-                              , .andi1 (R "us1") (R "up_ok") (R "t1_lt")
+                              , .andi1 (R "us1") (R "up_ok") (R "t1_ult")
                               , .andi1 (R "us_ok") (R "us1") (R "u1d1")
-                              , .andi1 (R "ub1") (R "nt3") (R "t0_lt")
+                              , .andi1 (R "ub1") (R "nt3") (R "t0_ult")
                               , .andi1 (R "ub2") (R "t0_pos") (R "u0d0")
-                              , .andi1 (R "ub3") (R "t1_lt") (R "u1d1")
-                              , .andi1 (R "ub4") (R "t2_lt") (R "u2d1")
+                              , .andi1 (R "ub3") (R "t1_ult") (R "u1d1")
+                              , .andi1 (R "ub4") (R "t2_ult") (R "u2d1")
                               , .andi1 (R "ub12") (R "ub1") (R "ub2")
                               , .andi1 (R "ub34") (R "ub3") (R "ub4")
                               , .andi1 (R "ub14") (R "ub12") (R "ub34")
@@ -242,8 +252,8 @@ def lowerExportFullLine : MLIRFunc :=
                                    , .callI64 (R "kuid") "tlean_k_alloc_u" [R "st", R "utg3", R "ua_w", R "ub_w"]
                                    , .cmpi64 (R "k_nz") .ugt (R "kuid") (R "c0")
                                    ] ++
-                                   stStoreArrE OFF_EXP_U_MAP (R "st0") (R "kuid") 220 ++
-                                   stStoreArrE OFF_EXP_U_DEF (R "st0") (R "c1") 230 ++
+                                   stStoreArrE OFF_EXP_U_MAP (R "ust0") (R "kuid") 220 ++
+                                   stStoreArrE OFF_EXP_U_DEF (R "ust0") (R "c1") 230 ++
                                    [ .selectI64 (R "uerr") (R "k_nz") (R "c0") (R "c1") ])
                               ]
                               (R "uerr")
@@ -423,7 +433,7 @@ def lowerExportFullLine : MLIRFunc :=
                                                                       [R "bei", R "bepool", R "beok"]
                                                                       ([ .subi64 (R "bei1") (R "bei") (R "c1") ] ++
                                                                        stLoadArrE (R "uid") OFF_EXP_TOK (R "bei1") 380 ++
-                                                                       [ .cmpi64 (R "ult") .ult (R "uid") (R "ecap")
+                                                                       [ .cmpi64 (R "ult") .ult (R "uid") (R "ucap")
                                                                        , .selectI64 (R "suid") (R "ult") (R "uid") (R "c0")
                                                                        ] ++
                                                                        stLoadArrE (R "ud") OFF_EXP_U_DEF (R "suid") 390 ++
@@ -642,8 +652,85 @@ def lowerExportFullLine : MLIRFunc :=
                                               (R "c1")
                                           ]
                                           (R "r_ind2")
-                                          []
-                                          (R "c1")
+                                          [ .ifI64 (R "r_rec") (R "is_rec")
+                                              [ .ops
+                                                  ([ .constI64 (R "c7r") 7
+                                                   ] ++
+                                                   stLoadArrE (R "t5r") OFF_EXP_TOK (R "c5") 630 ++
+                                                   stLoadArrE (R "t6r") OFF_EXP_TOK (R "c6") 640 ++
+                                                   [ .addi64 (R "nr1") (R "t6r") (R "t6r")
+                                                   , .addi64 (R "nr3") (R "nr1") (R "t6r")
+                                                   , .addi64 (R "rend") (R "c7r") (R "nr3")
+                                                   , .cmpi64 (R "rc1") .ugt (R "ntok") (R "c6")
+                                                   , .cmpi64 (R "rc2_gt") .ugt (R "ntok") (R "rend")
+                                                   , .cmpi64 (R "rc2_eq") .eq (R "ntok") (R "rend")
+                                                   , .ori1 (R "rnot_short") (R "rc2_gt") (R "rc2_eq")
+                                                   , .andi1 (R "rc3") (R "t0_clt") (R "t1_lt")
+                                                   , .andi1 (R "rc4") (R "e1d1") (R "tp0")
+                                                   , .andi1 (R "rc12") (R "rc1") (R "rnot_short")
+                                                   , .andi1 (R "rc34") (R "rc3") (R "rc4")
+                                                   , .andi1 (R "rec_hdr") (R "rc12") (R "rc34")
+                                                   ])
+                                              , .ifI64 (R "r_rec2") (R "rec_hdr")
+                                                  [ .whileI64 "rcu" [R "ntok", R "c0"]
+                                                      [R "ri", R "rpool"]
+                                                      [ .cmpi64 (R "ri_gt") .ugt (R "ri") (R "rend") ]
+                                                      (R "ri_gt")
+                                                      [R "bri", R "brpool"]
+                                                      ([ .subi64 (R "bri1") (R "bri") (R "c1") ] ++
+                                                       stLoadArrE (R "run") OFF_EXP_TOK (R "bri1") 650 ++
+                                                       [ .callI64 (R "nrpool") "tlean_k_pool_cons" [R "st", R "run", R "brpool"] ])
+                                                      [R "bri1", R "nrpool"]
+                                                  , .whileI64 "rcr" [R "rend", R "c0", R "c1"]
+                                                      [R "ci", R "cpool", R "cok"]
+                                                      [ .cmpi64 (R "ci_gt") .ugt (R "ci") (R "c7r")
+                                                      , .cmpi64 (R "cok1") .eq (R "cok") (R "c1")
+                                                      , .andi1 (R "c_go") (R "ci_gt") (R "cok1")
+                                                      ]
+                                                      (R "c_go")
+                                                      [R "bci", R "bcpool", R "bcok"]
+                                                      ([ .subi64 (R "bci_rhs") (R "bci") (R "c1")
+                                                       , .subi64 (R "bci_nf") (R "bci") (R "c2")
+                                                       , .subi64 (R "bci_cid") (R "bci") (R "c3")
+                                                       ] ++
+                                                       stLoadArrE (R "rcid") OFF_EXP_TOK (R "bci_cid") 660 ++
+                                                       stLoadArrE (R "rnf") OFF_EXP_TOK (R "bci_nf") 670 ++
+                                                       stLoadArrE (R "reid") OFF_EXP_TOK (R "bci_rhs") 680 ++
+                                                       [ .cmpi64 (R "re_lt") .ult (R "reid") (R "ecap")
+                                                       , .selectI64 (R "sre") (R "re_lt") (R "reid") (R "c0")
+                                                       ] ++
+                                                       stLoadArrE (R "red") OFF_EXP_E_DEF (R "sre") 690 ++
+                                                       stLoadArrE (R "rek") OFF_EXP_E_MAP (R "sre") 700 ++
+                                                       [ .cmpi64 (R "red1") .eq (R "red") (R "c1")
+                                                       , .andi1 (R "re_ok") (R "re_lt") (R "red1")
+                                                       , .selectI64 (R "ncok") (R "re_ok") (R "c1") (R "c0")
+                                                       , .callI64 (R "p1") "tlean_k_pool_cons" [R "st", R "rek", R "bcpool"]
+                                                       , .callI64 (R "p2") "tlean_k_pool_cons" [R "st", R "rnf", R "p1"]
+                                                       , .callI64 (R "p3") "tlean_k_pool_cons" [R "st", R "rcid", R "p2"]
+                                                       ])
+                                                      [R "bci_cid", R "p3", R "ncok"]
+                                                  , .ops [ .cmpi64 (R "rcr_ok") .eq (.proj "rcr" 2) (R "c1") ]
+                                                  , .ifI64 (R "r_rec3") (R "rcr_ok")
+                                                      [ .ops
+                                                          [ .callI64 (R "rok") "tlean_k_reg_rec"
+                                                              [R "st", R "t0", R "e1k", R "t2", R "t3", R "t4", R "t5r", (.proj "rcr" 1), (.proj "rcu" 1)]
+                                                          , .cmpi64 (R "rok1") .eq (R "rok") (R "c1")
+                                                          , .selectI64 (R "rec_err") (R "rok1") (R "c0") (R "c1")
+                                                          ]
+                                                      ]
+                                                      (R "rec_err")
+                                                      []
+                                                      (R "c1")
+                                                  ]
+                                                  (R "r_rec3")
+                                                  []
+                                                  (R "c1")
+                                              ]
+                                              (R "r_rec2")
+                                              []
+                                              (R "c1")
+                                          ]
+                                          (R "r_rec")
                                       ]
                                       (R "r_ind")
                                   ]

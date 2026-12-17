@@ -30,43 +30,43 @@ private def stStoreSArr (baseOff : Nat) (idx : Reg) (val : Reg) (tid : Nat) : Li
   , .storeI64Ptr val (Reg.tmp (tid + 2))
   ]
 
--- Scratch region layout inside %st (405000..427000, well within K_HEAP_WORDS = 524288)
-def S_NTOKS : Nat := 405000
-def S_POS : Nat := 405001
-def S_ERR : Nat := 405002
-def S_NSYMS : Nat := 405003
-def S_NUNIV : Nat := 405004
-def S_NLOC : Nat := 405005
-def S_NEXT_CID : Nat := 405006
-def S_NEXT_UID : Nat := 405007
-def S_SAVED_NUNIV : Nat := 405008
-def S_STR_LEN : Nat := 405009
-def S_TOK_BASE : Nat := 405010
-def S_INC_CNT : Nat := 405011
-def S_INC_BLEN : Nat := 405012
-def S_IMP_CNT : Nat := 405013
-def S_IMP_DEPTH : Nat := 405014
+-- Scratch region layout inside %st (22100000..22170600, within K_HEAP_WORDS = 27262976)
+def S_NTOKS : Nat := 22100000
+def S_POS : Nat := 22100001
+def S_ERR : Nat := 22100002
+def S_NSYMS : Nat := 22100003
+def S_NUNIV : Nat := 22100004
+def S_NLOC : Nat := 22100005
+def S_NEXT_CID : Nat := 22100006
+def S_NEXT_UID : Nat := 22100007
+def S_SAVED_NUNIV : Nat := 22100008
+def S_STR_LEN : Nat := 22100009
+def S_TOK_BASE : Nat := 22100010
+def S_INC_CNT : Nat := 22100011
+def S_INC_BLEN : Nat := 22100012
+def S_IMP_CNT : Nat := 22100013
+def S_IMP_DEPTH : Nat := 22100014
 
 def S_TOK_CAP : Nat := 8192
-def OFF_S_TOK_KIND : Nat := 405100
-def OFF_S_TOK_VAL : Nat := 413300
+def OFF_S_TOK_KIND : Nat := 22100100
+def OFF_S_TOK_VAL : Nat := 22108300
 
 def S_SYM_CAP : Nat := 1024
-def OFF_S_SYM_HASH : Nat := 421500
-def OFF_S_SYM_CID : Nat := 422550
-def OFF_S_SYM_NUNIV : Nat := 423600
+def OFF_S_SYM_HASH : Nat := 22116500
+def OFF_S_SYM_CID : Nat := 22117550
+def OFF_S_SYM_NUNIV : Nat := 22118600
 
 def S_UNIV_CAP : Nat := 256
-def OFF_S_UNIV_HASH : Nat := 424650
-def OFF_S_UNIV_UID : Nat := 424920
+def OFF_S_UNIV_HASH : Nat := 22119650
+def OFF_S_UNIV_UID : Nat := 22119920
 
 def S_LOC_CAP : Nat := 256
-def OFF_S_LOC_HASH : Nat := 425200
-def OFF_S_LOC_TY : Nat := 425460
+def OFF_S_LOC_HASH : Nat := 22120200
+def OFF_S_LOC_TY : Nat := 22120460
 
-def OFF_S_BIND_HASH : Nat := 425720
-def OFF_S_BIND_TY : Nat := 425800
-def OFF_S_CTOR_TY : Nat := 425900
+def OFF_S_BIND_HASH : Nat := 22120720
+def OFF_S_BIND_TY : Nat := 22120800
+def OFF_S_CTOR_TY : Nat := 22120900
 def OFF_S_TMP_U : Nat := 426000
 
 /-- Constructive 64-bit polynomial hash matching runtime `mulI64 131 + b` (0 axioms). -/
@@ -266,30 +266,30 @@ def lowerSurfLookupUniv : MLIRFunc :=
       ]
   }
 
-def OFF_S_SYM_BINFO : Nat := 466000
-def OFF_S_SYM_NARGS : Nat := 468100
-def OFF_S_CLASS_CTOR : Nat := 470200
+def OFF_S_SYM_BINFO : Nat := 22161000
+def OFF_S_SYM_NARGS : Nat := 22163100
+def OFF_S_CLASS_CTOR : Nat := 22165200
 def S_INST_CAP : Nat := 256
-def S_NINST : Nat := 405028
-def OFF_S_INST_CID : Nat := 472300
-def OFF_S_INST_HEAD : Nat := 472600
-def OFF_S_INST_BINFO : Nat := 472900
-def OFF_S_INST_NARGS : Nat := 473200
-def OFF_S_INST_NUNIV : Nat := 473500
+def S_NINST : Nat := 22100028
+def OFF_S_INST_CID : Nat := 22167300
+def OFF_S_INST_HEAD : Nat := 22167600
+def OFF_S_INST_BINFO : Nat := 22167900
+def OFF_S_INST_NARGS : Nat := 22168200
+def OFF_S_INST_NUNIV : Nat := 22168500
 def S_MVAR_BASE : Nat := 8000
 def S_MVAR_CAP : Nat := 64
-def S_NMVAR : Nat := 405029
-def OFF_S_MVAR_VAL : Nat := 474000
-def OFF_S_MVAR_TY : Nat := 474100
-def OFF_S_MVAR_INST : Nat := 474200
-def OFF_S_MVAR_SAVE : Nat := 474300
-def OFF_S_BIND_BI : Nat := 475000
-def OFF_S_FIELD_HASH : Nat := 475100
-def OFF_S_FIELD_TY : Nat := 475200
-def OFF_S_FIELD_SOFF : Nat := 475300
-def OFF_S_FIELD_SLEN : Nat := 475400
-def OFF_S_SUBGOAL_MV : Nat := 475500
-def OFF_S_SUBGOAL_TY : Nat := 475600
+def S_NMVAR : Nat := 22100029
+def OFF_S_MVAR_VAL : Nat := 22169000
+def OFF_S_MVAR_TY : Nat := 22169100
+def OFF_S_MVAR_INST : Nat := 22169200
+def OFF_S_MVAR_SAVE : Nat := 22169300
+def OFF_S_BIND_BI : Nat := 22170000
+def OFF_S_FIELD_HASH : Nat := 22170100
+def OFF_S_FIELD_TY : Nat := 22170200
+def OFF_S_FIELD_SOFF : Nat := 22170300
+def OFF_S_FIELD_SLEN : Nat := 22170400
+def OFF_S_SUBGOAL_MV : Nat := 22170500
+def OFF_S_SUBGOAL_TY : Nat := 22170600
 
 /-- `@tlean_k_init_prelude(%st) -> i64` -/
 def lowerKInitPrelude : MLIRFunc :=
@@ -714,29 +714,29 @@ def lowerKInitPrelude : MLIRFunc :=
       ]
   }
 
-def S_LX_POS : Nat := 405020
-def S_LX_MODE : Nat := 405021
-def S_LX_BD : Nat := 405022
-def S_LX_VAL : Nat := 405023
-def S_LX_HASH : Nat := 405024
-def S_LX_ERR : Nat := 405025
-def S_LX_SOFF : Nat := 405026
-def S_LX_SLEN : Nat := 405027
+def S_LX_POS : Nat := 22100020
+def S_LX_MODE : Nat := 22100021
+def S_LX_BD : Nat := 22100022
+def S_LX_VAL : Nat := 22100023
+def S_LX_HASH : Nat := 22100024
+def S_LX_ERR : Nat := 22100025
+def S_LX_SOFF : Nat := 22100026
+def S_LX_SLEN : Nat := 22100027
 
 def S_STR_CAP : Nat := 16384
-def OFF_S_TOK_SOFF : Nat := 427000
-def OFF_S_TOK_SLEN : Nat := 435200
-def OFF_S_STR_BUF : Nat := 444000
+def OFF_S_TOK_SOFF : Nat := 22122000
+def OFF_S_TOK_SLEN : Nat := 22130200
+def OFF_S_STR_BUF : Nat := 22139000
 
 def S_INC_CAP : Nat := 16
 def S_INC_BCAP : Nat := 4096
-def OFF_S_INC_OFF : Nat := 461000
-def OFF_S_INC_LEN : Nat := 461020
-def OFF_S_INC_BUF : Nat := 461100
+def OFF_S_INC_OFF : Nat := 22156000
+def OFF_S_INC_LEN : Nat := 22156020
+def OFF_S_INC_BUF : Nat := 22156100
 
 def S_IMP_CAP : Nat := 64
-def OFF_S_IMP_HASH : Nat := 465200
-def OFF_S_IMP_STATE : Nat := 465270
+def OFF_S_IMP_HASH : Nat := 22160200
+def OFF_S_IMP_STATE : Nat := 22160270
 
 private def kwCheckOp (hReg : Reg) (bs : List Nat) (kind : Nat) (inReg outReg : Reg) (tid : Nat) : List MLIROp :=
   [ .constI64 (Reg.tmp tid) (surfHashBytes bs)
