@@ -13,6 +13,8 @@ import Titanium.Metatheory.InductiveSoundness
 import Titanium.Metatheory.BytecodeSoundness
 import Titanium.Metatheory.ExprArenaSoundness
 import Titanium.Metatheory.CodegenSoundness
+import Titanium.Metatheory.CodegenArenaSoundness
+import Titanium.Metatheory.CodegenExportSoundness
 import Titanium.Frontend.Export
 import Titanium.Metatheory.ExportSoundness
 import Titanium.Codegen.MLIREmitter

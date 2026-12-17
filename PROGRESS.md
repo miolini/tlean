@@ -570,3 +570,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (64 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 140 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(kernel,frontend): add checkHasType (op 8) to ExprArena and harden Export.lean parser/compiler`
+
+
+## 2026-12-17 - Task 53: Split `CodegenSoundness.lean` into Parallel Soundness Modules
+- **Changes**:
+  - Split `specs/lean/Titanium/Metatheory/CodegenSoundness.lean` into 3 parallel-compiled modules:
+    - `CodegenSoundness.lean` (pure function proofs + `BytecodeVMProofs`)
+    - `CodegenArenaSoundness.lean` (`ExprArenaVMProofs` + `evalStmtStateful_ifI64_*`)
+    - `CodegenExportSoundness.lean` (`eval_lowerExportStep_*` proofs)
+  - Registered `CodegenArenaSoundness` and `CodegenExportSoundness` in `specs/lean/Titanium.lean` and `specs/lean/Titanium/Audit.lean`.
+  - Appended Task 53 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 140 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `refactor(metatheory): split CodegenSoundness into Core/Bytecode, Arena, and Export soundness modules`
