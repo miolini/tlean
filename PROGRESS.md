@@ -843,3 +843,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 98f2263d755a65c05ae115a73e1b7a368eaea409f68f461a1b5364866ec1c4de`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `35/35` `tlean-emit` parity checks, `15` valid + `23` adversarial negative `.export` fixtures, and expanded live Official Lean 4 export round-trip passed over file & stdin.
 - **Commit**: `feat(tests): add v0.3.0 live Lean 4 feature-parity oracle and 9 .export fixtures`
+
+
+### Task 74: Triple-Oracle Live Parity Check (Official Lean 4 vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export`)
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated [`specs/lean/Titanium/Codegen/Main.lean`](specs/lean/Titanium/Codegen/Main.lean) so `tlean-emit --check-export-spec <file>` evaluates `Titanium.Frontend.Export.checkExportChars 40` on any `.export` file (`0` on accept, `1` on reject).
+  - Updated [`tests/positive/live_export_oracle.lean`](tests/positive/live_export_oracle.lean) to emit universe parameter name IDs (`emitName`) on polymorphic `#AX`/`#DEF` declarations (`#AX 41 24 42`, `#DEF 45 26 24 42`), matching real `lean4export` and catching an oracle discrepancy via the new spec checker.
+  - Updated [`tests/run_diff_tests.sh`](tests/run_diff_tests.sh) Gate 7 to run BOTH `tlean-emit --check-export-spec` and `build/tlean --check-export` on live Official Lean 4 export output (`0`) and tampered `#DEF` output (`1`).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 20 Frontend (0 axioms), 184 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `668`/`1834` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 98f2263d755a65c05ae115a73e1b7a368eaea409f68f461a1b5364866ec1c4de`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; triple-oracle live parity (`Official Lean 4` -> `tlean-emit --check-export-spec` -> `build/tlean --check-export`) passed (`0` accept, `1` tampered reject).
+- **Commit**: `feat(tests): add triple-oracle live parity check (Lean 4 vs Frontend.Export vs native tlean)`

@@ -29,7 +29,16 @@ private def verifyExportFixture (path : System.FilePath) (expectedRc : Nat) : IO
     throw <| IO.userError s!"[tlean-emit] FATAL: Export.checkExportChars mismatch for {path} (got {actualRc}, expected {expectedRc})"
 
 /-- Stage-0 deterministic MLIR emitter entrypoint (run from repository root). -/
-def main (_args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := do
+  match args with
+  | ["--check-export-spec", path] =>
+    let txt ← IO.FS.readFile path
+    match Titanium.Frontend.Export.checkExportChars 40 txt.toList with
+    | .ok _ => return 0
+    | .error msg =>
+      IO.eprintln s!"[tlean-emit] export-spec rejected: {msg}"
+      return 1
+  | _ => pure ()
   let emptyHash := Titanium.Codegen.sha256Hex ""
   let abcHash := Titanium.Codegen.sha256Hex "abc"
   if emptyHash != "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ||

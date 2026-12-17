@@ -264,20 +264,20 @@ partial def emitExpr (e : Expr) : EmitM Nat := do
         | none => throw <| IO.userError s!"missing decl {nm}"
         | some (.axiomInfo ai) =>
           let nid ← emitName nm
-          let ups ← ai.levelParams.mapM (fun p => emitLevel (.param p))
+          let ups ← ai.levelParams.mapM emitName
           let tid ← emitExpr ai.type
           let suffix := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
           modify fun (s : EmitSt) => { s with lines := s.lines ++ [s!"#AX {nid} {tid}{suffix}"] }
         | some (.defnInfo di) =>
           let nid ← emitName nm
-          let ups ← di.levelParams.mapM (fun p => emitLevel (.param p))
+          let ups ← di.levelParams.mapM emitName
           let tid ← emitExpr di.type
           let vid ← emitExpr di.value
           let suffix := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)
           modify fun (s : EmitSt) => { s with lines := s.lines ++ [s!"#DEF {nid} {tid} {vid}{suffix}"] }
         | some (.thmInfo ti) =>
           let nid ← emitName nm
-          let ups ← ti.levelParams.mapM (fun p => emitLevel (.param p))
+          let ups ← ti.levelParams.mapM emitName
           let tid ← emitExpr ti.type
           let vid ← emitExpr ti.value
           let suffix := if ups.isEmpty then "" else " " ++ String.intercalate " " (ups.map toString)

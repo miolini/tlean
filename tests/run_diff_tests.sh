@@ -377,6 +377,7 @@ run_expect_rc 1 bash -c './build/tlean --check-export - < tests/export/reject_em
 echo "[OK] ./build/tlean --check-export <file|-> matched Lean 4 Export checker (15 valid, 23 adversarial negative, stdin, dir=2, missing=2)."
 
 lean -DwarningAsError=true tests/positive/live_export_oracle.lean > generated/tests/lean4_live_export.export
+run_expect_rc 0 ./specs/lean/.lake/build/bin/tlean-emit --check-export-spec generated/tests/lean4_live_export.export
 run_expect_rc 0 ./build/tlean --check-export generated/tests/lean4_live_export.export
 run_expect_rc 0 bash -c './build/tlean --check-export - < generated/tests/lean4_live_export.export'
 python3 -c '
@@ -393,9 +394,10 @@ for ln in src:
 assert tampered
 open("generated/tests/lean4_live_export_tampered.export", "w", encoding="utf-8").write("\n".join(out) + "\n")
 '
+run_expect_rc 1 ./specs/lean/.lake/build/bin/tlean-emit --check-export-spec generated/tests/lean4_live_export_tampered.export
 run_expect_rc 1 ./build/tlean --check-export generated/tests/lean4_live_export_tampered.export
 run_expect_rc 1 bash -c './build/tlean --check-export - < generated/tests/lean4_live_export_tampered.export >/dev/null'
-echo "[OK] Live Official Lean 4 export round-trip accepted (0, file & stdin) and tampered #DEF rejected (1, file & stdin)."
+echo "[OK] Triple-oracle live parity (Official Lean 4 vs tlean-emit spec vs build/tlean native) accepted (0) and tampered #DEF rejected (1)."
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"
