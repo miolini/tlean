@@ -17,14 +17,6 @@ def exportValidUnivDef : String :=
   "#AX 1 2\n" ++
   "#DEF 2 2 1\n"
 
-/-- Negative fixture: ill-typed `#DEF` claiming `Type 0 : Prop`. -/
-def exportRejectIllTypedDef : String :=
-  "0.1.0\n" ++
-  "1 #US 0\n" ++
-  "1 #ES 0\n" ++
-  "2 #ES 1\n" ++
-  "#DEF 1 1 2\n"
-
 /-- Negative fixture: `#AX` with dangling unbound `BVar 0`. -/
 def exportRejectUnboundBVar : String :=
   "0.1.0\n" ++
@@ -51,6 +43,34 @@ theorem compileExportToTeBc_validPropId_passes_arena :
     match compileExportCharsToTeBc exportValidPropId.toList with
     | some prog => ExprArena.runArenaBytes (ExprArena.encodeArenaProgram prog) = 0
     | none => False :=
+  rfl
+
+theorem compileExportToTeBc_validConstApp_passes_arena :
+    match compileExportCharsToTeBc exportValidConstApp.toList with
+    | some prog => ExprArena.runArenaBytes (ExprArena.encodeArenaProgram prog) = 0
+    | none => False :=
+  rfl
+
+theorem compileExportToTeBc_rejectIllTypedDef_fails_arena :
+    match compileExportCharsToTeBc exportRejectIllTypedDef.toList with
+    | some prog => ExprArena.runArenaBytes (ExprArena.encodeArenaProgram prog) = 1
+    | none => False :=
+  rfl
+
+theorem parseExportChars_rejectOverwriteExpr :
+    (parseExportChars "0.1.0\n1 #ES 0\n1 #ES 1\n".toList).isOk = false :=
+  rfl
+
+theorem parseExportChars_rejectOverwriteLevel :
+    (parseExportChars "0.1.0\n1 #US 0\n1 #US 0\n".toList).isOk = false :=
+  rfl
+
+theorem parseExportChars_rejectDotBypassAfterLine1 :
+    (parseExportChars "0.1.0\n1 #ES 0\nfoo.bar\n".toList).isOk = false :=
+  rfl
+
+theorem parseExportChars_rejectBareIntLine :
+    (parseExportChars "0.1.0\n42\n".toList).isOk = false :=
   rfl
 
 end Titanium.Metatheory

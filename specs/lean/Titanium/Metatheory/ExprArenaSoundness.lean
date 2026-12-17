@@ -69,6 +69,14 @@ theorem runArena_progArenaDepApp :
     runArenaBytes (encodeArenaProgram progArenaDepApp) = 0 :=
   rfl
 
+theorem runArena_progArenaCheckHasType :
+    runArenaBytes (encodeArenaProgram progArenaCheckHasType) = 0 :=
+  rfl
+
+theorem runArena_progArenaRejectCheckHasType :
+    runArenaBytes (encodeArenaProgram progArenaRejectCheckHasType) = 1 :=
+  rfl
+
 /-- Correspondence: `progArenaBetaId` root decodes to `(λ (x : Type 0) => x) Prop`,
     whose `whnf` is `.sort .zero` and `inferType` is `.ok (.sort (.succ .zero))`. -/
 theorem exprArena_betaId_corresponds_to_kernel (env : Env) :

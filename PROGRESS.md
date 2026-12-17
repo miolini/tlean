@@ -558,3 +558,15 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`), `ExprArenaSafety` (`22522` distinct, `41847` generated, depth `10`) + 4 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 2223fe9138595998f0f37051f1dc912b5af44a517cd31faf234c22d696bb8eb1`, `16/16` `.tebc`, `export_prop_id.tebc`, `6/6` `.tkbc`, `--check-export` `0,0,1,1` + missing=`2`, Official Lean `4.37.0-rc2` 3 positive / 4 negative tests).
 - **Commit**: `feat(tests): add lean4export differential fixtures, Frontend->TEBC check, and Phase 6b docs`
+
+
+## 2026-12-17 - Task 52: Add `op = 8: checkHasType` to `ExprArena` & Harden `Frontend.Export`
+- **Changes**:
+  - Updated `specs/lean/Titanium/Kernel/ExprArena.lean` (0 axioms): added `ArenaInstr.checkHasType` (`op = 8`) verifying closed `tyNode` (`tyKind == 0`) matches `valNode` via `domMatchesType`, plus `progArenaCheckHasType` (`0`) and `progArenaRejectCheckHasType` (`1`).
+  - Updated `specs/lean/Titanium/Metatheory/ExprArenaSoundness.lean`: proved `runArena_progArenaCheckHasType` and `runArena_progArenaRejectCheckHasType`.
+  - Updated `specs/lean/Titanium/Frontend/Export.lean` (0 axioms): enforced write-once `levels`/`exprs` (protecting level `0`), duplicate `#AX`/`#DEF` rejection, strict line-1 version-token checks, bare-integer line rejection, `nid -> constIdx` remapping in `compileExprToArena`/`compileDeclsToTeBc`, and `#DEF` `checkHasType` emission.
+  - Updated `specs/lean/Titanium/Metatheory/ExportSoundness.lean`: proved `compileExportToTeBc_validConstApp_passes_arena`, `compileExportToTeBc_rejectIllTypedDef_fails_arena`, and 4 negative parser theorems (`rejectOverwriteExpr`, `rejectOverwriteLevel`, `rejectDotBypassAfterLine1`, `rejectBareIntLine`).
+  - Appended Task 52 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (64 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 140 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(kernel,frontend): add checkHasType (op 8) to ExprArena and harden Export.lean parser/compiler`

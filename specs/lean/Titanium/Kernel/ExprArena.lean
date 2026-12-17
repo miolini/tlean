@@ -172,6 +172,7 @@ inductive ArenaInstr where
   | checkWhnf (nodeId expTag expA : Nat)
   | checkType (nodeId expTyTag expTyA : Nat)
   | commitConst (tyNode : Nat)
+  | checkHasType (tyNode valNode : Nat)
   deriving BEq, Repr
 
 /-- Encode a single `ArenaInstr` into 4 bytes `[op, a, b, c]` (0 axioms). -/
@@ -184,6 +185,7 @@ def encodeArenaInstr : ArenaInstr → List Nat
   | .checkWhnf nodeId expTag expA => [5, nodeId % 256, expTag % 256, expA % 256]
   | .checkType nodeId expTyTag expTyA => [6, nodeId % 256, expTyTag % 256, expTyA % 256]
   | .commitConst tyNode => [7, tyNode % 256, 0, 0]
+  | .checkHasType tyNode valNode => [8, tyNode % 256, valNode % 256, 0]
 
 /-- Encode an arena program into a flat byte list (0 axioms). -/
 def encodeArenaProgram : List ArenaInstr → List Nat
@@ -471,6 +473,17 @@ def stepArena (st : ExprArenaState) (op a b c : Nat) : ExprArenaState :=
           { st with consts := natPush st.consts a }
         else
           { st with err := true, done := true }
+    | 8 =>
+      if a >= st.nodes.length || b >= st.nodes.length then
+        { st with err := true, done := true }
+      else
+        let tyN := arenaGet st.nodes a
+        let valN := arenaGet st.nodes b
+        if tyN.valid && valN.valid && tyN.scope == 0 && valN.scope == 0 &&
+           tyN.tyKind == 0 && domMatchesType st.nodes a valN then
+          st
+        else
+          { st with err := true, done := true }
     | _ => { st with err := true, done := true }
 
 /-- Run a 4-byte aligned arena bytecode stream from `st` (0 axioms, explicit single-level matches). -/
@@ -719,6 +732,31 @@ def progArenaDepApp : List ArenaInstr :=
   , .allocNode 0 0 0
   , .allocNode 3 3 4
   , .checkType 5 0 0
+  , .halt
+  ]
+
+/-- Positive test: `checkHasType` verifies `(λ (p : Prop) => p) : (Prop -> Prop)`. -/
+def progArenaCheckHasType : List ArenaInstr :=
+  [ .allocNode 0 0 0
+  , .allocNode 5 0 0
+  , .pushCtx 0
+  , .allocNode 1 0 0
+  , .popCtx
+  , .allocNode 4 0 2
+  , .checkHasType 1 3
+  , .halt
+  ]
+
+/-- Negative test: `checkHasType` rejects `(λ (p : Prop) => Type 0) : (Prop -> Prop)`. -/
+def progArenaRejectCheckHasType : List ArenaInstr :=
+  [ .allocNode 0 0 0
+  , .allocNode 0 1 0
+  , .allocNode 5 0 0
+  , .pushCtx 0
+  , .allocNode 0 1 0
+  , .popCtx
+  , .allocNode 4 0 3
+  , .checkHasType 2 4
   , .halt
   ]
 
