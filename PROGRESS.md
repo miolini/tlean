@@ -1036,3 +1036,14 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `opt -passes=verify`, and `clang -O2 -Werror` compiled `build/tlean` cleanly.
   - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-7d) exited `0`; `./build/tlean --self-host . generated/stage2/tlean_kernel.mlir` produced bit-for-bit identical SHA-256 (`8534800cc6e0c7055ac01b7012ca2ed1076e1c133befac670c571737b429c731`) matching Stage 1 `generated/tlean_kernel.mlir`.
 - **Commit scope**: `Task 85: implement native --self-host and --run with Stage 1 == Stage 2 MLIR parity`.
+
+## 2026-12-17 - Task 86: Stage 1 == Stage 2 == Stage 3 Bootstrap & Anti-Quine Gate 8
+
+- **What changed**:
+  - Added `stage2` build target to `Makefile` compiling `generated/stage2/tlean_kernel.mlir` to `build/tlean_stage2` via LLVM 23.
+  - Added **Gate 8** to `tests/run_diff_tests.sh` (automatically exercised by `make verify` and `.github/workflows/ci.yml`): strips `lean`/`lake`/`elan` from `PATH`, verifies `Stage 1 == Stage 2 == Stage 3` MLIR SHA-256 bit-for-bit parity, runs a live source-mutation anti-quine check proving Stage 2 re-parses and hashes modified specs (`Spec-SHA256` updates for mutated `Level.lean`), and tests `build/tlean_stage2` on `--self-test`, `--audit-project`, `--run`, and positive/negative `.lean` kernel checks.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (315 Kernel, 306 Frontend, 222 Metatheory, 690 Codegen lowering 0 axioms, 77 Codegen stdlib-boundary allowlist only, 0 unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: All 7 TLA+ specs (`KernelEnvLifecycle` 4864 distinct, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34) + 7 mutants passed.
+  - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`.
+- **Commit scope**: `Task 86: add make stage2 and Gate 8 Stage 1==2==3 bootstrap & anti-quine verification`.

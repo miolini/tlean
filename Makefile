@@ -6,7 +6,7 @@ endif
 IRONTLA ?= irontla
 PREFIX ?= /usr/local
 
-.PHONY: all build verify test audit install clean
+.PHONY: all build stage2 verify test audit install clean
 
 all: build
 
@@ -21,6 +21,17 @@ build:
 	"$(LLVM_BIN)/opt" -passes=verify generated/tlean_kernel.ll -o /dev/null
 	mkdir -p build
 	"$(LLVM_BIN)/clang" -O2 -Wno-override-module -Werror generated/tlean_kernel.ll -o build/tlean
+
+stage2: build
+	mkdir -p generated/stage2
+	./build/tlean --self-host . generated/stage2/tlean_kernel.mlir
+	"$(LLVM_BIN)/mlir-opt" --verify-diagnostics generated/stage2/tlean_kernel.mlir \
+	  --convert-scf-to-cf --convert-cf-to-llvm --convert-arith-to-llvm \
+	  --finalize-memref-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts \
+	  -o generated/stage2/tlean_kernel.llvm.mlir
+	"$(LLVM_BIN)/mlir-translate" --mlir-to-llvmir generated/stage2/tlean_kernel.llvm.mlir -o generated/stage2/tlean_kernel.ll
+	"$(LLVM_BIN)/opt" -passes=verify generated/stage2/tlean_kernel.ll -o /dev/null
+	"$(LLVM_BIN)/clang" -O2 -Wno-override-module -Werror generated/stage2/tlean_kernel.ll -o build/tlean_stage2
 
 verify:
 	LLVM_BIN="$(LLVM_BIN)" IRONTLA="$(IRONTLA)" bash tests/run_diff_tests.sh

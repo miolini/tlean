@@ -484,4 +484,68 @@ rm -rf "$TMP_AUD"
 trap - EXIT
 echo "[OK] Native ./build/tlean --audit-project passed clean specs and rejected sorry, unsafe, partial, em-dash, host-path, and import-cycle mutants."
 
+echo "=== Gate 8: Self-hosted Stage 1 == Stage 2 == Stage 3 bootstrap & anti-quine check ==="
+CLEAN_PATH=""
+IFS=':' read -ra _PDIRS <<< "$PATH"
+for _d in "${_PDIRS[@]}"; do
+  [ -z "$_d" ] && continue
+  case "$_d" in
+    *elan*) continue ;;
+  esac
+  if [ -x "$_d/lean" ] || [ -x "$_d/lake" ]; then
+    continue
+  fi
+  CLEAN_PATH="${CLEAN_PATH:+$CLEAN_PATH:}$_d"
+done
+if env PATH="$CLEAN_PATH" command -v lean >/dev/null 2>&1 || env PATH="$CLEAN_PATH" command -v lake >/dev/null 2>&1; then
+  echo "[FAIL] CLEAN_PATH still exposes lean or lake"
+  exit 1
+fi
+mkdir -p generated/stage2 generated/stage3
+run_expect_rc 0 env PATH="$CLEAN_PATH" ./build/tlean --self-host . generated/stage2/tlean_kernel.mlir
+cmp -s generated/tlean_kernel.mlir generated/stage2/tlean_kernel.mlir || {
+  echo "[FAIL] Stage 2 MLIR differs from Stage 1 MLIR"
+  exit 1
+}
+"$LLVM_BIN/mlir-opt" --verify-diagnostics generated/stage2/tlean_kernel.mlir \
+  --convert-scf-to-cf --convert-cf-to-llvm --convert-arith-to-llvm \
+  --finalize-memref-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts \
+  -o generated/stage2/tlean_kernel.llvm.mlir
+"$LLVM_BIN/mlir-translate" --mlir-to-llvmir generated/stage2/tlean_kernel.llvm.mlir -o generated/stage2/tlean_kernel.ll
+"$LLVM_BIN/opt" -passes=verify generated/stage2/tlean_kernel.ll -o /dev/null
+"$LLVM_BIN/clang" -O2 -Wno-override-module -Werror generated/stage2/tlean_kernel.ll -o build/tlean_stage2
+run_expect_rc 0 env PATH="$CLEAN_PATH" ./build/tlean_stage2 --self-host . generated/stage3/tlean_kernel.mlir
+cmp -s generated/tlean_kernel.mlir generated/stage3/tlean_kernel.mlir || {
+  echo "[FAIL] Stage 3 MLIR differs from Stage 1 MLIR"
+  exit 1
+}
+TMP_AQ=$(mktemp -d)
+cp -R specs "$TMP_AQ/"
+printf '\n-- antiquine_probe\n' >> "$TMP_AQ/specs/lean/Titanium/Kernel/Level.lean"
+NEW_LVL_SHA=$(shasum -a 256 "$TMP_AQ/specs/lean/Titanium/Kernel/Level.lean" | awk '{print $1}')
+run_expect_rc 0 env PATH="$CLEAN_PATH" ./build/tlean_stage2 --self-host "$TMP_AQ" "$TMP_AQ/out.mlir"
+grep -q "Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean $NEW_LVL_SHA" "$TMP_AQ/out.mlir" || {
+  echo "[FAIL] Anti-quine check failed: mutated Level.lean SHA-256 not reflected in emitted MLIR"
+  rm -rf "$TMP_AQ"
+  exit 1
+}
+if cmp -s generated/stage2/tlean_kernel.mlir "$TMP_AQ/out.mlir"; then
+  echo "[FAIL] Anti-quine check failed: mutated source produced identical MLIR"
+  rm -rf "$TMP_AQ"
+  exit 1
+fi
+rm -rf "$TMP_AQ"
+run_expect_rc 0 bash -c './build/tlean_stage2 --self-test | grep -q "\[tlean\] kernel self-test: OK"'
+run_expect_rc 0 bash -c './build/tlean_stage2 --audit-project specs/lean | grep -q "\[tlean\] project audit: OK"'
+TMP_RUN=$(mktemp /tmp/tlean_stage2_run_XXXXXX.lean)
+cat << 'EOF' > "$TMP_RUN"
+def add1 (x : Nat) : Nat := x + 1
+#eval add1 41
+EOF
+run_expect_rc 0 bash -c "[ \"\$(./build/tlean_stage2 --run \"$TMP_RUN\")\" = \"42\" ]"
+rm -f "$TMP_RUN"
+run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/kernel_typecheck.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/ill_typed_app.lean >/dev/null'
+echo "[OK] Stage 1 == Stage 2 == Stage 3 bit-for-bit parity (no lean/lake in PATH), anti-quine mutation check, and Stage 2 execution tests passed."
+
 echo "=== ALL SDD GATES PASSED ==="
