@@ -257,6 +257,8 @@ run_expect_rc 0 ./build/tlean --check-export tests/export/valid_univ_def.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_const_app.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_prop_id.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_zeta_let.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_lean4_bi_ni.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_dep_pi_app.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ill_typed_def.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_unbound_const.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_def_oob.export
@@ -266,8 +268,11 @@ run_expect_rc 1 ./build/tlean --check-export tests/export/reject_garbage_char.ex
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_num_overflow.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ill_typed_lam.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_dangling_bvar.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ec_univ_args.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_bad_tag_pos.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ver_extra_tok.export
 run_expect_rc 2 ./build/tlean --check-export tests/export/nonexistent.export
-echo "[OK] ./build/tlean --check-export <file> matched Lean 4 Export checker (4 valid, 9 adversarial negative, missing=2)."
+echo "[OK] ./build/tlean --check-export <file> matched Lean 4 Export checker (6 valid, 12 adversarial negative, missing=2)."
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"

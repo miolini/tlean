@@ -646,3 +646,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded in `1m21s` (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 153 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `fix(frontend,codegen): zero-init all 12 export buffers, enforce tag_pos/EC arity, and add #NI/#B*`
+
+
+## 2026-12-17 - Task 59: Add `#NI`/`#B*` Fixtures, Spec-vs-Native Export Parity, Docs, & Full SDD Gate Run
+- **Changes**:
+  - Created 5 new `tests/export/*.export` fixtures: 2 positive (`valid_lean4_bi_ni.export`, `valid_dep_pi_app.export`) and 3 adversarial negative (`reject_ec_univ_args.export`, `reject_bad_tag_pos.export`, `reject_ver_extra_tok.export`).
+  - Added `verifyExportFixture` in `specs/lean/Titanium/Codegen/Main.lean` to cross-check `Titanium.Frontend.Export.checkExportChars` against all 16 unbounded semantic `.export` fixtures during Gate 4.
+  - Updated `tests/run_diff_tests.sh` Gate 7 (`6` valid `0`, `12` adversarial negative `1`, missing=`2`), `docs/TRACEABILITY.md`, and `docs/LESSONS_LEARNED.md` (lesson 13).
+  - Appended Task 59 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 153 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`), `ExprArenaSafety` (`22522` distinct, `41847` generated, depth `10`), `ExportCheckerSafety` (`130` distinct, `315` generated, depth `6`) + 5 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 in `33s` (`Deterministic MLIR SHA-256: 5792e76265a06dff47be6bd1293ee1f278e98425926c50c3c21955f43fbdff7d`, `13/13` `Spec-SHA256` headers verified, `16/16` Lean-spec `Export.checkExportChars` parity checks passed, `18/18` `.tebc`, `3` `Frontend.Export -> TEBC`, `6/6` `.tkbc`, `6` valid + `12` negative `.export` fixtures + missing=`2`, Official Lean `4.37.0-rc2` 3 positive / 4 negative tests).
+- **Commit**: `feat(tests): add #NI/#B* export fixtures, Lean-spec parity check, and Phase 6d docs`

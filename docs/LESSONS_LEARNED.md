@@ -72,3 +72,10 @@
      - Added `ExportCheckerSafety.tla` (`ConstTypesValidAndClosed`, `ConstTypeSlotImmutable`) + `_Mutant.tla` to IronTLA Gate 3.
      - Added deterministic zero-initialization loop (`exinit`) for `u_def`/`e_def`/`c_def` in `lowerExportFileChecker`, clamped all table writes to `rt0`/`256`, and split `CodegenSoundness.lean` into `CodegenSoundness`, `CodegenArenaSoundness`, and `CodegenExportSoundness` so single-step `rfl` proofs run fast in parallel.
      - Added adversarial `.export` fixtures (`reject_def_oob`, `reject_overwrite_expr`, `reject_dot_bypass`, `reject_garbage_char`, `reject_num_overflow`, `reject_ill_typed_lam`, `reject_dangling_bvar`) and `checkHasType` (`op = 8`) `.tebc` fixtures to `tests/run_diff_tests.sh`.
+
+13. **Phase 6d (Full 12-Buffer Zero-Init, Spec-vs-Native Export Parity, & `RegTrie` Evaluator Speedup)**:
+    - *Root Cause*: Branchless speculative loads in `lowerExportStepOpsWith` read all 12 stack `memref<257xi64>` buffers before `*_def == 1` gating, exposing 9 buffers (`tok`, `u_val`, `e_*`, `c_ty`) to LLVM `undef`/`poison` under `-O2`; meanwhile `#EC` silently dropped trailing universe args (`nt_ge2`), `ver_ok` allowed extra tokens on line 0, and `tag_pos` was unchecked. Additionally, linear `List (Reg × Int)` lookup in `evalOpsStatefulWith` slowed `CodegenArenaSoundness` rebuilds to ~2m49s.
+    - *Mechanized Prevention*:
+      - Extended `exinit` in `lowerExportFileChecker` to zero-initialize all 12 stack buffers, enforced `nt_eq2` on `#EC`, `nt_eq1` on `ver_ok`, `tag_pos` on all tags, and `any_allow_hash`-gated tag capture.
+      - Added `verifyExportFixture` in `Main.lean` to cross-check `Export.checkExportChars` on all 16 unbounded semantic `tests/export/*.export` files during Gate 4, ensuring continuous Lean-spec vs native `--check-export` parity.
+      - Replaced linear register association lists in `evalOpsStatefulWith`/`evalWhileLoopWith` with a 64-bucket `RegTrie` and in-place `memSet`, halving full `lake build` time (`2m49s` -> `1m21s`).

@@ -19,6 +19,15 @@ private def writeArenaFile (path : System.FilePath)
     throw <| IO.userError s!"[tlean-emit] FATAL: ExprArena self-check failed for {path} (got {actualRc}, expected {expectedRc})"
   IO.FS.writeBinFile path (ByteArray.mk (bytes.map (fun n => n.toUInt8)).toArray)
 
+private def verifyExportFixture (path : System.FilePath) (expectedRc : Nat) : IO Unit := do
+  let txt ← IO.FS.readFile path
+  let actualRc :=
+    match Titanium.Frontend.Export.checkExportChars 20 txt.toList with
+    | .ok _ => 0
+    | .error _ => 1
+  if actualRc != expectedRc then
+    throw <| IO.userError s!"[tlean-emit] FATAL: Export.checkExportChars mismatch for {path} (got {actualRc}, expected {expectedRc})"
+
 /-- Stage-0 deterministic MLIR emitter entrypoint (run from repository root). -/
 def main (_args : List String) : IO UInt32 := do
   let emptyHash := Titanium.Codegen.sha256Hex ""
@@ -84,5 +93,21 @@ def main (_args : List String) : IO UInt32 := do
     throw <| IO.userError "[tlean-emit] FATAL: failed to compile exportRejectIllTypedDef to TEBC"
   | some expProg =>
     writeArenaFile "generated/tests/export_reject_ill_typed_def.tebc" expProg 1
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  verifyExportFixture "tests/export/valid_univ_def.export" 0
+  verifyExportFixture "tests/export/valid_const_app.export" 0
+  verifyExportFixture "tests/export/valid_prop_id.export" 0
+  verifyExportFixture "tests/export/valid_zeta_let.export" 0
+  verifyExportFixture "tests/export/valid_lean4_bi_ni.export" 0
+  verifyExportFixture "tests/export/valid_dep_pi_app.export" 0
+  verifyExportFixture "tests/export/reject_ill_typed_def.export" 1
+  verifyExportFixture "tests/export/reject_unbound_const.export" 1
+  verifyExportFixture "tests/export/reject_overwrite_expr.export" 1
+  verifyExportFixture "tests/export/reject_dot_bypass.export" 1
+  verifyExportFixture "tests/export/reject_garbage_char.export" 1
+  verifyExportFixture "tests/export/reject_ill_typed_lam.export" 1
+  verifyExportFixture "tests/export/reject_dangling_bvar.export" 1
+  verifyExportFixture "tests/export/reject_ec_univ_args.export" 1
+  verifyExportFixture "tests/export/reject_bad_tag_pos.export" 1
+  verifyExportFixture "tests/export/reject_ver_extra_tok.export" 1
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 16 .export parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0
