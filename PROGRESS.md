@@ -633,3 +633,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded in `1m25s` (down from `2m49s`, 68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 146 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `perf(codegen): add 64-bucket RegTrie and in-place memSet to MLIR stateful evaluator`
+
+
+## 2026-12-17 - Task 58: Close Export Checker Findings & Add `#NI` / `#BD`/`#BI`/`#BS`/`#BC` Support
+- **Changes**:
+  - Updated `specs/lean/Titanium/Frontend/Export.lean` (0 axioms): added `isValidBinderInfo` (`#BD`/`#BI`/`#BS`/`#BC` and `0..3`), `#NI` validation, binder-info validation on `#EL`/`#EP`, and fail-closed `#EC` arity (`tNid :: []`, rejecting universe-polymorphic `#EC`).
+  - Updated `specs/lean/Titanium/Codegen/Lower.lean`:
+    - Zero-initialized all 12 stack `memref<257xi64>` buffers (`tok`, `u_val`, `u_def`, `e_tag`, `e_a`, `e_b`, `e_tt`, `e_tc`, `e_ta`, `e_def`, `c_ty`, `c_def`) in `exinit`.
+    - Enforced `nt_eq1` on `ver_ok`, `tag_pos` (`0` for `#AX`/`#DEF`, `1` for `#NS`/`#NI`/`#U*`/`#E*`), `any_allow_hash`-gated tag capture, `nt_eq2` on `#EC`, and added `#NI` plus `#BD`/`#BI`/`#BS`/`#BC` binder-info lexing.
+  - Added 3 proofs in `ExportSoundness.lean` and 4 proofs in `CodegenExportSoundness.lean` (`rejectEcUnivArgs`, `rejectBadTagPos`, `rejectVerExtraTok`, `acceptBinderInfoBD`).
+  - Appended Task 58 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded in `1m21s` (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 153 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `fix(frontend,codegen): zero-init all 12 export buffers, enforce tag_pos/EC arity, and add #NI/#B*`

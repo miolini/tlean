@@ -84,6 +84,15 @@ private def hasDeclName (ds : List Decl) (nid : Nat) : Bool :=
   | [] => false
   | d :: rest => if d.name == nid then true else hasDeclName rest nid
 
+private def isValidBinderInfo (tok : List Char) : Bool :=
+  if tokEq tok ['#', 'B', 'D'] || tokEq tok ['#', 'B', 'I'] ||
+     tokEq tok ['#', 'B', 'S'] || tokEq tok ['#', 'B', 'C'] then
+    true
+  else
+    match parseCharsNat tok with
+    | none => false
+    | some n => n <= 3
+
 private def natLookup {α : Type} : List (Nat × α) → Nat → Option α
   | [], _ => none
   | (k, v) :: rest, key => if k == key then some v else natLookup rest key
@@ -204,6 +213,19 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
         | tag :: args =>
           if tokEq tag ['#', 'N', 'S'] then
             .ok st
+          else if tokEq tag ['#', 'N', 'I'] then
+            match args with
+            | tPar :: r2 =>
+              match r2 with
+              | tIdx :: r3 =>
+                match r3 with
+                | [] =>
+                  match parseTwoNats tPar tIdx with
+                  | some _ => .ok st
+                  | none => .error "export: invalid integer in #NI"
+                | _ :: _ => .error "export: malformed #NI line"
+              | [] => .error "export: malformed #NI line"
+            | [] => .error "export: malformed #NI line"
           else if tokEq tag ['#', 'U', 'S'] then
             if objId == 0 then
               .error "export: cannot overwrite level 0"
@@ -296,10 +318,13 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
                 | [] => .error "export: malformed #EV line"
               else if tokEq tag ['#', 'E', 'C'] then
                 match args with
-                | tNid :: _ =>
-                  match parseCharsNat tNid with
-                  | some nid => .ok { st with exprs := (objId, .const nid []) :: st.exprs }
-                  | none => .error "export: invalid const id in #EC"
+                | tNid :: r2 =>
+                  match r2 with
+                  | [] =>
+                    match parseCharsNat tNid with
+                    | some nid => .ok { st with exprs := (objId, .const nid []) :: st.exprs }
+                    | none => .error "export: invalid const id in #EC"
+                  | _ :: _ => .error "export: universe-polymorphic #EC not yet supported"
                 | [] => .error "export: malformed #EC line"
               else if tokEq tag ['#', 'E', 'A'] then
                 match args with
@@ -319,30 +344,36 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
                 | [] => .error "export: malformed #EA line"
               else if tokEq tag ['#', 'E', 'L'] then
                 match args with
-                | _bi :: r2 =>
-                  match r2 with
-                  | _nid :: r3 =>
-                    match r3 with
-                    | tDom :: r4 =>
-                      match r4 with
-                      | tBody :: r5 =>
-                        match r5 with
-                        | [] =>
-                          match parseTwoNats tDom tBody with
-                          | some (domId, bodyId) =>
-                            match lookupTwo st.exprs domId bodyId with
-                            | some (domE, bodyE) => .ok { st with exprs := (objId, .lam domE bodyE) :: st.exprs }
-                            | none => .error "export: unknown expr id in #EL"
-                          | none => .error "export: invalid expr id in #EL"
-                        | _ :: _ => .error "export: malformed #EL line"
+                | bi :: r2 =>
+                  if !isValidBinderInfo bi then
+                    .error "export: invalid binder info in #EL"
+                  else
+                    match r2 with
+                    | _nid :: r3 =>
+                      match r3 with
+                      | tDom :: r4 =>
+                        match r4 with
+                        | tBody :: r5 =>
+                          match r5 with
+                          | [] =>
+                            match parseTwoNats tDom tBody with
+                            | some (domId, bodyId) =>
+                              match lookupTwo st.exprs domId bodyId with
+                              | some (domE, bodyE) => .ok { st with exprs := (objId, .lam domE bodyE) :: st.exprs }
+                              | none => .error "export: unknown expr id in #EL"
+                            | none => .error "export: invalid expr id in #EL"
+                          | _ :: _ => .error "export: malformed #EL line"
+                        | [] => .error "export: malformed #EL line"
                       | [] => .error "export: malformed #EL line"
                     | [] => .error "export: malformed #EL line"
-                  | [] => .error "export: malformed #EL line"
                 | [] => .error "export: malformed #EL line"
               else if tokEq tag ['#', 'E', 'P'] then
                 match args with
-                | _bi :: r2 =>
-                  match r2 with
+                | bi :: r2 =>
+                  if !isValidBinderInfo bi then
+                    .error "export: invalid binder info in #EP"
+                  else
+                    match r2 with
                   | _nid :: r3 =>
                     match r3 with
                     | tDom :: r4 =>

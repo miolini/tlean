@@ -73,4 +73,17 @@ theorem parseExportChars_rejectBareIntLine :
     (parseExportChars "0.1.0\n42\n".toList).isOk = false :=
   rfl
 
+theorem checkExportChars_validBiAndNi :
+    (checkExportChars 20
+      "0.1.0\n1 #NS 0 Nat\n2 #NI 1 0\n1 #ES 0\n2 #EP #BD 1 1 1\n3 #EV 0\n4 #EL #BD 1 1 3\n#DEF 2 2 4\n".toList).isOk = true :=
+  rfl
+
+theorem parseExportChars_rejectEcUnivArgs :
+    (parseExportChars "0.1.0\n1 #ES 0\n#AX 1 1\n2 #EC 1 0\n".toList).isOk = false :=
+  rfl
+
+theorem parseExportChars_rejectInvalidBinderInfo :
+    (parseExportChars "0.1.0\n1 #ES 0\n2 #EP foo 1 1 1\n".toList).isOk = false :=
+  rfl
+
 end Titanium.Metatheory
