@@ -24,7 +24,7 @@ private def exportInitRegs (inTag tagCode lineTag curNum hasNum ntok pastL0 badC
   , (Reg.named "err", 0)
   , (Reg.named "done", 0)
   , (Reg.named "c0", 0), (Reg.named "c1", 1), (Reg.named "c2", 2), (Reg.named "c3", 3)
-  , (Reg.named "c4", 4), (Reg.named "c5", 5), (Reg.named "c8", 8), (Reg.named "c9", 9)
+  , (Reg.named "c4", 4), (Reg.named "c5", 5), (Reg.named "c6", 6), (Reg.named "c8", 8), (Reg.named "c9", 9)
   , (Reg.named "c10", 10), (Reg.named "c13", 13), (Reg.named "c32", 32), (Reg.named "c35", 35)
   , (Reg.named "c46", 46), (Reg.named "c48", 48), (Reg.named "c56", 56), (Reg.named "c58", 58)
   , (Reg.named "c64", 64), (Reg.named "c65", 65), (Reg.named "c91", 91)

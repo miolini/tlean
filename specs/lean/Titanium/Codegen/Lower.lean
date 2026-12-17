@@ -1474,13 +1474,14 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .selectI64 (R "rcod") (R "cod_lt") (R "pi_cod") (R "c256")
   , .bufLoad (R "cod_tag") (R "e_tag") (R "rcod") 257 "ex_codtg"
   , .bufLoad (R "cod_a") (R "e_a") (R "rcod") 257 "ex_coda"
-  , .cmpi64 (R "cod_tt") .eq (R "e_tt") (R "rcod")
+  , .bufLoad (R "cod_tt") (R "e_tt") (R "rcod") 257 "ex_codtt"
   , .cmpi64 (R "cod_is_bv0a") .eq (R "cod_tag") (R "c1")
   , .cmpi64 (R "cod_is_bv0b") .eq (R "cod_a") (R "c0")
   , .andi1 (R "cod_is_bv0") (R "cod_is_bv0a") (R "cod_is_bv0b")
+  , .andi1 (R "cod_bv0_ok") (R "cod_is_bv0") (R "e2_tt0")
   , .cmpi64 (R "cod_is0") .eq (R "cod_tag") (R "c0")
   , .cmpi64 (R "cod_closed") .ult (R "cod_tt") (R "c2")
-  , .ori1 (R "cod_ok") (R "cod_is_bv0") (R "cod_closed")
+  , .ori1 (R "cod_ok") (R "cod_bv0_ok") (R "cod_closed")
   , .selectI64 (R "sub_ea_tt") (R "e2_tg0") (R "c0") (R "c1")
   , .selectI64 (R "sub_ea_ta") (R "e2_tg0") (R "e2_a") (R "t2")
   , .selectI64 (R "ea_n_tt") (R "cod_is0") (R "c0") (R "c1")
@@ -1686,6 +1687,7 @@ def lowerExportFileChecker : MLIRFunc :=
           , .constI64 (R "c3") 3
           , .constI64 (R "c4") 4
           , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
           , .constI64 (R "c8") 8
           , .constI64 (R "c9") 9
           , .constI64 (R "c10") 10
@@ -1992,7 +1994,7 @@ def lowerMainCLI : MLIRFunc :=
 /-- Build the complete typed `MLIRModule` with SHA-256 provenance metadata for all specs. -/
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
-     tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec : String) : MLIRModule :=
+     tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -2007,6 +2009,7 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/tla/ParallelTypeChecker.tla {sha256Hex tlaParSpec}"
       , s!"Spec-SHA256: specs/tla/InductiveKernelSafety.tla {sha256Hex tlaIndSpec}"
       , s!"Spec-SHA256: specs/tla/ExprArenaSafety.tla {sha256Hex tlaArenaSpec}"
+      , s!"Spec-SHA256: specs/tla/ExportCheckerSafety.tla {sha256Hex tlaExportSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals :=

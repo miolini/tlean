@@ -596,3 +596,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 146 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `fix(codegen): lower checkHasType, fix #DEF OOB & mutable overwrite, and add #EV/#EL/#EZ checking`
+
+
+## 2026-12-17 - Task 55: Fix MLIR Lowering Bugs & Add IronTLA `ExportCheckerSafety` + Provenance
+- **Changes**:
+  - Fixed `specs/lean/Titanium/Codegen/Lower.lean`: replaced `.cmpi64 (R "cod_tt") .eq (R "e_tt") (R "rcod")` with `.bufLoad (R "cod_tt") (R "e_tt") (R "rcod") 257 "ex_codtt"`, gated `cod_is_bv0` by `e2_tt0` (`cod_bv0_ok`), and added `.constI64 (R "c6") 6` in `lowerExportFileChecker` (and `(Reg.named "c6", 6)` in `CodegenExportSoundness.lean`).
+  - Created `specs/tla/ExportCheckerSafety.{tla,cfg}` (`MaxU = 1, MaxLvl = 2, MaxE = 2, MaxC = 1`, invariants `TypeOK`, `LevelZeroDefined`, `ConstTypesValidAndClosed`, `NoOpenBVarAsConstType`, `ConstTypeSlotImmutable`) and `specs/tla/ExportCheckerSafety_Mutant.{tla,cfg}` (omits `~eDef[id]` guard in `DefineExprBVar`).
+  - Wired `tlaExportSpec` (`specs/tla/ExportCheckerSafety.tla`) into `Spec-SHA256` provenance headers (`13/13`) across `Lower.lean`, `MLIREmitter.lean`, and `Main.lean`.
+  - Appended Task 55 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 146 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `ExportCheckerSafety.cfg`): `315` generated, `130` distinct states (> 1), depth `6`, 0 errors (`31.222 ms` GPU).
+  - Negative mutation (`ExportCheckerSafety_Mutant.cfg`): Caught `ConstTypesValidAndClosed` violation (`100` generated, `18` distinct).
+- **Commit**: `feat(tla): add ExportCheckerSafety + mutant, fix MLIR lowering bugs, and wire 13-spec provenance`
