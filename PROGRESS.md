@@ -1111,3 +1111,17 @@
   - `[MODEL-CHECKED: IronTLA]`: All 8 TLA+ specs (`KernelEnvLifecycle` 4864, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34, `OleanLoaderSafety` 22 distinct states) + 8 mutants passed.
   - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` parity and `unicode_and_syntax.lean` / `bad_unicode_syntax.lean` differential checks on official Lean 4, `build/tlean`, and `build/tlean_stage2`.
 - **Commit scope**: `Task 91: add UTF-8 Unicode math lexer, extended Lean 4 surface syntax, and parametric proj typing`.
+
+
+## 2026-12-17 - Task 92: Implicit `{x}` Arguments, First-Order Unification, `_` Holes, `@f`, and Typeclasses (`class`/`instance`/`[Inst]`)
+
+- **What changed**:
+  - Created `specs/tla/ElaboratorSafety.{tla,cfg}` and `specs/tla/ElaboratorSafety_Mutant.{tla,cfg}` modeling metavariable allocation, occurs-check, unification, backtracking snapshots, and the `NoMVarEscapesToKernel` invariant; wired `ElaboratorSafety.tla` into `Spec-SHA256` provenance across `Main.lean`, `MLIREmitter.lean`, `Lower.lean`, `SelfHostEvalLower.lean`, and `tests/run_diff_tests.sh`.
+  - Extended `specs/lean/Titanium/Frontend/Surface.lean` (constructive `0`-axiom) with `{x}`/`[x]`/`[T]` binder info, `_` holes, `@f` explicit mode, `(e : T)` type ascription, `MVarState`, constructive `exprEqb` + `unifyExpr`, `synthInstance` (local context + global instance backtracking), `elabAppWithImplicits`, `class`/`instance` (`:=` / `where`), and `elabClassFieldProjs`; added `[PROVED: Lean 4]` theorems `surface_accepts_implicits_and_typeclasses`, `surface_rejects_missing_instance`, and `surface_rejects_unification_mismatch` in `specs/lean/Titanium/Metatheory/SurfaceSoundness.lean`.
+  - Lowered all elaborator and typeclass features to MLIR in `specs/lean/Titanium/Codegen/SurfaceLower.lean` and `specs/lean/Titanium/Codegen/SurfaceParseLower.lean` (`@tlean_surf_mvar_{alloc,deref}`, `@tlean_surf_has_mvar`, `@tlean_surf_zonk`, `@tlean_surf_infer_m`, `@tlean_surf_unify`, `@tlean_surf_synth_inst`, `@tlean_surf_resolve_insts`, `@tlean_surf_is_pi_binder`, `@tlean_surf_check_inst`, `class` field projections, `structure`/`class` `.mk` implicit params, and `NoMVarEscapesToKernel` guards before kernel commit).
+  - Added `tests/positive/implicits_and_typeclasses.lean`, `tests/negative/bad_missing_instance.lean`, and `tests/negative/bad_unify_mismatch.lean` and wired them into `tests/run_diff_tests.sh` Gates 7b & 8.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (`315` Kernel 0 axioms, `470` Frontend 0 axioms, `229` Metatheory, `778` Codegen lowering 0 axioms, `77` stdlib-boundary, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `ElaboratorSafety.tla` (`4612` total states, `1747` distinct states, depth `15`; mutant caught `NoMVarEscapesToKernel`; `irontla 0.20.1`) + all 8 prior TLA+ specs and mutants passed.
+  - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity and differential tests on official Lean 4 (`4.37.0-rc2`), `build/tlean`, and `build/tlean_stage2`.
+- **Commit scope**: `Task 92: add implicit {x} arguments, MVar unification, _/@, and typeclass resolution`.

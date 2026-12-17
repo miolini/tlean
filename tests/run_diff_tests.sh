@@ -130,6 +130,10 @@ check_tla_spec \
   specs/tla/SelfHostSafety.cfg specs/tla/SelfHostSafety.tla \
   specs/tla/SelfHostSafety_Mutant.cfg specs/tla/SelfHostSafety_Mutant.tla
 
+check_tla_spec \
+  specs/tla/ElaboratorSafety.cfg specs/tla/ElaboratorSafety.tla \
+  specs/tla/ElaboratorSafety_Mutant.cfg specs/tla/ElaboratorSafety_Mutant.tla
+
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
 H1="$(shasum -a 256 generated/tlean_kernel.mlir | awk '{print $1}')"
@@ -438,6 +442,7 @@ run_expect_rc 0 ./build/tlean tests/positive/inductive_and_prop_irrel.lean
 run_expect_rc 0 ./build/tlean tests/positive/level_and_env.lean
 run_expect_rc 0 ./build/tlean tests/positive/surface_parity.lean
 run_expect_rc 0 ./build/tlean tests/positive/unicode_and_syntax.lean
+run_expect_rc 0 ./build/tlean tests/positive/implicits_and_typeclasses.lean
 run_expect_rc 0 ./build/tlean -q -DwarningAsError=true tests/positive/kernel_typecheck.lean
 run_expect_rc 0 bash -c './build/tlean --stdin < tests/positive/level_and_env.lean'
 run_expect_rc 1 bash -c './build/tlean tests/negative/ill_typed_app.lean >/dev/null'
@@ -446,6 +451,8 @@ run_expect_rc 1 bash -c './build/tlean tests/negative/bad_positivity_and_elim.le
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_universe_and_dup.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_tactic_and_if.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unicode_syntax.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_missing_instance.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unify_mismatch.lean >/dev/null'
 run_expect_rc 0 ./build/tlean tests/imports/import_main.lean
 run_expect_rc 0 ./build/tlean -I tests/imports tests/imports/import_main.lean
 run_expect_rc 1 bash -c './build/tlean tests/imports/import_missing.lean >/dev/null'
@@ -571,10 +578,13 @@ rm -f "$TMP_RUN"
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/kernel_typecheck.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/surface_parity.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/unicode_and_syntax.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/implicits_and_typeclasses.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 -I tests/imports tests/imports/import_main.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_tactic_and_if.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_unicode_syntax.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_missing_instance.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_unify_mismatch.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_missing.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_cycle_a.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 --check-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "\[tlean\] olean check: OK"'

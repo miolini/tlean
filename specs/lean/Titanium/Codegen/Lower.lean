@@ -3314,7 +3314,7 @@ def lowerMainCLI : MLIRFunc :=
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec : String) : MLIRModule :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -3334,6 +3334,7 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/tla/NativeKernelSafety.tla {sha256Hex tlaNativeKernelSpec}"
       , s!"Spec-SHA256: specs/tla/SelfHostSafety.tla {sha256Hex tlaSelfHostSpec}"
       , s!"Spec-SHA256: specs/tla/OleanLoaderSafety.tla {sha256Hex tlaOleanSpec}"
+      , s!"Spec-SHA256: specs/tla/ElaboratorSafety.tla {sha256Hex tlaElabSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals :=

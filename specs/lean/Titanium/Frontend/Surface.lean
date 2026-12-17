@@ -37,6 +37,7 @@ inductive Tok where
   | kwImport
   | kwExists | notOp | neOp | iffOp | langle | rangle | minus | star | slash
   | ltOp | gtOp | leOp | geOp | timesOp | atOp | kwIn | kwSetOption
+  | kwClass | kwInstance
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
 
@@ -53,6 +54,7 @@ def tokTag : Tok → Nat
   | .langle => 65 | .rangle => 66 | .minus => 67 | .star => 68 | .slash => 69
   | .ltOp => 70 | .gtOp => 71 | .leOp => 72 | .geOp => 73
   | .timesOp => 74 | .atOp => 75 | .kwIn => 76 | .kwSetOption => 77
+  | .kwClass => 78 | .kwInstance => 79
   | .lparen => 30 | .rparen => 31 | .lbrace => 32 | .rbrace => 33
   | .lbrack => 34 | .rbrack => 35 | .dotBrace => 36
   | .colon => 37 | .colonEq => 38 | .arrow => 39 | .fatArrow => 40
@@ -68,6 +70,7 @@ def tokIdent? : Tok → Option (List Nat)
   | .kwIf | .kwThen | .kwElse | .kwImport
   | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
+  | .kwClass | .kwInstance
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -80,6 +83,7 @@ def tokNat? : Tok → Option Nat
   | .kwIf | .kwThen | .kwElse | .kwImport
   | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
+  | .kwClass | .kwInstance
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -92,6 +96,7 @@ def tokStr? : Tok → Option (List Nat)
   | .kwIf | .kwThen | .kwElse | .kwImport
   | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
+  | .kwClass | .kwInstance
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -219,6 +224,8 @@ def classifyIdent (bs : List Nat) : Tok :=
   else if bytesEq bs [108, 111, 99, 97, 108] then .kwPrivate
   else if bytesEq bs [105, 110] then .kwIn
   else if bytesEq bs [115, 101, 116, 95, 111, 112, 116, 105, 111, 110] then .kwSetOption
+  else if bytesEq bs [99, 108, 97, 115, 115] then .kwClass
+  else if bytesEq bs [105, 110, 115, 116, 97, 110, 99, 101] then .kwInstance
   else .ident bs
 
 def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
@@ -410,6 +417,8 @@ inductive SExpr where
   | ltE : SExpr → SExpr → SExpr
   | leE : SExpr → SExpr → SExpr
   | prodE : SExpr → SExpr → SExpr
+  | hole : SExpr
+  | explicit : SExpr → SExpr
   | tacRfl : SExpr
   | tacExact : SExpr → SExpr
   | tacAssumption : SExpr
@@ -419,16 +428,28 @@ inductive SExpr where
 /-- Surface constructor AST. -/
 structure SCtor where
   name : List Nat
-  binders : List (List (List Nat) × SExpr)
+  binders : List (List (List Nat) × SExpr × Nat)
   retTy : Option SExpr
+
+/-- Surface instance field assignment. -/
+structure SInstField where
+  name : List Nat
+  val : SExpr
+
+/-- Surface instance body (`:= val` or `where f := v ...`). -/
+inductive SInstBody where
+  | term : SExpr → SInstBody
+  | whereFields : List SInstField → SInstBody
 
 /-- Surface declaration AST. -/
 inductive SDecl where
   | universe : List (List Nat) → SDecl
-  | axiomDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr) → SExpr → SDecl
-  | defDecl : Bool → List Nat → List (List Nat) → List (List (List Nat) × SExpr) → Option SExpr → SExpr → SDecl
-  | indDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr) → Option SExpr → List SCtor → SDecl
-  | structDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr) → Option SExpr → List (List Nat × SExpr) → SDecl
+  | axiomDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr × Nat) → SExpr → SDecl
+  | defDecl : Bool → List Nat → List (List Nat) → List (List (List Nat) × SExpr × Nat) → Option SExpr → SExpr → SDecl
+  | indDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr × Nat) → Option SExpr → List SCtor → SDecl
+  | structDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr × Nat) → Option SExpr → List (List Nat × SExpr) → SDecl
+  | classDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr × Nat) → Option SExpr → List (List Nat × SExpr) → SDecl
+  | instDecl : Option (List Nat) → List (List Nat) → List (List (List Nat) × SExpr × Nat) → SExpr → SInstBody → SDecl
   | checkDecl : SExpr → SDecl
   | importDecl : List Nat → SDecl
   | noopDecl : SDecl
@@ -565,7 +586,8 @@ def isBinderStart (ts : List Tok) : Bool :=
   match ts with
   | [] => false
   | t1 :: r1 =>
-    if tokTag t1 == 30 || tokTag t1 == 32 then
+    let k1 := tokTag t1
+    if k1 == 30 || k1 == 32 then
       match r1 with
       | [] => false
       | t2 :: r2 =>
@@ -575,6 +597,10 @@ def isBinderStart (ts : List Tok) : Bool :=
           match r2 with
           | [] => false
           | t3 :: _ => tokTag t3 == 37 || (tokIdent? t3).isSome
+    else if k1 == 34 then
+      match r1 with
+      | [] => false
+      | t2 :: _ => (tokIdent? t2).isSome || tokTag t2 == 30
     else false
 
 def collectIdentNames (fuel : Nat) (acc : List (List Nat)) (ts : List Tok) : Option (List (List Nat) × List Tok) :=
@@ -645,7 +671,7 @@ mutual
               if tokTag ta == 39 then
                 match parseArrowOrPi fuel' rem with
                 | some (body, rem2) =>
-                  some (bs.foldr (fun (nms, ty) acc => .pi nms ty acc) body, rem2)
+                  some (bs.foldr (fun (nms, ty, _) acc => .pi nms ty acc) body, rem2)
                 | none => none
               else parseEqOrLogic fuel' ts
         else
@@ -731,12 +757,12 @@ mutual
             if tokTag tc == 46 then
               match parseArrowOrPi fuel' rem with
               | some (body, rem2) =>
-                some (bs.foldr (fun (nms, ty) acc => .pi nms ty acc) body, rem2)
+                some (bs.foldr (fun (nms, ty, _) acc => .pi nms ty acc) body, rem2)
               | none => none
             else
               match parseForallBody fuel' rem0 with
               | some (body, rem2) =>
-                some (bs.foldr (fun (nms, ty) acc => .pi nms ty acc) body, rem2)
+                some (bs.foldr (fun (nms, ty, _) acc => .pi nms ty acc) body, rem2)
               | none => none
       else
         match ts with
@@ -757,18 +783,19 @@ mutual
                 | some (body, rem2) => some (.pi [nm] (.type none) body, rem2)
                 | none => none
 
-  def parsePiBinderGroup (fuel : Nat) (ts : List Tok) : Option (List (List (List Nat) × SExpr) × List Tok) :=
+  def parsePiBinderGroup (fuel : Nat) (ts : List Tok) : Option (List (List (List Nat) × SExpr × Nat) × List Tok) :=
     match fuel with
     | 0 => none
     | fuel' + 1 =>
       match ts with
       | [] => none
       | t :: rest =>
-        let closeTag := if tokTag t == 30 then 31 else if tokTag t == 32 then 33 else 0
+        let kt := tokTag t
+        let closeTag := if kt == 30 then 31 else if kt == 32 then 33 else if kt == 34 then 35 else 0
+        let bi := if kt == 30 then 0 else if kt == 32 then 1 else 2
         if closeTag == 0 then none
         else
           match collectIdentNames fuel' [] rest with
-          | none => none
           | some (nms, rem) =>
             match parseExpr fuel' rem with
             | none => none
@@ -779,10 +806,26 @@ mutual
                 if tokTag tc == closeTag then
                   if isBinderStart rem3 then
                     match parsePiBinderGroup fuel' rem3 with
-                    | some (more, rem4) => some ((nms, ty) :: more, rem4)
-                    | none => some ([(nms, ty)], rem3)
-                  else some ([(nms, ty)], rem3)
+                    | some (more, rem4) => some ((nms, ty, bi) :: more, rem4)
+                    | none => some ([(nms, ty, bi)], rem3)
+                  else some ([(nms, ty, bi)], rem3)
                 else none
+          | none =>
+            if kt == 34 then
+              match parseExpr fuel' rest with
+              | none => none
+              | some (ty, rem2) =>
+                match rem2 with
+                | [] => none
+                | tc :: rem3 =>
+                  if tokTag tc == 35 then
+                    if isBinderStart rem3 then
+                      match parsePiBinderGroup fuel' rem3 with
+                      | some (more, rem4) => some (([[]], ty, 2) :: more, rem4)
+                      | none => some ([([[]], ty, 2)], rem3)
+                    else some ([([[]], ty, 2)], rem3)
+                  else none
+            else none
 
   def parseFunBody (fuel : Nat) (acc : List (List Nat × Option SExpr)) (ts : List Tok) : Option (SExpr × List Tok) :=
     match fuel with
@@ -996,15 +1039,18 @@ mutual
           | none =>
             match tokIdent? t with
             | some nm =>
-              let (qnm, rem) := parseQualIdent fuel' nm rest
-              match rem with
-              | [] => some (.ident qnm [], [])
-              | td :: r1 =>
-                if tokTag td == 36 then
-                  match parseLevelList fuel' [] r1 with
-                  | some (lvs, r2) => some (.ident qnm lvs, r2)
-                  | none => none
-                else some (.ident qnm [], rem)
+              if bytesEq nm [95] then
+                some (.hole, rest)
+              else
+                let (qnm, rem) := parseQualIdent fuel' nm rest
+                match rem with
+                | [] => some (.ident qnm [], [])
+                | td :: r1 =>
+                  if tokTag td == 36 then
+                    match parseLevelList fuel' [] r1 with
+                    | some (lvs, r2) => some (.ident qnm lvs, r2)
+                    | none => none
+                  else some (.ident qnm [], rem)
             | none =>
               let k := tokTag t
               if k == 20 then some (.prop, rest)
@@ -1052,7 +1098,19 @@ mutual
                     | some (e, rem) =>
                       match rem with
                       | [] => none
-                      | tr :: rem2 => if tokTag tr == 31 then some (e, rem2) else none
+                      | tr :: rem2 =>
+                        if tokTag tr == 31 then some (e, rem2)
+                        else if tokTag tr == 37 then
+                          match parseExpr fuel' rem2 with
+                          | none => none
+                          | some (ty, rem3) =>
+                            match rem3 with
+                            | [] => none
+                            | tr2 :: rem4 =>
+                              if tokTag tr2 == 31 then
+                                some (.app (.lam [([120], some ty)] (.ident [120] [])) e, rem4)
+                              else none
+                        else none
               else if k == 57 then
                 match parseExpr fuel' rest with
                 | none => none
@@ -1080,7 +1138,9 @@ mutual
                 | some (e, r1) => some (.notE e, r1)
                 | none => none
               else if k == 75 then
-                parseAtom fuel' rest
+                match parseAtom fuel' rest with
+                | some (e, r1) => some (.explicit e, r1)
+                | none => none
               else if k == 65 then
                 match parseExpr fuel' rest with
                 | none => none
@@ -1239,6 +1299,25 @@ def parseStructFields (fuel : Nat) (acc : List (List Nat × SExpr)) (ts : List T
           if tokTag t2 == 37 then
             match parseExpr fuel' rest with
             | some (fty, rem) => parseStructFields fuel' ((fnm, fty) :: acc) rem
+            | none => (acc.reverse, ts)
+          else (acc.reverse, ts)
+
+def parseInstFields (fuel : Nat) (acc : List SInstField) (ts : List Tok) : List SInstField × List Tok :=
+  match fuel with
+  | 0 => (acc.reverse, ts)
+  | fuel' + 1 =>
+    match ts with
+    | [] => (acc.reverse, [])
+    | t1 :: r1 =>
+      match tokIdent? t1 with
+      | none => (acc.reverse, ts)
+      | some fnm =>
+        match r1 with
+        | [] => (acc.reverse, ts)
+        | t2 :: rest =>
+          if tokTag t2 == 38 then
+            match parseExpr fuel' rest with
+            | some (fval, rem) => parseInstFields fuel' ({ name := fnm, val := fval } :: acc) rem
             | none => (acc.reverse, ts)
           else (acc.reverse, ts)
 
@@ -1409,7 +1488,7 @@ def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
               | tw :: rem => if tokTag tw == 16 then rem else r3
             let (ctors, r5) := parseCtors fuel [] r4
             some (.indDecl nm us bs tyOpt ctors, r5)
-    else if k == 15 then
+    else if k == 15 || k == 78 then
       match rest with
       | [] => none
       | t1 :: r0 =>
@@ -1439,8 +1518,47 @@ def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
             | tw :: r4 =>
               if tokTag tw == 16 then
                 let (fields, r5) := parseStructFields fuel [] r4
-                some (.structDecl nm us bs tyOpt fields, r5)
+                if k == 78 then some (.classDecl nm us bs tyOpt fields, r5)
+                else some (.structDecl nm us bs tyOpt fields, r5)
               else none
+    else if k == 79 then
+      let (nmOpt, r0) :=
+        match rest with
+        | [] => (none, [])
+        | t1 :: rem1 =>
+          match tokIdent? t1 with
+          | some nm => (some nm, rem1)
+          | none => (none, rest)
+      match parseHeaderUnivs fuel r0 with
+      | none => none
+      | some (us, r1) =>
+        let (bs, r2) :=
+          if isBinderStart r1 then
+            match parsePiBinderGroup fuel r1 with
+            | some (b, rem) => (b, rem)
+            | none => ([], r1)
+          else ([], r1)
+        match r2 with
+        | [] => none
+        | tc :: r3 =>
+          if tokTag tc == 37 then
+            match parseExpr fuel r3 with
+            | none => none
+            | some (ty, r4) =>
+              match r4 with
+              | [] => none
+              | tw :: r5 =>
+                let tk := tokTag tw
+                if tk == 38 then
+                  match parseExpr fuel r5 with
+                  | some (val, r6) => some (.instDecl nmOpt us bs ty (.term val), r6)
+                  | none => none
+                else if tk == 16 then
+                  let (flds, r6) := parseInstFields fuel [] r5
+                  if flds.isEmpty then none
+                  else some (.instDecl nmOpt us bs ty (.whereFields flds), r6)
+                else none
+          else none
     else if k == 25 then
       match parseExpr fuel rest with
       | some (e, rem) => some (.checkDecl e, rem)
@@ -1467,6 +1585,14 @@ structure SymEntry where
   name : List Nat
   cid : Nat
   numUnivs : Nat
+  bInfos : List Nat := []
+
+structure InstEntry where
+  cid : Nat
+  numUnivs : Nat
+  bInfos : List Nat
+  headCid : Nat
+  type : Expr
 
 def bNat : List Nat := [78, 97, 116]
 def bNatZero : List Nat := [78, 97, 116, 46, 122, 101, 114, 111]
@@ -1700,17 +1826,17 @@ def preludeEnv : Env :=
     natZeroName := some cidNatZero, natSuccName := some cidNatSucc }
 
 def preludeSyms : List SymEntry :=
-  [ ⟨bNat, cidNat, 0⟩, ⟨bNatUnicode, cidNat, 0⟩, ⟨bNatZero, cidNatZero, 0⟩, ⟨bNatSucc, cidNatSucc, 0⟩, ⟨bNatAdd, cidNatAdd, 0⟩
-  , ⟨bNatSub, cidNatSub, 0⟩, ⟨bNatMul, cidNatMul, 0⟩, ⟨bNatDiv, cidNatDiv, 0⟩, ⟨bNatLt, cidNatLt, 0⟩, ⟨bNatLe, cidNatLe, 0⟩
-  , ⟨bString, cidString, 0⟩, ⟨bPUnit, cidPUnit, 1⟩, ⟨bPUnitUnit, cidPUnitUnit, 1⟩
-  , ⟨bTrue, cidTrue, 0⟩, ⟨bTrueIntro, cidTrueIntro, 0⟩, ⟨bFalse, cidFalse, 0⟩, ⟨bFalseElim, cidFalseElim, 1⟩
-  , ⟨bOr, cidOr, 0⟩, ⟨bOrInl, cidOrInl, 0⟩, ⟨bOrInr, cidOrInr, 0⟩, ⟨bOrElim, cidOrElim, 0⟩
-  , ⟨bAnd, cidAnd, 0⟩, ⟨bAndIntro, cidAndIntro, 0⟩, ⟨bProd, cidProd, 2⟩, ⟨bProdMk, cidProdMk, 2⟩
-  , ⟨bEq, cidEq, 1⟩, ⟨bEqRefl, cidEqRefl, 1⟩, ⟨bRfl, cidRfl, 1⟩, ⟨bCongrArg, cidCongrArg, 2⟩
-  , ⟨bQuot, cidQuot, 1⟩, ⟨bQuotMk, cidQuotMk, 1⟩, ⟨bQuotLift, cidQuotLift, 2⟩, ⟨bQuotInd, cidQuotInd, 1⟩
-  , ⟨bBool, cidBool, 0⟩, ⟨bBoolFalse, cidBoolFalse, 0⟩, ⟨bFalseShort, cidBoolFalse, 0⟩
-  , ⟨bBoolTrue, cidBoolTrue, 0⟩, ⟨bTrueShort, cidBoolTrue, 0⟩, ⟨bBoolRec, cidBoolRec, 1⟩
-  , ⟨bNot, cidNot, 0⟩, ⟨bIff, cidIff, 0⟩, ⟨bExists, cidExists, 1⟩, ⟨bExistsIntro, cidExistsIntro, 1⟩ ]
+  [ ⟨bNat, cidNat, 0, []⟩, ⟨bNatUnicode, cidNat, 0, []⟩, ⟨bNatZero, cidNatZero, 0, []⟩, ⟨bNatSucc, cidNatSucc, 0, []⟩, ⟨bNatAdd, cidNatAdd, 0, []⟩
+  , ⟨bNatSub, cidNatSub, 0, []⟩, ⟨bNatMul, cidNatMul, 0, []⟩, ⟨bNatDiv, cidNatDiv, 0, []⟩, ⟨bNatLt, cidNatLt, 0, []⟩, ⟨bNatLe, cidNatLe, 0, []⟩
+  , ⟨bString, cidString, 0, []⟩, ⟨bPUnit, cidPUnit, 1, []⟩, ⟨bPUnitUnit, cidPUnitUnit, 1, []⟩
+  , ⟨bTrue, cidTrue, 0, []⟩, ⟨bTrueIntro, cidTrueIntro, 0, []⟩, ⟨bFalse, cidFalse, 0, []⟩, ⟨bFalseElim, cidFalseElim, 1, []⟩
+  , ⟨bOr, cidOr, 0, []⟩, ⟨bOrInl, cidOrInl, 0, []⟩, ⟨bOrInr, cidOrInr, 0, []⟩, ⟨bOrElim, cidOrElim, 0, []⟩
+  , ⟨bAnd, cidAnd, 0, []⟩, ⟨bAndIntro, cidAndIntro, 0, []⟩, ⟨bProd, cidProd, 2, []⟩, ⟨bProdMk, cidProdMk, 2, []⟩
+  , ⟨bEq, cidEq, 1, []⟩, ⟨bEqRefl, cidEqRefl, 1, []⟩, ⟨bRfl, cidRfl, 1, []⟩, ⟨bCongrArg, cidCongrArg, 2, []⟩
+  , ⟨bQuot, cidQuot, 1, []⟩, ⟨bQuotMk, cidQuotMk, 1, []⟩, ⟨bQuotLift, cidQuotLift, 2, []⟩, ⟨bQuotInd, cidQuotInd, 1, []⟩
+  , ⟨bBool, cidBool, 0, []⟩, ⟨bBoolFalse, cidBoolFalse, 0, []⟩, ⟨bFalseShort, cidBoolFalse, 0, []⟩
+  , ⟨bBoolTrue, cidBoolTrue, 0, []⟩, ⟨bTrueShort, cidBoolTrue, 0, []⟩, ⟨bBoolRec, cidBoolRec, 1, []⟩
+  , ⟨bNot, cidNot, 0, []⟩, ⟨bIff, cidIff, 0, []⟩, ⟨bExists, cidExists, 1, []⟩, ⟨bExistsIntro, cidExistsIntro, 1, []⟩ ]
 
 structure ElabSt where
   env : Env
@@ -1718,9 +1844,10 @@ structure ElabSt where
   univs : List (List Nat × Nat)
   nextCid : Nat
   nextUid : Nat
+  insts : List InstEntry := []
 
 def initElabSt : ElabSt :=
-  { env := preludeEnv, syms := preludeSyms, univs := [], nextCid := 100, nextUid := 200 }
+  { env := preludeEnv, syms := preludeSyms, univs := [], nextCid := 100, nextUid := 200, insts := [] }
 
 def lookupSym (nm : List Nat) : List SymEntry → Option SymEntry
   | [] => none
@@ -1858,7 +1985,7 @@ def sIdent? : SExpr → Option (List Nat × List SLevel)
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
   | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
   | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
-  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .hole | .explicit _
   | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _ => none
 
 def sNatLit? : SExpr → Option Nat
@@ -1867,7 +1994,7 @@ def sNatLit? : SExpr → Option Nat
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
   | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
   | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
-  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .hole | .explicit _
   | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _ => none
 
 def sApp? : SExpr → Option (SExpr × SExpr)
@@ -1876,59 +2003,369 @@ def sApp? : SExpr → Option (SExpr × SExpr)
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
   | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
   | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
-  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .hole | .explicit _
   | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _ => none
+
+def sExplicit? : SExpr → Option SExpr
+  | .explicit e => some e
+  | .ident _ _ | .natLit _ | .strLit _ | .prop | .type _ | .sort _ | .app _ _ | .lam _ _
+  | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
+  | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
+  | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .hole
+  | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _ => none
+
+-- Metavariables, unification, zonking, and typeclass synthesis (0 axioms).
+def mvarBase : Nat := 900000
+
+structure MVarEntry where
+  val : Option Expr
+  ty : Expr
+  isInst : Bool
+
+abbrev MVarState := List MVarEntry
+
+def mvarGet : MVarState → Nat → Option MVarEntry
+  | [], _ => none
+  | e :: _rest, 0 => some e
+  | _ :: rest, k + 1 => mvarGet rest k
+
+def mvarSetLoop (idx : Nat) (v : Expr) : MVarState → MVarState
+  | [] => []
+  | e :: rest =>
+    match idx with
+    | 0 => { e with val := some v } :: rest
+    | k + 1 => e :: mvarSetLoop k v rest
+
+def mvarAlloc (mvs : MVarState) (ty : Expr) (isInst : Bool) : Expr × MVarState :=
+  let mid := mvs.length
+  (.const (mvarBase + mid) [], mvs ++ [{ val := none, ty := ty, isInst := isInst }])
+
+def asMVar? : Expr → Option Nat
+  | .const c _ => if c >= mvarBase then some (c - mvarBase) else none
+  | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
+
+def derefMVar (fuel : Nat) (mvs : MVarState) (e : Expr) : Expr :=
+  match fuel with
+  | 0 => e
+  | fuel' + 1 =>
+    match asMVar? e with
+    | none => e
+    | some mid =>
+      match mvarGet mvs mid with
+      | none => e
+      | some entry =>
+        match entry.val with
+        | none => e
+        | some v => derefMVar fuel' mvs v
+
+def hasMVar (fuel : Nat) (mvs : MVarState) (targetMid : Nat) (e : Expr) : Bool :=
+  match fuel with
+  | 0 => false
+  | fuel' + 1 =>
+    match e with
+    | .const c _ =>
+      if c >= mvarBase then
+        let mid := c - mvarBase
+        match mvarGet mvs mid with
+        | none => targetMid == 999999 || mid == targetMid
+        | some entry =>
+          match entry.val with
+          | none => targetMid == 999999 || mid == targetMid
+          | some v => hasMVar fuel' mvs targetMid v
+      else false
+    | .app f a => hasMVar fuel' mvs targetMid f || hasMVar fuel' mvs targetMid a
+    | .lam t b => hasMVar fuel' mvs targetMid t || hasMVar fuel' mvs targetMid b
+    | .forallE t b => hasMVar fuel' mvs targetMid t || hasMVar fuel' mvs targetMid b
+    | .letE t v b => hasMVar fuel' mvs targetMid t || hasMVar fuel' mvs targetMid v || hasMVar fuel' mvs targetMid b
+    | .proj _ _ x => hasMVar fuel' mvs targetMid x
+    | .bvar _ | .sort _ | .lit _ => false
+
+def zonkExpr (fuel : Nat) (mvs : MVarState) (e : Expr) : Expr :=
+  match fuel with
+  | 0 => e
+  | fuel' + 1 =>
+    match e with
+    | .const c _ =>
+      if c >= mvarBase then
+        match mvarGet mvs (c - mvarBase) with
+        | none => e
+        | some entry =>
+          match entry.val with
+          | none => e
+          | some v => zonkExpr fuel' mvs v
+      else e
+    | .app f a => .app (zonkExpr fuel' mvs f) (zonkExpr fuel' mvs a)
+    | .lam t b => .lam (zonkExpr fuel' mvs t) (zonkExpr fuel' mvs b)
+    | .forallE t b => .forallE (zonkExpr fuel' mvs t) (zonkExpr fuel' mvs b)
+    | .letE t v b => .letE (zonkExpr fuel' mvs t) (zonkExpr fuel' mvs v) (zonkExpr fuel' mvs b)
+    | .proj s i x => .proj s i (zonkExpr fuel' mvs x)
+    | .bvar _ | .sort _ | .lit _ => e
+
+def asLam? : Expr → Option (Expr × Expr)
+  | .lam t b => some (t, b)
+  | .bvar _ => none | .sort _ => none | .const _ _ => none | .app _ _ => none
+  | .forallE _ _ => none | .letE _ _ _ => none | .lit _ => none | .proj _ _ _ => none
+
+def asProj? : Expr → Option (Nat × Nat × Expr)
+  | .proj s i x => some (s, i, x)
+  | .bvar _ => none | .sort _ => none | .const _ _ => none | .app _ _ => none
+  | .lam _ _ => none | .forallE _ _ => none | .letE _ _ _ => none | .lit _ => none
+
+def levelEqb : Level → Level → Bool
+  | .zero, .zero => true
+  | .zero, .succ _ | .zero, .max _ _ | .zero, .imax _ _ | .zero, .param _ => false
+  | .succ a, .succ b => levelEqb a b
+  | .succ _, .zero | .succ _, .max _ _ | .succ _, .imax _ _ | .succ _, .param _ => false
+  | .max a1 a2, .max b1 b2 => levelEqb a1 b1 && levelEqb a2 b2
+  | .max _ _, .zero | .max _ _, .succ _ | .max _ _, .imax _ _ | .max _ _, .param _ => false
+  | .imax a1 a2, .imax b1 b2 => levelEqb a1 b1 && levelEqb a2 b2
+  | .imax _ _, .zero | .imax _ _, .succ _ | .imax _ _, .max _ _ | .imax _ _, .param _ => false
+  | .param a, .param b => a == b
+  | .param _, .zero | .param _, .succ _ | .param _, .max _ _ | .param _, .imax _ _ => false
+
+def levelListEqb : List Level → List Level → Bool
+  | [], [] => true
+  | [], _ :: _ => false
+  | _ :: _, [] => false
+  | a :: ar, b :: br => levelEqb a b && levelListEqb ar br
+
+def exprEqb : Expr → Expr → Bool
+  | .bvar i, .bvar j => i == j
+  | .bvar _, .sort _ | .bvar _, .const _ _ | .bvar _, .app _ _ | .bvar _, .lam _ _
+  | .bvar _, .forallE _ _ | .bvar _, .letE _ _ _ | .bvar _, .lit _ | .bvar _, .proj _ _ _ => false
+  | .sort u, .sort v => levelEqb u v
+  | .sort _, .bvar _ | .sort _, .const _ _ | .sort _, .app _ _ | .sort _, .lam _ _
+  | .sort _, .forallE _ _ | .sort _, .letE _ _ _ | .sort _, .lit _ | .sort _, .proj _ _ _ => false
+  | .const c1 us1, .const c2 us2 => c1 == c2 && levelListEqb us1 us2
+  | .const _ _, .bvar _ | .const _ _, .sort _ | .const _ _, .app _ _ | .const _ _, .lam _ _
+  | .const _ _, .forallE _ _ | .const _ _, .letE _ _ _ | .const _ _, .lit _ | .const _ _, .proj _ _ _ => false
+  | .app f1 a1, .app f2 a2 => exprEqb f1 f2 && exprEqb a1 a2
+  | .app _ _, .bvar _ | .app _ _, .sort _ | .app _ _, .const _ _ | .app _ _, .lam _ _
+  | .app _ _, .forallE _ _ | .app _ _, .letE _ _ _ | .app _ _, .lit _ | .app _ _, .proj _ _ _ => false
+  | .lam t1 b1, .lam t2 b2 => exprEqb t1 t2 && exprEqb b1 b2
+  | .lam _ _, .bvar _ | .lam _ _, .sort _ | .lam _ _, .const _ _ | .lam _ _, .app _ _
+  | .lam _ _, .forallE _ _ | .lam _ _, .letE _ _ _ | .lam _ _, .lit _ | .lam _ _, .proj _ _ _ => false
+  | .forallE t1 b1, .forallE t2 b2 => exprEqb t1 t2 && exprEqb b1 b2
+  | .forallE _ _, .bvar _ | .forallE _ _, .sort _ | .forallE _ _, .const _ _ | .forallE _ _, .app _ _
+  | .forallE _ _, .lam _ _ | .forallE _ _, .letE _ _ _ | .forallE _ _, .lit _ | .forallE _ _, .proj _ _ _ => false
+  | .letE t1 v1 b1, .letE t2 v2 b2 => exprEqb t1 t2 && exprEqb v1 v2 && exprEqb b1 b2
+  | .letE _ _ _, .bvar _ | .letE _ _ _, .sort _ | .letE _ _ _, .const _ _ | .letE _ _ _, .app _ _
+  | .letE _ _ _, .lam _ _ | .letE _ _ _, .forallE _ _ | .letE _ _ _, .lit _ | .letE _ _ _, .proj _ _ _ => false
+  | .lit l1, .lit l2 => Literal.eqb l1 l2
+  | .lit _, .bvar _ | .lit _, .sort _ | .lit _, .const _ _ | .lit _, .app _ _
+  | .lit _, .lam _ _ | .lit _, .forallE _ _ | .lit _, .letE _ _ _ | .lit _, .proj _ _ _ => false
+  | .proj s1 i1 e1, .proj s2 i2 e2 => s1 == s2 && i1 == i2 && exprEqb e1 e2
+  | .proj _ _ _, .bvar _ | .proj _ _ _, .sort _ | .proj _ _ _, .const _ _ | .proj _ _ _, .app _ _
+  | .proj _ _ _, .lam _ _ | .proj _ _ _, .forallE _ _ | .proj _ _ _, .letE _ _ _ | .proj _ _ _, .lit _ => false
+
+def unifyExpr (fuel : Nat) (env : Env) (mvs : MVarState) (e1 e2 : Expr) : Option MVarState :=
+  match fuel with
+  | 0 => none
+  | fuel' + 1 =>
+    let d1 := derefMVar 16 mvs e1
+    let d2 := derefMVar 16 mvs e2
+    if exprEqb d1 d2 then some mvs
+    else
+      match asMVar? d1 with
+      | some m1 =>
+        if hasMVar 32 mvs m1 d2 then none
+        else some (mvarSetLoop m1 d2 mvs)
+      | none =>
+        match asMVar? d2 with
+        | some m2 =>
+          if hasMVar 32 mvs m2 d1 then none
+          else some (mvarSetLoop m2 d1 mvs)
+        | none =>
+          let whnfOrDefEq : Option MVarState :=
+            let w1 := whnf 32 env d1
+            let w2 := whnf 32 env d2
+            if !exprEqb w1 d1 || !exprEqb w2 d2 then unifyExpr fuel' env mvs w1 w2
+            else if isDefEq 64 env d1 d2 then some mvs else none
+          match asApp? d1 with
+          | some p1 =>
+            match asApp? d2 with
+            | some p2 =>
+              match unifyExpr fuel' env mvs p1.1 p2.1 with
+              | some mvs1 => unifyExpr fuel' env mvs1 p1.2 p2.2
+              | none => whnfOrDefEq
+            | none => whnfOrDefEq
+          | none =>
+            match asLam? d1 with
+            | some p1 =>
+              match asLam? d2 with
+              | some p2 =>
+                match unifyExpr fuel' env mvs p1.1 p2.1 with
+                | some mvs1 => unifyExpr fuel' env mvs1 p1.2 p2.2
+                | none => none
+              | none => whnfOrDefEq
+            | none =>
+              match asForall? d1 with
+              | some p1 =>
+                match asForall? d2 with
+                | some p2 =>
+                  match unifyExpr fuel' env mvs p1.1 p2.1 with
+                  | some mvs1 => unifyExpr fuel' env mvs1 p1.2 p2.2
+                  | none => none
+                | none => whnfOrDefEq
+              | none =>
+                match asProj? d1 with
+                | some p1 =>
+                  match asProj? d2 with
+                  | some p2 =>
+                    if p1.1 == p2.1 && p1.2.1 == p2.2.1 then unifyExpr fuel' env mvs p1.2.2 p2.2.2 else none
+                  | none => whnfOrDefEq
+                | none => whnfOrDefEq
+
+def headConstId? (env : Env) (e : Expr) : Option Nat :=
+  let (hd, _) := getAppFnArgs (whnf 32 env e)
+  match hd with
+  | .const c _ => some c
+  | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
+
+def synthSearchCtx (env : Env) (mvs : MVarState) (goalTy : Expr) (idx : Nat) : List Expr → Option (Expr × MVarState)
+  | [] => none
+  | ty :: rest =>
+    let tyLifted := Expr.lift (idx + 1) 0 ty
+    match unifyExpr 64 env mvs tyLifted goalTy with
+    | some mvs' => some (.bvar idx, mvs')
+    | none => synthSearchCtx env mvs goalTy (idx + 1) rest
+
+def instApplyBinders (fuel : Nat) (env : Env) (mvs : MVarState) (bis : List Nat)
+    (curTerm curTy : Expr) (pending : List (Expr × Expr)) : Option (Expr × Expr × List (Expr × Expr) × MVarState) :=
+  match fuel with
+  | 0 => some (curTerm, curTy, pending.reverse, mvs)
+  | fuel' + 1 =>
+    match bis with
+    | [] => some (curTerm, curTy, pending.reverse, mvs)
+    | bi :: brest =>
+      match asForall? (whnf 64 env curTy) with
+      | none => none
+      | some (dom, cod) =>
+        let (mv, mvs') := mvarAlloc mvs dom (bi == 2)
+        let pending' := if bi == 2 then (mv, dom) :: pending else pending
+        let nextTy := Expr.instantiate mv 0 cod
+        instApplyBinders fuel' env mvs' brest (.app curTerm mv) nextTy pending'
+
+mutual
+  def synthInstList (fuel : Nat) (st : ElabSt) (ctx : List Expr) (mvs : MVarState) (goalTy : Expr)
+      (goalHead? : Option Nat) (ies : List InstEntry) : Option (Expr × MVarState) :=
+    match fuel with
+    | 0 => none
+    | fuel' + 1 =>
+      match ies with
+      | [] => none
+      | ie :: rest =>
+        let matchesHead := match goalHead? with
+          | none => true
+          | some gh => ie.headCid == gh
+        if !matchesHead then
+          synthInstList fuel' st ctx mvs goalTy goalHead? rest
+        else
+          let instHead : Expr := .const ie.cid (List.replicate ie.numUnivs .zero)
+          match instApplyBinders ie.bInfos.length st.env mvs ie.bInfos instHead ie.type [] with
+          | none => synthInstList fuel' st ctx mvs goalTy goalHead? rest
+          | some (appTerm, resTy, subGoals, mvs1) =>
+            match unifyExpr 64 st.env mvs1 resTy goalTy with
+            | none => synthInstList fuel' st ctx mvs goalTy goalHead? rest
+            | some mvs2 =>
+              match synthSubGoals fuel' st ctx mvs2 subGoals with
+              | some mvs3 => some (zonkExpr 32 mvs3 appTerm, mvs3)
+              | none => synthInstList fuel' st ctx mvs goalTy goalHead? rest
+
+  def synthSubGoals (fuel : Nat) (st : ElabSt) (ctx : List Expr) (mvs : MVarState)
+      (gs : List (Expr × Expr)) : Option MVarState :=
+    match fuel with
+    | 0 => none
+    | fuel' + 1 =>
+      match gs with
+      | [] => some mvs
+      | p :: rest =>
+        let gty := zonkExpr 32 mvs p.2
+        match synthInstance fuel' st ctx mvs gty with
+        | none => none
+        | some (sol, mvs1) =>
+          match unifyExpr 64 st.env mvs1 p.1 sol with
+          | none => none
+          | some mvs2 => synthSubGoals fuel' st ctx mvs2 rest
+
+  def synthInstance (fuel : Nat) (st : ElabSt) (ctx : List Expr) (mvs : MVarState) (goalTy : Expr) :
+      Option (Expr × MVarState) :=
+    match fuel with
+    | 0 => none
+    | fuel' + 1 =>
+      let gty := zonkExpr 32 mvs goalTy
+      match synthSearchCtx st.env mvs gty 0 ctx with
+      | some res => some res
+      | none => synthInstList fuel' st ctx mvs gty (headConstId? st.env gty) st.insts
+end
 
 def addNCons : Nat → Expr → Expr
   | 0, e => e
   | n + 1, e => .app (.const cidNatSucc []) (addNCons n e)
 
-mutual
-def elabPiList (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
-    (ns : List (List Nat)) (ty body : SExpr) (loc : List (List Nat)) (cx : List Expr) : Option Expr :=
+def resolvePendingInstsLoop (idx : Nat) (fuel : Nat) (st : ElabSt) (ctx : List Expr) (mvs : MVarState) : Option MVarState :=
   match fuel with
-  | 0 => none
+  | 0 => some mvs
   | fuel' + 1 =>
-    match ns with
-    | [] => elabExpr fuel' st us loc cx none body
-    | n :: rest => do
-      let kty ← elabExpr fuel' st us loc cx none ty
-      let kbody ← elabPiList fuel' st us rest ty body (n :: loc) (kty :: cx)
-      pure (.forallE kty kbody)
-
-def elabLamList (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
-    (bs : List (List Nat × Option SExpr)) (body : SExpr)
-    (loc : List (List Nat)) (cx : List Expr) (curExp : Option Expr) : Option Expr :=
-  match fuel with
-  | 0 => none
-  | fuel' + 1 =>
-    match bs with
-    | [] => elabExpr fuel' st us loc cx curExp body
-    | p :: rest =>
-      let nm := p.1
-      let tyOpt := p.2
-      let (domTyOpt, nextExp) :=
-        match tyOpt with
-        | some sty =>
-          match elabExpr fuel' st us loc cx none sty with
-          | some t =>
-            let nexp := match curExp with
-              | some ce => (asForall? (whnf 128 st.env ce)).map Prod.snd
-              | none => none
-            (some t, nexp)
-          | none => (none, none)
+    match mvarGet mvs idx with
+    | none => some mvs
+    | some entry =>
+      if entry.isInst then
+        match entry.val with
+        | some _ => resolvePendingInstsLoop (idx + 1) fuel' st ctx mvs
         | none =>
-          match curExp with
-          | some ce =>
-            match asForall? (whnf 128 st.env ce) with
-            | some (dom, cod) => (some dom, some cod)
-            | none => (none, none)
-          | none => (none, none)
-      match domTyOpt with
+          match synthInstance 32 st ctx mvs entry.ty with
+          | none => none
+          | some (sol, mvs1) =>
+            resolvePendingInstsLoop (idx + 1) fuel' st ctx (mvarSetLoop idx sol mvs1)
+      else resolvePendingInstsLoop (idx + 1) fuel' st ctx mvs
+
+def inferExprType (fuel : Nat) (env : Env) (ctx : List Expr) (mvs : MVarState) (e : Expr) : Option Expr :=
+  match fuel with
+  | 0 => none
+  | fuel' + 1 =>
+    let ez := derefMVar 16 mvs e
+    match ez with
+    | .bvar idx =>
+      match listGetOpt ctx idx with
+      | some ty => some (Expr.lift (idx + 1) 0 ty)
       | none => none
-      | some domTy => do
-        let kb ← elabLamList fuel' st us rest body (nm :: loc) (domTy :: cx) nextExp
-        pure (.lam domTy kb)
+    | .sort l => some (.sort (.succ l))
+    | .lit (.natVal _) => some kNat
+    | .lit (.strVal _) => some (.const cidString [])
+    | .const c ls =>
+      if c >= mvarBase then
+        match mvarGet mvs (c - mvarBase) with
+        | some entry => some (zonkExpr 16 mvs entry.ty)
+        | none => none
+      else
+        match inferType 128 env ctx (.const c ls) with
+        | .ok t => some t
+        | .error _ => none
+    | .app f a => do
+      let tf ← inferExprType fuel' env ctx mvs f
+      let (_, cod) ← asForall? (whnf 64 env tf)
+      pure (Expr.instantiate a 0 cod)
+    | .lam t b => do
+      let tb ← inferExprType fuel' env (t :: ctx) mvs b
+      pure (.forallE t tb)
+    | .forallE _ _ | .letE _ _ _ | .proj _ _ _ =>
+      match inferType 128 env ctx (zonkExpr 16 mvs ez) with
+      | .ok t => some t
+      | .error _ => none
+
+def collectSAppSpine (fuel : Nat) (e : SExpr) (acc : List SExpr) : SExpr × List SExpr :=
+  match fuel with
+  | 0 => (e, acc)
+  | fuel' + 1 =>
+    match sApp? e with
+    | some (f, a) => collectSAppSpine fuel' f (a :: acc)
+    | none => (e, acc)
+
+def hasImplicitBi : List Nat → Bool
+  | [] => false
+  | bi :: rest => (bi != 0) || hasImplicitBi rest
 
 def findAssumption (env : Env) (ctx : List Expr) (exp : Expr) (idx : Nat) : List Expr → Option Expr
   | [] => none
@@ -1936,191 +2373,307 @@ def findAssumption (env : Env) (ctx : List Expr) (exp : Expr) (idx : Nat) : List
     if isDefEq 128 env (Expr.lift (idx + 1) 0 ty) exp then some (.bvar idx)
     else findAssumption env ctx exp (idx + 1) rest
 
-def elabExpr (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
-    (locals : List (List Nat)) (ctx : List Expr) (expOpt : Option Expr) (se : SExpr) : Option Expr :=
+mutual
+def elabPiList (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
+    (ns : List (List Nat)) (ty body : SExpr) (loc : List (List Nat)) (cx : List Expr)
+    (mvs : MVarState) : Option (Expr × MVarState) :=
+  match fuel with
+  | 0 => none
+  | fuel' + 1 =>
+    match ns with
+    | [] => elabExprM fuel' st us loc cx none body mvs
+    | n :: rest => do
+      let (kty, mvs1) ← elabExprM fuel' st us loc cx none ty mvs
+      let (kbody, mvs2) ← elabPiList fuel' st us rest ty body (n :: loc) (kty :: cx) mvs1
+      pure (.forallE kty kbody, mvs2)
+
+def elabLamList (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
+    (bs : List (List Nat × Option SExpr)) (body : SExpr)
+    (loc : List (List Nat)) (cx : List Expr) (curExp : Option Expr)
+    (mvs : MVarState) : Option (Expr × MVarState) :=
+  match fuel with
+  | 0 => none
+  | fuel' + 1 =>
+    match bs with
+    | [] => elabExprM fuel' st us loc cx curExp body mvs
+    | p :: rest =>
+      let nm := p.1
+      let tyOpt := p.2
+      let (domTyOpt, nextExp, mvs1) :=
+        match tyOpt with
+        | some sty =>
+          match elabExprM fuel' st us loc cx none sty mvs with
+          | some (t, mvs') =>
+            let nexp := match curExp with
+              | some ce => (asForall? (whnf 128 st.env ce)).map Prod.snd
+              | none => none
+            (some t, nexp, mvs')
+          | none => (none, none, mvs)
+        | none =>
+          match curExp with
+          | some ce =>
+            match asForall? (whnf 128 st.env ce) with
+            | some (dom, cod) => (some dom, some cod, mvs)
+            | none => (none, none, mvs)
+          | none => (none, none, mvs)
+      match domTyOpt with
+      | none => none
+      | some domTy => do
+        let (kb, mvs2) ← elabLamList fuel' st us rest body (nm :: loc) (domTy :: cx) nextExp mvs1
+        pure (.lam domTy kb, mvs2)
+
+def elabAppWithImplicits (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
+    (loc : List (List Nat)) (cx : List Expr)
+    (curTerm curTy : Expr) (bis : List Nat) (args : List SExpr)
+    (mvs : MVarState) : Option (Expr × Expr × MVarState) :=
+  match fuel with
+  | 0 => none
+  | fuel' + 1 =>
+    match bis with
+    | [] =>
+      match args with
+      | [] => some (curTerm, curTy, mvs)
+      | a :: arest => do
+        let (dom, cod) ← asForall? (whnf 64 st.env curTy)
+        let (ka, mvs1) ← elabExprM fuel' st us loc cx (some dom) a mvs
+        let aty ← inferExprType 32 st.env cx mvs1 ka
+        let mvs2 ← unifyExpr 64 st.env mvs1 aty dom
+        elabAppWithImplicits fuel' st us loc cx (.app curTerm ka) (Expr.instantiate ka 0 cod) [] arest mvs2
+    | bi :: brest =>
+      if bi == 1 || bi == 2 then
+        match asForall? (whnf 64 st.env curTy) with
+        | none =>
+          match args with
+          | [] => some (curTerm, curTy, mvs)
+          | _ :: _ => none
+        | some (dom, cod) =>
+          let (mv, mvs1) := mvarAlloc mvs dom (bi == 2)
+          elabAppWithImplicits fuel' st us loc cx (.app curTerm mv) (Expr.instantiate mv 0 cod) brest args mvs1
+      else
+        match args with
+        | [] => some (curTerm, curTy, mvs)
+        | a :: arest => do
+          let (dom, cod) ← asForall? (whnf 64 st.env curTy)
+          let (ka, mvs1) ← elabExprM fuel' st us loc cx (some dom) a mvs
+          let aty ← inferExprType 32 st.env cx mvs1 ka
+          let mvs2 ← unifyExpr 64 st.env mvs1 aty dom
+          elabAppWithImplicits fuel' st us loc cx (.app curTerm ka) (Expr.instantiate ka 0 cod) brest arest mvs2
+
+def elabExprM (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
+    (locals : List (List Nat)) (ctx : List Expr) (expOpt : Option Expr) (se : SExpr)
+    (mvs : MVarState) : Option (Expr × MVarState) :=
   match fuel with
   | 0 => none
   | fuel' + 1 =>
     match se with
-    | .prop => some kProp
-    | .sort sl => (elabLevel us sl).map .sort
-    | .type none => some kType0
-    | .type (some sl) => (elabLevel us sl).map (fun l => .sort (.succ l))
-    | .natLit n => some (.lit (.natVal n))
-    | .strLit s => some (.lit (.strVal s))
+    | .prop => some (kProp, mvs)
+    | .sort sl => (elabLevel us sl).map (fun l => (.sort l, mvs))
+    | .type none => some (kType0, mvs)
+    | .type (some sl) => (elabLevel us sl).map (fun l => (.sort (.succ l), mvs))
+    | .natLit n => some (.lit (.natVal n), mvs)
+    | .strLit s => some (.lit (.strVal s), mvs)
+    | .hole =>
+      let hty := match expOpt with | some t => t | none => kType0
+      some (mvarAlloc mvs hty false)
+    | .explicit inner =>
+      match sIdent? inner with
+      | some (nm, lvs) =>
+        match lookupLocal nm 0 locals with
+        | some idx => some (.bvar idx, mvs)
+        | none =>
+          match lookupSym nm st.syms with
+          | none => none
+          | some sym =>
+            if sym.cid == cidRfl then
+              match expOpt with
+              | some exp => do
+                let (u, α, a, _) ← unwrapEq st.env ctx exp
+                pure (.app (.app (.const cidRfl [u]) α) a, mvs)
+              | none => none
+            else if lvs.isEmpty && sym.numUnivs > 0 then
+              some (.const sym.cid (List.replicate sym.numUnivs .zero), mvs)
+            else do
+              let klvs ← lvs.mapM (elabLevel us)
+              if klvs.length != sym.numUnivs then none else some (.const sym.cid klvs, mvs)
+      | none => elabExprM fuel' st us locals ctx expOpt inner mvs
     | .secAdd n =>
-      some (.lam kNat (addNCons n (.bvar 0)))
+      some (.lam kNat (addNCons n (.bvar 0)), mvs)
     | .ifE c t e => do
-      let kc ← elabExpr fuel' st us locals ctx (some (.const cidBool [])) c
-      let kt ← elabExpr fuel' st us locals ctx expOpt t
-      let ke ← elabExpr fuel' st us locals ctx expOpt e
+      let (kc, mvs1) ← elabExprM fuel' st us locals ctx (some (.const cidBool [])) c mvs
+      let (kt, mvs2) ← elabExprM fuel' st us locals ctx expOpt t mvs1
+      let (ke, mvs3) ← elabExprM fuel' st us locals ctx expOpt e mvs2
       let ty ← match expOpt with
         | some ex => some ex
-        | none => match inferType 128 st.env ctx kt with | .ok tty => some tty | .error _ => none
-      let u ← sortLevelOfType st.env ctx ty
+        | none => inferExprType 32 st.env ctx mvs3 kt
+      let u ← sortLevelOfType st.env ctx (zonkExpr 32 mvs3 ty)
       let mot := Expr.lam (.const cidBool []) (Expr.lift 1 0 ty)
-      pure (.app (.app (.app (.app (.const cidBoolRec [u]) mot) ke) kt) kc)
+      pure (.app (.app (.app (.app (.const cidBoolRec [u]) mot) ke) kt) kc, mvs3)
     | .tacRfl =>
       match expOpt with
       | some exp => do
-        let (u, α, a, _) ← unwrapEq st.env ctx exp
-        pure (.app (.app (.const cidRfl [u]) α) a)
+        let (u, α, a, _) ← unwrapEq st.env ctx (zonkExpr 32 mvs exp)
+        pure (.app (.app (.const cidRfl [u]) α) a, mvs)
       | none => none
     | .tacExact e =>
-      elabExpr fuel' st us locals ctx expOpt e
+      elabExprM fuel' st us locals ctx expOpt e mvs
     | .tacAssumption =>
       match expOpt with
-      | some exp => findAssumption st.env ctx exp 0 ctx
+      | some exp =>
+        match findAssumption st.env ctx (zonkExpr 32 mvs exp) 0 ctx with
+        | some res => some (res, mvs)
+        | none => none
       | none => none
     | .tacIntro nm body =>
       match expOpt with
       | some exp => do
-        let (dom, cod) ← asForall? (whnf 128 st.env exp)
-        let kb ← elabExpr fuel' st us (nm :: locals) (dom :: ctx) (some cod) body
-        pure (.lam dom kb)
+        let (dom, cod) ← asForall? (whnf 128 st.env (zonkExpr 32 mvs exp))
+        let (kb, mvs1) ← elabExprM fuel' st us (nm :: locals) (dom :: ctx) (some cod) body mvs
+        pure (.lam dom kb, mvs1)
       | none => none
     | .tacApply f subOpt =>
       match expOpt with
       | some exp => do
-        let kf ← elabExpr fuel' st us locals ctx none f
-        let fty ← match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
-        if isDefEq 128 st.env fty exp then pure kf
+        let (kf, mvs1) ← elabExprM fuel' st us locals ctx none f mvs
+        let fty ← inferExprType 32 st.env ctx mvs1 kf
+        if isDefEq 128 st.env (zonkExpr 32 mvs1 fty) (zonkExpr 32 mvs1 exp) then pure (kf, mvs1)
         else
           let (dom, _) ← asForall? (whnf 128 st.env fty)
           let sub ← subOpt
-          let ksub ← elabExpr fuel' st us locals ctx (some dom) sub
-          pure (.app kf ksub)
+          let (ksub, mvs2) ← elabExprM fuel' st us locals ctx (some dom) sub mvs1
+          pure (.app kf ksub, mvs2)
       | none => none
     | .addE a b =>
       match sNatLit? b with
       | some k => do
-        let ka ← elabExpr fuel' st us locals ctx (some kNat) a
-        pure (addNCons k ka)
+        let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
+        pure (addNCons k ka, mvs1)
       | none => do
-        let ka ← elabExpr fuel' st us locals ctx (some kNat) a
-        let kb ← elabExpr fuel' st us locals ctx (some kNat) b
-        pure (.app (.app (.const cidNatAdd []) ka) kb)
+        let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+        pure (.app (.app (.const cidNatAdd []) ka) kb, mvs2)
     | .subE a b => do
-      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
-      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
-      pure (.app (.app (.const cidNatSub []) ka) kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+      pure (.app (.app (.const cidNatSub []) ka) kb, mvs2)
     | .mulE a b => do
-      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
-      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
-      pure (.app (.app (.const cidNatMul []) ka) kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+      pure (.app (.app (.const cidNatMul []) ka) kb, mvs2)
     | .divE a b => do
-      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
-      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
-      pure (.app (.app (.const cidNatDiv []) ka) kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+      pure (.app (.app (.const cidNatDiv []) ka) kb, mvs2)
     | .ltE a b => do
-      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
-      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
-      pure (.app (.app (.const cidNatLt []) ka) kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+      pure (.app (.app (.const cidNatLt []) ka) kb, mvs2)
     | .leE a b => do
-      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
-      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
-      pure (.app (.app (.const cidNatLe []) ka) kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+      pure (.app (.app (.const cidNatLe []) ka) kb, mvs2)
     | .notE e => do
-      let ke ← elabExpr fuel' st us locals ctx (some kProp) e
-      pure (.app (.const cidNot []) ke)
+      let (ke, mvs1) ← elabExprM fuel' st us locals ctx (some kProp) e mvs
+      pure (.app (.const cidNot []) ke, mvs1)
     | .neE a b => do
-      let ka ← elabExpr fuel' st us locals ctx none a
-      let ty ← match inferType 128 st.env ctx ka with | .ok t => some t | .error _ => none
-      let kb ← elabExpr fuel' st us locals ctx (some ty) b
-      let sl ← sortLevelOfType st.env ctx ty
-      pure (.app (.const cidNot []) (kEq sl ty ka kb))
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx none a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some ty) b mvs1
+      let sl ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 ty)
+      pure (.app (.const cidNot []) (kEq sl ty ka kb), mvs2)
     | .iffE a b => do
-      let ka ← elabExpr fuel' st us locals ctx (some kProp) a
-      let kb ← elabExpr fuel' st us locals ctx (some kProp) b
-      pure (.app (.app (.const cidIff []) ka) kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kProp) a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kProp) b mvs1
+      pure (.app (.app (.const cidIff []) ka) kb, mvs2)
     | .existsE nm sty body => do
-      let kty ← elabExpr fuel' st us locals ctx none sty
-      let u ← sortLevelOfType st.env ctx kty
-      let kb ← elabExpr fuel' st us (nm :: locals) (kty :: ctx) (some kProp) body
-      pure (.app (.app (.const cidExists [u]) kty) (.lam kty kb))
+      let (kty, mvs1) ← elabExprM fuel' st us locals ctx none sty mvs
+      let u ← sortLevelOfType st.env ctx (zonkExpr 32 mvs1 kty)
+      let (kb, mvs2) ← elabExprM fuel' st us (nm :: locals) (kty :: ctx) (some kProp) body mvs1
+      pure (.app (.app (.const cidExists [u]) kty) (.lam kty kb), mvs2)
     | .prodE a b => do
-      let ka ← elabExpr fuel' st us locals ctx none a
-      let kb ← elabExpr fuel' st us locals ctx none b
-      let su ← sortLevelOfType st.env ctx ka
-      let sv ← sortLevelOfType st.env ctx kb
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx none a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx none b mvs1
+      let su ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 ka)
+      let sv ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 kb)
       let u ← peelSucc? su
       let v ← peelSucc? sv
-      pure (.app (.app (.const cidProd [u, v]) ka) kb)
+      pure (.app (.app (.const cidProd [u, v]) ka) kb, mvs2)
     | .anonCtor a b =>
       match expOpt with
       | some exp =>
-        match unwrapAnd st.env ctx exp with
+        let ez := zonkExpr 32 mvs exp
+        match unwrapAnd st.env ctx ez with
         | some (A, B) => do
-          let ka ← elabExpr fuel' st us locals ctx (some A) a
-          let kb ← elabExpr fuel' st us locals ctx (some B) b
-          pure (.app (.app (.app (.app (.const cidAndIntro []) A) B) ka) kb)
+          let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some A) a mvs
+          let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some B) b mvs1
+          pure (.app (.app (.app (.app (.const cidAndIntro []) A) B) ka) kb, mvs2)
         | none =>
-          match unwrapProd st.env ctx exp with
+          match unwrapProd st.env ctx ez with
           | some (u, v, A, B) => do
-            let ka ← elabExpr fuel' st us locals ctx (some A) a
-            let kb ← elabExpr fuel' st us locals ctx (some B) b
-            pure (.app (.app (.app (.app (.const cidProdMk [u, v]) A) B) ka) kb)
+            let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some A) a mvs
+            let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some B) b mvs1
+            pure (.app (.app (.app (.app (.const cidProdMk [u, v]) A) B) ka) kb, mvs2)
           | none =>
-            match unwrapExists st.env ctx exp with
+            match unwrapExists st.env ctx ez with
             | some (u, α, p) => do
-              let ka ← elabExpr fuel' st us locals ctx (some α) a
-              let kb ← elabExpr fuel' st us locals ctx (some (.app p ka)) b
-              pure (.app (.app (.app (.app (.const cidExistsIntro [u]) α) p) ka) kb)
+              let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some α) a mvs
+              let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some (.app p ka)) b mvs1
+              pure (.app (.app (.app (.app (.const cidExistsIntro [u]) α) p) ka) kb, mvs2)
             | none => none
       | none => do
-        let ka ← elabExpr fuel' st us locals ctx none a
-        let kb ← elabExpr fuel' st us locals ctx none b
-        let A ← match inferType 128 st.env ctx ka with | .ok t => some t | .error _ => none
-        let B ← match inferType 128 st.env ctx kb with | .ok t => some t | .error _ => none
-        let su ← sortLevelOfType st.env ctx A
-        let sv ← sortLevelOfType st.env ctx B
+        let (ka, mvs1) ← elabExprM fuel' st us locals ctx none a mvs
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx none b mvs1
+        let A ← inferExprType 32 st.env ctx mvs2 ka
+        let B ← inferExprType 32 st.env ctx mvs2 kb
+        let su ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 A)
+        let sv ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 B)
         let u ← peelSucc? su
         let v ← peelSucc? sv
-        pure (.app (.app (.app (.app (.const cidProdMk [u, v]) A) B) ka) kb)
+        pure (.app (.app (.app (.app (.const cidProdMk [u, v]) A) B) ka) kb, mvs2)
     | .projE e idx => do
-      let ke ← elabExpr fuel' st us locals ctx none e
-      let ty ← match inferType 128 st.env ctx ke with | .ok t => some t | .error _ => none
-      let (head, _) := getAppFnArgs (whnf 128 st.env ty)
+      let (ke, mvs1) ← elabExprM fuel' st us locals ctx none e mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ke
+      let (head, _) := getAppFnArgs (whnf 128 st.env (zonkExpr 32 mvs1 ty))
       match head with
       | .const sName _ =>
         if idx >= 1 && (st.env.findStruct sName).isSome then
-          pure (.proj sName (idx - 1) ke)
+          pure (.proj sName (idx - 1) ke, mvs1)
         else none
       | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
     | .eq a b => do
-      let ka ← elabExpr fuel' st us locals ctx none a
-      let ty ← match inferType 128 st.env ctx ka with | .ok t => some t | .error _ => none
-      let kb ← elabExpr fuel' st us locals ctx (some ty) b
-      let sl ← sortLevelOfType st.env ctx ty
-      pure (kEq sl ty ka kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx none a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some ty) b mvs1
+      let sl ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 ty)
+      pure (kEq sl ty ka kb, mvs2)
     | .orE a b => do
-      let ka ← elabExpr fuel' st us locals ctx (some kProp) a
-      let kb ← elabExpr fuel' st us locals ctx (some kProp) b
-      pure (kOr ka kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kProp) a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kProp) b mvs1
+      pure (kOr ka kb, mvs2)
     | .andE a b => do
-      let ka ← elabExpr fuel' st us locals ctx (some kProp) a
-      let kb ← elabExpr fuel' st us locals ctx (some kProp) b
-      pure (kAnd ka kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kProp) a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kProp) b mvs1
+      pure (kAnd ka kb, mvs2)
     | .arrow a b => do
-      let ka ← elabExpr fuel' st us locals ctx none a
-      let kb ← elabExpr fuel' st us ([] :: locals) (ka :: ctx) none b
-      pure (.forallE ka kb)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx none a mvs
+      let (kb, mvs2) ← elabExprM fuel' st us ([] :: locals) (ka :: ctx) none b mvs1
+      pure (.forallE ka kb, mvs2)
     | .pi nms ty body =>
-      elabPiList fuel' st us nms ty body locals ctx
+      elabPiList fuel' st us nms ty body locals ctx mvs
     | .letE nm tyOpt val body => do
-      let kty ← match tyOpt with
-        | some t => elabExpr fuel' st us locals ctx none t
-        | none =>
-          let kv ← elabExpr fuel' st us locals ctx none val
-          match inferType 128 st.env ctx kv with | .ok t => some t | .error _ => none
-      let kv ← elabExpr fuel' st us locals ctx (some kty) val
-      let kb ← elabExpr fuel' st us (nm :: locals) (kty :: ctx) expOpt body
-      pure (.letE kty kv kb)
+      let (kty, mvs1) ← match tyOpt with
+        | some t => elabExprM fuel' st us locals ctx none t mvs
+        | none => do
+          let (kv, mvs') ← elabExprM fuel' st us locals ctx none val mvs
+          let t ← inferExprType 32 st.env ctx mvs' kv
+          pure (t, mvs')
+      let (kv, mvs2) ← elabExprM fuel' st us locals ctx (some kty) val mvs1
+      let (kb, mvs3) ← elabExprM fuel' st us (nm :: locals) (kty :: ctx) expOpt body mvs2
+      pure (.letE kty kv kb, mvs3)
     | .lam binders body =>
-      elabLamList fuel' st us binders body locals ctx expOpt
+      elabLamList fuel' st us binders body locals ctx expOpt mvs
     | .ident nm lvs =>
       match lookupLocal nm 0 locals with
-      | some idx => some (.bvar idx)
+      | some idx => some (.bvar idx, mvs)
       | none =>
         match lookupSym nm st.syms with
         | none => none
@@ -2128,162 +2681,237 @@ def elabExpr (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
           if sym.cid == cidRfl then
             match expOpt with
             | some exp => do
-              let (u, α, a, _) ← unwrapEq st.env ctx exp
-              pure (.app (.app (.const cidRfl [u]) α) a)
+              let (u, α, a, _) ← unwrapEq st.env ctx (zonkExpr 32 mvs exp)
+              pure (.app (.app (.const cidRfl [u]) α) a, mvs)
             | none => none
-          else if lvs.isEmpty && sym.numUnivs > 0 then
-            some (.const sym.cid (List.replicate sym.numUnivs .zero))
-          else do
-            let klvs ← lvs.mapM (elabLevel us)
-            if klvs.length != sym.numUnivs then none else some (.const sym.cid klvs)
+          else
+            let hdExpr? : Option Expr :=
+              if lvs.isEmpty && sym.numUnivs > 0 then
+                some (.const sym.cid (List.replicate sym.numUnivs .zero))
+              else
+                match lvs.mapM (elabLevel us) with
+                | none => none
+                | some klvs => if klvs.length != sym.numUnivs then none else some (.const sym.cid klvs)
+            match hdExpr? with
+            | none => none
+            | some hd =>
+              if hasImplicitBi sym.bInfos then do
+                let hdTy ← inferExprType 32 st.env ctx mvs hd
+                let (resTerm, resTy, mvs1) ← elabAppWithImplicits fuel' st us locals ctx hd hdTy sym.bInfos [] mvs
+                match expOpt with
+                | some exp => do
+                  let mvs2 ← unifyExpr 64 st.env mvs1 resTy exp
+                  pure (resTerm, mvs2)
+                | none => pure (resTerm, mvs1)
+              else some (hd, mvs)
     | .app f arg =>
+      let (spHead, spArgs) := collectSAppSpine 64 f [arg]
+      let handledImplicits? : Option (Expr × MVarState) :=
+        match sIdent? spHead with
+        | none => none
+        | some (nm, lvs) =>
+          match lookupLocal nm 0 locals with
+          | some _ => none
+          | none =>
+            match lookupSym nm st.syms with
+            | none => none
+            | some sym =>
+              if !hasImplicitBi sym.bInfos then none
+              else do
+                let hd ←
+                  if lvs.isEmpty && sym.numUnivs > 0 then
+                    some (.const sym.cid (List.replicate sym.numUnivs .zero))
+                  else
+                    let klvs ← lvs.mapM (elabLevel us)
+                    if klvs.length != sym.numUnivs then none else some (.const sym.cid klvs)
+                let hdTy ← inferExprType 32 st.env ctx mvs hd
+                let (resTerm, resTy, mvs1) ← elabAppWithImplicits fuel' st us locals ctx hd hdTy sym.bInfos spArgs mvs
+                match expOpt with
+                | some exp => do
+                  let mvs2 ← unifyExpr 64 st.env mvs1 resTy exp
+                  pure (resTerm, mvs2)
+                | none => pure (resTerm, mvs1)
+      match handledImplicits? with
+      | some res => some res
+      | none =>
       match sIdent? f with
       | some (nm, _) =>
         if bytesEq nm bFalseElim then
           match expOpt with
           | some target => do
-            let u ← sortLevelOfType st.env ctx target
-            let kh ← elabExpr fuel' st us locals ctx (some kFalse) arg
-            pure (.app (.app (.const cidFalseElim [u]) target) kh)
+            let u ← sortLevelOfType st.env ctx (zonkExpr 32 mvs target)
+            let (kh, mvs1) ← elabExprM fuel' st us locals ctx (some kFalse) arg mvs
+            pure (.app (.app (.const cidFalseElim [u]) target) kh, mvs1)
           | none => none
         else if bytesEq nm bOrInl then
           match expOpt with
           | some target => do
-            let (a, b) ← unwrapOr st.env ctx target
-            let kh ← elabExpr fuel' st us locals ctx (some a) arg
-            pure (.app (.app (.app (.const cidOrInl []) a) b) kh)
+            let (a, b) ← unwrapOr st.env ctx (zonkExpr 32 mvs target)
+            let (kh, mvs1) ← elabExprM fuel' st us locals ctx (some a) arg mvs
+            pure (.app (.app (.app (.const cidOrInl []) a) b) kh, mvs1)
           | none => none
         else if bytesEq nm bOrInr then
           match expOpt with
           | some target => do
-            let (a, b) ← unwrapOr st.env ctx target
-            let kh ← elabExpr fuel' st us locals ctx (some b) arg
-            pure (.app (.app (.app (.const cidOrInr []) a) b) kh)
+            let (a, b) ← unwrapOr st.env ctx (zonkExpr 32 mvs target)
+            let (kh, mvs1) ← elabExprM fuel' st us locals ctx (some b) arg mvs
+            pure (.app (.app (.app (.const cidOrInr []) a) b) kh, mvs1)
           | none => none
-        else (elabExpr fuel' st us locals ctx none f >>= fun kf =>
-          let fty? := match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
-          match fty? with
-          | none => none
-          | some fty =>
-            let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
-            (elabExpr fuel' st us locals ctx domOpt arg).map (.app kf))
+        else do
+          let (kf, mvs1) ← elabExprM fuel' st us locals ctx none f mvs
+          let fty ← inferExprType 32 st.env ctx mvs1 kf
+          let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
+          let (ka, mvs2) ← elabExprM fuel' st us locals ctx domOpt arg mvs1
+          match domOpt with
+          | some dom => do
+            let aty ← inferExprType 32 st.env ctx mvs2 ka
+            let mvs3 ← unifyExpr 64 st.env mvs2 aty dom
+            pure (.app kf ka, mvs3)
+          | none => pure (.app kf ka, mvs2)
       | none =>
         match sApp? f with
-        | none => (elabExpr fuel' st us locals ctx none f >>= fun kf =>
-          let fty? := match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
-          match fty? with
-          | none => none
-          | some fty =>
-            let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
-            (elabExpr fuel' st us locals ctx domOpt arg).map (.app kf))
+        | none => do
+          let (kf, mvs1) ← elabExprM fuel' st us locals ctx none f mvs
+          let fty ← inferExprType 32 st.env ctx mvs1 kf
+          let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
+          let (ka, mvs2) ← elabExprM fuel' st us locals ctx domOpt arg mvs1
+          match domOpt with
+          | some dom => do
+            let aty ← inferExprType 32 st.env ctx mvs2 ka
+            let mvs3 ← unifyExpr 64 st.env mvs2 aty dom
+            pure (.app kf ka, mvs3)
+          | none => pure (.app kf ka, mvs2)
         | some (f1, arg1) =>
           match sIdent? f1 with
           | some (nm, _) =>
             if bytesEq nm bCongrArg then do
-              let kf ← elabExpr fuel' st us locals ctx none arg1
-              let fty ← match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
+              let (kf, mvs1) ← elabExprM fuel' st us locals ctx none arg1 mvs
+              let fty ← inferExprType 32 st.env ctx mvs1 kf
               match asForall? (whnf 128 st.env fty) with
               | some (α, β) => do
                 let β' := Expr.instantiate (.bvar 0) 0 β
-                let u ← sortLevelOfType st.env ctx α
-                let v ← sortLevelOfType st.env ctx β'
-                let kh ← elabExpr fuel' st us locals ctx none arg
-                let hty ← match inferType 128 st.env ctx kh with | .ok t => some t | .error _ => none
-                let (_, _, a1, a2) ← unwrapEq st.env ctx hty
-                pure (.app (.app (.app (.app (.app (.app (.const cidCongrArg [u, v]) α) β') a1) a2) kf) kh)
+                let u ← sortLevelOfType st.env ctx (zonkExpr 32 mvs1 α)
+                let v ← sortLevelOfType st.env ctx (zonkExpr 32 mvs1 β')
+                let (kh, mvs2) ← elabExprM fuel' st us locals ctx none arg mvs1
+                let hty ← inferExprType 32 st.env ctx mvs2 kh
+                let (_, _, a1, a2) ← unwrapEq st.env ctx (zonkExpr 32 mvs2 hty)
+                pure (.app (.app (.app (.app (.app (.app (.const cidCongrArg [u, v]) α) β') a1) a2) kf) kh, mvs2)
               | none => none
             else if bytesEq nm bQuotMk then
               match sIdent? arg1 with
               | some (rnm, _) =>
                 if bytesEq rnm bEq then do
-                  let ka ← elabExpr fuel' st us locals ctx none arg
-                  let α ← match inferType 128 st.env ctx ka with | .ok t => some t | .error _ => none
-                  let u ← sortLevelOfType st.env ctx α
+                  let (ka, mvs1) ← elabExprM fuel' st us locals ctx none arg mvs
+                  let α ← inferExprType 32 st.env ctx mvs1 ka
+                  let u ← sortLevelOfType st.env ctx (zonkExpr 32 mvs1 α)
                   let kr := .app (.const cidEq [u]) α
-                  pure (.app (.app (.app (.const cidQuotMk [u]) α) kr) ka)
+                  pure (.app (.app (.app (.const cidQuotMk [u]) α) kr) ka, mvs1)
                 else do
-                  let kr ← elabExpr fuel' st us locals ctx none arg1
-                  let rty ← match inferType 128 st.env ctx kr with | .ok t => some t | .error _ => none
+                  let (kr, mvs1) ← elabExprM fuel' st us locals ctx none arg1 mvs
+                  let rty ← inferExprType 32 st.env ctx mvs1 kr
                   match asForall? (whnf 128 st.env rty) with
                   | some (α, _) => do
-                    let u ← sortLevelOfType st.env ctx α
-                    let ka ← elabExpr fuel' st us locals ctx (some α) arg
-                    pure (.app (.app (.app (.const cidQuotMk [u]) α) kr) ka)
+                    let u ← sortLevelOfType st.env ctx (zonkExpr 32 mvs1 α)
+                    let (ka, mvs2) ← elabExprM fuel' st us locals ctx (some α) arg mvs1
+                    pure (.app (.app (.app (.const cidQuotMk [u]) α) kr) ka, mvs2)
                   | none => none
               | none => do
-                let kr ← elabExpr fuel' st us locals ctx none arg1
-                let rty ← match inferType 128 st.env ctx kr with | .ok t => some t | .error _ => none
+                let (kr, mvs1) ← elabExprM fuel' st us locals ctx none arg1 mvs
+                let rty ← inferExprType 32 st.env ctx mvs1 kr
                 match asForall? (whnf 128 st.env rty) with
                 | some (α, _) => do
-                  let u ← sortLevelOfType st.env ctx α
-                  let ka ← elabExpr fuel' st us locals ctx (some α) arg
-                  pure (.app (.app (.app (.const cidQuotMk [u]) α) kr) ka)
+                  let u ← sortLevelOfType st.env ctx (zonkExpr 32 mvs1 α)
+                  let (ka, mvs2) ← elabExprM fuel' st us locals ctx (some α) arg mvs1
+                  pure (.app (.app (.app (.const cidQuotMk [u]) α) kr) ka, mvs2)
                 | none => none
             else if bytesEq nm bProd then do
-              let ka1 ← elabExpr fuel' st us locals ctx none arg1
-              let ka2 ← elabExpr fuel' st us locals ctx none arg
-              let su ← sortLevelOfType st.env ctx ka1
-              let sv ← sortLevelOfType st.env ctx ka2
+              let (ka1, mvs1) ← elabExprM fuel' st us locals ctx none arg1 mvs
+              let (ka2, mvs2) ← elabExprM fuel' st us locals ctx none arg mvs1
+              let su ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 ka1)
+              let sv ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 ka2)
               let u ← peelSucc? su
               let v ← peelSucc? sv
-              pure (.app (.app (.const cidProd [u, v]) ka1) ka2)
-            else (elabExpr fuel' st us locals ctx none f >>= fun kf =>
-          let fty? := match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
-          match fty? with
-          | none => none
-          | some fty =>
-            let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
-            (elabExpr fuel' st us locals ctx domOpt arg).map (.app kf))
+              pure (.app (.app (.const cidProd [u, v]) ka1) ka2, mvs2)
+            else do
+              let (kf, mvs1) ← elabExprM fuel' st us locals ctx none f mvs
+              let fty ← inferExprType 32 st.env ctx mvs1 kf
+              let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
+              let (ka, mvs2) ← elabExprM fuel' st us locals ctx domOpt arg mvs1
+              match domOpt with
+              | some dom => do
+                let aty ← inferExprType 32 st.env ctx mvs2 ka
+                let mvs3 ← unifyExpr 64 st.env mvs2 aty dom
+                pure (.app kf ka, mvs3)
+              | none => pure (.app kf ka, mvs2)
           | none =>
             match sApp? f1 with
-            | none => (elabExpr fuel' st us locals ctx none f >>= fun kf =>
-          let fty? := match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
-          match fty? with
-          | none => none
-          | some fty =>
-            let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
-            (elabExpr fuel' st us locals ctx domOpt arg).map (.app kf))
+            | none => do
+              let (kf, mvs1) ← elabExprM fuel' st us locals ctx none f mvs
+              let fty ← inferExprType 32 st.env ctx mvs1 kf
+              let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
+              let (ka, mvs2) ← elabExprM fuel' st us locals ctx domOpt arg mvs1
+              match domOpt with
+              | some dom => do
+                let aty ← inferExprType 32 st.env ctx mvs2 ka
+                let mvs3 ← unifyExpr 64 st.env mvs2 aty dom
+                pure (.app kf ka, mvs3)
+              | none => pure (.app kf ka, mvs2)
             | some (f2, a1) =>
               match sIdent? f2 with
               | some (nm, _) =>
                 if bytesEq nm bOrElim then do
-                  let kh ← elabExpr fuel' st us locals ctx none a1
-                  let hty ← match inferType 128 st.env ctx kh with | .ok t => some t | .error _ => none
-                  let (a, b) ← unwrapOr st.env ctx hty
+                  let (kh, mvs1) ← elabExprM fuel' st us locals ctx none a1 mvs
+                  let hty ← inferExprType 32 st.env ctx mvs1 kh
+                  let (a, b) ← unwrapOr st.env ctx (zonkExpr 32 mvs1 hty)
                   let c ← expOpt
-                  let kf ← elabExpr fuel' st us locals ctx (some (.forallE a (Expr.lift 1 0 c))) arg1
-                  let kg ← elabExpr fuel' st us locals ctx (some (.forallE b (Expr.lift 1 0 c))) arg
-                  pure (.app (.app (.app (.app (.app (.app (.const cidOrElim []) a) b) c) kh) kf) kg)
+                  let (kf, mvs2) ← elabExprM fuel' st us locals ctx (some (.forallE a (Expr.lift 1 0 c))) arg1 mvs1
+                  let (kg, mvs3) ← elabExprM fuel' st us locals ctx (some (.forallE b (Expr.lift 1 0 c))) arg mvs2
+                  pure (.app (.app (.app (.app (.app (.app (.const cidOrElim []) a) b) c) kh) kf) kg, mvs3)
                 else if bytesEq nm bQuotLift then do
-                  let kq ← elabExpr fuel' st us locals ctx none arg
-                  let qty ← match inferType 128 st.env ctx kq with | .ok t => some t | .error _ => none
-                  let (u, α, r) ← unwrapQuot st.env ctx qty
-                  let kf ← elabExpr fuel' st us locals ctx none a1
-                  let fty ← match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
+                  let (kq, mvs1) ← elabExprM fuel' st us locals ctx none arg mvs
+                  let qty ← inferExprType 32 st.env ctx mvs1 kq
+                  let (u, α, r) ← unwrapQuot st.env ctx (zonkExpr 32 mvs1 qty)
+                  let (kf, mvs2) ← elabExprM fuel' st us locals ctx none a1 mvs1
+                  let fty ← inferExprType 32 st.env ctx mvs2 kf
                   let β ← match asForall? (whnf 128 st.env fty) with
                     | some (_, cod) => some (Expr.instantiate (.bvar 0) 0 cod)
                     | none => none
-                  let v ← sortLevelOfType st.env ctx β
+                  let v ← sortLevelOfType st.env ctx (zonkExpr 32 mvs2 β)
                   let hExp := .forallE α (.forallE (Expr.lift 1 0 α)
                     (.forallE (.app (.app (Expr.lift 2 0 r) (.bvar 1)) (.bvar 0))
                       (kEq v (Expr.lift 3 0 β) (.app (Expr.lift 3 0 kf) (.bvar 2)) (.app (Expr.lift 3 0 kf) (.bvar 1)))))
-                  let kh ← elabExpr fuel' st us locals ctx (some hExp) arg1
-                  pure (.app (.app (.app (.app (.app (.app (.const cidQuotLift [u, v]) α) r) β) kf) kh) kq)
-                else (elabExpr fuel' st us locals ctx none f >>= fun kf =>
-          let fty? := match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
-          match fty? with
-          | none => none
-          | some fty =>
-            let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
-            (elabExpr fuel' st us locals ctx domOpt arg).map (.app kf))
-              | none => (elabExpr fuel' st us locals ctx none f >>= fun kf =>
-          let fty? := match inferType 128 st.env ctx kf with | .ok t => some t | .error _ => none
-          match fty? with
-          | none => none
-          | some fty =>
-            let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
-            (elabExpr fuel' st us locals ctx domOpt arg).map (.app kf))
+                  let (kh, mvs3) ← elabExprM fuel' st us locals ctx (some hExp) arg1 mvs2
+                  pure (.app (.app (.app (.app (.app (.app (.const cidQuotLift [u, v]) α) r) β) kf) kh) kq, mvs3)
+                else do
+                  let (kf, mvs1) ← elabExprM fuel' st us locals ctx none f mvs
+                  let fty ← inferExprType 32 st.env ctx mvs1 kf
+                  let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
+                  let (ka, mvs2) ← elabExprM fuel' st us locals ctx domOpt arg mvs1
+                  match domOpt with
+                  | some dom => do
+                    let aty ← inferExprType 32 st.env ctx mvs2 ka
+                    let mvs3 ← unifyExpr 64 st.env mvs2 aty dom
+                    pure (.app kf ka, mvs3)
+                  | none => pure (.app kf ka, mvs2)
+              | none => do
+                let (kf, mvs1) ← elabExprM fuel' st us locals ctx none f mvs
+                let fty ← inferExprType 32 st.env ctx mvs1 kf
+                let domOpt := (asForall? (whnf 128 st.env fty)).map Prod.fst
+                let (ka, mvs2) ← elabExprM fuel' st us locals ctx domOpt arg mvs1
+                match domOpt with
+                | some dom => do
+                  let aty ← inferExprType 32 st.env ctx mvs2 ka
+                  let mvs3 ← unifyExpr 64 st.env mvs2 aty dom
+                  pure (.app kf ka, mvs3)
+                | none => pure (.app kf ka, mvs2)
 end
+
+def elabExpr (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
+    (locals : List (List Nat)) (ctx : List Expr) (expOpt : Option Expr) (se : SExpr) : Option Expr := do
+  let (ke, mvs1) ← elabExprM fuel st us locals ctx expOpt se []
+  let mvs2 ← resolvePendingInstsLoop 0 (mvs1.length + 1) st ctx mvs1
+  let kz := zonkExpr 64 mvs2 ke
+  if hasMVar 64 mvs2 999999 kz then none else some kz
 
 def allocUnivsLoop (uid : Nat) (acc : List (List Nat × Nat)) : List (List Nat) → List (List Nat × Nat) × Nat
   | [] => (acc.reverse, uid)
@@ -2292,34 +2920,34 @@ def allocUnivsLoop (uid : Nat) (acc : List (List Nat × Nat)) : List (List Nat) 
 def allocUnivs (st : ElabSt) (names : List (List Nat)) : List (List Nat × Nat) × Nat :=
   allocUnivsLoop st.nextUid [] names
 
-def elabBinderNames (st : ElabSt) (us : List (List Nat × Nat)) (sty : SExpr)
-    (ns : List (List Nat)) (acc : List (List Nat × Expr)) (loc : List (List Nat)) (cx : List Expr) :
-    Option (List (List Nat × Expr) × List (List Nat) × List Expr) :=
+def elabBinderNames (st : ElabSt) (us : List (List Nat × Nat)) (sty : SExpr) (bi : Nat)
+    (ns : List (List Nat)) (acc : List (List Nat × Expr × Nat)) (loc : List (List Nat)) (cx : List Expr) :
+    Option (List (List Nat × Expr × Nat) × List (List Nat) × List Expr) :=
   match ns with
   | [] => some (acc, loc, cx)
   | n :: nrest => do
     let ty ← elabExpr 256 st us loc cx none sty
-    elabBinderNames st us sty nrest ((n, ty) :: acc) (n :: loc) (ty :: cx)
+    elabBinderNames st us sty bi nrest ((n, ty, bi) :: acc) (n :: loc) (ty :: cx)
 
 def elabBindersPrefixAux (st : ElabSt) (us : List (List Nat × Nat))
-    (rem : List (List (List Nat) × SExpr))
-    (acc : List (List Nat × Expr)) (loc : List (List Nat)) (cx : List Expr) :
-    Option (List (List Nat × Expr) × List (List Nat) × List Expr) :=
+    (rem : List (List (List Nat) × SExpr × Nat))
+    (acc : List (List Nat × Expr × Nat)) (loc : List (List Nat)) (cx : List Expr) :
+    Option (List (List Nat × Expr × Nat) × List (List Nat) × List Expr) :=
   match rem with
   | [] => some (acc.reverse, loc, cx)
   | p :: rest => do
-    let (acc', loc', cx') ← elabBinderNames st us p.2 p.1 acc loc cx
+    let (acc', loc', cx') ← elabBinderNames st us p.2.1 p.2.2 p.1 acc loc cx
     elabBindersPrefixAux st us rest acc' loc' cx'
 
 def elabBindersPrefix (st : ElabSt) (us : List (List Nat × Nat))
-    (bs : List (List (List Nat) × SExpr)) : Option (List (List Nat × Expr) × List (List Nat) × List Expr) :=
+    (bs : List (List (List Nat) × SExpr × Nat)) : Option (List (List Nat × Expr × Nat) × List (List Nat) × List Expr) :=
   elabBindersPrefixAux st us bs [] [] []
 
-def wrapPis (bs : List (List Nat × Expr)) (body : Expr) : Expr :=
-  bs.foldr (fun p acc => .forallE p.2 acc) body
+def wrapPis (bs : List (List Nat × Expr × Nat)) (body : Expr) : Expr :=
+  bs.foldr (fun p acc => .forallE p.2.1 acc) body
 
-def wrapLams (bs : List (List Nat × Expr)) (body : Expr) : Expr :=
-  bs.foldr (fun p acc => .lam p.2 acc) body
+def wrapLams (bs : List (List Nat × Expr × Nat)) (body : Expr) : Expr :=
+  bs.foldr (fun p acc => .lam p.2.1 acc) body
 
 def collectDeps : Expr → List Nat
   | .const c _ => [c]
@@ -2333,19 +2961,62 @@ def collectDeps : Expr → List Nat
 def dedupNats (xs : List Nat) : List Nat :=
   xs.foldl (fun acc x => if acc.any (· == x) then acc else x :: acc) []
 
+def mkAppN : Expr → List Expr → Expr
+  | f, [] => f
+  | f, a :: rest => mkAppN (.app f a) rest
+
+def mkParamBVarList : Nat → List Expr
+  | 0 => []
+  | n + 1 => .bvar n :: mkParamBVarList n
+
+def instBindersList (vals : List Expr) (e : Expr) : Expr :=
+  match vals with
+  | [] => e
+  | v :: rest => instBindersList rest (Expr.instantiate v rest.length e)
+
+def listGetOptPoly {α : Type} : List α → Nat → Option α
+  | [], _ => none
+  | x :: rest, n =>
+    match n with
+    | 0 => some x
+    | n' + 1 => listGetOptPoly rest n'
+
+def peelStructFieldTysLoop (e : Expr) : List Expr :=
+  match e with
+  | .forallE dom body => dom :: peelStructFieldTysLoop body
+  | .bvar _ | .sort _ | .const _ _ | .app _ _ | .lam _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => []
+
+def peelStructFieldTys (np : Nat) (e : Expr) : List Expr :=
+  match np with
+  | 0 => peelStructFieldTysLoop e
+  | np' + 1 =>
+    match e with
+    | .forallE _ body => peelStructFieldTys np' body
+    | .bvar _ | .sort _ | .const _ _ | .app _ _ | .lam _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => []
+
+def addCtorDeclsToEnv (uparams : List Nat) (env : Env) : List CtorInfo → Except String Env
+  | [] => .ok env
+  | ci :: rest =>
+    let cd : Decl :=
+      { name := ci.name, levelParams := uparams, type := ci.type
+      , deps := dedupNats (collectDeps ci.type), value := none }
+    match env.addDecl cd with
+    | .error msg => .error msg
+    | .ok env' => addCtorDeclsToEnv uparams env' rest
+
 def elabCtorsList (stWithSelf : ElabSt) (us : List (List Nat × Nat))
-    (nm : List Nat) (indCid : Nat) (uparams : List Nat) (kbs : List (List Nat × Expr))
+    (nm : List Nat) (indCid : Nat) (uparams : List Nat) (kbs : List (List Nat × Expr × Nat))
     (loc : List (List Nat)) (cx : List Expr) (isProp : Bool)
     (cidAcc : Nat) (cAcc : List CtorInfo) (sAcc : List SymEntry) :
     List SCtor → Except String (List CtorInfo × List SymEntry × Nat)
   | [] => .ok (cAcc.reverse, sAcc, cidAcc)
   | c :: rest =>
-    match elabBindersPrefix stWithSelf us c.binders with
+    match elabBindersPrefixAux stWithSelf us c.binders [] loc cx with
     | none => .error "surface: invalid ctor binders"
     | some (cbs, cloc, ccx) =>
       let cBody := match c.retTy with
-        | some rty => elabExpr 256 stWithSelf us (cloc ++ loc) (ccx ++ cx) none rty
-        | none => some (.const indCid (uparams.map .param))
+        | some rty => elabExpr 256 stWithSelf us cloc ccx none rty
+        | none => some (mkAppN (.const indCid (uparams.map .param)) ((mkParamBVarList kbs.length).map (Expr.lift cbs.length 0)))
       match cBody with
       | none => .error "surface: invalid ctor return type"
       | some kb =>
@@ -2354,8 +3025,9 @@ def elabCtorsList (stWithSelf : ElabSt) (us : List (List Nat × Nat))
           { name := cidAcc, indName := indCid, numParams := kbs.length
           , numFields := cbs.length, cidx := cidAcc - indCid - 1
           , allFieldsProp := isProp, type := cFull }
+        let ctorBis := List.replicate kbs.length 1 ++ cbs.map (fun p => p.2.2)
         elabCtorsList stWithSelf us nm indCid uparams kbs loc cx isProp
-          (cidAcc + 1) (ci :: cAcc) (⟨joinIdent nm c.name, cidAcc, uparams.length⟩ :: sAcc) rest
+          (cidAcc + 1) (ci :: cAcc) (⟨joinIdent nm c.name, cidAcc, uparams.length, ctorBis⟩ :: sAcc) rest
 
 def elabOneDeclAux (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
   match sd with
@@ -2391,8 +3063,9 @@ def elabOneDeclAux (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
         match checkDecl 128 st.env decl with
         | .error msg => .error msg
         | .ok env' =>
+          let bis := kbs.map (fun p => p.2.2)
           .ok { st with
-            env := env', syms := ⟨nm, cid, uparams.length⟩ :: st.syms
+            env := env', syms := ⟨nm, cid, uparams.length, bis⟩ :: st.syms
             nextCid := cid + 1, nextUid := nextU }
   | .defDecl _ nm explicitUs bs tyOpt valS =>
     match lookupSym nm st.syms with
@@ -2422,8 +3095,9 @@ def elabOneDeclAux (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
             match checkDecl 128 st.env decl with
             | .error msg => .error msg
             | .ok env' =>
+              let bis := kbs.map (fun p => p.2.2)
               .ok { st with
-                env := env', syms := ⟨nm, cid, uparams.length⟩ :: st.syms
+                env := env', syms := ⟨nm, cid, uparams.length, bis⟩ :: st.syms
                 nextCid := cid + 1, nextUid := nextU }
       | none =>
         match elabExpr 256 st us loc cx none valS with
@@ -2443,8 +3117,9 @@ def elabOneDeclAux (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
             match checkDecl 128 st.env decl with
             | .error msg => .error msg
             | .ok env' =>
+              let bis := kbs.map (fun p => p.2.2)
               .ok { st with
-                env := env', syms := ⟨nm, cid, uparams.length⟩ :: st.syms
+                env := env', syms := ⟨nm, cid, uparams.length, bis⟩ :: st.syms
                 nextCid := cid + 1, nextUid := nextU }
   | .indDecl nm explicitUs bs tyOpt ctors =>
     match lookupSym nm st.syms with
@@ -2455,7 +3130,7 @@ def elabOneDeclAux (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
     let indCid := st.nextCid
     let uparams := if explicitUs.isEmpty then us.map Prod.snd else exUs.map Prod.snd
     let stWithSelf : ElabSt :=
-      { st with syms := ⟨nm, indCid, uparams.length⟩ :: st.syms, nextCid := indCid + 1, nextUid := nextU }
+      { st with syms := ⟨nm, indCid, uparams.length, []⟩ :: st.syms, nextCid := indCid + 1, nextUid := nextU }
     match elabBindersPrefix stWithSelf us bs with
     | none => .error "surface: invalid inductive params"
     | some (kbs, loc, cx) =>
@@ -2481,21 +3156,171 @@ def elabOneDeclAux (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
             , numIndices := 0, rules := [], isPropInd := isProp, canLargeElim := !isProp }
           match addInductive st.env indDecl cinfos recInfo (if isProp then .zero else .succ .zero) with
           | .error msg => .error msg
-          | .ok env' =>
-            .ok { stWithSelf with env := env', syms := csyms ++ stWithSelf.syms, nextCid := finalCid + 1 }
+          | .ok env0 =>
+            match addCtorDeclsToEnv uparams env0 cinfos with
+            | .error msg => .error msg
+            | .ok env' =>
+              let envFin? : Except String Env :=
+                match cinfos with
+                | [] => .ok env'
+                | ci :: cre =>
+                  match cre with
+                  | _ :: _ => .ok env'
+                  | [] =>
+                    let si : StructInfo :=
+                      { structName := indCid, ctorName := ci.name
+                      , levelParams := uparams, numParams := kbs.length
+                      , fieldTypes := peelStructFieldTys kbs.length ci.type
+                      , isPropStruct := isProp }
+                    env'.addStructChecked si
+              match envFin? with
+              | .error msg => .error msg
+              | .ok envFin =>
+                .ok { stWithSelf with env := envFin, syms := csyms ++ stWithSelf.syms, nextCid := finalCid + 1 }
   | .structDecl _ _ _ _ _ =>
     .error "surface: structDecl handled in elabOneDecl"
+  | .classDecl _ _ _ _ _ =>
+    .error "surface: classDecl handled in elabOneDecl"
+  | .instDecl _ _ _ _ _ =>
+    .error "surface: instDecl handled in elabOneDecl"
   | .importDecl _ =>
     .error "surface: importDecl handled in elabOneDecl"
+
+def elabClassFieldProjs (st : ElabSt) (clsNm : List Nat) (clsCid : Nat) (uparams : List Nat)
+    (kbs : List (List Nat × Expr × Nat)) (selfTy : Expr) (fieldTys : List Expr)
+    (idx : Nat) (priorProjs : List Expr) : List (List Nat × SExpr) → Except String ElabSt
+  | [] => .ok st
+  | f :: frest =>
+    match listGetOpt fieldTys idx with
+    | none => .error "surface: class field index out of bounds"
+    | some rawFty =>
+      let ftyInst := instBindersList ((mkParamBVarList kbs.length).map (Expr.lift 1 0) ++ priorProjs) rawFty
+      let fullTy := wrapPis kbs (.forallE selfTy ftyInst)
+      let fullVal := wrapLams kbs (.lam selfTy (.proj clsCid idx (.bvar 0)))
+      let fcid := st.nextCid
+      let decl : Decl :=
+        { name := fcid, levelParams := uparams, type := fullTy
+        , deps := dedupNats (collectDeps fullTy ++ collectDeps fullVal)
+        , value := some fullVal }
+      match checkDecl 128 st.env decl with
+      | .error msg => .error msg
+      | .ok env' =>
+        let bis := List.replicate kbs.length 1 ++ [2]
+        let st' : ElabSt :=
+          { st with
+            env := env'
+            syms := ⟨joinIdent clsNm f.1, fcid, uparams.length, bis⟩ :: st.syms
+            nextCid := fcid + 1 }
+        elabClassFieldProjs st' clsNm clsCid uparams kbs selfTy fieldTys (idx + 1) (priorProjs ++ [.proj clsCid idx (.bvar 0)]) frest
+
+def lookupInstFieldVal (fnm : List Nat) : List SInstField → Option SExpr
+  | [] => none
+  | f :: rest => if bytesEq f.name fnm then some f.val else lookupInstFieldVal fnm rest
+
+def elabInstWhereFields (st : ElabSt) (us : List (List Nat × Nat)) (loc : List (List Nat)) (cx : List Expr)
+    (typeArgs : List Expr) (priorVals : List Expr)
+    (flds : List SInstField) : List Expr → Option (List Expr)
+  | [] => some priorVals
+  | rawFty :: rest => do
+    let fty := instBindersList (typeArgs ++ priorVals.reverse) rawFty
+    let idx := priorVals.length
+    match listGetOptPoly flds idx with
+    | none => none
+    | some sf =>
+      let kv ← elabExpr 256 st us loc cx (some fty) sf.val
+      elabInstWhereFields st us loc cx typeArgs (kv :: priorVals) flds rest
+
+def natToAsciiBytes (fuel n : Nat) (acc : List Nat) : List Nat :=
+  match fuel with
+  | 0 => acc
+  | fuel' + 1 =>
+    if n < 10 then (48 + n) :: acc
+    else natToAsciiBytes fuel' (n / 10) ((48 + (n % 10)) :: acc)
 
 def elabOneDecl (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
   match sd with
   | .structDecl nm explicitUs bs tyOpt fields =>
     let mkCtor : SCtor :=
       { name := [109, 107]
-      , binders := fields.map (fun p => ([p.1], p.2))
+      , binders := fields.map (fun p => ([p.1], p.2, 0))
       , retTy := none }
     elabOneDeclAux st (.indDecl nm explicitUs bs tyOpt [mkCtor])
+  | .classDecl nm explicitUs bs tyOpt fields =>
+    let clsCid := st.nextCid
+    let mkCtor : SCtor :=
+      { name := [109, 107]
+      , binders := fields.map (fun p => ([p.1], p.2, 0))
+      , retTy := none }
+    match elabOneDeclAux st (.indDecl nm explicitUs bs tyOpt [mkCtor]) with
+    | .error msg => .error msg
+    | .ok st1 =>
+      match st1.env.findStruct clsCid with
+      | none => .error "surface: class missing struct info"
+      | some si =>
+        let (exUs, _) := allocUnivs st explicitUs
+        let us := st.univs ++ exUs
+        let uparams := if explicitUs.isEmpty then us.map Prod.snd else exUs.map Prod.snd
+        match elabBindersPrefix st us bs with
+        | none => .error "surface: invalid class params"
+        | some (kbs, _, _) =>
+          let selfTy := mkAppN (.const clsCid (uparams.map .param)) (mkParamBVarList kbs.length)
+          elabClassFieldProjs st1 nm clsCid uparams kbs selfTy si.fieldTypes 0 [] fields
+  | .instDecl nmOpt explicitUs bs tyS body =>
+    let (exUs, nextU) := allocUnivs st explicitUs
+    let us := st.univs ++ exUs
+    let uparams := if explicitUs.isEmpty then us.map Prod.snd else exUs.map Prod.snd
+    let cid := st.nextCid
+    let nm := match nmOpt with
+      | some n => n
+      | none => [95, 105, 110, 115, 116] ++ natToAsciiBytes 16 cid []
+    match elabBindersPrefix st us bs with
+    | none => .error "surface: invalid instance binders"
+    | some (kbs, loc, cx) =>
+      match elabExpr 256 st us loc cx none tyS with
+      | none => .error "surface: invalid instance type"
+      | some kty =>
+        let (hdExpr, typeArgs) := getAppFnArgs (whnf 64 st.env kty)
+        let headCid? := match hdExpr with
+          | .const c _ => some c
+          | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
+        match headCid? with
+        | none => .error "surface: instance target is not a class"
+        | some headCid =>
+          let kval? : Option Expr :=
+            match body with
+            | .term valS => elabExpr 256 st us loc cx (some kty) valS
+            | .whereFields flds =>
+              match st.env.findStruct headCid with
+              | none => none
+              | some si =>
+                match elabInstWhereFields st us loc cx typeArgs [] flds si.fieldTypes with
+                | none => none
+                | some revVals =>
+                  let hdLvls := match hdExpr with
+                    | .const _ ls => ls
+                    | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => []
+                  some (mkAppN (.const si.ctorName hdLvls) (typeArgs ++ revVals.reverse))
+          match kval? with
+          | none => .error "surface: invalid instance body"
+          | some kval =>
+            let fullTy := wrapPis kbs kty
+            let fullVal := wrapLams kbs kval
+            let decl : Decl :=
+              { name := cid, levelParams := uparams, type := fullTy
+              , deps := dedupNats (collectDeps fullTy ++ collectDeps fullVal)
+              , value := some fullVal }
+            match checkDecl 128 st.env decl with
+            | .error msg => .error msg
+            | .ok env' =>
+              let bis := kbs.map (fun p => p.2.2)
+              let ie : InstEntry :=
+                { cid := cid, numUnivs := uparams.length, bInfos := bis
+                , headCid := headCid, type := fullTy }
+              .ok { st with
+                env := env'
+                syms := ⟨nm, cid, uparams.length, bis⟩ :: st.syms
+                insts := ie :: st.insts
+                nextCid := cid + 1, nextUid := nextU }
   | .universe _ => elabOneDeclAux st sd
   | .axiomDecl _ _ _ _ => elabOneDeclAux st sd
   | .defDecl _ _ _ _ _ _ => elabOneDeclAux st sd
@@ -2565,7 +3390,8 @@ def checkLeanDeclsWithImports (fuel : Nat) (files : List (List Nat × List Nat))
                 | some (st', visited') =>
                   checkLeanDeclsWithImports fuel' files visiting (modName :: visited') st' rest
       | .universe _ | .axiomDecl _ _ _ _ | .defDecl _ _ _ _ _ _ | .indDecl _ _ _ _ _
-      | .structDecl _ _ _ _ _ | .checkDecl _ | .noopDecl =>
+      | .structDecl _ _ _ _ _ | .classDecl _ _ _ _ _ | .instDecl _ _ _ _ _
+      | .checkDecl _ | .noopDecl =>
         match elabOneDecl st d with
         | .error _ => none
         | .ok st' => checkLeanDeclsWithImports fuel' files visiting visited st' rest

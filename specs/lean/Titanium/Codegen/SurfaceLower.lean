@@ -263,6 +263,31 @@ def lowerSurfLookupUniv : MLIRFunc :=
       ]
   }
 
+def OFF_S_SYM_BINFO : Nat := 466000
+def OFF_S_SYM_NARGS : Nat := 468100
+def OFF_S_CLASS_CTOR : Nat := 470200
+def S_INST_CAP : Nat := 256
+def S_NINST : Nat := 405028
+def OFF_S_INST_CID : Nat := 472300
+def OFF_S_INST_HEAD : Nat := 472600
+def OFF_S_INST_BINFO : Nat := 472900
+def OFF_S_INST_NARGS : Nat := 473200
+def OFF_S_INST_NUNIV : Nat := 473500
+def S_MVAR_BASE : Nat := 8000
+def S_MVAR_CAP : Nat := 64
+def S_NMVAR : Nat := 405029
+def OFF_S_MVAR_VAL : Nat := 474000
+def OFF_S_MVAR_TY : Nat := 474100
+def OFF_S_MVAR_INST : Nat := 474200
+def OFF_S_MVAR_SAVE : Nat := 474300
+def OFF_S_BIND_BI : Nat := 475000
+def OFF_S_FIELD_HASH : Nat := 475100
+def OFF_S_FIELD_TY : Nat := 475200
+def OFF_S_FIELD_SOFF : Nat := 475300
+def OFF_S_FIELD_SLEN : Nat := 475400
+def OFF_S_SUBGOAL_MV : Nat := 475500
+def OFF_S_SUBGOAL_TY : Nat := 475600
+
 /-- `@tlean_k_init_prelude(%st) -> i64` -/
 def lowerKInitPrelude : MLIRFunc :=
   { name := "tlean_k_init_prelude"
@@ -603,7 +628,14 @@ def lowerKInitPrelude : MLIRFunc :=
            regSymCall [78, 97, 116, 46, 109, 117, 108] SCID_NAT_MUL 0 4660 ++
            regSymCall [78, 97, 116, 46, 100, 105, 118] SCID_NAT_DIV 0 4670 ++
            regSymCall [78, 97, 116, 46, 108, 116] SCID_NAT_LT 0 4680 ++
-           regSymCall [78, 97, 116, 46, 108, 101] SCID_NAT_LE 0 4690)
+           regSymCall [78, 97, 116, 46, 108, 101] SCID_NAT_LE 0 4690 ++
+           [ .constI64 (R "cAI_cc") SCID_AND_INTRO
+           , .constI64 (R "cPM_cc") SCID_PROD_MK
+           ] ++
+           stStoreSurf S_NINST (R "c0") 4700 ++
+           stStoreSurf S_NMVAR (R "c0") 4710 ++
+           stStoreSArr OFF_S_CLASS_CTOR (R "cAnd") (R "cAI_cc") 4720 ++
+           stStoreSArr OFF_S_CLASS_CTOR (R "cProd") (R "cPM_cc") 4730)
       ]
   }
 
@@ -644,7 +676,7 @@ def lowerSurfClassify : MLIRFunc :=
   , params := [(R "h", .i64)]
   , retTy := .i64
   , ops := []
-  , retVal := R "k34"
+  , retVal := R "k36"
   , stmts :=
       [ .ops
           ([ .constI64 (R "k0") 1 ] ++
@@ -681,7 +713,9 @@ def lowerSurfClassify : MLIRFunc :=
            kwCheckOp (R "h") [115, 99, 111, 112, 101, 100] 54 (R "k30") (R "k31") 310 ++
            kwCheckOp (R "h") [108, 111, 99, 97, 108] 54 (R "k31") (R "k32") 320 ++
            kwCheckOp (R "h") [105, 110] 76 (R "k32") (R "k33") 330 ++
-           kwCheckOp (R "h") [115, 101, 116, 95, 111, 112, 116, 105, 111, 110] 77 (R "k33") (R "k34") 340)
+           kwCheckOp (R "h") [115, 101, 116, 95, 111, 112, 116, 105, 111, 110] 77 (R "k33") (R "k34") 340 ++
+           kwCheckOp (R "h") [99, 108, 97, 115, 115] 78 (R "k34") (R "k35") 350 ++
+           kwCheckOp (R "h") [105, 110, 115, 116, 97, 110, 99, 101] 79 (R "k35") (R "k36") 360)
       ]
   }
 
@@ -1477,19 +1511,22 @@ def lowerSurfIsBinder : MLIRFunc :=
           , .constI64 (R "c2") 2
           , .constI64 (R "c30") 30
           , .constI64 (R "c32") 32
+          , .constI64 (R "c34") 34
           , .constI64 (R "c37") 37
           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
           , .callI64 (R "k1") "tlean_surf_peek_kind_at" [R "st", R "c1"]
           , .callI64 (R "k2") "tlean_surf_peek_kind_at" [R "st", R "c2"]
           , .cmpi64 (R "p0") .eq (R "k0") (R "c30")
           , .cmpi64 (R "b0") .eq (R "k0") (R "c32")
+          , .cmpi64 (R "br0") .eq (R "k0") (R "c34")
           , .ori1 (R "o0") (R "p0") (R "b0")
           , .cmpi64 (R "i1") .eq (R "k1") (R "c1")
           , .cmpi64 (R "c_2") .eq (R "k2") (R "c37")
           , .cmpi64 (R "i2") .eq (R "k2") (R "c1")
           , .ori1 (R "o2") (R "c_2") (R "i2")
           , .andi1 (R "ok1") (R "o0") (R "i1")
-          , .andi1 (R "ok") (R "ok1") (R "o2")
+          , .andi1 (R "okpb") (R "ok1") (R "o2")
+          , .ori1 (R "ok") (R "okpb") (R "br0")
           , .selectI64 (R "res") (R "ok") (R "c1") (R "c0")
           ]
       ]
@@ -1665,6 +1702,61 @@ def lowerSurfParseLevel : MLIRFunc :=
       ]
   }
 
+/-- `@tlean_surf_hash_join(%st, %h_prefix, %soff, %slen) -> i64` -/
+def lowerSurfHashJoin : MLIRFunc :=
+  { name := "tlean_surf_hash_join"
+  , params := [(R "st", .ptr), (R "hp", .i64), (R "soff", .i64), (R "slen", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "res"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c46") 46
+          , .constI64 (R "c131") 131
+          , .mulI64 (R "hd0") (R "hp") (R "c131")
+          , .addi64 (R "h0") (R "hd0") (R "c46")
+          ]
+      , .whileI64 "hj" [R "c0", R "h0"]
+          [R "i", R "h"]
+          [ .cmpi64 (R "lt") .ult (R "i") (R "slen") ]
+          (R "lt")
+          [R "bi", R "bh"]
+          ([ .addi64 (R "idx") (R "soff") (R "bi") ] ++
+           stLoadSArr (R "b") OFF_S_STR_BUF (R "idx") 10 ++
+           [ .mulI64 (R "hm") (R "bh") (R "c131")
+           , .addi64 (R "nh") (R "hm") (R "b")
+           , .addi64 (R "bi1") (R "bi") (R "c1")
+           ])
+          [R "bi1", R "nh"]
+      , .ops [ .addi64 (R "res") (.proj "hj" 1) (R "c0") ]
+      ]
+  }
+
+/-- `@tlean_surf_hash_join_mk(%h_prefix) -> i64` -/
+def lowerSurfHashJoinMk : MLIRFunc :=
+  { name := "tlean_surf_hash_join_mk"
+  , params := [(R "hp", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "h3"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "c46") 46
+          , .constI64 (R "c107") 107
+          , .constI64 (R "c109") 109
+          , .constI64 (R "c131") 131
+          , .mulI64 (R "m0") (R "hp") (R "c131")
+          , .addi64 (R "h0") (R "m0") (R "c46")
+          , .mulI64 (R "m1") (R "h0") (R "c131")
+          , .addi64 (R "h1") (R "m1") (R "c109")
+          , .mulI64 (R "m2") (R "h1") (R "c131")
+          , .addi64 (R "h3") (R "m2") (R "c107")
+          ]
+      ]
+  }
+
 def surfaceLexFuncs : List MLIRFunc :=
   [ lowerSurfRegSym
   , lowerSurfLookupSym
@@ -1684,6 +1776,8 @@ def surfaceLexFuncs : List MLIRFunc :=
   , lowerSurfIsBinder
   , lowerSurfParseLevelAtom
   , lowerSurfParseLevel
+  , lowerSurfHashJoin
+  , lowerSurfHashJoinMk
   ]
 
 end Titanium.Codegen
