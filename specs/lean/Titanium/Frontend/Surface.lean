@@ -35,6 +35,8 @@ inductive Tok where
   | kwFun | kwLet | kwForall | kwProp | kwType | kwSort | kwMax | kwImax | kwCheck
   | kwNamespace | kwEnd | kwSection | kwOpen | kwPrivate | kwProtected | kwBy | kwIf | kwThen | kwElse
   | kwImport
+  | kwExists | notOp | neOp | iffOp | langle | rangle | minus | star | slash
+  | ltOp | gtOp | leOp | geOp | timesOp | atOp | kwIn | kwSetOption
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
 
@@ -47,6 +49,10 @@ def tokTag : Tok → Nat
   | .kwNamespace => 50 | .kwEnd => 51 | .kwSection => 52 | .kwOpen => 53
   | .kwPrivate => 54 | .kwProtected => 55 | .kwBy => 56
   | .kwIf => 57 | .kwThen => 58 | .kwElse => 59 | .kwImport => 60
+  | .kwExists => 61 | .notOp => 62 | .neOp => 63 | .iffOp => 64
+  | .langle => 65 | .rangle => 66 | .minus => 67 | .star => 68 | .slash => 69
+  | .ltOp => 70 | .gtOp => 71 | .leOp => 72 | .geOp => 73
+  | .timesOp => 74 | .atOp => 75 | .kwIn => 76 | .kwSetOption => 77
   | .lparen => 30 | .rparen => 31 | .lbrace => 32 | .rbrace => 33
   | .lbrack => 34 | .rbrack => 35 | .dotBrace => 36
   | .colon => 37 | .colonEq => 38 | .arrow => 39 | .fatArrow => 40
@@ -60,6 +66,8 @@ def tokIdent? : Tok → Option (List Nat)
   | .kwFun | .kwLet | .kwForall | .kwProp | .kwType | .kwSort | .kwMax | .kwImax | .kwCheck
   | .kwNamespace | .kwEnd | .kwSection | .kwOpen | .kwPrivate | .kwProtected | .kwBy
   | .kwIf | .kwThen | .kwElse | .kwImport
+  | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
+  | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -70,6 +78,8 @@ def tokNat? : Tok → Option Nat
   | .kwFun | .kwLet | .kwForall | .kwProp | .kwType | .kwSort | .kwMax | .kwImax | .kwCheck
   | .kwNamespace | .kwEnd | .kwSection | .kwOpen | .kwPrivate | .kwProtected | .kwBy
   | .kwIf | .kwThen | .kwElse | .kwImport
+  | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
+  | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -80,6 +90,8 @@ def tokStr? : Tok → Option (List Nat)
   | .kwFun | .kwLet | .kwForall | .kwProp | .kwType | .kwSort | .kwMax | .kwImax | .kwCheck
   | .kwNamespace | .kwEnd | .kwSection | .kwOpen | .kwPrivate | .kwProtected | .kwBy
   | .kwIf | .kwThen | .kwElse | .kwImport
+  | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
+  | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -129,11 +141,22 @@ def takeNatAux (acc : Nat) : List Nat → Nat × List Nat
     else (acc, b :: rest)
 
 def isSpecialUtf8Prefix (bs : List Nat) : Bool :=
-  (bytesPrefix [226, 136, 128] bs).isSome ||
-  (bytesPrefix [226, 134, 146] bs).isSome ||
-  (bytesPrefix [226, 136, 168] bs).isSome ||
-  (bytesPrefix [226, 136, 167] bs).isSome ||
-  (bytesPrefix [194, 183] bs).isSome
+  (bytesPrefix [226, 136, 128] bs).isSome || -- ∀
+  (bytesPrefix [226, 136, 131] bs).isSome || -- ∃
+  (bytesPrefix [226, 134, 146] bs).isSome || -- →
+  (bytesPrefix [226, 134, 166] bs).isSome || -- ↦
+  (bytesPrefix [226, 134, 148] bs).isSome || -- ↔
+  (bytesPrefix [226, 136, 168] bs).isSome || -- ∨
+  (bytesPrefix [226, 136, 167] bs).isSome || -- ∧
+  (bytesPrefix [226, 137, 160] bs).isSome || -- ≠
+  (bytesPrefix [226, 137, 164] bs).isSome || -- ≤
+  (bytesPrefix [226, 137, 165] bs).isSome || -- ≥
+  (bytesPrefix [226, 159, 168] bs).isSome || -- ⟨
+  (bytesPrefix [226, 159, 169] bs).isSome || -- ⟩
+  (bytesPrefix [194, 172] bs).isSome ||      -- ¬
+  (bytesPrefix [194, 183] bs).isSome ||      -- ·
+  (bytesPrefix [195, 151] bs).isSome ||      -- ×
+  (bytesPrefix [206, 187] bs).isSome         -- λ
 
 def takeIdentAux (fuel : Nat) (acc : List Nat) (bs : List Nat) : List Nat × List Nat :=
   match fuel with
@@ -188,6 +211,14 @@ def classifyIdent (bs : List Nat) : Tok :=
   else if bytesEq bs [116, 104, 101, 110] then .kwThen
   else if bytesEq bs [101, 108, 115, 101] then .kwElse
   else if bytesEq bs [105, 109, 112, 111, 114, 116] then .kwImport
+  else if bytesEq bs [101, 120, 105, 115, 116, 115] then .kwExists
+  else if bytesEq bs [108, 101, 109, 109, 97] then .kwTheorem
+  else if bytesEq bs [97, 98, 98, 114, 101, 118] then .kwDef
+  else if bytesEq bs [110, 111, 110, 99, 111, 109, 112, 117, 116, 97, 98, 108, 101] then .kwPrivate
+  else if bytesEq bs [115, 99, 111, 112, 101, 100] then .kwPrivate
+  else if bytesEq bs [108, 111, 99, 97, 108] then .kwPrivate
+  else if bytesEq bs [105, 110] then .kwIn
+  else if bytesEq bs [115, 101, 116, 95, 111, 112, 116, 105, 111, 110] then .kwSetOption
   else .ident bs
 
 def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
@@ -200,18 +231,18 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
       if isSpace b then tokLoop fuel' acc rest
       else if b == 45 then
         match rest with
-        | [] => none
+        | [] => tokLoop fuel' (.minus :: acc) []
         | b2 :: r2 =>
           if b2 == 45 then tokLoop fuel' acc (skipLineComment r2)
           else if b2 == 62 then tokLoop fuel' (.arrow :: acc) r2
-          else none
+          else tokLoop fuel' (.minus :: acc) rest
       else if b == 47 then
         match rest with
-        | [] => none
+        | [] => tokLoop fuel' (.slash :: acc) []
         | b2 :: r2 =>
           if b2 == 45 then tokLoop fuel' acc (skipBlockComment (r2.length + 1) 1 r2)
           else if b2 == 92 then tokLoop fuel' (.andOp :: acc) r2
-          else none
+          else tokLoop fuel' (.slash :: acc) rest
       else if b == 92 then
         match rest with
         | [] => none
@@ -245,6 +276,31 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
       else if b == 91 then tokLoop fuel' (.lbrack :: acc) rest
       else if b == 93 then tokLoop fuel' (.rbrack :: acc) rest
       else if b == 43 then tokLoop fuel' (.plus :: acc) rest
+      else if b == 42 then tokLoop fuel' (.star :: acc) rest
+      else if b == 126 then tokLoop fuel' (.notOp :: acc) rest
+      else if b == 64 then tokLoop fuel' (.atOp :: acc) rest
+      else if b == 33 then
+        match rest with
+        | [] => none
+        | b2 :: r2 => if b2 == 61 then tokLoop fuel' (.neOp :: acc) r2 else none
+      else if b == 60 then
+        match rest with
+        | [] => tokLoop fuel' (.ltOp :: acc) []
+        | b2 :: r2 =>
+          if b2 == 61 then tokLoop fuel' (.leOp :: acc) r2
+          else if b2 == 45 then
+            match r2 with
+            | [] => tokLoop fuel' (.ltOp :: acc) rest
+            | b3 :: r3 =>
+              if b3 == 62 then tokLoop fuel' (.iffOp :: acc) r3
+              else tokLoop fuel' (.ltOp :: acc) rest
+          else tokLoop fuel' (.ltOp :: acc) rest
+      else if b == 62 then
+        match rest with
+        | [] => tokLoop fuel' (.gtOp :: acc) []
+        | b2 :: r2 =>
+          if b2 == 61 then tokLoop fuel' (.geOp :: acc) r2
+          else tokLoop fuel' (.gtOp :: acc) rest
       else if b == 59 then tokLoop fuel' (.semi :: acc) rest
       else if b == 44 then tokLoop fuel' (.comma :: acc) rest
       else if b == 124 then tokLoop fuel' (.pipe :: acc) rest
@@ -256,25 +312,58 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
         match bytesPrefix [226, 136, 128] bs with
         | some r2 => tokLoop fuel' (.kwForall :: acc) r2
         | none =>
-          match bytesPrefix [226, 134, 146] bs with
-          | some r2 => tokLoop fuel' (.arrow :: acc) r2
-          | none =>
-            match bytesPrefix [226, 136, 168] bs with
-            | some r2 => tokLoop fuel' (.orOp :: acc) r2
-            | none =>
-              match bytesPrefix [226, 136, 167] bs with
-              | some r2 => tokLoop fuel' (.andOp :: acc) r2
-              | none =>
-                match bytesPrefix [194, 183] bs with
-                | some r2 => tokLoop fuel' (.cdot :: acc) r2
-                | none =>
-                  if isDigit b then
-                    let (n, rem) := takeNatAux (b - 48) rest
-                    tokLoop fuel' (.natLit n :: acc) rem
-                  else if isIdentStart b then
-                    let (idBytes, rem) := takeIdentAux (rest.length + 1) [b] rest
-                    tokLoop fuel' (classifyIdent idBytes :: acc) rem
-                  else none
+        match bytesPrefix [226, 136, 131] bs with
+        | some r2 => tokLoop fuel' (.kwExists :: acc) r2
+        | none =>
+        match bytesPrefix [226, 134, 146] bs with
+        | some r2 => tokLoop fuel' (.arrow :: acc) r2
+        | none =>
+        match bytesPrefix [226, 134, 166] bs with
+        | some r2 => tokLoop fuel' (.fatArrow :: acc) r2
+        | none =>
+        match bytesPrefix [226, 134, 148] bs with
+        | some r2 => tokLoop fuel' (.iffOp :: acc) r2
+        | none =>
+        match bytesPrefix [226, 136, 168] bs with
+        | some r2 => tokLoop fuel' (.orOp :: acc) r2
+        | none =>
+        match bytesPrefix [226, 136, 167] bs with
+        | some r2 => tokLoop fuel' (.andOp :: acc) r2
+        | none =>
+        match bytesPrefix [226, 137, 160] bs with
+        | some r2 => tokLoop fuel' (.neOp :: acc) r2
+        | none =>
+        match bytesPrefix [226, 137, 164] bs with
+        | some r2 => tokLoop fuel' (.leOp :: acc) r2
+        | none =>
+        match bytesPrefix [226, 137, 165] bs with
+        | some r2 => tokLoop fuel' (.geOp :: acc) r2
+        | none =>
+        match bytesPrefix [226, 159, 168] bs with
+        | some r2 => tokLoop fuel' (.langle :: acc) r2
+        | none =>
+        match bytesPrefix [226, 159, 169] bs with
+        | some r2 => tokLoop fuel' (.rangle :: acc) r2
+        | none =>
+        match bytesPrefix [194, 172] bs with
+        | some r2 => tokLoop fuel' (.notOp :: acc) r2
+        | none =>
+        match bytesPrefix [194, 183] bs with
+        | some r2 => tokLoop fuel' (.cdot :: acc) r2
+        | none =>
+        match bytesPrefix [195, 151] bs with
+        | some r2 => tokLoop fuel' (.timesOp :: acc) r2
+        | none =>
+        match bytesPrefix [206, 187] bs with
+        | some r2 => tokLoop fuel' (.kwFun :: acc) r2
+        | none =>
+          if isDigit b then
+            let (n, rem) := takeNatAux (b - 48) rest
+            tokLoop fuel' (.natLit n :: acc) rem
+          else if isIdentStart b then
+            let (idBytes, rem) := takeIdentAux (rest.length + 1) [b] rest
+            tokLoop fuel' (classifyIdent idBytes :: acc) rem
+          else none
 
 /-- Tokenize UTF-8 `.lean` source bytes (0 axioms). -/
 def tokenizeBytes (bs : List Nat) : Option (List Tok) :=
@@ -309,6 +398,18 @@ inductive SExpr where
   | addE : SExpr → SExpr → SExpr
   | secAdd : Nat → SExpr
   | ifE : SExpr → SExpr → SExpr → SExpr
+  | notE : SExpr → SExpr
+  | neE : SExpr → SExpr → SExpr
+  | iffE : SExpr → SExpr → SExpr
+  | existsE : List Nat → SExpr → SExpr → SExpr
+  | anonCtor : SExpr → SExpr → SExpr
+  | projE : SExpr → Nat → SExpr
+  | subE : SExpr → SExpr → SExpr
+  | mulE : SExpr → SExpr → SExpr
+  | divE : SExpr → SExpr → SExpr
+  | ltE : SExpr → SExpr → SExpr
+  | leE : SExpr → SExpr → SExpr
+  | prodE : SExpr → SExpr → SExpr
   | tacRfl : SExpr
   | tacExact : SExpr → SExpr
   | tacAssumption : SExpr
@@ -495,7 +596,20 @@ def canStartAtom (ts : List Tok) : Bool :=
   | [] => false
   | t :: _ =>
     let k := tokTag t
-    k == 1 || k == 2 || k == 3 || k == 20 || k == 21 || k == 22 || k == 30 || k == 56 || k == 57
+    k == 1 || k == 2 || k == 3 || k == 20 || k == 21 || k == 22 || k == 30 || k == 56 || k == 57 || k == 62 || k == 65 || k == 75
+
+def parseAtomSuffix (e : SExpr) (ts : List Tok) : SExpr × List Tok :=
+  match ts with
+  | [] => (e, [])
+  | tdot :: rem0 =>
+    if tokTag tdot == 48 then
+      match rem0 with
+      | [] => (e, ts)
+      | tnum :: rem =>
+        match tokNat? tnum with
+        | some k => if k >= 1 then (.projE e k, rem) else (e, ts)
+        | none => (e, ts)
+    else (e, ts)
 
 mutual
   def parseExpr (fuel : Nat) (ts : List Tok) : Option (SExpr × List Tok) :=
@@ -512,6 +626,7 @@ mutual
       | t :: rest =>
         let k := tokTag t
         if k == 19 then parseForallBody fuel' rest
+        else if k == 61 then parseExistsBody fuel' rest
         else if k == 17 then parseFunBody fuel' [] rest
         else if k == 18 then
           match rest with
@@ -545,6 +660,62 @@ mutual
                 | some (rhs, rem2) => some (.arrow lhs rhs, rem2)
                 | none => none
               else some (lhs, rem0)
+
+  def parseExistsBody (fuel : Nat) (ts : List Tok) : Option (SExpr × List Tok) :=
+    match fuel with
+    | 0 => none
+    | fuel' + 1 =>
+      match ts with
+      | [] => none
+      | t0 :: r0 =>
+        if tokTag t0 == 30 then
+          match r0 with
+          | [] => none
+          | tn :: r1 =>
+            match r1 with
+            | [] => none
+            | tc :: r2 =>
+              match tokIdent? tn with
+              | none => none
+              | some nm =>
+                if tokTag tc == 37 then
+                  match parseExpr fuel' r2 with
+                  | none => none
+                  | some (ty, rem3) =>
+                    match rem3 with
+                    | [] => none
+                    | trp :: r3 =>
+                      if tokTag trp == 31 then
+                        match r3 with
+                        | [] => none
+                        | tcm :: r4 =>
+                          if tokTag tcm == 46 then
+                            match parseExpr fuel' r4 with
+                            | some (body, r5) => some (.existsE nm ty body, r5)
+                            | none => none
+                          else none
+                      else none
+                else none
+        else
+          match tokIdent? t0 with
+          | none => none
+          | some nm =>
+            match r0 with
+            | [] => none
+            | tc :: r1 =>
+              if tokTag tc == 37 then
+                match parseExpr fuel' r1 with
+                | none => none
+                | some (ty, rem2) =>
+                  match rem2 with
+                  | [] => none
+                  | tcm :: r2 =>
+                    if tokTag tcm == 46 then
+                      match parseExpr fuel' r2 with
+                      | some (body, r3) => some (.existsE nm ty body, r3)
+                      | none => none
+                    else none
+              else none
 
   def parseForallBody (fuel : Nat) (ts : List Tok) : Option (SExpr × List Tok) :=
     match fuel with
@@ -706,24 +877,57 @@ mutual
     | fuel' + 1 =>
       match parseAdd fuel' ts with
       | none => none
-      | some (lhs, rem0) =>
-        match rem0 with
-        | [] => some (lhs, [])
-        | t :: r1 =>
-          let k := tokTag t
-          if k == 41 then
-            match parseAdd fuel' r1 with
-            | some (rhs, r2) => some (.eq lhs rhs, r2)
-            | none => none
-          else if k == 43 then
-            match parseEqOrLogic fuel' r1 with
-            | some (rhs, r2) => some (.orE lhs rhs, r2)
-            | none => none
-          else if k == 44 then
-            match parseEqOrLogic fuel' r1 with
-            | some (rhs, r2) => some (.andE lhs rhs, r2)
-            | none => none
-          else some (lhs, rem0)
+      | some (lhs0, rem0) =>
+        let cmpOpt : Option (SExpr × List Tok) :=
+          match rem0 with
+          | [] => some (lhs0, [])
+          | t :: r1 =>
+            let k := tokTag t
+            if k == 41 then
+              match parseAdd fuel' r1 with
+              | some (rhs, r2) => some (.eq lhs0 rhs, r2)
+              | none => none
+            else if k == 63 then
+              match parseAdd fuel' r1 with
+              | some (rhs, r2) => some (.neE lhs0 rhs, r2)
+              | none => none
+            else if k == 70 then
+              match parseAdd fuel' r1 with
+              | some (rhs, r2) => some (.ltE lhs0 rhs, r2)
+              | none => none
+            else if k == 71 then
+              match parseAdd fuel' r1 with
+              | some (rhs, r2) => some (.ltE rhs lhs0, r2)
+              | none => none
+            else if k == 72 then
+              match parseAdd fuel' r1 with
+              | some (rhs, r2) => some (.leE lhs0 rhs, r2)
+              | none => none
+            else if k == 73 then
+              match parseAdd fuel' r1 with
+              | some (rhs, r2) => some (.leE rhs lhs0, r2)
+              | none => none
+            else some (lhs0, rem0)
+        match cmpOpt with
+        | none => none
+        | some (lhs, rem1) =>
+          match rem1 with
+          | [] => some (lhs, [])
+          | t1 :: r2 =>
+            let k1 := tokTag t1
+            if k1 == 64 then
+              match parseEqOrLogic fuel' r2 with
+              | some (rhs, r3) => some (.iffE lhs rhs, r3)
+              | none => none
+            else if k1 == 43 then
+              match parseEqOrLogic fuel' r2 with
+              | some (rhs, r3) => some (.orE lhs rhs, r3)
+              | none => none
+            else if k1 == 44 then
+              match parseEqOrLogic fuel' r2 with
+              | some (rhs, r3) => some (.andE lhs rhs, r3)
+              | none => none
+            else some (lhs, rem1)
 
   def parseAdd (fuel : Nat) (ts : List Tok) : Option (SExpr × List Tok) :=
     match fuel with
@@ -735,9 +939,26 @@ mutual
         match rem0 with
         | [] => some (lhs, [])
         | t :: r1 =>
-          if tokTag t == 42 then
+          let k := tokTag t
+          if k == 42 then
             match parseAdd fuel' r1 with
             | some (rhs, r2) => some (.addE lhs rhs, r2)
+            | none => none
+          else if k == 67 then
+            match parseAdd fuel' r1 with
+            | some (rhs, r2) => some (.subE lhs rhs, r2)
+            | none => none
+          else if k == 68 then
+            match parseAdd fuel' r1 with
+            | some (rhs, r2) => some (.mulE lhs rhs, r2)
+            | none => none
+          else if k == 69 then
+            match parseAdd fuel' r1 with
+            | some (rhs, r2) => some (.divE lhs rhs, r2)
+            | none => none
+          else if k == 74 then
+            match parseAdd fuel' r1 with
+            | some (rhs, r2) => some (.prodE lhs rhs, r2)
             | none => none
           else some (lhs, rem0)
 
@@ -763,6 +984,7 @@ mutual
     match fuel with
     | 0 => none
     | fuel' + 1 =>
+      let baseOpt : Option (SExpr × List Tok) :=
       match ts with
       | [] => none
       | t :: rest =>
@@ -853,7 +1075,32 @@ mutual
                     else none
               else if k == 56 then
                 parseTacticSeq fuel' rest
+              else if k == 62 then
+                match parseAtom fuel' rest with
+                | some (e, r1) => some (.notE e, r1)
+                | none => none
+              else if k == 75 then
+                parseAtom fuel' rest
+              else if k == 65 then
+                match parseExpr fuel' rest with
+                | none => none
+                | some (ea, r1) =>
+                  match r1 with
+                  | tcm :: r2 =>
+                    if tokTag tcm == 46 then
+                      match parseExpr fuel' r2 with
+                      | none => none
+                      | some (eb, rem3) =>
+                        match rem3 with
+                        | [] => none
+                        | tr :: r3 =>
+                          if tokTag tr == 66 then some (.anonCtor ea eb, r3) else none
+                    else none
+                  | [] => none
               else none
+      match baseOpt with
+      | none => none
+      | some (e, rem) => some (parseAtomSuffix e rem)
 
   def parseTacticSeq (fuel : Nat) (ts : List Tok) : Option (SExpr × List Tok) :=
     match fuel with
@@ -1009,8 +1256,19 @@ def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
       | [] => none
       | t1 :: r0 =>
         match tokIdent? t1 with
-        | some _ => some (.noopDecl, r0)
+        | some _ =>
+          match r0 with
+          | tin :: r1 =>
+            if tokTag tin == 76 then some (.noopDecl, r1) else some (.noopDecl, r0)
+          | [] => some (.noopDecl, [])
         | none => none
+    else if k == 77 then
+      match rest with
+      | [] => none
+      | _ :: r0 =>
+        match r0 with
+        | [] => none
+        | _ :: r1 => some (.noopDecl, r1)
     else if k == 51 || k == 52 then
       match rest with
       | [] => some (.noopDecl, [])
@@ -1243,6 +1501,16 @@ def bFalseShort : List Nat := [102, 97, 108, 115, 101]
 def bBoolTrue : List Nat := [66, 111, 111, 108, 46, 116, 114, 117, 101]
 def bTrueShort : List Nat := [116, 114, 117, 101]
 def bBoolRec : List Nat := [66, 111, 111, 108, 46, 114, 101, 99]
+def bNot : List Nat := [78, 111, 116]
+def bIff : List Nat := [73, 102, 102]
+def bExists : List Nat := [69, 120, 105, 115, 116, 115]
+def bExistsIntro : List Nat := [69, 120, 105, 115, 116, 115, 46, 105, 110, 116, 114, 111]
+def bNatUnicode : List Nat := [226, 132, 149]
+def bNatSub : List Nat := [78, 97, 116, 46, 115, 117, 98]
+def bNatMul : List Nat := [78, 97, 116, 46, 109, 117, 108]
+def bNatDiv : List Nat := [78, 97, 116, 46, 100, 105, 118]
+def bNatLt : List Nat := [78, 97, 116, 46, 108, 116]
+def bNatLe : List Nat := [78, 97, 116, 46, 108, 101]
 
 def cidNat : Nat := 1
 def cidNatZero : Nat := 2
@@ -1275,6 +1543,15 @@ def cidBool : Nat := 28
 def cidBoolFalse : Nat := 29
 def cidBoolTrue : Nat := 30
 def cidBoolRec : Nat := 31
+def cidNot : Nat := 32
+def cidIff : Nat := 33
+def cidExists : Nat := 34
+def cidExistsIntro : Nat := 35
+def cidNatSub : Nat := 36
+def cidNatMul : Nat := 37
+def cidNatDiv : Nat := 38
+def cidNatLt : Nat := 39
+def cidNatLe : Nat := 40
 
 def kProp : Expr := .sort .zero
 def kType0 : Expr := .sort (.succ .zero)
@@ -1376,6 +1653,21 @@ def preludeEnv : Env :=
             (.forallE (.app (.bvar 1) (.const cidBoolTrue []))
               (.forallE (.const cidBool []) (.app (.bvar 3) (.bvar 0))))),
         deps := [cidBool, cidBoolFalse, cidBoolTrue] }
+    , { name := cidNot, type := .forallE kProp kProp, deps := [] }
+    , { name := cidIff, type := .forallE kProp (.forallE kProp kProp), deps := [] }
+    , { name := cidExists, levelParams := [100],
+        type := .forallE sU (.forallE (.forallE (.bvar 0) kProp) kProp),
+        deps := [] }
+    , { name := cidExistsIntro, levelParams := [100],
+        type := .forallE sU (.forallE (.forallE (.bvar 0) kProp)
+          (.forallE (.bvar 1) (.forallE (.app (.bvar 1) (.bvar 0))
+            (.app (.app (.const cidExists [u0]) (.bvar 3)) (.bvar 2))))),
+        deps := [cidExists] }
+    , { name := cidNatSub, type := .forallE kNat (.forallE kNat kNat), deps := [cidNat] }
+    , { name := cidNatMul, type := .forallE kNat (.forallE kNat kNat), deps := [cidNat] }
+    , { name := cidNatDiv, type := .forallE kNat (.forallE kNat kNat), deps := [cidNat] }
+    , { name := cidNatLt, type := .forallE kNat (.forallE kNat kProp), deps := [cidNat] }
+    , { name := cidNatLe, type := .forallE kNat (.forallE kNat kProp), deps := [cidNat] }
     ]
   let recs : List RecInfo :=
     [ { name := 9001, indName := cidFalse, numParams := 0, numMotives := 1, numMinors := 0, numIndices := 0,
@@ -1383,6 +1675,8 @@ def preludeEnv : Env :=
     , { name := 9002, indName := cidTrue, numParams := 0, numMotives := 1, numMinors := 1, numIndices := 0,
         rules := [], isPropInd := true, canLargeElim := true }
     , { name := 9003, indName := cidOr, numParams := 2, numMotives := 1, numMinors := 2, numIndices := 0,
+        rules := [], isPropInd := true, canLargeElim := false }
+    , { name := 9004, levelParams := [100], indName := cidExists, numParams := 2, numMotives := 1, numMinors := 1, numIndices := 0,
         rules := [], isPropInd := true, canLargeElim := false }
     , { name := cidBoolRec, levelParams := [100], indName := cidBool,
         numParams := 0, numMotives := 1, numMinors := 2, numIndices := 0,
@@ -1394,13 +1688,20 @@ def preludeEnv : Env :=
           ],
         isPropInd := false, canLargeElim := true }
     ]
-  { decls := decls, capacity := 1024, recs := recs,
+  let structs : List StructInfo :=
+    [ { structName := cidAnd, ctorName := cidAndIntro, levelParams := [], numParams := 2,
+        fieldTypes := [.bvar 1, .bvar 1], isPropStruct := true }
+    , { structName := cidProd, ctorName := cidProdMk, levelParams := [100, 101], numParams := 2,
+        fieldTypes := [.bvar 1, .bvar 1], isPropStruct := false }
+    ]
+  { decls := decls, capacity := 1024, recs := recs, structs := structs,
     quotLiftName := some cidQuotLift, quotMkName := some cidQuotMk,
     natTypeName := some cidNat, stringTypeName := some cidString,
     natZeroName := some cidNatZero, natSuccName := some cidNatSucc }
 
 def preludeSyms : List SymEntry :=
-  [ ⟨bNat, cidNat, 0⟩, ⟨bNatZero, cidNatZero, 0⟩, ⟨bNatSucc, cidNatSucc, 0⟩, ⟨bNatAdd, cidNatAdd, 0⟩
+  [ ⟨bNat, cidNat, 0⟩, ⟨bNatUnicode, cidNat, 0⟩, ⟨bNatZero, cidNatZero, 0⟩, ⟨bNatSucc, cidNatSucc, 0⟩, ⟨bNatAdd, cidNatAdd, 0⟩
+  , ⟨bNatSub, cidNatSub, 0⟩, ⟨bNatMul, cidNatMul, 0⟩, ⟨bNatDiv, cidNatDiv, 0⟩, ⟨bNatLt, cidNatLt, 0⟩, ⟨bNatLe, cidNatLe, 0⟩
   , ⟨bString, cidString, 0⟩, ⟨bPUnit, cidPUnit, 1⟩, ⟨bPUnitUnit, cidPUnitUnit, 1⟩
   , ⟨bTrue, cidTrue, 0⟩, ⟨bTrueIntro, cidTrueIntro, 0⟩, ⟨bFalse, cidFalse, 0⟩, ⟨bFalseElim, cidFalseElim, 1⟩
   , ⟨bOr, cidOr, 0⟩, ⟨bOrInl, cidOrInl, 0⟩, ⟨bOrInr, cidOrInr, 0⟩, ⟨bOrElim, cidOrElim, 0⟩
@@ -1408,7 +1709,8 @@ def preludeSyms : List SymEntry :=
   , ⟨bEq, cidEq, 1⟩, ⟨bEqRefl, cidEqRefl, 1⟩, ⟨bRfl, cidRfl, 1⟩, ⟨bCongrArg, cidCongrArg, 2⟩
   , ⟨bQuot, cidQuot, 1⟩, ⟨bQuotMk, cidQuotMk, 1⟩, ⟨bQuotLift, cidQuotLift, 2⟩, ⟨bQuotInd, cidQuotInd, 1⟩
   , ⟨bBool, cidBool, 0⟩, ⟨bBoolFalse, cidBoolFalse, 0⟩, ⟨bFalseShort, cidBoolFalse, 0⟩
-  , ⟨bBoolTrue, cidBoolTrue, 0⟩, ⟨bTrueShort, cidBoolTrue, 0⟩, ⟨bBoolRec, cidBoolRec, 1⟩ ]
+  , ⟨bBoolTrue, cidBoolTrue, 0⟩, ⟨bTrueShort, cidBoolTrue, 0⟩, ⟨bBoolRec, cidBoolRec, 1⟩
+  , ⟨bNot, cidNot, 0⟩, ⟨bIff, cidIff, 0⟩, ⟨bExists, cidExists, 1⟩, ⟨bExistsIntro, cidExistsIntro, 1⟩ ]
 
 structure ElabSt where
   env : Env
@@ -1502,6 +1804,41 @@ def unwrapOr (env : Env) (_ctx : List Expr) (ty : Expr) : Option (Expr × Expr) 
   let (cid, _) ← asConst? f1
   if cid == cidOr then some (a, b) else none
 
+def unwrapAnd (env : Env) (_ctx : List Expr) (ty : Expr) : Option (Expr × Expr) := do
+  let (f, b) ← asApp? (whnf 128 env ty)
+  let (f1, a) ← asApp? f
+  let (cid, _) ← asConst? f1
+  if cid == cidAnd then some (a, b) else none
+
+def unwrapProd (env : Env) (_ctx : List Expr) (ty : Expr) : Option (Level × Level × Expr × Expr) := do
+  let (f, b) ← asApp? (whnf 128 env ty)
+  let (f1, a) ← asApp? f
+  let (cid, ls) ← asConst? f1
+  if cid == cidProd then
+    match ls with
+    | [] => none
+    | u :: r1 =>
+      match r1 with
+      | [] => none
+      | v :: r2 =>
+        match r2 with
+        | [] => some (u, v, a, b)
+        | _ :: _ => none
+  else none
+
+def unwrapExists (env : Env) (_ctx : List Expr) (ty : Expr) : Option (Level × Expr × Expr) := do
+  let (f, p) ← asApp? (whnf 128 env ty)
+  let (f1, α) ← asApp? f
+  let (cid, ls) ← asConst? f1
+  if cid == cidExists then
+    match ls with
+    | [] => none
+    | u :: r1 =>
+      match r1 with
+      | [] => some (u, α, p)
+      | _ :: _ => none
+  else none
+
 def unwrapQuot (env : Env) (_ctx : List Expr) (ty : Expr) : Option (Level × Expr × Expr) := do
   let (f, r) ← asApp? (whnf 128 env ty)
   let (f1, α) ← asApp? f
@@ -1519,22 +1856,28 @@ def sIdent? : SExpr → Option (List Nat × List SLevel)
   | .ident nm lvs => some (nm, lvs)
   | .natLit _ | .strLit _ | .prop | .type _ | .sort _ | .app _ _ | .lam _ _
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
-  | .addE _ _ | .secAdd _ | .ifE _ _ _ | .tacRfl | .tacExact _ | .tacAssumption
-  | .tacIntro _ _ | .tacApply _ _ => none
+  | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
+  | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _
+  | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _ => none
 
 def sNatLit? : SExpr → Option Nat
   | .natLit k => some k
   | .ident _ _ | .strLit _ | .prop | .type _ | .sort _ | .app _ _ | .lam _ _
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
-  | .addE _ _ | .secAdd _ | .ifE _ _ _ | .tacRfl | .tacExact _ | .tacAssumption
-  | .tacIntro _ _ | .tacApply _ _ => none
+  | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
+  | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _
+  | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _ => none
 
 def sApp? : SExpr → Option (SExpr × SExpr)
   | .app f a => some (f, a)
   | .ident _ _ | .natLit _ | .strLit _ | .prop | .type _ | .sort _ | .lam _ _
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
-  | .addE _ _ | .secAdd _ | .ifE _ _ _ | .tacRfl | .tacExact _ | .tacAssumption
-  | .tacIntro _ _ | .tacApply _ _ => none
+  | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
+  | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _
+  | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _ => none
 
 def addNCons : Nat → Expr → Expr
   | 0, e => e
@@ -1657,6 +2000,93 @@ def elabExpr (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
         let ka ← elabExpr fuel' st us locals ctx (some kNat) a
         let kb ← elabExpr fuel' st us locals ctx (some kNat) b
         pure (.app (.app (.const cidNatAdd []) ka) kb)
+    | .subE a b => do
+      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
+      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
+      pure (.app (.app (.const cidNatSub []) ka) kb)
+    | .mulE a b => do
+      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
+      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
+      pure (.app (.app (.const cidNatMul []) ka) kb)
+    | .divE a b => do
+      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
+      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
+      pure (.app (.app (.const cidNatDiv []) ka) kb)
+    | .ltE a b => do
+      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
+      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
+      pure (.app (.app (.const cidNatLt []) ka) kb)
+    | .leE a b => do
+      let ka ← elabExpr fuel' st us locals ctx (some kNat) a
+      let kb ← elabExpr fuel' st us locals ctx (some kNat) b
+      pure (.app (.app (.const cidNatLe []) ka) kb)
+    | .notE e => do
+      let ke ← elabExpr fuel' st us locals ctx (some kProp) e
+      pure (.app (.const cidNot []) ke)
+    | .neE a b => do
+      let ka ← elabExpr fuel' st us locals ctx none a
+      let ty ← match inferType 128 st.env ctx ka with | .ok t => some t | .error _ => none
+      let kb ← elabExpr fuel' st us locals ctx (some ty) b
+      let sl ← sortLevelOfType st.env ctx ty
+      pure (.app (.const cidNot []) (kEq sl ty ka kb))
+    | .iffE a b => do
+      let ka ← elabExpr fuel' st us locals ctx (some kProp) a
+      let kb ← elabExpr fuel' st us locals ctx (some kProp) b
+      pure (.app (.app (.const cidIff []) ka) kb)
+    | .existsE nm sty body => do
+      let kty ← elabExpr fuel' st us locals ctx none sty
+      let u ← sortLevelOfType st.env ctx kty
+      let kb ← elabExpr fuel' st us (nm :: locals) (kty :: ctx) (some kProp) body
+      pure (.app (.app (.const cidExists [u]) kty) (.lam kty kb))
+    | .prodE a b => do
+      let ka ← elabExpr fuel' st us locals ctx none a
+      let kb ← elabExpr fuel' st us locals ctx none b
+      let su ← sortLevelOfType st.env ctx ka
+      let sv ← sortLevelOfType st.env ctx kb
+      let u ← peelSucc? su
+      let v ← peelSucc? sv
+      pure (.app (.app (.const cidProd [u, v]) ka) kb)
+    | .anonCtor a b =>
+      match expOpt with
+      | some exp =>
+        match unwrapAnd st.env ctx exp with
+        | some (A, B) => do
+          let ka ← elabExpr fuel' st us locals ctx (some A) a
+          let kb ← elabExpr fuel' st us locals ctx (some B) b
+          pure (.app (.app (.app (.app (.const cidAndIntro []) A) B) ka) kb)
+        | none =>
+          match unwrapProd st.env ctx exp with
+          | some (u, v, A, B) => do
+            let ka ← elabExpr fuel' st us locals ctx (some A) a
+            let kb ← elabExpr fuel' st us locals ctx (some B) b
+            pure (.app (.app (.app (.app (.const cidProdMk [u, v]) A) B) ka) kb)
+          | none =>
+            match unwrapExists st.env ctx exp with
+            | some (u, α, p) => do
+              let ka ← elabExpr fuel' st us locals ctx (some α) a
+              let kb ← elabExpr fuel' st us locals ctx (some (.app p ka)) b
+              pure (.app (.app (.app (.app (.const cidExistsIntro [u]) α) p) ka) kb)
+            | none => none
+      | none => do
+        let ka ← elabExpr fuel' st us locals ctx none a
+        let kb ← elabExpr fuel' st us locals ctx none b
+        let A ← match inferType 128 st.env ctx ka with | .ok t => some t | .error _ => none
+        let B ← match inferType 128 st.env ctx kb with | .ok t => some t | .error _ => none
+        let su ← sortLevelOfType st.env ctx A
+        let sv ← sortLevelOfType st.env ctx B
+        let u ← peelSucc? su
+        let v ← peelSucc? sv
+        pure (.app (.app (.app (.app (.const cidProdMk [u, v]) A) B) ka) kb)
+    | .projE e idx => do
+      let ke ← elabExpr fuel' st us locals ctx none e
+      let ty ← match inferType 128 st.env ctx ke with | .ok t => some t | .error _ => none
+      let (head, _) := getAppFnArgs (whnf 128 st.env ty)
+      match head with
+      | .const sName _ =>
+        if idx >= 1 && (st.env.findStruct sName).isSome then
+          pure (.proj sName (idx - 1) ke)
+        else none
+      | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
     | .eq a b => do
       let ka ← elabExpr fuel' st us locals ctx none a
       let ty ← match inferType 128 st.env ctx ka with | .ok t => some t | .error _ => none

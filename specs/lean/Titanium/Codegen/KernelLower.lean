@@ -1769,38 +1769,90 @@ def lowerKernelInferType : MLIRFunc :=
                                                   [ .ops
                                                       ([ .callI64 (R "ts") "tlean_k_infer_type" [R "st", R "c", R "f1"]
                                                        , .callI64 (R "tsw") "tlean_k_whnf" [R "st", R "ts", R "f32"]
-                                                       ] ++
-                                                       stLoadArr (R "is_st") OFF_C_STRUCT (R "a") 300 ++
-                                                       stLoadArr (R "sflds") OFF_C_SFIELDS (R "a") 310 ++
-                                                       stLoadArr (R "sprop") OFF_C_ISPROP (R "a") 320 ++
+                                                       , .constI64 (R "c16p") 16
+                                                       ])
+                                                  , .whileI64 "pspw" [R "tsw", R "c0"]
+                                                      [R "pcur", R "pcnt"]
+                                                      (stLoadArr (R "ptg") OFF_E_TAG (R "pcur") 300 ++
+                                                       [ .cmpi64 (R "pis_app") .eq (R "ptg") (R "c3")
+                                                       , .cmpi64 (R "pcnt_ok") .ult (R "pcnt") (R "c16p")
+                                                       , .andi1 (R "psp_go") (R "pis_app") (R "pcnt_ok")
+                                                       ])
+                                                      (R "psp_go")
+                                                      [R "bpcur", R "bpcnt"]
+                                                      (stLoadArr (R "bpfn") OFF_E_A (R "bpcur") 305 ++
+                                                       stLoadArr (R "bparg") OFF_E_B (R "bpcur") 310 ++
+                                                       stStoreArr OFF_WORK_A (R "bpcnt") (R "bparg") 315 ++
+                                                       [ .addi64 (R "bpcnt1") (R "bpcnt") (R "c1") ])
+                                                      [R "bpfn", R "bpcnt1"]
+                                                  , .ops
+                                                      (stLoadArr (R "hd_tg") OFF_E_TAG (.proj "pspw" 0) 320 ++
+                                                       stLoadArr (R "hd_cid") OFF_E_A (.proj "pspw" 0) 325 ++
+                                                       stLoadArr (R "hd_lvls") OFF_E_B (.proj "pspw" 0) 330 ++
+                                                       stLoadArr (R "is_st") OFF_C_STRUCT (R "a") 335 ++
+                                                       stLoadArr (R "sflds") OFF_C_SFIELDS (R "a") 340 ++
+                                                       stLoadArr (R "sprop") OFF_C_ISPROP (R "a") 345 ++
+                                                       stLoadArr (R "ind_np") OFF_C_IND_NP (R "a") 350 ++
+                                                       stLoadArr (R "uparms") OFF_C_UPARAMS (R "a") 355 ++
                                                        [ .callI64 (R "nflds") "tlean_k_pool_len" [R "st", R "sflds"]
                                                        , .callI64 (R "fty") "tlean_k_pool_nth" [R "st", R "sflds", R "b"]
                                                        , .cmpi64 (R "st1") .eq (R "is_st") (R "c1")
                                                        , .cmpi64 (R "fbnd") .ult (R "b") (R "nflds")
                                                        , .cmpi64 (R "fty_nz") .ugt (R "fty") (R "c0")
                                                        , .cmpi64 (R "ts_nz") .ugt (R "ts") (R "c0")
+                                                       , .cmpi64 (R "hd_cst") .eq (R "hd_tg") (R "c2")
+                                                       , .cmpi64 (R "hd_eq") .eq (R "hd_cid") (R "a")
+                                                       , .cmpi64 (R "np_eq") .eq (.proj "pspw" 1) (R "ind_np")
                                                        , .andi1 (R "pj1") (R "st1") (R "fbnd")
                                                        , .andi1 (R "pj2") (R "fty_nz") (R "ts_nz")
-                                                       , .andi1 (R "pj_ok") (R "pj1") (R "pj2")
+                                                       , .andi1 (R "pj3") (R "hd_cst") (R "hd_eq")
+                                                       , .andi1 (R "pj12") (R "pj1") (R "pj2")
+                                                       , .andi1 (R "pj34") (R "pj3") (R "np_eq")
+                                                       , .andi1 (R "pj_ok") (R "pj12") (R "pj34")
                                                        ])
                                                   , .ifI64 (R "r_pj2") (R "pj_ok")
                                                       [ .ops
+                                                          [ .callI64 (R "fty_sub") "tlean_k_e_subst_u" [R "st", R "fty", R "uparms", R "hd_lvls", R "f32"] ]
+                                                      , .whileI64 "pinst" [(.proj "pspw" 1), R "fty_sub"]
+                                                          [R "pi", R "pfty"]
+                                                          [ .cmpi64 (R "pi_gt0") .ugt (R "pi") (R "c0") ]
+                                                          (R "pi_gt0")
+                                                          [R "bpi", R "bpfty"]
+                                                          ([ .subi64 (R "k_idx") (R "bpi") (R "c1") ] ++
+                                                           stLoadArr (R "parg") OFF_WORK_A (R "k_idx") 360 ++
+                                                           [ .addi64 (R "inst_idx") (R "b") (R "k_idx")
+                                                           , .callI64 (R "npfty") "tlean_k_e_inst" [R "st", R "bpfty", R "parg", R "inst_idx", R "f32"]
+                                                           ])
+                                                          [R "k_idx", R "npfty"]
+                                                      , .whileI64 "pjinst" [R "c0", (.proj "pinst" 1)]
+                                                          [R "pj", R "pjfty"]
+                                                          [ .cmpi64 (R "pj_lt") .ult (R "pj") (R "b") ]
+                                                          (R "pj_lt")
+                                                          [R "bpj", R "bpjfty"]
+                                                          [ .subi64 (R "bm1") (R "b") (R "c1")
+                                                          , .subi64 (R "pj_iidx") (R "bm1") (R "bpj")
+                                                          , .callI64 (R "pje") "tlean_k_alloc_e" [R "st", R "c9", R "a", R "bpj", R "c"]
+                                                          , .callI64 (R "npjfty") "tlean_k_e_inst" [R "st", R "bpjfty", R "pje", R "pj_iidx", R "f32"]
+                                                          , .addi64 (R "bpj1") (R "bpj") (R "c1")
+                                                          ]
+                                                          [R "bpj1", R "npjfty"]
+                                                      , .ops
                                                           [ .cmpi64 (R "sp_z") .eq (R "sprop") (R "c0")
                                                           ]
                                                       , .ifI64 (R "r_pj3") (R "sp_z")
                                                           []
-                                                          (R "fty")
+                                                          (.proj "pjinst" 1)
                                                           [ .ops
-                                                              ([ .callI64 (R "ftys") "tlean_k_infer_type" [R "st", R "fty", R "f1"]
+                                                              ([ .callI64 (R "ftys") "tlean_k_infer_type" [R "st", (.proj "pjinst" 1), R "f1"]
                                                                , .callI64 (R "ftysw") "tlean_k_whnf" [R "st", R "ftys", R "f32"]
                                                                ] ++
-                                                               stLoadArr (R "fstg") OFF_E_TAG (R "ftysw") 330 ++
-                                                               stLoadArr (R "fsu") OFF_E_A (R "ftysw") 340 ++
+                                                               stLoadArr (R "fstg") OFF_E_TAG (R "ftysw") 370 ++
+                                                               stLoadArr (R "fsu") OFF_E_A (R "ftysw") 375 ++
                                                                [ .cmpi64 (R "fs_srt") .eq (R "fstg") (R "c1")
                                                                , .callI64 (R "fs_z") "tlean_k_u_is_zero" [R "st", R "fsu", R "f32"]
                                                                , .cmpi64 (R "fs_z1") .eq (R "fs_z") (R "c1")
                                                                , .andi1 (R "prop_ok") (R "fs_srt") (R "fs_z1")
-                                                               , .selectI64 (R "ret_pj") (R "prop_ok") (R "fty") (R "c0")
+                                                               , .selectI64 (R "ret_pj") (R "prop_ok") (.proj "pjinst" 1) (R "c0")
                                                                ])
                                                           ]
                                                           (R "ret_pj")

@@ -1098,3 +1098,16 @@
   - `[MODEL-CHECKED: IronTLA]`: All 8 TLA+ specs (including `OleanLoaderSafety`: `22` distinct states > 1) + 8 mutants passed.
   - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` parity and `--check-olean` on both `build/tlean` and `build/tlean_stage2`.
 - **Commit scope**: `Task 90: add native .olean v2/v4 validator, --check-olean CLI, and .olean import fallback`.
+
+## 2026-12-17 - Task 91: UTF-8 Unicode Math Lexer, Extended Lean 4 Surface Syntax, and Parametric `.proj` Typing
+
+- **What changed**:
+  - Extended `specs/lean/Titanium/Frontend/Surface.lean` (constructive `0`-axiom) with full UTF-8 Unicode math tokens (`∀`, `∃`, `→`, `↦`, `↔`, `¬`, `∧`, `∨`, `≠`, `≤`, `≥`, `×`, `⟨`, `⟩`, `λ`, `·`, `ℕ`, Greek identifiers) and ASCII equivalents (`!=`, `<=`, `>=`, `<->`, `~`, `*`, `/`, `<`, `>`, `-`, `@`), extended surface syntax (`lemma`, `abbrev`, `noncomputable`/`scoped`/`local`, `open ... in`, `set_option`, `⟨a, b⟩` anonymous constructors, postfix `.1`/`.2` projections, `Not`/`Iff`/`Exists`/`Nat.{sub,mul,div,lt,le}`), `StructInfo` for `And`/`Prod`, and `[PROVED: Lean 4]` soundness regression theorems in `specs/lean/Titanium/Metatheory/SurfaceSoundness.lean`.
+  - Fixed parametric `.proj` type inference in `specs/lean/Titanium/Codegen/KernelLower.lean` (`tlean_k_infer_type`) by walking the target type's app spine, substituting universe parameters, and instantiating both inductive parameters and prior projections before type checking.
+  - Lowered all Task 91 prelude constants (`SCID_NOT`..`SCID_NAT_LE`, `StructInfo` for `SCID_AND`/`SCID_PROD`), UTF-8/ASCII lexer dispatch, and parser/elaborator rules in `specs/lean/Titanium/Codegen/SurfaceLower.lean` and `specs/lean/Titanium/Codegen/SurfaceParseLower.lean` (keeping comparisons tighter than logical connectives).
+  - Added `tests/positive/unicode_and_syntax.lean` and `tests/negative/bad_unicode_syntax.lean`, and wired both into `tests/run_diff_tests.sh` Gates 7b & 8.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (`315` Kernel 0 axioms, `398` Frontend 0 axioms, `742` Codegen lowering 0 axioms), including `surface_accepts_unicode_and_extended_syntax` and `surface_rejects_bad_unicode_ne`.
+  - `[MODEL-CHECKED: IronTLA]`: All 8 TLA+ specs (`KernelEnvLifecycle` 4864, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34, `OleanLoaderSafety` 22 distinct states) + 8 mutants passed.
+  - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` parity and `unicode_and_syntax.lean` / `bad_unicode_syntax.lean` differential checks on official Lean 4, `build/tlean`, and `build/tlean_stage2`.
+- **Commit scope**: `Task 91: add UTF-8 Unicode math lexer, extended Lean 4 surface syntax, and parametric proj typing`.

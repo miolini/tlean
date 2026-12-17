@@ -85,4 +85,14 @@ theorem surface_project_rejects_missing_import :
       [ ([77, 97, 105, 110], [105, 109, 112, 111, 114, 116, 32, 77, 105, 115, 115])
       ] [77, 97, 105, 110] = false := rfl
 
+/-- `checkLeanSource` accepts Unicode `∀`, `∃`, `λ`, `↦`, `⟨a, b⟩`, `ℕ`, and `lemma`. -/
+theorem surface_accepts_unicode_and_extended_syntax :
+    checkLeanSource
+      [108, 101, 109, 109, 97, 32, 117, 95, 97, 108, 108, 32, 58, 32, 226, 136, 128, 32, 40, 120, 32, 58, 32, 226, 132, 149, 41, 44, 32, 120, 32, 61, 32, 120, 32, 58, 61, 32, 206, 187, 32, 95, 32, 226, 134, 166, 32, 114, 102, 108, 10, 116, 104, 101, 111, 114, 101, 109, 32, 117, 95, 101, 120, 32, 58, 32, 226, 136, 131, 32, 40, 120, 32, 58, 32, 226, 132, 149, 41, 44, 32, 120, 32, 61, 32, 48, 32, 58, 61, 32, 226, 159, 168, 48, 44, 32, 114, 102, 108, 226, 159, 169] = true := rfl
+
+/-- `checkLeanSource` rejects ill-typed Unicode inequality `theorem bad : 0 ≠ 0 := rfl`. -/
+theorem surface_rejects_bad_unicode_ne :
+    checkLeanSource
+      [116, 104, 101, 111, 114, 101, 109, 32, 98, 97, 100, 32, 58, 32, 48, 32, 226, 137, 160, 32, 48, 32, 58, 61, 32, 114, 102, 108] = false := rfl
+
 end Titanium.Metatheory
