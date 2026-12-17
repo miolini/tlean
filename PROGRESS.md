@@ -531,3 +531,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (63 jobs, zero warnings); `Audit.lean` verified `273 Kernel (0 axioms), 9 Frontend (0 axioms), 132 Metatheory, 118 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `feat(frontend): add 0-axiom lean4export parser, kernel checker bridge, and ExportSoundness proofs`
+
+
+## 2026-12-17 - Task 50: Native MLIR `lean4export` Text Checker (`--check-export <file>`)
+- **Changes**:
+  - Added `lowerExportStepOpsWith` and `lowerExportFileChecker` (`@tlean_check_export_file(%path: !llvm.ptr) -> i64`, 0 axioms) in `specs/lean/Titanium/Codegen/Lower.lean`: ASCII `scf.while` state machine over `@fopen`/`@fgetc`/`@fclose` parsing version headers, `#NS`, `#US`, `#UM`, `#UIM`, `#ES`, `#EC`, `#EP`, `#EA`, `#AX`, and `#DEF` (reusing `@tlean_tc_sort_type`, `@tlean_level_max`, `@tlean_level_imax`), fail-closed on unsupported tags, duplicate defs, OOB IDs, unbound `#EC`, or type mismatches.
+  - Wired `--check-export <file>` into `lowerMainCLI` (`argc == 3`) and registered `str_flag_check_export` + `lowerExportFileChecker` in `buildKernelModule`.
+  - Added `eval_lowerExportStep_rejectDefMismatch` in `specs/lean/Titanium/Metatheory/CodegenSoundness.lean`.
+  - Appended Task 50 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (63 jobs, zero warnings); `Audit.lean` verified `273 Kernel (0 axioms), 9 Frontend (0 axioms), 132 Metatheory, 119 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct), `ParallelTypeChecker` (`33` distinct), `InductiveKernelSafety` (`60` distinct), `ExprArenaSafety` (`22522` distinct) + 4 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 2223fe9138595998f0f37051f1dc912b5af44a517cd31faf234c22d696bb8eb1`).
+- **Commit**: `feat(cli): lower native MLIR lean4export ASCII checker (--check-export) with CodegenSoundness proof`
