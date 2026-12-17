@@ -17,7 +17,9 @@ import Titanium.Metatheory.CodegenArenaSoundness
 import Titanium.Metatheory.CodegenExportSoundness
 import Titanium.Metatheory.CodegenKernelSoundness
 import Titanium.Frontend.Export
+import Titanium.Frontend.Surface
 import Titanium.Metatheory.ExportSoundness
+import Titanium.Metatheory.SurfaceSoundness
 import Titanium.Codegen.MLIREmitter
 import Titanium.Codegen.Main
 

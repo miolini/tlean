@@ -914,3 +914,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: fd6ac3c3a59a5422f836c6d6423b46500aa460efcddf53ca8dcfaef386b5aa29`), `14/14` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `41/41` `.export` spec parity checks, `19` valid + `25` negative native `--check-export` checks, and triple-oracle live parity passed.
 - **Commit**: `feat(codegen): replace bounded --check-export with full native ExportLower checker`
+
+
+### Task 79: Constructive 0-Axiom `.lean` Surface Frontend (`Frontend/Surface.lean`) & `SurfaceSoundness.lean`
+- **Date**: 2026-12-17
+- **Changes**:
+  - Created [`specs/lean/Titanium/Frontend/Surface.lean`](specs/lean/Titanium/Frontend/Surface.lean) (0 axioms, 1-level pattern matches, zero `partial`, zero `String` ops) implementing UTF-8 surface lexing (`--`, `/- ... -/`, keywords, `∀`, `→`, `=>`, `∨`, `∧`, `·`, `:=`, `.{`), recursive-descent parsing (`universe`, `axiom`, `def`, `theorem`, `inductive`, `structure`, `#check`), constructive `preludeEnv` (`Nat`, `String`, `PUnit`, `True`, `False`, `Or`, `And`, `Prod`, `Eq`, `rfl`, `congrArg`, `Quot`), and bidirectional elaboration gated exclusively by `Titanium.Kernel.TypeCheck` and `Titanium.Kernel.Inductive` (Law 6 TCB isolation).
+  - Created [`specs/lean/Titanium/Metatheory/SurfaceSoundness.lean`](specs/lean/Titanium/Metatheory/SurfaceSoundness.lean) proving `surface_prelude_valid`, `surface_kernel_gating`, `surface_accepts_valid_decl`, `surface_rejects_bad_positivity`, `surface_rejects_dup_def`, `surface_rejects_ill_typed_app`, and `surface_rejects_prop_large_elim`.
+  - Registered both modules in [`Titanium.lean`](specs/lean/Titanium.lean) and [`Audit.lean`](specs/lean/Titanium/Audit.lean) so `Audit.lean` mechanically enforces 0 axioms across `Frontend.Surface`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`80` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 306 Frontend (0 axioms), 204 Metatheory, 218 Codegen lowering (0 axioms), 70 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 6 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `668`/`1834` depth `7`; `NativeKernelSafety`: `3888`/`15445` depth `12`) + 6 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: fd6ac3c3a59a5422f836c6d6423b46500aa460efcddf53ca8dcfaef386b5aa29`), `14/14` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `Surface.checkLeanSourceDetailed` accepted `3/3` positive `.lean` tests and rejected `4/4` adversarial negative `.lean` tests matching Official Lean 4 `4.37.0-rc2`; `make verify` exited `0`.
+- **Commit**: `feat(frontend): add constructive 0-axiom Surface.lean frontend spec and SurfaceSoundness`
