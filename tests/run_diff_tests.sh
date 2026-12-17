@@ -758,6 +758,8 @@ run_expect_rc 0 ./build/tlean tests/positive/implicits_and_typeclasses.lean
 run_expect_rc 0 ./build/tlean tests/positive/tactics_suite.lean
 run_expect_rc 0 ./build/tlean tests/positive/mathlib_tactics_suite.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/mathlib_tactics_suite.lean >/dev/null'
+run_expect_rc 0 ./build/tlean tests/positive/riemann_proof_kernel_check.lean
+run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/riemann_proof_kernel_check.lean >/dev/null'
 run_expect_rc 0 bash -c 'printf "theorem t1 (p : Prop) (h : ¬p → False) : p := by by_contra hp; exact h hp\ntheorem t2 (p : Prop) (h : p) : ¬¬p := by push_neg; exact h\ntheorem t3 (p : Prop) (h : ¬¬p) : p := by push_neg at h; exact h\ntheorem t4 : 2 + 2 = 4 := by norm_num\ntheorem t5 (a b : Nat) : a + b = b + a := by ring\ntheorem t6 (a b c : Nat) (h1 : a ≤ b) (h2 : b ≤ c) : a ≤ c := by linarith\n" | ./build/tlean --stdin >/dev/null'
 run_expect_rc 0 ./build/tlean tests/positive/riemann_syntax_parity.lean
 run_expect_rc 0 bash -c 'printf "class Neg (α : Type) where\n  neg : α -> α\ninstance : Neg Nat where\n  neg := fun n => n\ndef negZero : Nat := -0\n" | ./build/tlean --stdin'
@@ -774,6 +776,8 @@ run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unify_mismatch.lean >/
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_expanded_tactics.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_mathlib_tactics.lean >/dev/null'
 run_expect_rc 1 bash -c 'lean tests/negative/bad_mathlib_tactics.lean >/dev/null 2>&1'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_riemann_proof.lean >/dev/null'
+run_expect_rc 1 bash -c 'lean tests/negative/bad_riemann_proof.lean >/dev/null 2>&1'
 run_expect_rc 1 bash -c 'printf "theorem bad_rw (a b : Nat) (h : a = b) (p : Nat → Prop) (hp : p b) : p a := by rw [h] at hp; exact hp\n" | ./build/tlean --stdin >/dev/null 2>&1'
 run_expect_rc 1 bash -c 'printf "theorem bad_show (a b : Nat) : a = a := by show a = b; rfl\n" | ./build/tlean --stdin >/dev/null 2>&1'
 run_expect_rc 1 bash -c 'printf "theorem bad_omega : 2 + 2 = 5 := by omega\n" | ./build/tlean --stdin >/dev/null 2>&1'
@@ -812,9 +816,19 @@ run_expect_rc 1 bash -c "./build/tlean --verify-olean-kernel \"$TMP_OL/bad.olean
 rm -rf "$TMP_OL"
 if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean ]; then
   run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "\[tlean\] olean check: OK"'
+  run_expect_rc 0 bash -c './build/tlean --inspect-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "ver=2 imports=8315 "'
   run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "\[tlean\] olean check: OK"'
   run_expect_rc 0 bash -c './build/tlean --inspect-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "ver=2 .*consts=39"'
   run_expect_rc 0 bash -c './build/tlean --verify-olean-kernel data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "\[tlean\] olean kernel verify: OK"'
+  for mod in \
+    Mathlib/NumberTheory/LSeries/DirichletContinuation.olean \
+    Mathlib/NumberTheory/DirichletCharacter/Basic.olean \
+    Mathlib/Data/Complex/Basic.olean; do
+    p="data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/$mod"
+    run_expect_rc 0 bash -c "./build/tlean --inspect-olean \"$p\" | grep -q 'ver=2 '"
+    run_expect_rc 0 bash -c "./build/tlean --verify-olean-kernel \"$p\" | grep -q '\[tlean\] olean kernel verify: OK'"
+  done
+  run_expect_rc 0 bash -c 'printf "import Mathlib.Init\n" | ./build/tlean -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
   if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/Dirichlet.olean ]; then
     run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/Dirichlet.olean | grep -q "\[tlean\] olean check: OK"'
   fi
@@ -936,6 +950,7 @@ run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/unicode_and_syntax.
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/implicits_and_typeclasses.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/tactics_suite.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/mathlib_tactics_suite.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/riemann_proof_kernel_check.lean >/dev/null'
 run_expect_rc 0 bash -c 'printf "theorem t1 (p : Prop) (h : ¬p → False) : p := by by_contra hp; exact h hp\ntheorem t2 (p : Prop) (h : p) : ¬¬p := by push_neg; exact h\ntheorem t3 (p : Prop) (h : ¬¬p) : p := by push_neg at h; exact h\ntheorem t4 : 2 + 2 = 4 := by norm_num\ntheorem t5 (a b : Nat) : a + b = b + a := by ring\ntheorem t6 (a b c : Nat) (h1 : a ≤ b) (h2 : b ≤ c) : a ≤ c := by linarith\n" | ./build/tlean_stage2 --stdin >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 -I tests/imports tests/imports/import_main.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/ill_typed_app.lean >/dev/null'
@@ -945,6 +960,7 @@ run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_missing_instanc
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_unify_mismatch.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_expanded_tactics.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_mathlib_tactics.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_riemann_proof.lean >/dev/null'
 run_expect_rc 0 ./build/tlean_stage2 --check-export tests/export/valid_rec_iota.export
 run_expect_rc 1 bash -c './build/tlean_stage2 --check-export tests/export/reject_rec_bad_ctor.export >/dev/null'
 if [ -f generated/tests/riemann_env_live.export ]; then
@@ -968,6 +984,8 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/N
   run_expect_rc 0 bash -c './build/tlean_stage2 --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "\[tlean\] olean check: OK"'
   run_expect_rc 0 bash -c './build/tlean_stage2 --inspect-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "ver=2 .*consts=39"'
   run_expect_rc 0 bash -c './build/tlean_stage2 --verify-olean-kernel data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "\[tlean\] olean kernel verify: OK"'
+  run_expect_rc 0 bash -c './build/tlean_stage2 --verify-olean-kernel data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/DirichletContinuation.olean | grep -q "\[tlean\] olean kernel verify: OK"'
+  run_expect_rc 0 bash -c 'printf "import Mathlib.Init\n" | ./build/tlean_stage2 -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
 fi
 echo "[OK] Stage 1 == Stage 2 == Stage 3 bit-for-bit parity (no lean/lake in PATH), anti-quine mutation check, and Stage 2 execution tests passed."
 

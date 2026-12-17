@@ -3471,6 +3471,9 @@ def buildKernelModule
       , { name := "ferror", params := [.ptr], retTy := .i32 }
       , { name := "fclose", params := [.ptr], retTy := .i32 }
       , { name := "calloc", params := [.i64, .i64], retTy := .ptr }
+      , { name := "malloc", params := [.i64], retTy := .ptr }
+      , { name := "fseek", params := [.ptr, .i64, .i32], retTy := .i32 }
+      , { name := "ftell", params := [.ptr], retTy := .i64 }
       , { name := "free", params := [.ptr], retTy := .void }
       ]
     funcs :=

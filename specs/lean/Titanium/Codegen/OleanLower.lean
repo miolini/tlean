@@ -1710,6 +1710,31 @@ def lowerOleanLoadBufIntoSurf : MLIRFunc :=
       ]
   }
 
+/-- `@tlean_olean_file_size(%fp, %cap) -> i64` (`0` on error/empty, else `min(size, cap)`) -/
+def lowerOleanFileSize : MLIRFunc :=
+  { name := "tlean_olean_file_size"
+  , params := [(R "fp", .ptr), (R "cap", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "res"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI32 (R "c0_32") 0
+          , .constI32 (R "c2_32") 2
+          , .callExtern (R "s1") "fseek" [R "fp", R "c0", R "c2_32"] [.ptr, .i64, .i32] .i32
+          , .callExtern (R "sz") "ftell" [R "fp"] [.ptr] .i64
+          , .callExtern (R "s2") "fseek" [R "fp", R "c0", R "c0_32"] [.ptr, .i64, .i32] .i32
+          , .cmpi64 (R "is_neg") .slt (R "sz") (R "c0")
+          , .cmpi64 (R "is_zero") .eq (R "sz") (R "c0")
+          , .ori1 (R "bad") (R "is_neg") (R "is_zero")
+          , .cmpi64 (R "over") .ugt (R "sz") (R "cap")
+          , .selectI64 (R "clamped") (R "over") (R "cap") (R "sz")
+          , .selectI64 (R "res") (R "bad") (R "c0") (R "clamped")
+          ]
+      ]
+  }
+
 /-- `@tlean_check_olean_file(%path) -> i64` (`0` valid, `1` invalid, `2` I/O error) -/
 def lowerCheckOleanFile : MLIRFunc :=
   { name := "tlean_check_olean_file"
@@ -1733,28 +1758,37 @@ def lowerCheckOleanFile : MLIRFunc :=
           []
           (R "c2")
           [ .ops
-              [ .callExtern (R "buf") "calloc" [R "cap", R "c1"] [.i64, .i64] .ptr
-              , .ptrEq (R "bnull") (R "buf") (R "np")
+              [ .callI64 (R "fsz") "tlean_olean_file_size" [R "fp", R "cap"]
+              , .cmpi64 (R "sz_z") .eq (R "fsz") (R "c0")
               ]
-          , .ifI64 (R "r_b") (R "bnull")
-              [ .ops [ .callExtern (R "cl0") "fclose" [R "fp"] [.ptr] .i32 ] ]
+          , .ifI64 (R "r_sz") (R "sz_z")
+              [ .ops [ .callExtern (R "clz") "fclose" [R "fp"] [.ptr] .i32 ] ]
               (R "c2")
               [ .ops
-                  [ .callExtern (R "nread") "fread" [R "buf", R "c1", R "cap", R "fp"] [.ptr, .i64, .i64, .ptr] .i64
-                  , .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
-                  , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
-                  , .callExtern (R "cl") "fclose" [R "fp"] [.ptr] .i32
+                  [ .callExtern (R "buf") "malloc" [R "fsz"] [.i64] .ptr
+                  , .ptrEq (R "bnull") (R "buf") (R "np")
                   ]
-              , .ifI64 (R "r_fe") (R "fe_ok")
-                  [ .ops [ .callI64 (R "vrc") "tlean_olean_validate_buf" [R "buf", R "nread"] ] ]
-                  (R "vrc")
-                  []
+              , .ifI64 (R "r_b") (R "bnull")
+                  [ .ops [ .callExtern (R "cl0") "fclose" [R "fp"] [.ptr] .i32 ] ]
                   (R "c2")
-              , .ops [ .callVoidExtern "free" [R "buf"] [.ptr] ]
+                  [ .ops
+                      [ .callExtern (R "nread") "fread" [R "buf", R "c1", R "fsz", R "fp"] [.ptr, .i64, .i64, .ptr] .i64
+                      , .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
+                      , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
+                      , .callExtern (R "cl") "fclose" [R "fp"] [.ptr] .i32
+                      ]
+                  , .ifI64 (R "r_fe") (R "fe_ok")
+                      [ .ops [ .callI64 (R "vrc") "tlean_olean_validate_buf" [R "buf", R "nread"] ] ]
+                      (R "vrc")
+                      []
+                      (R "c2")
+                  , .ops [ .callVoidExtern "free" [R "buf"] [.ptr] ]
+                  ]
+                  (R "r_fe")
               ]
-              (R "r_fe")
+              (R "r_b")
           ]
-          (R "r_b")
+          (R "r_sz")
       ]
   }
 
@@ -1780,28 +1814,37 @@ def lowerOleanLoadIntoSurf : MLIRFunc :=
           []
           (R "c0")
           [ .ops
-              [ .callExtern (R "buf") "calloc" [R "cap", R "c1"] [.i64, .i64] .ptr
-              , .ptrEq (R "bnull") (R "buf") (R "np")
+              [ .callI64 (R "fsz") "tlean_olean_file_size" [R "fp", R "cap"]
+              , .cmpi64 (R "sz_z") .eq (R "fsz") (R "c0")
               ]
-          , .ifI64 (R "r_b") (R "bnull")
-              [ .ops [ .callExtern (R "cl0") "fclose" [R "fp"] [.ptr] .i32 ] ]
+          , .ifI64 (R "r_sz") (R "sz_z")
+              [ .ops [ .callExtern (R "clz") "fclose" [R "fp"] [.ptr] .i32 ] ]
               (R "c0")
               [ .ops
-                  [ .callExtern (R "nread") "fread" [R "buf", R "c1", R "cap", R "fp"] [.ptr, .i64, .i64, .ptr] .i64
-                  , .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
-                  , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
-                  , .callExtern (R "cl") "fclose" [R "fp"] [.ptr] .i32
+                  [ .callExtern (R "buf") "malloc" [R "fsz"] [.i64] .ptr
+                  , .ptrEq (R "bnull") (R "buf") (R "np")
                   ]
-              , .ifI64 (R "r_fe") (R "fe_ok")
-                  [ .ops [ .callI64 (R "lok") "tlean_olean_load_buf_into_surf" [R "st", R "buf", R "nread", R "c1"] ] ]
-                  (R "lok")
-                  []
+              , .ifI64 (R "r_b") (R "bnull")
+                  [ .ops [ .callExtern (R "cl0") "fclose" [R "fp"] [.ptr] .i32 ] ]
                   (R "c0")
-              , .ops [ .callVoidExtern "free" [R "buf"] [.ptr] ]
+                  [ .ops
+                      [ .callExtern (R "nread") "fread" [R "buf", R "c1", R "fsz", R "fp"] [.ptr, .i64, .i64, .ptr] .i64
+                      , .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
+                      , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
+                      , .callExtern (R "cl") "fclose" [R "fp"] [.ptr] .i32
+                      ]
+                  , .ifI64 (R "r_fe") (R "fe_ok")
+                      [ .ops [ .callI64 (R "lok") "tlean_olean_load_buf_into_surf" [R "st", R "buf", R "nread", R "c1"] ] ]
+                      (R "lok")
+                      []
+                      (R "c0")
+                  , .ops [ .callVoidExtern "free" [R "buf"] [.ptr] ]
+                  ]
+                  (R "r_fe")
               ]
-              (R "r_fe")
+              (R "r_b")
           ]
-          (R "r_b")
+          (R "r_sz")
       ]
   }
 
@@ -1882,26 +1925,33 @@ def lowerInspectOleanFile : MLIRFunc :=
       , .ifI64 (R "out_rc") (R "is_null")
           [] (R "c2")
           [ .ops
-              [ .callExtern (R "buf") "calloc" [R "cap", R "c1"] [.i64, .i64] .ptr
-              , .ptrEq (R "bnull") (R "buf") (R "np")
+              [ .callI64 (R "fsz") "tlean_olean_file_size" [R "fp", R "cap"]
+              , .cmpi64 (R "sz_z") .eq (R "fsz") (R "c0")
               ]
-          , .ifI64 (R "r_b") (R "bnull")
-              [ .ops [ .callExtern (R "cl0") "fclose" [R "fp"] [.ptr] .i32 ] ]
+          , .ifI64 (R "r_sz") (R "sz_z")
+              [ .ops [ .callExtern (R "clz") "fclose" [R "fp"] [.ptr] .i32 ] ]
               (R "c2")
               [ .ops
-                  [ .callExtern (R "nread") "fread" [R "buf", R "c1", R "cap", R "fp"] [.ptr, .i64, .i64, .ptr] .i64
-                  , .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
-                  , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
-                  , .callExtern (R "cl") "fclose" [R "fp"] [.ptr] .i32
+                  [ .callExtern (R "buf") "malloc" [R "fsz"] [.i64] .ptr
+                  , .ptrEq (R "bnull") (R "buf") (R "np")
                   ]
-              , .ifI64 (R "r_fe") (R "fe_ok")
+              , .ifI64 (R "r_b") (R "bnull")
+                  [ .ops [ .callExtern (R "cl0") "fclose" [R "fp"] [.ptr] .i32 ] ]
+                  (R "c2")
                   [ .ops
-                      [ .callI64 (R "vrc") "tlean_olean_validate_buf" [R "buf", R "nread"]
-                      , .cmpi64 (R "vok") .eq (R "vrc") (R "c0")
+                      [ .callExtern (R "nread") "fread" [R "buf", R "c1", R "fsz", R "fp"] [.ptr, .i64, .i64, .ptr] .i64
+                      , .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
+                      , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
+                      , .callExtern (R "cl") "fclose" [R "fp"] [.ptr] .i32
                       ]
-                  , .ifI64 (R "r_v") (R "vok")
+                  , .ifI64 (R "r_fe") (R "fe_ok")
                       [ .ops
-                          [ .gepI8 (R "p5") (R "buf") (R "c5")
+                          [ .callI64 (R "vrc") "tlean_olean_validate_buf" [R "buf", R "nread"]
+                          , .cmpi64 (R "vok") .eq (R "vrc") (R "c0")
+                          ]
+                      , .ifI64 (R "r_v") (R "vok")
+                          [ .ops
+                              [ .gepI8 (R "p5") (R "buf") (R "c5")
                           , .loadI8Ptr (R "u5") (R "p5")
                           , .extui8to64 (R "ver") (R "u5")
                           , .cmpi64 (R "v1") .eq (R "ver") (R "c1")
@@ -2009,6 +2059,8 @@ def lowerInspectOleanFile : MLIRFunc :=
               (R "r_fe")
           ]
           (R "r_b")
+          ]
+          (R "r_sz")
       ]
   }
 
@@ -2037,21 +2089,28 @@ def lowerVerifyOleanKernelFile : MLIRFunc :=
       , .ifI64 (R "out_rc") (R "is_null")
           [] (R "c2")
           [ .ops
-              [ .callExtern (R "buf") "calloc" [R "cap", R "c1"] [.i64, .i64] .ptr
-              , .ptrEq (R "bnull") (R "buf") (R "np")
+              [ .callI64 (R "fsz") "tlean_olean_file_size" [R "fp", R "cap"]
+              , .cmpi64 (R "sz_z") .eq (R "fsz") (R "c0")
               ]
-          , .ifI64 (R "r_b") (R "bnull")
-              [ .ops [ .callExtern (R "cl0") "fclose" [R "fp"] [.ptr] .i32 ] ]
+          , .ifI64 (R "r_sz") (R "sz_z")
+              [ .ops [ .callExtern (R "clz") "fclose" [R "fp"] [.ptr] .i32 ] ]
               (R "c2")
               [ .ops
-                  [ .callExtern (R "nread") "fread" [R "buf", R "c1", R "cap", R "fp"] [.ptr, .i64, .i64, .ptr] .i64
-                  , .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
-                  , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
-                  , .callExtern (R "cl") "fclose" [R "fp"] [.ptr] .i32
+                  [ .callExtern (R "buf") "malloc" [R "fsz"] [.i64] .ptr
+                  , .ptrEq (R "bnull") (R "buf") (R "np")
                   ]
-              , .ifI64 (R "r_fe") (R "fe_ok")
+              , .ifI64 (R "r_b") (R "bnull")
+                  [ .ops [ .callExtern (R "cl0") "fclose" [R "fp"] [.ptr] .i32 ] ]
+                  (R "c2")
                   [ .ops
-                      ([ .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+                      [ .callExtern (R "nread") "fread" [R "buf", R "c1", R "fsz", R "fp"] [.ptr, .i64, .i64, .ptr] .i64
+                      , .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
+                      , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
+                      , .callExtern (R "cl") "fclose" [R "fp"] [.ptr] .i32
+                      ]
+                  , .ifI64 (R "r_fe") (R "fe_ok")
+                      [ .ops
+                          ([ .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
                        , .callI64 (R "init1") "tlean_k_init" [R "st"]
                        , .callI64 (R "init2") "tlean_k_init_prelude" [R "st"]
                        ] ++
@@ -2141,6 +2200,8 @@ def lowerVerifyOleanKernelFile : MLIRFunc :=
               (R "r_fe")
           ]
           (R "r_b")
+          ]
+          (R "r_sz")
       ]
   }
 
@@ -2161,6 +2222,7 @@ def oleanLowerFuncs : List MLIRFunc :=
   , lowerOleanTryLoadImport
   , lowerOleanValidateBuf
   , lowerOleanLoadBufIntoSurf
+  , lowerOleanFileSize
   , lowerCheckOleanFile
   , lowerOleanLoadIntoSurf
   , lowerOleanWriteU64
