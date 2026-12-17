@@ -885,3 +885,18 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 98f2263d755a65c05ae115a73e1b7a368eaea409f68f461a1b5364866ec1c4de`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; all Gate 7 differential and triple-oracle checks passed.
 - **Commit**: `feat(codegen): add heap pointer ops, whileStmts, and mem-threading MLIR evaluator`
+
+
+### Task 77: Modular Heap-Backed Native Kernel (`KernelLower.lean`), `NativeKernelSafety.tla`, & `CodegenKernelSoundness.lean`
+- **Date**: 2026-12-17
+- **Changes**:
+  - Created [`specs/tla/NativeKernelSafety.tla`](specs/tla/NativeKernelSafety.tla), [`NativeKernelSafety.cfg`](specs/tla/NativeKernelSafety.cfg), and [`NativeKernelSafety_Mutant.tla`](specs/tla/NativeKernelSafety_Mutant.tla)/[`.cfg`](specs/tla/NativeKernelSafety_Mutant.cfg) modeling arena, pool, 256-deep context stack, and write-once constant safety (`TypeOK`, `ArenaCapacityBounded`, `ConstWriteOnce`).
+  - Created [`specs/lean/Titanium/Codegen/KernelLower.lean`](specs/lean/Titanium/Codegen/KernelLower.lean) (0 axioms, `Reg.tmp` offset helpers) lowering 20 modular heap-backed kernel functions (`@tlean_k_init`, `alloc_u`, `alloc_e`, `pool_cons`/`len`/`nth`, `u_is_zero`/`subst`/`norm`/`eq_rec`/`eq`, `e_lift`/`inst`/`subst_u`, `whnf`, `is_def_eq`, `infer_type`, `has_neg_occ`, `check_ind`, `init_quot`) onto `%st : !llvm.ptr` (`calloc(524288, 8)`).
+  - Wired `KernelLower.lean`, `@calloc`/`@free`, and `NativeKernelSafety.tla` (`14/14` `Spec-SHA256` provenance headers) into [`Lower.lean`](specs/lean/Titanium/Codegen/Lower.lean), [`MLIREmitter.lean`](specs/lean/Titanium/Codegen/MLIREmitter.lean), [`Main.lean`](specs/lean/Titanium/Codegen/Main.lean), and [`tests/run_diff_tests.sh`](tests/run_diff_tests.sh).
+  - Created [`specs/lean/Titanium/Metatheory/CodegenKernelSoundness.lean`](specs/lean/Titanium/Metatheory/CodegenKernelSoundness.lean) (`eval_tlean_k_u_norm_imax_zero`, `u_eq_rec_succ`, `e_inst_bvar0`, `whnf_zeta`, `infer_type_sort0`) and registered it in [`Titanium.lean`](specs/lean/Titanium.lean) and [`Audit.lean`](specs/lean/Titanium/Audit.lean).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`73` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 20 Frontend (0 axioms), 197 Metatheory, 206 Codegen lowering (0 axioms), 70 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 6 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `668`/`1834` depth `7`; `NativeKernelSafety`: `3888`/`15445` depth `12`) + 6 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 2aa1e870a2fc6c1bf49263121c0ab548c781600c6e9f13cf1e981fe23984ff23`), `14/14` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; all Gate 7 differential and triple-oracle checks passed.
+- **Commit**: `feat(codegen,tla): add modular heap-backed @tlean_k_* native kernel and NativeKernelSafety`

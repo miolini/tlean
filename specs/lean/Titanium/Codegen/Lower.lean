@@ -1,6 +1,7 @@
 import Titanium.Kernel.Level
 import Titanium.Codegen.MLIR
 import Titanium.Codegen.SHA256
+import Titanium.Codegen.KernelLower
 
 namespace Titanium.Codegen
 
@@ -2950,7 +2951,7 @@ def lowerMainCLI : MLIRFunc :=
 /-- Build the complete typed `MLIRModule` with SHA-256 provenance metadata for all specs. -/
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
-     tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec : String) : MLIRModule :=
+     tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec tlaNativeKernelSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -2966,6 +2967,7 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/tla/InductiveKernelSafety.tla {sha256Hex tlaIndSpec}"
       , s!"Spec-SHA256: specs/tla/ExprArenaSafety.tla {sha256Hex tlaArenaSpec}"
       , s!"Spec-SHA256: specs/tla/ExportCheckerSafety.tla {sha256Hex tlaExportSpec}"
+      , s!"Spec-SHA256: specs/tla/NativeKernelSafety.tla {sha256Hex tlaNativeKernelSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals :=
@@ -3008,6 +3010,8 @@ def buildKernelModule
       , { name := "fgetc", params := [.ptr], retTy := .i32 }
       , { name := "ferror", params := [.ptr], retTy := .i32 }
       , { name := "fclose", params := [.ptr], retTy := .i32 }
+      , { name := "calloc", params := [.i64, .i64], retTy := .ptr }
+      , { name := "free", params := [.ptr], retTy := .void }
       ]
     funcs :=
       [ lowerLevelMax
@@ -3025,7 +3029,7 @@ def buildKernelModule
       , lowerExportFileChecker
       , lowerExportStdinChecker
       , lowerMainCLI
-      ]
+      ] ++ kernelLowerFuncs
   }
 
 end Titanium.Codegen

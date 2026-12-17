@@ -5,8 +5,8 @@ namespace Titanium.Codegen
 /-- Emit deterministic MLIR lowered from typed AST & verified Lean 4 / TLA+ specs. -/
 def emitKernelMLIR
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
-     tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec : String) : String :=
+     tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec tlaNativeKernelSpec : String) : String :=
   printModule (buildKernelModule levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec
-    exprArenaSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec)
+    exprArenaSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec tlaNativeKernelSpec)
 
 end Titanium.Codegen

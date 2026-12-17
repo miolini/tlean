@@ -1,0 +1,168 @@
+import Titanium.Codegen.KernelLower
+
+namespace Titanium.Metatheory
+
+open Titanium.Codegen
+
+private abbrev R := Reg.named
+
+def uNormFnEnv : List (String × MLIRFunc) :=
+  [lowerKernelInit, lowerKernelAllocU, lowerKernelUNorm].map (fun f => (f.name, f))
+
+def uEqFnEnv : List (String × MLIRFunc) :=
+  [lowerKernelInit, lowerKernelAllocU, lowerKernelUEqRec].map (fun f => (f.name, f))
+
+def eInstFnEnv : List (String × MLIRFunc) :=
+  [lowerKernelInit, lowerKernelAllocE, lowerKernelELift, lowerKernelEInst].map (fun f => (f.name, f))
+
+def whnfFnEnv : List (String × MLIRFunc) :=
+  [lowerKernelAllocE, lowerKernelELift, lowerKernelEInst, lowerKernelWhnf].map (fun f => (f.name, f))
+
+def inferFnEnv : List (String × MLIRFunc) :=
+  [lowerKernelInit, lowerKernelAllocU, lowerKernelAllocE, lowerKernelInferType].map (fun f => (f.name, f))
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- `@tlean_k_u_norm`: `imax(succ 0, 0)` normalizes to `0`. -/
+theorem eval_tlean_k_u_norm_imax_zero :
+    let testFn : MLIRFunc :=
+      { name := "test_u_norm"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .callI64 (R "init") "tlean_k_init" [R "st"]
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c3") 3
+          , .constI64 (R "f4") 4
+          , .callI64 (R "u1") "tlean_k_alloc_u" [R "st", R "c1", R "c0", R "c0"]
+          , .callI64 (R "im") "tlean_k_alloc_u" [R "st", R "c3", R "u1", R "c0"]
+          , .callI64 (R "nm") "tlean_k_u_norm" [R "st", R "im", R "f4"]
+          , .cmpi64 (R "ok") .eq (R "nm") (R "c0")
+          , .selectI64 (R "out") (R "ok") (R "c1") (R "c0")
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "out" }
+    evalFuncStateful 2 (("test_u_norm", testFn) :: uNormFnEnv) testFn [] [] = 1 :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- `@tlean_k_u_eq_rec`: `succ 0` allocated at two distinct IDs `u1=1` and `u2=2` compare equal (`1`). -/
+theorem eval_tlean_k_u_eq_rec_succ :
+    let testFn : MLIRFunc :=
+      { name := "test_u_eq_rec"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .callI64 (R "init") "tlean_k_init" [R "st"]
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "f4") 4
+          , .callI64 (R "u1") "tlean_k_alloc_u" [R "st", R "c1", R "c0", R "c0"]
+          , .callI64 (R "u2") "tlean_k_alloc_u" [R "st", R "c1", R "c0", R "c0"]
+          , .callI64 (R "eq") "tlean_k_u_eq_rec" [R "st", R "u1", R "u2", R "f4"]
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "eq" }
+    evalFuncStateful 2 (("test_u_eq_rec", testFn) :: uEqFnEnv) testFn [] [] = 1 :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- `@tlean_k_e_inst`: instantiating `bvar 0` with `val` yields `val`. -/
+theorem eval_tlean_k_e_inst_bvar0 :
+    let testFn : MLIRFunc :=
+      { name := "test_e_inst"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .callI64 (R "init") "tlean_k_init" [R "st"]
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "f8") 8
+          , .callI64 (R "bv0") "tlean_k_alloc_e" [R "st", R "c0", R "c0", R "c0", R "c0"]
+          , .callI64 (R "s0") "tlean_k_alloc_e" [R "st", R "c1", R "c0", R "c0", R "c0"]
+          , .callI64 (R "res") "tlean_k_e_inst" [R "st", R "bv0", R "s0", R "c0", R "f8"]
+          , .cmpi64 (R "ok") .eq (R "res") (R "s0")
+          , .selectI64 (R "out") (R "ok") (R "c1") (R "c0")
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "out" }
+    evalFuncStateful 2 (("test_e_inst", testFn) :: eInstFnEnv) testFn [] [] = 1 :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- `@tlean_k_whnf`: zeta `let x := Sort 0; x` reduces to `Sort 0`. -/
+theorem eval_tlean_k_whnf_zeta :
+    let testFn : MLIRFunc :=
+      { name := "test_whnf_z"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c6") 6
+          , .constI64 (R "f4") 4
+          , .callI64 (R "s0") "tlean_k_alloc_e" [R "st", R "c1", R "c0", R "c0", R "c0"]
+          , .callI64 (R "bv0") "tlean_k_alloc_e" [R "st", R "c0", R "c0", R "c0", R "c0"]
+          , .callI64 (R "letx") "tlean_k_alloc_e" [R "st", R "c6", R "s0", R "s0", R "bv0"]
+          , .callI64 (R "wz") "tlean_k_whnf" [R "st", R "letx", R "f4"]
+          , .cmpi64 (R "ok") .eq (R "wz") (R "s0")
+          , .selectI64 (R "out") (R "ok") (R "c1") (R "c0")
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "out" }
+    evalFuncStateful 2 (("test_whnf_z", testFn) :: whnfFnEnv) testFn [] [] = 1 :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- `@tlean_k_infer_type`: `Sort 0 : Sort (succ 0)`. -/
+theorem eval_tlean_k_infer_type_sort0 :
+    let testFn : MLIRFunc :=
+      { name := "test_infer_s0"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .callI64 (R "init") "tlean_k_init" [R "st"]
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "f4") 4
+          , .callI64 (R "s0") "tlean_k_alloc_e" [R "st", R "c1", R "c0", R "c0", R "c0"]
+          , .callI64 (R "ts0") "tlean_k_infer_type" [R "st", R "s0", R "f4"]
+          , .constI64 (R "otg") OFF_E_TAG
+          , .addi64 (R "ptg_idx") (R "otg") (R "ts0")
+          , .gepI64 (R "ptg") (R "st") (R "ptg_idx")
+          , .loadI64Ptr (R "tg") (R "ptg")
+          , .constI64 (R "oa") OFF_E_A
+          , .addi64 (R "pa_idx") (R "oa") (R "ts0")
+          , .gepI64 (R "pa") (R "st") (R "pa_idx")
+          , .loadI64Ptr (R "u_in") (R "pa")
+          , .cmpi64 (R "ok1") .eq (R "tg") (R "c1")
+          , .cmpi64 (R "ok2") .eq (R "u_in") (R "c1")
+          , .andi1 (R "ok") (R "ok1") (R "ok2")
+          , .selectI64 (R "out") (R "ok") (R "c1") (R "c0")
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "out" }
+    evalFuncStateful 2 (("test_infer_s0", testFn) :: inferFnEnv) testFn [] [] = 1 :=
+  rfl
+
+end Titanium.Metatheory

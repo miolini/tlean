@@ -14,6 +14,7 @@ import Titanium.Metatheory.ExprArenaSoundness
 import Titanium.Metatheory.CodegenSoundness
 import Titanium.Metatheory.CodegenArenaSoundness
 import Titanium.Metatheory.CodegenExportSoundness
+import Titanium.Metatheory.CodegenKernelSoundness
 import Titanium.Frontend.Export
 import Titanium.Metatheory.ExportSoundness
 import Titanium.Audit

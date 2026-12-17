@@ -122,6 +122,10 @@ check_tla_spec \
   specs/tla/ExportCheckerSafety.cfg specs/tla/ExportCheckerSafety.tla \
   specs/tla/ExportCheckerSafety_Mutant.cfg specs/tla/ExportCheckerSafety_Mutant.tla
 
+check_tla_spec \
+  specs/tla/NativeKernelSafety.cfg specs/tla/NativeKernelSafety.tla \
+  specs/tla/NativeKernelSafety_Mutant.cfg specs/tla/NativeKernelSafety_Mutant.tla
+
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
 H1="$(shasum -a 256 generated/tlean_kernel.mlir | awk '{print $1}')"
