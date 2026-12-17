@@ -1,6 +1,6 @@
 import Titanium.Frontend.Surface
 
-set_option maxRecDepth 2048
+set_option maxRecDepth 4096
 
 namespace Titanium.Metatheory
 
@@ -109,5 +109,20 @@ theorem surface_rejects_missing_instance :
 theorem surface_rejects_unification_mismatch :
     checkLeanSource
       [100, 101, 102, 32, 109, 121, 73, 100, 32, 123, 206, 177, 32, 58, 32, 84, 121, 112, 101, 125, 32, 40, 120, 32, 58, 32, 206, 177, 41, 32, 58, 32, 206, 177, 32, 58, 61, 32, 120, 10, 35, 99, 104, 101, 99, 107, 32, 40, 109, 121, 73, 100, 32, 52, 50, 32, 58, 32, 83, 116, 114, 105, 110, 103, 41] = false := rfl
+
+/-- `checkLeanSource` accepts expanded `by` tactic (`rw [h]`). -/
+theorem surface_accepts_expanded_tactics :
+    checkLeanSource
+      [116, 104, 101, 111, 114, 101, 109, 32, 116, 32, 40, 97, 32, 98, 32, 58, 32, 78, 97, 116, 41, 32, 40, 104, 32, 58, 32, 97, 32, 61, 32, 98, 41, 32, 58, 32, 97, 32, 61, 32, 98, 32, 58, 61, 32, 98, 121, 32, 114, 119, 32, 91, 104, 93] = true := rfl
+
+/-- `checkLeanSource` rejects `rw` when the rewritten goal does not match the remaining proof. -/
+theorem surface_rejects_bad_rw_tactic :
+    checkLeanSource
+      [116, 104, 101, 111, 114, 101, 109, 32, 98, 97, 100, 95, 114, 119, 32, 40, 97, 32, 98, 32, 58, 32, 78, 97, 116, 41, 32, 40, 104, 32, 58, 32, 97, 32, 61, 32, 98, 41, 32, 40, 80, 32, 58, 32, 78, 97, 116, 32, 45, 62, 32, 80, 114, 111, 112, 41, 32, 40, 104, 112, 32, 58, 32, 80, 32, 97, 41, 32, 58, 32, 80, 32, 97, 32, 58, 61, 32, 98, 121, 32, 114, 119, 32, 91, 104, 93, 59, 32, 101, 120, 97, 99, 116, 32, 104, 112] = false := rfl
+
+/-- `checkLeanSource` rejects `cases` on a conjunction when given an `inl` arm instead of `intro`. -/
+theorem surface_rejects_bad_cases_tactic :
+    checkLeanSource
+      [116, 104, 101, 111, 114, 101, 109, 32, 98, 97, 100, 95, 99, 115, 32, 40, 65, 32, 66, 32, 58, 32, 80, 114, 111, 112, 41, 32, 40, 104, 32, 58, 32, 65, 32, 47, 92, 32, 66, 41, 32, 58, 32, 65, 32, 58, 61, 32, 98, 121, 32, 99, 97, 115, 101, 115, 32, 104, 32, 119, 105, 116, 104, 32, 124, 32, 105, 110, 108, 32, 97, 32, 61, 62, 32, 101, 120, 97, 99, 116, 32, 97] = false := rfl
 
 end Titanium.Metatheory

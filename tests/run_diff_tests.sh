@@ -443,6 +443,7 @@ run_expect_rc 0 ./build/tlean tests/positive/level_and_env.lean
 run_expect_rc 0 ./build/tlean tests/positive/surface_parity.lean
 run_expect_rc 0 ./build/tlean tests/positive/unicode_and_syntax.lean
 run_expect_rc 0 ./build/tlean tests/positive/implicits_and_typeclasses.lean
+run_expect_rc 0 ./build/tlean tests/positive/tactics_suite.lean
 run_expect_rc 0 ./build/tlean -q -DwarningAsError=true tests/positive/kernel_typecheck.lean
 run_expect_rc 0 bash -c './build/tlean --stdin < tests/positive/level_and_env.lean'
 run_expect_rc 1 bash -c './build/tlean tests/negative/ill_typed_app.lean >/dev/null'
@@ -453,6 +454,7 @@ run_expect_rc 1 bash -c './build/tlean tests/negative/bad_tactic_and_if.lean >/d
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unicode_syntax.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_missing_instance.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unify_mismatch.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_expanded_tactics.lean >/dev/null'
 run_expect_rc 0 ./build/tlean tests/imports/import_main.lean
 run_expect_rc 0 ./build/tlean -I tests/imports tests/imports/import_main.lean
 run_expect_rc 1 bash -c './build/tlean tests/imports/import_missing.lean >/dev/null'

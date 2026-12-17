@@ -1125,3 +1125,17 @@
   - `[MODEL-CHECKED: IronTLA]`: `ElaboratorSafety.tla` (`4612` total states, `1747` distinct states, depth `15`; mutant caught `NoMVarEscapesToKernel`; `irontla 0.20.1`) + all 8 prior TLA+ specs and mutants passed.
   - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity and differential tests on official Lean 4 (`4.37.0-rc2`), `build/tlean`, and `build/tlean_stage2`.
 - **Commit scope**: `Task 92: add implicit {x} arguments, MVar unification, _/@, and typeclass resolution`.
+
+
+## 2026-12-17 - Task 93: Expanded `by` Tactic Engine (`have`, `let`, `constructor`, `left`/`right`, `use`/`exists`, `refine`, `trivial`, `contradiction`, `cases`, `rw`, `simp`, `ext`, multi-`intro`)
+
+- **What changed**:
+  - Extended `specs/lean/Titanium/Frontend/Surface.lean` (constructive `0`-axiom) with `Tok.larrow` (`←` / `<-`), `?_` hole tokenization, `Not` unfolding (`lam Prop (forall bvar0 False)`), `Eq.symm`, `Eq.subst`, and `funext` in `preludeEnv`/`preludeSyms`, `replaceExpr`, `tacFindFalse`, `tacFindContra`, `tacTrivialBody`, and 13 expanded `by` tactics (`have`, `let`, `constructor`, `left`/`right`, `use`/`exists`, `refine`, `trivial`, `contradiction`, `cases`, `rw`, `simp`, `ext`, multi-`intro`).
+  - Added `[PROVED: Lean 4]` soundness theorems `surface_accepts_expanded_tactics`, `surface_rejects_bad_rw_tactic`, and `surface_rejects_bad_cases_tactic` in `specs/lean/Titanium/Metatheory/SurfaceSoundness.lean`.
+  - Lowered all expanded tactic combinators, prelude constants (`SCID_EQ_SYMM`, `SCID_EQ_SUBST`, `SCID_FUNEXT`), `←`/`<-`/`?_` lexer tokens, and `letE` (`tag 6`) vs `natVal` (`tag 7`) handling in `specs/lean/Titanium/Codegen/SurfaceLower.lean` and `specs/lean/Titanium/Codegen/SurfaceParseLower.lean` (`@tlean_surf_{skip_tac_sep,is_tac_start,e_eq,replace_expr,find_assumption,find_false,find_contra}`, `@tlean_surf_tac_{trivial,contradiction,intro_loop,refine_subs,ext,rw_loop,rw,cases}`).
+  - Added `tests/positive/tactics_suite.lean` and `tests/negative/bad_expanded_tactics.lean`, wired both into `tests/run_diff_tests.sh` Gates 7b & 8, and updated `docs/TRACEABILITY.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (`315` Kernel `0` axioms, `538` Frontend `0` axioms, `235` Metatheory, `797` Codegen lowering `0` axioms, `77` stdlib-boundary, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.20.1` passed all 9 TLA+ specs (`KernelEnvLifecycle` `4864`, `ParallelTypeChecker` `33`, `InductiveKernelSafety` `60`, `ExprArenaSafety` `22522`, `ExportCheckerSafety` `668`, `NativeKernelSafety` `3888`, `SelfHostSafety` `34`, `OleanLoaderSafety` `22`, `ElaboratorSafety` `1747` distinct states) + all 9 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity and differential checks on official Lean 4 (`4.37.0-rc2`), `build/tlean`, and `build/tlean_stage2`.
+- **Commit scope**: `Task 93: expand by tactic engine (have, let, constructor, left/right, use, refine, trivial, contradiction, cases, rw, simp, ext)`.
