@@ -544,3 +544,17 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct), `ParallelTypeChecker` (`33` distinct), `InductiveKernelSafety` (`60` distinct), `ExprArenaSafety` (`22522` distinct) + 4 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 2223fe9138595998f0f37051f1dc912b5af44a517cd31faf234c22d696bb8eb1`).
 - **Commit**: `feat(cli): lower native MLIR lean4export ASCII checker (--check-export) with CodegenSoundness proof`
+
+
+## 2026-12-17 - Task 51: `.export` Differential Fixtures, End-to-End CLI Checks, & Docs (`TRACEABILITY.md`, `LESSONS_LEARNED.md`)
+- **Changes**:
+  - Created 4 `tests/export/*.export` fixtures (`valid_univ_def.export`, `valid_const_app.export`, `reject_ill_typed_def.export`, `reject_unbound_const.export`).
+  - Updated `specs/lean/Titanium/Codegen/Main.lean` to compile `Frontend.Export.exportValidPropId` to `generated/tests/export_prop_id.tebc` and self-verify it against `ExprArena.runArenaBytes`.
+  - Updated `tests/run_diff_tests.sh` Gate 7 with `--check-tebc generated/tests/export_prop_id.tebc` (`0`) and `--check-export` checks on all 4 `.export` fixtures (`0, 0, 1, 1`) plus missing file (`2`).
+  - Updated `docs/TRACEABILITY.md` and appended Phase 6b Retrospective (lesson 11) to `docs/LESSONS_LEARNED.md`.
+  - Appended Task 51 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (64 jobs, zero warnings); `Audit.lean` verified `273 Kernel (0 axioms), 9 Frontend (0 axioms), 133 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`), `ExprArenaSafety` (`22522` distinct, `41847` generated, depth `10`) + 4 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 2223fe9138595998f0f37051f1dc912b5af44a517cd31faf234c22d696bb8eb1`, `16/16` `.tebc`, `export_prop_id.tebc`, `6/6` `.tkbc`, `--check-export` `0,0,1,1` + missing=`2`, Official Lean `4.37.0-rc2` 3 positive / 4 negative tests).
+- **Commit**: `feat(tests): add lean4export differential fixtures, Frontend->TEBC check, and Phase 6b docs`

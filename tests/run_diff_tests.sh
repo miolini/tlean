@@ -240,6 +240,16 @@ run_expect_rc 1 ./build/tlean --check-tkbc generated/tests/reject_stack_underflo
 run_expect_rc 2 ./build/tlean --check-tkbc generated/tests/nonexistent.tkbc
 echo "[OK] ./build/tlean --check-tkbc <file> matched Lean 4 Bytecode (0,0,0,1,1,1; missing=2)."
 
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/export_prop_id.tebc
+echo "[OK] ./build/tlean --check-tebc generated/tests/export_prop_id.tebc (Frontend.Export -> TEBC) exited 0."
+
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_univ_def.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_const_app.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ill_typed_def.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_unbound_const.export
+run_expect_rc 2 ./build/tlean --check-export tests/export/nonexistent.export
+echo "[OK] ./build/tlean --check-export <file> matched Lean 4 Export checker (0, 0, 1, 1; missing=2)."
+
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"
   echo "[OK] Official Lean 4 accepted $pos"

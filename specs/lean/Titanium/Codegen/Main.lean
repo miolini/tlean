@@ -1,6 +1,7 @@
 import Titanium.Codegen.MLIREmitter
 import Titanium.Kernel.Bytecode
 import Titanium.Kernel.ExprArena
+import Titanium.Frontend.Export
 
 private def writeBytecodeFile (path : System.FilePath)
     (prog : List Titanium.Kernel.Bytecode.Instr) (expectedRc : Nat) : IO Unit := do
@@ -65,5 +66,10 @@ def main (_args : List String) : IO UInt32 := do
   writeArenaFile "generated/tests/arena_higher_order.tebc" Titanium.Kernel.ExprArena.progArenaHigherOrder 0
   writeArenaFile "generated/tests/arena_reject_higher_order_mismatch.tebc" Titanium.Kernel.ExprArena.progArenaRejectHigherOrderMismatch 1
   writeArenaFile "generated/tests/arena_dep_app.tebc" Titanium.Kernel.ExprArena.progArenaDepApp 0
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 16 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  match Titanium.Frontend.Export.compileExportCharsToTeBc Titanium.Frontend.Export.exportValidPropId.toList with
+  | none =>
+    throw <| IO.userError "[tlean-emit] FATAL: failed to compile exportValidPropId to TEBC"
+  | some expProg =>
+    writeArenaFile "generated/tests/export_prop_id.tebc" expProg 0
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 17 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0
