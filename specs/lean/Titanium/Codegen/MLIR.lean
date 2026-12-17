@@ -236,7 +236,9 @@ def memGet (mem : List (Reg × List (Nat × Int))) (buf : Reg) : List (Nat × In
 
 def memSet (mem : List (Reg × List (Nat × Int))) (buf : Reg) (vals : List (Nat × Int)) :
     List (Reg × List (Nat × Int)) :=
-  (buf, vals) :: mem
+  match mem with
+  | [] => [(buf, vals)]
+  | (k, v) :: rest => if k == buf then (buf, vals) :: rest else (k, v) :: memSet rest buf vals
 
 /-- Convert `Int` to 64-bit unsigned `Nat` via two's complement mod `2^64`. -/
 def intToU64Nat (x : Int) : Nat :=
@@ -274,106 +276,218 @@ private def strictStore (r : Reg) (v : Int) (k : List (Reg × Int) → VMExecSta
   | .ofNat n => k ((r, .ofNat n) :: regs)
   | .negSucc n => k ((r, .negSucc n) :: regs)
 
+private def strHash64 (s : String) : Nat :=
+  let b := s.toUTF8
+  let n := b.size
+  if n == 0 then 0
+  else
+    let c0 := (b.get! 0).toNat
+    let c1 := (b.get! (n - 1)).toNat
+    let c2 := (b.get! (n / 2)).toNat
+    (c0 * 31 + c1 * 17 + c2 * 7 + n * 13) % 64
+
+private def regHash64 : Reg → Nat
+  | .named s => strHash64 s
+  | .param i => (i * 17 + 1) % 64
+  | .tmp i => (i * 31 + 2) % 64
+  | .proj s i => (strHash64 s + i * 13 + 3) % 64
+
+private inductive RegTrie where
+  | leaf (xs : List (Reg × Int))
+  | node (l r : RegTrie)
+
+private def emptyTrie : Nat → RegTrie
+  | 0 => .leaf []
+  | d + 1 =>
+    let sub := emptyTrie d
+    .node sub sub
+
+private def empty64 : RegTrie := emptyTrie 6
+
+private def trieGetGo (d h : Nat) (t : RegTrie) (r : Reg) : Int :=
+  match d, t with
+  | 0, .leaf xs => regGetInt xs r
+  | d' + 1, .node l r' =>
+    if h % 2 == 0 then trieGetGo d' (h / 2) l r
+    else trieGetGo d' (h / 2) r' r
+  | _, _ => 0
+
+private def RegTrie.get (t : RegTrie) (r : Reg) : Int :=
+  trieGetGo 6 (regHash64 r) t r
+
+private def bucketSet (xs : List (Reg × Int)) (r : Reg) (val : Int) : List (Reg × Int) :=
+  match xs with
+  | [] => [(r, val)]
+  | (k, v) :: rest => if k == r then (r, val) :: rest else (k, v) :: bucketSet rest r val
+
+private def trieSetGo (d h : Nat) (t : RegTrie) (r : Reg) (v : Int) : RegTrie :=
+  match d, t with
+  | 0, .leaf xs => .leaf (bucketSet xs r v)
+  | d' + 1, .node l r' =>
+    if h % 2 == 0 then .node (trieSetGo d' (h / 2) l r v) r'
+    else .node l (trieSetGo d' (h / 2) r' r v)
+  | _, _ => t
+
+private def RegTrie.set (t : RegTrie) (r : Reg) (v : Int) : RegTrie :=
+  trieSetGo 6 (regHash64 r) t r v
+
+private def RegTrie.ofListGo : List (Reg × Int) → RegTrie
+  | [] => empty64
+  | (r, v) :: rest => (RegTrie.ofListGo rest).set r v
+
+private def RegTrie.ofList (xs : List (Reg × Int)) : RegTrie :=
+  RegTrie.ofListGo xs
+
+private def RegTrie.toListGo : RegTrie → List (Reg × Int) → List (Reg × Int)
+  | .leaf xs, acc => xs ++ acc
+  | .node l r, acc => RegTrie.toListGo l (RegTrie.toListGo r acc)
+
+private def RegTrie.toList (t : RegTrie) : List (Reg × Int) :=
+  RegTrie.toListGo t []
+
+private def bindRegTrie (t : RegTrie) (names : List Reg) (vals : List Int) : RegTrie :=
+  match names, vals with
+  | [], _ => t
+  | _, [] => t
+  | n :: ns, v :: vs =>
+    match v with
+    | .ofNat k => bindRegTrie (t.set n (.ofNat k)) ns vs
+    | .negSucc k => bindRegTrie (t.set n (.negSucc k)) ns vs
+
+private def strictStoreTrie (r : Reg) (v : Int) (k : RegTrie → RegTrie × List (Reg × List (Nat × Int)) × List Int)
+    (t : RegTrie) : RegTrie × List (Reg × List (Nat × Int)) × List Int :=
+  match v with
+  | .ofNat n => k (t.set r (.ofNat n))
+  | .negSucc n => k (t.set r (.negSucc n))
+
+private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
+    (evalCall : String → List Int → List Int → Int × List Int)
+    (ops : List MLIROp) (t : RegTrie) (mem : List (Reg × List (Nat × Int))) (stdin : List Int) :
+    RegTrie × List (Reg × List (Nat × Int)) × List Int :=
+  match ops with
+  | [] => (t, mem, stdin)
+  | op :: rest =>
+    match op with
+    | .constI64 dst val =>
+      evalOpsTrieWith fnEnv evalCall rest (t.set dst (.ofNat val)) mem stdin
+    | .constI32 dst val =>
+      evalOpsTrieWith fnEnv evalCall rest (t.set dst (.ofNat val)) mem stdin
+    | .addi64 dst lhs rhs =>
+      strictStoreTrie dst (t.get lhs + t.get rhs)
+        (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .subi64 dst lhs rhs =>
+      strictStoreTrie dst (t.get lhs - t.get rhs)
+        (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .andi64 dst lhs rhs =>
+      let v := Int.ofNat (intToU64Nat (t.get lhs) &&& intToU64Nat (t.get rhs))
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .andi1 dst lhs rhs =>
+      let v : Int := if t.get lhs != 0 && t.get rhs != 0 then 1 else 0
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .ori1 dst lhs rhs =>
+      let v : Int := if t.get lhs != 0 || t.get rhs != 0 then 1 else 0
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .cmpi64 dst pred lhs rhs =>
+      strictStoreTrie dst (evalPredInt pred (t.get lhs) (t.get rhs))
+        (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .cmpi32 dst pred lhs rhs =>
+      strictStoreTrie dst (evalPredInt pred (t.get lhs) (t.get rhs))
+        (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .selectI64 dst cond tVal fVal =>
+      let v := if t.get cond != 0 then t.get tVal else t.get fVal
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .selectI32 dst cond tVal fVal =>
+      let v := if t.get cond != 0 then t.get tVal else t.get fVal
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .callI64 dst callee args =>
+      match lookupFunc fnEnv callee with
+      | none =>
+        evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+      | some g =>
+        if g.stmts.isEmpty then
+          let natArgs := args.map (fun r => (t.get r).toNat)
+          let res := Int.ofNat (evalFuncFuel 2 fnEnv g natArgs)
+          strictStoreTrie dst res (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+        else
+          let intArgs := args.map t.get
+          match evalCall callee intArgs stdin with
+          | (res, stdin') =>
+            strictStoreTrie dst res (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin') t
+    | .callExternI32 dst _ =>
+      match stdin with
+      | [] =>
+        evalOpsTrieWith fnEnv evalCall rest (t.set dst (-1)) mem []
+      | ch :: tail =>
+        strictStoreTrie dst ch (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem tail) t
+    | .callExtern dst callee _ _ _ =>
+      if callee == "fgetc" then
+        match stdin with
+        | [] =>
+          evalOpsTrieWith fnEnv evalCall rest (t.set dst (-1)) mem []
+        | ch :: tail =>
+          strictStoreTrie dst ch (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem tail) t
+      else
+        evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+    | .extsi32to64 dst src =>
+      strictStoreTrie dst (t.get src)
+        (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .addrOf dst _ =>
+      evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+    | .nullPtr dst =>
+      evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+    | .ptrEq dst lhs rhs =>
+      let v : Int := if t.get lhs == t.get rhs then 1 else 0
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .ptrNe dst lhs rhs =>
+      let v : Int := if t.get lhs != t.get rhs then 1 else 0
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .gepPtr dst _ _ =>
+      evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+    | .loadPtr dst _ =>
+      evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+    | .bufAlloca dst _ =>
+      evalOpsTrieWith fnEnv evalCall rest t (memSet mem dst []) stdin
+    | .bufLoad dst buf idx _ _ =>
+      let i := (t.get idx).toNat
+      let v := listGetInt (memGet mem buf) i
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .bufStore val buf idx _ _ =>
+      let i := (t.get idx).toNat
+      let v := t.get val
+      match v with
+      | .ofNat n =>
+        evalOpsTrieWith fnEnv evalCall rest t (memSet mem buf (listUpdateAt (memGet mem buf) i (.ofNat n))) stdin
+      | .negSucc n =>
+        evalOpsTrieWith fnEnv evalCall rest t (memSet mem buf (listUpdateAt (memGet mem buf) i (.negSucc n))) stdin
+
+private def evalWhileLoopTrieWith (fnEnv : List (String × MLIRFunc))
+    (evalCall : String → List Int → List Int → Int × List Int)
+    (loopFuel : Nat) (outerTrie : RegTrie)
+    (condParams : List Reg) (condOps : List MLIROp) (condReg : Reg)
+    (bodyParams : List Reg) (bodyOps : List MLIROp) (yieldRegs : List Reg)
+    (curVals : List Int) (mem : List (Reg × List (Nat × Int))) (stdin : List Int) :
+    List Int × List (Reg × List (Nat × Int)) × List Int :=
+  match loopFuel with
+  | 0 => (curVals, mem, stdin)
+  | fuel' + 1 =>
+    let (tCond, memCond, stdinCond) := evalOpsTrieWith fnEnv evalCall condOps
+      (bindRegTrie outerTrie condParams curVals) mem stdin
+    if tCond.get condReg == 0 then
+      (curVals, memCond, stdinCond)
+    else
+      let (tBody, memBody, stdinBody) := evalOpsTrieWith fnEnv evalCall bodyOps
+        (bindRegTrie outerTrie bodyParams curVals) memCond stdinCond
+      let nextVals := yieldRegs.map tBody.get
+      evalWhileLoopTrieWith fnEnv evalCall fuel' outerTrie condParams condOps condReg bodyParams bodyOps yieldRegs
+        nextVals memBody stdinBody
+
 def evalOpsStatefulWith (fnEnv : List (String × MLIRFunc))
     (evalCall : String → List Int → List Int → Int × List Int)
     (ops : List MLIROp) (st : VMExecState) : VMExecState :=
-  match ops with
-  | [] => st
-  | op :: rest =>
-    match st with
-    | ⟨regs, mem, stdin⟩ =>
-      match op with
-      | .constI64 dst val =>
-        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, .ofNat val) :: regs, mem, stdin⟩
-      | .constI32 dst val =>
-        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, .ofNat val) :: regs, mem, stdin⟩
-      | .addi64 dst lhs rhs =>
-        strictStore dst (regGetInt regs lhs + regGetInt regs rhs)
-          (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .subi64 dst lhs rhs =>
-        strictStore dst (regGetInt regs lhs - regGetInt regs rhs)
-          (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .andi64 dst lhs rhs =>
-        let v := Int.ofNat (intToU64Nat (regGetInt regs lhs) &&& intToU64Nat (regGetInt regs rhs))
-        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .andi1 dst lhs rhs =>
-        let v : Int := if regGetInt regs lhs != 0 && regGetInt regs rhs != 0 then 1 else 0
-        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .ori1 dst lhs rhs =>
-        let v : Int := if regGetInt regs lhs != 0 || regGetInt regs rhs != 0 then 1 else 0
-        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .cmpi64 dst pred lhs rhs =>
-        strictStore dst (evalPredInt pred (regGetInt regs lhs) (regGetInt regs rhs))
-          (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .cmpi32 dst pred lhs rhs =>
-        strictStore dst (evalPredInt pred (regGetInt regs lhs) (regGetInt regs rhs))
-          (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .selectI64 dst cond tVal fVal =>
-        let v := if regGetInt regs cond != 0 then regGetInt regs tVal else regGetInt regs fVal
-        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .selectI32 dst cond tVal fVal =>
-        let v := if regGetInt regs cond != 0 then regGetInt regs tVal else regGetInt regs fVal
-        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .callI64 dst callee args =>
-        match lookupFunc fnEnv callee with
-        | none =>
-          evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
-        | some g =>
-          if g.stmts.isEmpty then
-            let natArgs := args.map (fun r => (regGetInt regs r).toNat)
-            let res := Int.ofNat (evalFuncFuel 2 fnEnv g natArgs)
-            strictStore dst res (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-          else
-            let intArgs := args.map (regGetInt regs)
-            match evalCall callee intArgs stdin with
-            | (res, stdin') =>
-              strictStore dst res (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin'⟩) regs
-      | .callExternI32 dst _ =>
-        match stdin with
-        | [] =>
-          evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, -1) :: regs, mem, []⟩
-        | ch :: tail =>
-          strictStore dst ch (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, tail⟩) regs
-      | .callExtern dst callee _ _ _ =>
-        if callee == "fgetc" then
-          match stdin with
-          | [] =>
-            evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, -1) :: regs, mem, []⟩
-          | ch :: tail =>
-            strictStore dst ch (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, tail⟩) regs
-        else
-          evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
-      | .extsi32to64 dst src =>
-        strictStore dst (regGetInt regs src)
-          (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .addrOf dst _ =>
-        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
-      | .nullPtr dst =>
-        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
-      | .ptrEq dst lhs rhs =>
-        let v : Int := if regGetInt regs lhs == regGetInt regs rhs then 1 else 0
-        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .ptrNe dst lhs rhs =>
-        let v : Int := if regGetInt regs lhs != regGetInt regs rhs then 1 else 0
-        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .gepPtr dst _ _ =>
-        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
-      | .loadPtr dst _ =>
-        evalOpsStatefulWith fnEnv evalCall rest ⟨(dst, 0) :: regs, mem, stdin⟩
-      | .bufAlloca dst _ =>
-        evalOpsStatefulWith fnEnv evalCall rest ⟨regs, memSet mem dst [], stdin⟩
-      | .bufLoad dst buf idx _ _ =>
-        let i := (regGetInt regs idx).toNat
-        let v := listGetInt (memGet mem buf) i
-        strictStore dst v (fun r' => evalOpsStatefulWith fnEnv evalCall rest ⟨r', mem, stdin⟩) regs
-      | .bufStore val buf idx _ _ =>
-        let i := (regGetInt regs idx).toNat
-        let v := regGetInt regs val
-        match v with
-        | .ofNat n =>
-          evalOpsStatefulWith fnEnv evalCall rest ⟨regs, memSet mem buf (listUpdateAt (memGet mem buf) i (.ofNat n)), stdin⟩
-        | .negSucc n =>
-          evalOpsStatefulWith fnEnv evalCall rest ⟨regs, memSet mem buf (listUpdateAt (memGet mem buf) i (.negSucc n)), stdin⟩
+  match st with
+  | ⟨regs, mem, stdin⟩ =>
+    let (t', mem', stdin') := evalOpsTrieWith fnEnv evalCall ops (RegTrie.ofList regs) mem stdin
+    ⟨t'.toList, mem', stdin'⟩
 
 def evalWhileLoopWith (fnEnv : List (String × MLIRFunc))
     (evalCall : String → List Int → List Int → Int × List Int)
@@ -382,19 +496,8 @@ def evalWhileLoopWith (fnEnv : List (String × MLIRFunc))
     (bodyParams : List Reg) (bodyOps : List MLIROp) (yieldRegs : List Reg)
     (curVals : List Int) (mem : List (Reg × List (Nat × Int))) (stdin : List Int) :
     List Int × List (Reg × List (Nat × Int)) × List Int :=
-  match loopFuel with
-  | 0 => (curVals, mem, stdin)
-  | fuel' + 1 =>
-    let stCond := evalOpsStatefulWith fnEnv evalCall condOps
-      { regs := bindRegList outerRegs condParams curVals, mem := mem, stdin := stdin }
-    if regGetInt stCond.regs condReg == 0 then
-      (curVals, stCond.mem, stCond.stdin)
-    else
-      let stBody := evalOpsStatefulWith fnEnv evalCall bodyOps
-        { regs := bindRegList outerRegs bodyParams curVals, mem := stCond.mem, stdin := stCond.stdin }
-      let nextVals := yieldRegs.map (regGetInt stBody.regs)
-      evalWhileLoopWith fnEnv evalCall fuel' outerRegs condParams condOps condReg bodyParams bodyOps yieldRegs
-        nextVals stBody.mem stBody.stdin
+  evalWhileLoopTrieWith fnEnv evalCall loopFuel (RegTrie.ofList outerRegs)
+    condParams condOps condReg bodyParams bodyOps yieldRegs curVals mem stdin
 
 mutual
 /-- Evaluate a single `MLIRStmt` with bounded `loopFuel` and `evalCall`. -/
