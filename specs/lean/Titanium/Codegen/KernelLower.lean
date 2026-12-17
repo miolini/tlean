@@ -1024,10 +1024,33 @@ def lowerKernelWhnf : MLIRFunc :=
                                stLoadConst (R "qlift_cid") K_QUOT_LIFT_CID 110 ++
                                stLoadConst (R "qmk_cid") K_QUOT_MK_CID 120)
                           , .ifI64 (R "r_app2") (R "fn_is_const")
-                              [ .ops
-                                  [ .callI64 (R "no_red") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ]
-                              ]
-                              (R "no_red")
+                              ([ .ops
+                                   (stLoadConst (R "nsucc_cid") K_NAT_SUCC_CID 900 ++
+                                    [ .cmpi64 (R "ns_nz") .ugt (R "nsucc_cid") (R "c0")
+                                    , .cmpi64 (R "ns_eq") .eq (R "fna") (R "nsucc_cid")
+                                    , .andi1 (R "is_nsucc") (R "ns_nz") (R "ns_eq")
+                                    ])
+                               , .ifI64 (R "r_nsucc") (R "is_nsucc")
+                                   [ .ops
+                                       ([ .callI64 (R "ns_bw") "tlean_k_whnf" [R "st", R "b", R "f1"] ] ++
+                                        stLoadArr (R "ns_btg") OFF_E_TAG (R "ns_bw") 910 ++
+                                        stLoadArr (R "ns_bva") OFF_E_A (R "ns_bw") 920 ++
+                                        [ .cmpi64 (R "ns_blit") .eq (R "ns_btg") (R "c7") ])
+                                   , .ifI64 (R "r_ns2") (R "ns_blit")
+                                       [ .ops
+                                           [ .addi64 (R "ns_p1") (R "ns_bva") (R "c1")
+                                           , .callI64 (R "ns_lit") "tlean_k_alloc_e" [R "st", R "c7", R "ns_p1", R "c0", R "c0"]
+                                           ]
+                                       ]
+                                       (R "ns_lit")
+                                       [ .ops [ .callI64 (R "ns_no") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                       (R "ns_no")
+                                   ]
+                                   (R "r_ns2")
+                                   [ .ops [ .callI64 (R "cno") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                   (R "cno")
+                               ])
+                              (R "r_nsucc")
                               [ .ops
                                   ([ .cmpi64 (R "fn_is_app") .eq (R "fntg") (R "c3")
                                    , .cmpi64 (R "ql_nz") .ugt (R "qlift_cid") (R "c0")
@@ -1084,7 +1107,7 @@ def lowerKernelWhnf : MLIRFunc :=
                                        ])
                                   , .ifI64 (R "r_qred") (R "is_qmk")
                                       [ .ops
-                                          [ .callI64 (R "qapp") "tlean_k_alloc_e" [R "st", R "c3", R "fn2_b", R "m_b", R "c0"]
+                                          [ .callI64 (R "qapp") "tlean_k_alloc_e" [R "st", R "c3", R "fna_b", R "m_b", R "c0"]
                                           , .callI64 (R "qres") "tlean_k_whnf" [R "st", R "qapp", R "f1"]
                                           ]
                                       ]
@@ -1093,8 +1116,43 @@ def lowerKernelWhnf : MLIRFunc :=
                                       (R "qno")
                                   ]
                                   (R "r_qred")
-                                  [ .ops [ .callI64 (R "ano") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
-                                  (R "ano")
+                                  [ .ops
+                                      (stLoadConst (R "nadd_cid") K_NAT_ADD_CID 930 ++
+                                       [ .cmpi64 (R "na_nz") .ugt (R "nadd_cid") (R "c0")
+                                       , .cmpi64 (R "na_c") .eq (R "fna_tg") (R "c2")
+                                       , .cmpi64 (R "na_eq") .eq (R "fna_a") (R "nadd_cid")
+                                       , .andi1 (R "na_1") (R "fn_is_app") (R "na_nz")
+                                       , .andi1 (R "na_2") (R "na_c") (R "na_eq")
+                                       , .andi1 (R "is_nadd") (R "na_1") (R "na_2")
+                                       ])
+                                  , .ifI64 (R "r_nadd") (R "is_nadd")
+                                      [ .ops
+                                          ([ .callI64 (R "na_aw") "tlean_k_whnf" [R "st", R "fna_b", R "f1"]
+                                           , .callI64 (R "na_bw") "tlean_k_whnf" [R "st", R "b", R "f1"]
+                                           ] ++
+                                           stLoadArr (R "na_atg") OFF_E_TAG (R "na_aw") 940 ++
+                                           stLoadArr (R "na_ava") OFF_E_A (R "na_aw") 950 ++
+                                           stLoadArr (R "na_btg") OFF_E_TAG (R "na_bw") 960 ++
+                                           stLoadArr (R "na_bva") OFF_E_A (R "na_bw") 970 ++
+                                           [ .cmpi64 (R "na_alit") .eq (R "na_atg") (R "c7")
+                                           , .cmpi64 (R "na_blit") .eq (R "na_btg") (R "c7")
+                                           , .andi1 (R "na_both") (R "na_alit") (R "na_blit")
+                                           ])
+                                      , .ifI64 (R "r_na2") (R "na_both")
+                                          [ .ops
+                                              [ .addi64 (R "na_sum") (R "na_ava") (R "na_bva")
+                                              , .callI64 (R "na_lit") "tlean_k_alloc_e" [R "st", R "c7", R "na_sum", R "c0", R "c0"]
+                                              ]
+                                          ]
+                                          (R "na_lit")
+                                          [ .ops [ .callI64 (R "na_no") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                          (R "na_no")
+                                      ]
+                                      (R "r_na2")
+                                      [ .ops [ .callI64 (R "ano") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                      (R "ano")
+                                  ]
+                                  (R "r_nadd")
                               ]
                               (R "r_qlift")
                           ]

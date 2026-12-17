@@ -424,4 +424,21 @@ for neg in tests/negative/*.lean; do
   echo "[OK] Official Lean 4 rejected $neg"
 done
 
+echo "=== Gate 7b: Native ./build/tlean drop-in Lean 4 CLI & .lean differential tests ==="
+run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "1.0.0" ]'
+run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "1.0.0" ]'
+run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-1.0.0"'
+run_expect_rc 0 ./build/tlean tests/positive/kernel_typecheck.lean
+run_expect_rc 0 ./build/tlean tests/positive/inductive_and_prop_irrel.lean
+run_expect_rc 0 ./build/tlean tests/positive/level_and_env.lean
+run_expect_rc 0 ./build/tlean -q -DwarningAsError=true tests/positive/kernel_typecheck.lean
+run_expect_rc 0 bash -c './build/tlean --stdin < tests/positive/level_and_env.lean'
+run_expect_rc 1 bash -c './build/tlean tests/negative/ill_typed_app.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_prop_large_elim.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_positivity_and_elim.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_universe_and_dup.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean --stdin < tests/negative/ill_typed_app.lean >/dev/null'
+run_expect_rc 2 bash -c './build/tlean tests/positive/nonexistent.lean >/dev/null'
+echo "[OK] Native ./build/tlean matched Lean 4 on 3 positive + 4 negative .lean files, --stdin, and drop-in flags (-V, --short-version, --features, -q, -D)."
+
 echo "=== ALL SDD GATES PASSED ==="

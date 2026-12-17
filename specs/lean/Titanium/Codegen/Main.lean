@@ -2,6 +2,7 @@ import Titanium.Codegen.MLIREmitter
 import Titanium.Kernel.Bytecode
 import Titanium.Kernel.ExprArena
 import Titanium.Frontend.Export
+import Titanium.Frontend.Surface
 
 private def writeBytecodeFile (path : System.FilePath)
     (prog : List Titanium.Kernel.Bytecode.Instr) (expectedRc : Nat) : IO Unit := do
@@ -28,6 +29,13 @@ private def verifyExportFixture (path : System.FilePath) (expectedRc : Nat) : IO
   if actualRc != expectedRc then
     throw <| IO.userError s!"[tlean-emit] FATAL: Export.checkExportChars mismatch for {path} (got {actualRc}, expected {expectedRc})"
 
+private def verifyLeanFixture (path : System.FilePath) (expectedRc : Nat) : IO Unit := do
+  let txt ← IO.FS.readFile path
+  let bytes := txt.toUTF8.toList.map UInt8.toNat
+  let actualRc := if Titanium.Frontend.checkLeanSource bytes then 0 else 1
+  if actualRc != expectedRc then
+    throw <| IO.userError s!"[tlean-emit] FATAL: Frontend.checkLeanSource mismatch for {path} (got {actualRc}, expected {expectedRc})"
+
 /-- Stage-0 deterministic MLIR emitter entrypoint (run from repository root). -/
 def main (args : List String) : IO UInt32 := do
   match args with
@@ -53,6 +61,7 @@ def main (args : List String) : IO UInt32 := do
   let indSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/Inductive.lean"
   let bytecodeSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/Bytecode.lean"
   let exprArenaSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/ExprArena.lean"
+  let surfaceSpec ← IO.FS.readFile "specs/lean/Titanium/Frontend/Surface.lean"
   let tlaEnvSpec ← IO.FS.readFile "specs/tla/KernelEnvLifecycle.tla"
   let tlaParSpec ← IO.FS.readFile "specs/tla/ParallelTypeChecker.tla"
   let tlaIndSpec ← IO.FS.readFile "specs/tla/InductiveKernelSafety.tla"
@@ -61,7 +70,7 @@ def main (args : List String) : IO UInt32 := do
   let tlaNativeKernelSpec ← IO.FS.readFile "specs/tla/NativeKernelSafety.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
-    tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec tlaNativeKernelSpec
+    surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec tlaNativeKernelSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0
@@ -144,5 +153,12 @@ def main (args : List String) : IO UInt32 := do
   verifyExportFixture "tests/export/valid_multi_univ_uv.export" 0
   verifyExportFixture "tests/export/reject_nested_neg_ind.export" 1
   verifyExportFixture "tests/export/reject_bad_beta_def.export" 1
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 41 .export parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  verifyLeanFixture "tests/positive/kernel_typecheck.lean" 0
+  verifyLeanFixture "tests/positive/inductive_and_prop_irrel.lean" 0
+  verifyLeanFixture "tests/positive/level_and_env.lean" 0
+  verifyLeanFixture "tests/negative/ill_typed_app.lean" 1
+  verifyLeanFixture "tests/negative/bad_prop_large_elim.lean" 1
+  verifyLeanFixture "tests/negative/bad_positivity_and_elim.lean" 1
+  verifyLeanFixture "tests/negative/bad_universe_and_dup.lean" 1
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 41 .export + 7 .lean parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0

@@ -928,3 +928,18 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: fd6ac3c3a59a5422f836c6d6423b46500aa460efcddf53ca8dcfaef386b5aa29`), `14/14` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `Surface.checkLeanSourceDetailed` accepted `3/3` positive `.lean` tests and rejected `4/4` adversarial negative `.lean` tests matching Official Lean 4 `4.37.0-rc2`; `make verify` exited `0`.
 - **Commit**: `feat(frontend): add constructive 0-axiom Surface.lean frontend spec and SurfaceSoundness`
+
+## 2026-12-16 - Task 80: Native `.lean` Surface Compiler & `v1.0.0` Drop-In CLI Parity
+
+- **What changed**:
+  - Extended `specs/lean/Titanium/Codegen/KernelLower.lean` with `Nat.succ` and `Nat.add` literal folding in `@tlean_k_whnf` and fixed `Quot.lift` reduction (`r_qlift`) to apply `f` (`fna_b`) rather than `beta`.
+  - Added `specs/lean/Titanium/Codegen/SurfaceLower.lean` (17 MLIR functions: prelude initializer `@tlean_k_init_prelude`, symbol/local/universe tables, lexer, and universe level parser) and `specs/lean/Titanium/Codegen/SurfaceParseLower.lean` (`@tlean_surf_parse_atom`, `@tlean_surf_parse_app`, `@tlean_surf_parse_add`, `@tlean_surf_parse_eq`, `@tlean_surf_parse_expr`, `@tlean_surf_check_decl`, `@tlean_check_lean_stream`, `@tlean_check_lean_file`, `@tlean_check_lean_stdin`).
+  - Wired `surfaceLowerFuncs` and `surfaceSpec` provenance into `specs/lean/Titanium/Codegen/Lower.lean`, `specs/lean/Titanium/Codegen/MLIREmitter.lean`, and `specs/lean/Titanium/Codegen/Main.lean`.
+  - Upgraded `lowerMainCLI` and added `@tlean_cli_check_lean_args` in `Lower.lean` to `v1.0.0` drop-in CLI parity (`-V`/`--short-version`, `--features`, `--stdin`, `-q`/`--quiet`, `--stats`, `-D...`, `<file.lean>`).
+  - Expanded `Main.lean` with 7 `.lean` parity checks and `tests/run_diff_tests.sh` Gate 7b with native `./build/tlean` differential tests against Official Lean 4.
+- **Verification**:
+  - `[PROVED: Lean 4]` `lake build` (87 jobs, 0 warnings) + `Audit.lean`: `315 Kernel (0 axioms), 306 Frontend (0 axioms), 204 Metatheory, 310 Codegen lowering (0 axioms), 70 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]` IronTLA `0.18.0`: `KernelEnvLifecycle` (`4864` distinct, `30017` total, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` total, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` total, depth `10`), `ExprArenaSafety` (`22522` distinct, `41847` total, depth `10`), `ExportCheckerSafety` (`668` distinct, `1834` total, depth `7`), `NativeKernelSafety` (`3888` distinct, `15445` total, depth `12`), all 6 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `88d3a6c4a577ce1066c65ee3df1903140c16c47dccd44ae5b1ae2679b0e7a2e1`; `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, `clang -O2 -Werror` passed.
+  - `[DIFF-TESTED: Lean 4]` `Main.lean` verified 41 `.export` + 7 `.lean` parity checks; Gate 7 & 7b verified `./build/tlean` directly on all 3 positive and 4 negative `.lean` files, `--stdin`, `-V`, `--short-version`, `--features`, `-q`, `-DwarningAsError=true`, missing file (`2`), and `--check-export` (19 valid + 25 negative + live triple-oracle).
+- **Commit scope**: `Task 80: native .lean surface compiler and v1.0.0 drop-in CLI parity`.

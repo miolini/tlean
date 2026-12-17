@@ -3,6 +3,7 @@ import Titanium.Codegen.MLIR
 import Titanium.Codegen.SHA256
 import Titanium.Codegen.KernelLower
 import Titanium.Codegen.ExportLower
+import Titanium.Codegen.SurfaceParseLower
 
 namespace Titanium.Codegen
 
@@ -2569,9 +2570,150 @@ def lowerExportStdinChecker : MLIRFunc :=
     retVal := R "stdin_rc"
   }
 
+/-- Parse CLI flags (`-q`, `--quiet`, `--stats`, `-D...`, `--stdin`, `<file.lean>`) and run the native `.lean` surface checker.
+    Returns `0` (valid), `1` (kernel/parse rejected), or `2` (usage or I/O error). -/
+def lowerCliCheckLeanArgs : MLIRFunc :=
+  { name := "tlean_cli_check_lean_args"
+    params := [(R "argc", .i64), (R "argv", .ptr)]
+    retTy := .i64
+    ops := []
+    retVal := R "out_rc"
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c45") 45
+          , .constI64 (R "c68") 68
+          , .constI32 (R "rc0") 0
+          , .addrOf (R "p_sin_flag") "str_flag_stdin"
+          , .addrOf (R "p_q_flag") "str_flag_q"
+          , .addrOf (R "p_quiet_flag") "str_flag_quiet"
+          , .addrOf (R "p_stats_flag") "str_flag_stats"
+          ]
+      , .whileStmts "cliw" [R "c1", R "c0", R "c0", R "c0", R "c0"]
+          [R "i", R "quiet", R "use_sin", R "fidx", R "bad"]
+          [ .cmpi64 (R "ilt") .ult (R "i") (R "argc")
+          , .cmpi64 (R "bad0") .eq (R "bad") (R "c0")
+          , .andi1 (R "go") (R "ilt") (R "bad0")
+          ]
+          (R "go")
+          [R "bi", R "bquiet", R "buse_sin", R "bfidx", R "bbad"]
+          [ .ops
+              [ .gepPtr (R "ap") (R "argv") (R "bi")
+              , .loadPtr (R "arg") (R "ap")
+              , .callExtern (R "csin") "strcmp" [R "arg", R "p_sin_flag"] [.ptr, .ptr] .i32
+              , .cmpi32 (R "is_sin") .eq (R "csin") (R "rc0")
+              , .callExtern (R "cq") "strcmp" [R "arg", R "p_q_flag"] [.ptr, .ptr] .i32
+              , .cmpi32 (R "is_q1") .eq (R "cq") (R "rc0")
+              , .callExtern (R "cquiet") "strcmp" [R "arg", R "p_quiet_flag"] [.ptr, .ptr] .i32
+              , .cmpi32 (R "is_q2") .eq (R "cquiet") (R "rc0")
+              , .ori1 (R "is_q") (R "is_q1") (R "is_q2")
+              , .callExtern (R "cstats") "strcmp" [R "arg", R "p_stats_flag"] [.ptr, .ptr] .i32
+              , .cmpi32 (R "is_stats") .eq (R "cstats") (R "rc0")
+              , .loadI8Ptr (R "b0_i8") (R "arg")
+              , .extui8to64 (R "b0") (R "b0_i8")
+              , .cmpi64 (R "is_dash0") .eq (R "b0") (R "c45")
+              ]
+          , .ifI64 (R "is_D64") (R "is_dash0")
+              [ .ops
+                  [ .gepI8 (R "a1p") (R "arg") (R "c1")
+                  , .loadI8Ptr (R "b1_i8") (R "a1p")
+                  , .extui8to64 (R "b1") (R "b1_i8")
+                  , .cmpi64 (R "is_D1") .eq (R "b1") (R "c68")
+                  , .selectI64 (R "is_D_v") (R "is_D1") (R "c1") (R "c0")
+                  ]
+              ]
+              (R "is_D_v")
+              []
+              (R "c0")
+          , .ops
+              [ .cmpi64 (R "is_D") .eq (R "is_D64") (R "c1")
+              , .ori1 (R "is_skip") (R "is_stats") (R "is_D")
+              , .cmpi64 (R "sin_set") .eq (R "buse_sin") (R "c1")
+              , .cmpi64 (R "f_set") .ugt (R "bfidx") (R "c0")
+              , .ori1 (R "has_in") (R "sin_set") (R "f_set")
+              , .selectI64 (R "sin_bad") (R "has_in") (R "c1") (R "c0")
+              , .selectI64 (R "sin_val") (R "has_in") (R "buse_sin") (R "c1")
+              , .selectI64 (R "pos_bad") (R "has_in") (R "c1") (R "c0")
+              , .selectI64 (R "pos_fidx") (R "has_in") (R "bfidx") (R "bi")
+              , .selectI64 (R "bad_d") (R "is_dash0") (R "c1") (R "pos_bad")
+              , .selectI64 (R "fidx_d") (R "is_dash0") (R "bfidx") (R "pos_fidx")
+              , .selectI64 (R "bad_sk") (R "is_skip") (R "bbad") (R "bad_d")
+              , .selectI64 (R "fidx_sk") (R "is_skip") (R "bfidx") (R "fidx_d")
+              , .selectI64 (R "nq") (R "is_q") (R "c1") (R "bquiet")
+              , .selectI64 (R "bad_q") (R "is_q") (R "bbad") (R "bad_sk")
+              , .selectI64 (R "fidx_q") (R "is_q") (R "bfidx") (R "fidx_sk")
+              , .selectI64 (R "nuse_sin") (R "is_sin") (R "sin_val") (R "buse_sin")
+              , .selectI64 (R "nbad") (R "is_sin") (R "sin_bad") (R "bad_q")
+              , .selectI64 (R "nfidx") (R "is_sin") (R "bfidx") (R "fidx_q")
+              , .addi64 (R "ni") (R "bi") (R "c1")
+              ]
+          ]
+          [R "ni", R "nq", R "nuse_sin", R "nfidx", R "nbad"]
+      , .ops
+          [ .cmpi64 (R "end_bad1") .eq (.proj "cliw" 4) (R "c1")
+          , .cmpi64 (R "end_sin") .eq (.proj "cliw" 2) (R "c1")
+          , .cmpi64 (R "end_f") .ugt (.proj "cliw" 3) (R "c0")
+          , .ori1 (R "end_has_in") (R "end_sin") (R "end_f")
+          , .selectI64 (R "no_in") (R "end_has_in") (R "c0") (R "c1")
+          , .cmpi64 (R "is_no_in") .eq (R "no_in") (R "c1")
+          , .ori1 (R "usage_err") (R "end_bad1") (R "is_no_in")
+          , .cmpi64 (R "is_quiet") .eq (.proj "cliw" 1) (R "c1")
+          ]
+      , .ifI64 (R "out_rc") (R "usage_err")
+          [ .ops
+              [ .addrOf (R "p_uerr") "str_usage_err"
+              , .callExtern (R "pu_rc") "puts" [R "p_uerr"] [.ptr] .i32
+              ]
+          ]
+          (R "c2")
+          [ .ifI64 (R "lrc") (R "end_sin")
+              [ .ops [ .callI64 (R "sin_rc") "tlean_check_lean_stdin" [] ] ]
+              (R "sin_rc")
+              [ .ops
+                  [ .gepPtr (R "fpp") (R "argv") (.proj "cliw" 3)
+                  , .loadPtr (R "fptr") (R "fpp")
+                  , .callI64 (R "file_rc") "tlean_check_lean_file" [R "fptr"]
+                  ]
+              ]
+              (R "file_rc")
+          , .ops
+              [ .cmpi64 (R "is_ok") .eq (R "lrc") (R "c0")
+              , .cmpi64 (R "is_rej") .eq (R "lrc") (R "c1")
+              ]
+          , .ifI64 (R "diag_rc") (R "is_ok")
+              []
+              (R "c0")
+              [ .ifI64 (R "q_rc") (R "is_quiet")
+                  []
+                  (R "lrc")
+                  [ .ifI64 (R "msg_rc") (R "is_rej")
+                      [ .ops
+                          [ .addrOf (R "p_err_l") "str_err_lean"
+                          , .callExtern (R "pel_rc") "puts" [R "p_err_l"] [.ptr] .i32
+                          ]
+                      ]
+                      (R "c1")
+                      [ .ops
+                          [ .addrOf (R "p_err_io") "str_err_io"
+                          , .callExtern (R "peio_rc") "puts" [R "p_err_io"] [.ptr] .i32
+                          ]
+                      ]
+                      (R "c2")
+                  ]
+                  (R "msg_rc")
+              ]
+              (R "q_rc")
+          ]
+          (R "diag_rc")
+      ]
+  }
+
 /-- Lower CLI entrypoint `@main(%argc: i32, %argv: !llvm.ptr) -> i32` supporting
-    `--help`/`-h`, `--version`/`-v`, `--self-test`, `--check-export <file|->`,
-    `--check-tebc <file|->`, `--check-tkbc <file|->`, and `--internal-diff <mode>`.
+    `--help`/`-h`, `--version`/`-v`, `-V`/`--short-version`, `--features`, `--self-test`,
+    `--check-export <file|->`, `--check-tebc <file|->`, `--check-tkbc <file|->`,
+    `--internal-diff <mode>`, and drop-in `.lean` / `--stdin` checking with `-q`/`--quiet`/`--stats`/`-D...`.
     All unrecognized flags or argument counts print usage and exit `2`. -/
 def lowerMainCLI : MLIRFunc :=
   { name := "main"
@@ -2655,6 +2797,8 @@ def lowerMainCLI : MLIRFunc :=
       , .ori1 (R "is_known_argc") (R "is_a12") (R "is_a3")
       , .selectI64 (R "other_argc64") (R "is_known_argc") (R "c0") (R "c1")
       , .cmpi64 (R "is_other_argc") .eq (R "other_argc64") (R "c1")
+      , .extsi32to64 (R "argc64") (R "argc")
+      , .cmpi64 (R "is_gt3") .ugt (R "argc64") (R "c3")
           ]
       , .ifI64 (R "cli_a1_res") (R "is_a1")
           [ .ops
@@ -2666,12 +2810,17 @@ def lowerMainCLI : MLIRFunc :=
           []
           (R "c2")
       , .ifI64 (R "cli_other_res") (R "is_other_argc")
-          [ .ops
-              [ .addrOf (R "p_uerro") "str_usage_err"
-              , .callExtern (R "puo_rc") "puts" [R "p_uerro"] [.ptr] .i32
+          [ .ifI64 (R "gt3_res") (R "is_gt3")
+              [ .ops [ .callI64 (R "gt3_lrc") "tlean_cli_check_lean_args" [R "argc64", R "argv"] ] ]
+              (R "gt3_lrc")
+              [ .ops
+                  [ .addrOf (R "p_uerro") "str_usage_err"
+                  , .callExtern (R "puo_rc") "puts" [R "p_uerro"] [.ptr] .i32
+                  ]
               ]
+              (R "c2")
           ]
-          (R "c2")
+          (R "gt3_res")
           []
           (R "c2")
       , .ifI64 (R "cli_a2_res") (R "is_a2")
@@ -2735,11 +2884,39 @@ def lowerMainCLI : MLIRFunc :=
                       ]
                       (R "st_rc")
                       [ .ops
-                          [ .addrOf (R "p_uerr2") "str_usage_err"
-                          , .callExtern (R "pu2_rc") "puts" [R "p_uerr2"] [.ptr] .i32
+                          [ .addrOf (R "p_V_flag") "str_flag_V"
+                          , .callExtern (R "cmp_V") "strcmp" [R "a2_arg1", R "p_V_flag"] [.ptr, .ptr] .i32
+                          , .cmpi32 (R "is_V_short") .eq (R "cmp_V") (R "rc0")
+                          , .addrOf (R "p_sver_flag") "str_flag_short_version"
+                          , .callExtern (R "cmp_sver") "strcmp" [R "a2_arg1", R "p_sver_flag"] [.ptr, .ptr] .i32
+                          , .cmpi32 (R "is_V_long") .eq (R "cmp_sver") (R "rc0")
+                          , .ori1 (R "is_sver") (R "is_V_short") (R "is_V_long")
                           ]
+                      , .ifI64 (R "sver_out") (R "is_sver")
+                          [ .ops
+                              [ .addrOf (R "p_sver_str") "str_short_version"
+                              , .callExtern (R "psv_rc") "puts" [R "p_sver_str"] [.ptr] .i32
+                              ]
+                          ]
+                          (R "c0")
+                          [ .ops
+                              [ .addrOf (R "p_feat_flag") "str_flag_features"
+                              , .callExtern (R "cmp_feat") "strcmp" [R "a2_arg1", R "p_feat_flag"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_feat") .eq (R "cmp_feat") (R "rc0")
+                              ]
+                          , .ifI64 (R "feat_out") (R "is_feat")
+                              [ .ops
+                                  [ .addrOf (R "p_feat_str") "str_features"
+                                  , .callExtern (R "pft_rc") "puts" [R "p_feat_str"] [.ptr] .i32
+                                  ]
+                              ]
+                              (R "c0")
+                              [ .ops [ .callI64 (R "a2_lean_rc") "tlean_cli_check_lean_args" [R "c2", R "argv"] ] ]
+                              (R "a2_lean_rc")
+                          ]
+                          (R "feat_out")
                       ]
-                      (R "c2")
+                      (R "sver_out")
                   ]
                   (R "st_out")
               ]
@@ -2919,12 +3096,8 @@ def lowerMainCLI : MLIRFunc :=
                               (R "c2")
                           ]
                           (R "idiff_diag")
-                          [ .ops
-                              [ .addrOf (R "p_uerr3") "str_usage_err"
-                              , .callExtern (R "pu3_rc") "puts" [R "p_uerr3"] [.ptr] .i32
-                              ]
-                          ]
-                          (R "c2")
+                          [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
+                          (R "a3_lean_rc")
                       ]
                       (R "idiff_out")
                   ]
@@ -2937,7 +3110,7 @@ def lowerMainCLI : MLIRFunc :=
           (R "c2")
       , .ops
           [ .selectI64 (R "raw_rc64") (R "is_a2") (R "cli_a2_res") (R "cli_a3_res")
-          , .selectI64 (R "fin_rc64") (R "is_known_argc") (R "raw_rc64") (R "c2")
+          , .selectI64 (R "fin_rc64") (R "is_known_argc") (R "raw_rc64") (R "cli_other_res")
           , .cmpi64 (R "fin_is0") .eq (R "fin_rc64") (R "c0")
           , .cmpi64 (R "fin_is1") .eq (R "fin_rc64") (R "c1")
           , .cmpi64 (R "fin_is3") .eq (R "fin_rc64") (R "c3")
@@ -2952,7 +3125,7 @@ def lowerMainCLI : MLIRFunc :=
 /-- Build the complete typed `MLIRModule` with SHA-256 provenance metadata for all specs. -/
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
-     tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec tlaNativeKernelSpec : String) : MLIRModule :=
+     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec tlaNativeKernelSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -2963,6 +3136,7 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Inductive.lean {sha256Hex indSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Bytecode.lean {sha256Hex bytecodeSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/ExprArena.lean {sha256Hex exprArenaSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Frontend/Surface.lean {sha256Hex surfaceSpec}"
       , s!"Spec-SHA256: specs/tla/KernelEnvLifecycle.tla {sha256Hex tlaEnvSpec}"
       , s!"Spec-SHA256: specs/tla/ParallelTypeChecker.tla {sha256Hex tlaParSpec}"
       , s!"Spec-SHA256: specs/tla/InductiveKernelSafety.tla {sha256Hex tlaIndSpec}"
@@ -2972,9 +3146,14 @@ def buildKernelModule
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals :=
-      [ { sym := "str_version", text := "TitaniumLEAN (tlean) 0.3.0 (Lean 4.37.0-rc2 compatible)" }
+      [ { sym := "str_version", text := "TitaniumLEAN (tlean) version 1.0.0 (Lean 4.37.0-rc2 compatible, spec-driven LLVM/MLIR)" }
+      , { sym := "str_short_version", text := "1.0.0" }
+      , { sym := "str_features", text := "tlean-1.0.0 lean4-compat-4.37.0-rc2 kernel-whnf-defeq-inductive-quotient export-checker lean-surface-frontend mlir-llvm23" }
       , { sym := "str_flag_version", text := "--version" }
       , { sym := "str_flag_v", text := "-v" }
+      , { sym := "str_flag_V", text := "-V" }
+      , { sym := "str_flag_short_version", text := "--short-version" }
+      , { sym := "str_flag_features", text := "--features" }
       , { sym := "str_flag_help", text := "--help" }
       , { sym := "str_flag_h", text := "-h" }
       , { sym := "str_flag_self_test", text := "--self-test" }
@@ -2982,6 +3161,10 @@ def buildKernelModule
       , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
       , { sym := "str_flag_check_export", text := "--check-export" }
       , { sym := "str_flag_internal_diff", text := "--internal-diff" }
+      , { sym := "str_flag_stdin", text := "--stdin" }
+      , { sym := "str_flag_q", text := "-q" }
+      , { sym := "str_flag_quiet", text := "--quiet" }
+      , { sym := "str_flag_stats", text := "--stats" }
       , { sym := "str_dash", text := "-" }
       , { sym := "str_mode_imax0", text := "imax0" }
       , { sym := "str_mode_imax32", text := "imax32" }
@@ -2991,12 +3174,13 @@ def buildKernelModule
       , { sym := "str_mode_forall_prop", text := "forall_prop" }
       , { sym := "str_mode_or_to_type", text := "or_to_type" }
       , { sym := "str_mode_proof_irrel", text := "proof_irrel" }
-      , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.3.0 - Spec-Driven Lean 4 Kernel Checker" }
-      , { sym := "str_help_2", text := "Usage: tlean [--help | -h | --version | -v | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->]" }
+      , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 1.0.0 - Spec-Driven Lean 4 Kernel Checker" }
+      , { sym := "str_help_2", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --help | -h | --version | -v | -V | --short-version | --features | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->" }
       , { sym := "str_help_3", text := "Exit codes: 0 = valid, 1 = kernel rejected, 2 = usage or I/O error" }
       , { sym := "str_selftest_ok", text := "[tlean] kernel self-test: OK" }
       , { sym := "str_selftest_fail", text := "[tlean] kernel self-test: FAIL" }
-      , { sym := "str_usage_err", text := "Usage: tlean [--help | --version | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->]" }
+      , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --help | --version | -V | --features | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->" }
+      , { sym := "str_err_lean", text := "[tlean] error: lean check rejected" }
       , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
       , { sym := "str_err_tebc", text := "[tlean] error: tebc kernel check rejected" }
       , { sym := "str_err_tkbc", text := "[tlean] error: tkbc kernel check rejected" }
@@ -3029,8 +3213,9 @@ def buildKernelModule
       , lowerExprArenaFileChecker
       , lowerExportFileChecker
       , lowerExportStdinChecker
+      , lowerCliCheckLeanArgs
       , lowerMainCLI
-      ] ++ kernelLowerFuncs ++ exportLowerFuncs
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs
   }
 
 end Titanium.Codegen
