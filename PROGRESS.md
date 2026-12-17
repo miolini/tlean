@@ -1007,3 +1007,11 @@
   - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `aa4f3d5fe53f15a8494870146209ad5bbbe16f6b778e28c1a471bb75ad5741ab`; `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, `clang -O2 -Wno-override-module -Werror` passed.
   - `[DIFF-TESTED: Lean 4]` `IRONTLA=... make verify` exited `0` (Gates 0-7d all passed).
 - **Commit scope**: `Task 84: native multi-file Lean 4 lexer, module loader, and --audit-project CLI`.
+
+## 2026-12-17 - Docs: Rewrite `README.md` for Compact Readability
+
+- **What changed**:
+  - Rewrote `README.md` (59 lines) into a compact, scannable overview covering Quick Start, CLI usage, how the SDD pipeline works, current verified status (`[PROVED: Lean 4]`, `[MODEL-CHECKED: IronTLA]`, `[VERIFIED-IR: LLVM 23]`, `[DIFF-TESTED: Lean 4]`), scope, requirements, and documentation links.
+- **Verification**:
+  - Verified Gate 0 (`git ls-files '*.ll' '*.mlir'` empty), Gate 0b (zero Unicode em-dashes or en-dashes in `README.md`), and Gate 0c (zero hardcoded user-home paths in `README.md`).
+- **Commit scope**: `Docs: rewrite README.md for compact readability`.
