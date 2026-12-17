@@ -3276,8 +3276,74 @@ def lowerMainCLI : MLIRFunc :=
                                               (R "ol_err_diag")
                                           ]
                                           (R "ol_diag")
-                                          [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
-                                          (R "a3_lean_rc")
+                                          [ .ops
+                                              [ .addrOf (R "p_io_flag") "str_flag_inspect_olean"
+                                              , .callExtern (R "cmp_io") "strcmp" [R "a3_arg1", R "p_io_flag"] [.ptr, .ptr] .i32
+                                              , .cmpi32 (R "is_io") .eq (R "cmp_io") (R "rc0")
+                                              ]
+                                          , .ifI64 (R "a3_io_out") (R "is_io")
+                                              [ .ops
+                                                  [ .callI64 (R "io_rc") "tlean_inspect_olean_file" [R "a3_arg2"]
+                                                  , .cmpi64 (R "io_is0") .eq (R "io_rc") (R "c0")
+                                                  , .cmpi64 (R "io_is1") .eq (R "io_rc") (R "c1")
+                                                  ]
+                                              , .ifI64 (R "io_diag") (R "io_is0")
+                                                  []
+                                                  (R "c0")
+                                                  [ .ifI64 (R "io_err_diag") (R "io_is1")
+                                                      [ .ops
+                                                          [ .addrOf (R "p_err_io_ol") "str_err_olean"
+                                                          , .callExtern (R "peiol_rc") "puts" [R "p_err_io_ol"] [.ptr] .i32
+                                                          ]
+                                                      ]
+                                                      (R "c1")
+                                                      [ .ops
+                                                          [ .addrOf (R "p_err_io7") "str_err_io"
+                                                          , .callExtern (R "peio7_rc") "puts" [R "p_err_io7"] [.ptr] .i32
+                                                          ]
+                                                      ]
+                                                      (R "c2")
+                                                  ]
+                                                  (R "io_err_diag")
+                                              ]
+                                              (R "io_diag")
+                                              [ .ops
+                                                  [ .addrOf (R "p_vk_flag") "str_flag_verify_olean_kernel"
+                                                  , .callExtern (R "cmp_vk") "strcmp" [R "a3_arg1", R "p_vk_flag"] [.ptr, .ptr] .i32
+                                                  , .cmpi32 (R "is_vk") .eq (R "cmp_vk") (R "rc0")
+                                                  ]
+                                              , .ifI64 (R "a3_vk_out") (R "is_vk")
+                                                  [ .ops
+                                                      [ .callI64 (R "vk_rc") "tlean_verify_olean_kernel_file" [R "a3_arg2"]
+                                                      , .cmpi64 (R "vk_is0") .eq (R "vk_rc") (R "c0")
+                                                      , .cmpi64 (R "vk_is1") .eq (R "vk_rc") (R "c1")
+                                                      ]
+                                                  , .ifI64 (R "vk_diag") (R "vk_is0")
+                                                      []
+                                                      (R "c0")
+                                                      [ .ifI64 (R "vk_err_diag") (R "vk_is1")
+                                                          [ .ops
+                                                              [ .addrOf (R "p_err_vk") "str_err_olean_k"
+                                                              , .callExtern (R "pevk_rc") "puts" [R "p_err_vk"] [.ptr] .i32
+                                                              ]
+                                                          ]
+                                                          (R "c1")
+                                                          [ .ops
+                                                              [ .addrOf (R "p_err_io8") "str_err_io"
+                                                              , .callExtern (R "peio8_rc") "puts" [R "p_err_io8"] [.ptr] .i32
+                                                              ]
+                                                          ]
+                                                          (R "c2")
+                                                      ]
+                                                      (R "vk_err_diag")
+                                                  ]
+                                                  (R "vk_diag")
+                                                  [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
+                                                  (R "a3_lean_rc")
+                                              ]
+                                              (R "a3_vk_out")
+                                          ]
+                                          (R "a3_io_out")
                                       ]
                                       (R "a3_ol_out")
                                   ]
@@ -3353,6 +3419,8 @@ def buildKernelModule
       , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
       , { sym := "str_flag_check_export", text := "--check-export" }
       , { sym := "str_flag_check_olean", text := "--check-olean" }
+      , { sym := "str_flag_inspect_olean", text := "--inspect-olean" }
+      , { sym := "str_flag_verify_olean_kernel", text := "--verify-olean-kernel" }
       , { sym := "str_flag_internal_diff", text := "--internal-diff" }
       , { sym := "str_flag_sha256", text := "--sha256" }
       , { sym := "str_flag_audit_project", text := "--audit-project" }
@@ -3385,6 +3453,7 @@ def buildKernelModule
       , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
       , { sym := "str_olean_ok", text := "[tlean] olean check: OK" }
       , { sym := "str_err_olean", text := "[tlean] error: olean check rejected" }
+      , { sym := "str_err_olean_k", text := "[tlean] error: olean kernel verification rejected" }
       , { sym := "str_err_tebc", text := "[tlean] error: tebc kernel check rejected" }
       , { sym := "str_err_tkbc", text := "[tlean] error: tkbc kernel check rejected" }
       , { sym := "str_err_io", text := "[tlean] error: cannot open file" }
@@ -3397,6 +3466,7 @@ def buildKernelModule
       , { name := "strcmp", params := [.ptr, .ptr], retTy := .i32 }
       , { name := "fopen", params := [.ptr, .ptr], retTy := .ptr }
       , { name := "fgetc", params := [.ptr], retTy := .i32 }
+      , { name := "fread", params := [.ptr, .i64, .i64, .ptr], retTy := .i64 }
       , { name := "fputc", params := [.i32, .ptr], retTy := .i32 }
       , { name := "ferror", params := [.ptr], retTy := .i32 }
       , { name := "fclose", params := [.ptr], retTy := .i32 }

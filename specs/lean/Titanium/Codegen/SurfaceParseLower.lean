@@ -1052,7 +1052,7 @@ def lowerSurfDotProj : MLIRFunc :=
           , .constI64 (R "c5") 5
           , .constI64 (R "c32") 32
           , .constI64 (R "c64") 64
-          , .constI64 (R "c2048") 2048
+          , .constI64 (R "c2048") S_SYM_CAP
           , .constI64 (R "ccap") C_CAP
           , .constI64 (R "nf") 999999
           , .callI64 (R "bt") "tlean_surf_infer_m" [R "st", R "e_base", R "c32"]
@@ -1653,7 +1653,7 @@ def lowerSurfParseAtom : MLIRFunc :=
                                                           ]
                                                           (R "rbr")
                                                       , .ops
-                                                          ([ .constI64 (R "c2048") 2048
+                                                          ([ .constI64 (R "c2048") S_SYM_CAP
                                                            , .cmpi64 (R "cid_lt") .ult (R "cid") (R "c2048")
                                                            , .selectI64 (R "scid") (R "cid_lt") (R "cid") (R "c0")
                                                            ] ++
@@ -1924,7 +1924,7 @@ def lowerSurfParseAtom : MLIRFunc :=
                                                                       [R "nbzi1", R "nnzp"]
                                                                   , .ops
                                                                       ([ .callI64 (R "ec_neg") "tlean_k_alloc_e" [R "st", R "c2", R "ncid", (.proj "nzp" 1), R "c0"]
-                                                                       , .constI64 (R "c2048n") 2048
+                                                                       , .constI64 (R "c2048n") S_SYM_CAP
                                                                        , .cmpi64 (R "nc_lt") .ult (R "ncid") (R "c2048n")
                                                                        , .selectI64 (R "nscid") (R "nc_lt") (R "ncid") (R "c0")
                                                                        ] ++
@@ -2423,7 +2423,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                   (R "pr2")
                                   -- Implicit/instance app chain vs Normal app chain
                                   [ .ops
-                                      ([ .constI64 (R "c2048p") 2048
+                                      ([ .constI64 (R "c2048p") S_SYM_CAP
                                        , .constI64 (R "nfp") 999999
                                        , .callI64 (R "lidx_p") "tlean_surf_lookup_loc" [R "st", R "v0"]
                                        , .callI64 (R "si_p") "tlean_surf_lookup_sym" [R "st", R "v0"]
@@ -4904,7 +4904,7 @@ def lowerSurfCheckInst : MLIRFunc :=
            , .constI64 (R "c38") 38
            , .constI64 (R "c46") 46
            , .constI64 (R "c64") 64
-           , .constI64 (R "c2048") 2048
+           , .constI64 (R "c2048") S_SYM_CAP
            , .constI64 (R "any_id") 999999
            , .constI64 (R "f32") 32
            , .callI64 (R "bm_in") "tlean_surf_bump" [R "st"]
@@ -5356,7 +5356,7 @@ def lowerSurfCheckDecl : MLIRFunc :=
            , .constI64 (R "c77") 77
            , .constI64 (R "c78") 78
            , .constI64 (R "c79") 79
-           , .constI64 (R "c2048") 2048
+           , .constI64 (R "c2048") S_SYM_CAP
            , .constI64 (R "nf") 999999
            , .constI64 (R "f32") 32
            ] ++

@@ -69,4 +69,75 @@ private def minimalValidOleanV2 : List Nat :=
 theorem olean_accepts_minimal_v2 :
     validateOleanBytes minimalValidOleanV2 = true := rfl
 
+theorem olean_inspect_minimal_v2 :
+    inspectOleanBytes minimalValidOleanV2 =
+      some
+        { version := 2
+        , numImports := 0
+        , numConsts := 0
+        , numAxioms := 0
+        , numDefns := 0
+        , numThms := 0
+        , numInducts := 0
+        , numCtors := 0
+        , numRecs := 0 } := rfl
+
+theorem olean_inspect_rejects_bad_magic :
+    inspectOleanBytes [66, 65, 68, 0, 0] = none := rfl
+
+private def oneElemArrayObj (elemRaw : Nat) : List Nat :=
+  [0, 0, 0, 0, 1, 0, 0, 246] ++ u64Bytes 1 ++ u64Bytes 1 ++ u64Bytes elemRaw
+
+private def oleanV2WithOneAxiom : List Nat :=
+  -- Offsets after hdr (88) + rootRaw (8) = 96:
+  -- 96: emptyArrayObj (imps, 24 bytes -> 120)
+  -- 120: strObj "ax" (35 bytes padded to 40 bytes? Wait: header 8 + sz 8 + cap 8 + len 8 + "ax\0" 3 + 5 pad = 40 -> 160)
+  -- 160: Name.str(anon=1, strOff=120) (24 bytes -> 184)
+  -- 184: Expr.sort(Level.zero=1) (24 bytes -> 208)
+  -- 208: ConstantVal { name=160, lps=1, type=184 } (32 bytes -> 240)
+  -- 240: AxiomVal { toConstantVal=208 } (16 bytes -> 256)
+  -- 256: ConstantInfo.axiomInfo(240) (16 bytes -> 272)
+  -- 272: cnames Array [160] (32 bytes -> 304)
+  -- 304: consts Array [256] (32 bytes -> 336)
+  -- 336: ModuleData root (48 bytes -> 384)
+  [111, 108, 101, 97, 110, 2, 1] ++ List.replicate 73 0 ++ u64Bytes 4096 ++
+  u64Bytes (4096 + 336) ++
+  emptyArrayObj ++
+  -- 120: String "ax" (tag=249, sz=3, cap=3, len=2, "ax\0" + 5 pad)
+  [0, 0, 0, 0, 0, 0, 0, 249] ++ u64Bytes 3 ++ u64Bytes 3 ++ u64Bytes 2 ++ [97, 120, 0, 0, 0, 0, 0, 0] ++
+  -- 160: Name.str (tag=1, numObjs=2, cs_sz=24)
+  [0, 0, 0, 0, 24, 0, 2, 1] ++ u64Bytes 1 ++ u64Bytes (4096 + 120) ++
+  -- 184: Expr.sort(Level.zero) (tag=3, numObjs=1, cs_sz=24)
+  [0, 0, 0, 0, 24, 0, 1, 3] ++ u64Bytes 1 ++ u64Bytes 0 ++
+  -- 208: ConstantVal (tag=0, numObjs=3, cs_sz=32)
+  [0, 0, 0, 0, 32, 0, 3, 0] ++ u64Bytes (4096 + 160) ++ u64Bytes 1 ++ u64Bytes (4096 + 184) ++
+  -- 240: AxiomVal (tag=0, numObjs=1, cs_sz=24)
+  [0, 0, 0, 0, 24, 0, 1, 0] ++ u64Bytes (4096 + 208) ++
+  -- 256: ConstantInfo.axiomInfo (tag=0, numObjs=1, cs_sz=16)
+  [0, 0, 0, 0, 16, 0, 1, 0] ++ u64Bytes (4096 + 240) ++
+  -- 272: cnames Array [160]
+  oneElemArrayObj (4096 + 160) ++
+  -- 304: consts Array [256]
+  oneElemArrayObj (4096 + 256) ++
+  -- 336: ModuleData root
+  [0, 0, 0, 0, 0, 0, 5, 0] ++
+  u64Bytes (4096 + 96) ++
+  u64Bytes (4096 + 272) ++
+  u64Bytes (4096 + 304) ++
+  u64Bytes (4096 + 96) ++
+  u64Bytes (4096 + 96)
+
+theorem olean_inspect_axiom_const :
+    inspectOleanBytes oleanV2WithOneAxiom =
+      some
+        { version := 2
+        , numImports := 0
+        , numConsts := 1
+        , numAxioms := 1
+        , numDefns := 0
+        , numThms := 0
+        , numInducts := 0
+        , numCtors := 0
+        , numRecs := 0 } := rfl
+
 end Titanium.Metatheory

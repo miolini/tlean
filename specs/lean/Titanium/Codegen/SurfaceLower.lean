@@ -46,15 +46,25 @@ def S_INC_CNT : Nat := 22100011
 def S_INC_BLEN : Nat := 22100012
 def S_IMP_CNT : Nat := 22100013
 def S_IMP_DEPTH : Nat := 22100014
+def S_OL_GEN : Nat := 22100015
 
 def S_TOK_CAP : Nat := 8192
 def OFF_S_TOK_KIND : Nat := 22100100
 def OFF_S_TOK_VAL : Nat := 22108300
 
-def S_SYM_CAP : Nat := 1024
-def OFF_S_SYM_HASH : Nat := 22116500
-def OFF_S_SYM_CID : Nat := 22117550
-def OFF_S_SYM_NUNIV : Nat := 22118600
+def S_SYM_CAP : Nat := 65536
+def OFF_S_SYM_HASH : Nat := 22500000
+def OFF_S_SYM_CID : Nat := 22570000
+def OFF_S_SYM_NUNIV : Nat := 22640000
+def S_SYM_HT_CAP : Nat := 131072
+def S_SYM_HT_MASK : Nat := 131071
+def OFF_S_SYM_HT : Nat := 22710000
+
+def S_OL_MEMO_CAP : Nat := 65536
+def S_OL_MEMO_MASK : Nat := 65535
+def OFF_S_OL_MEMO_K : Nat := 22900000
+def OFF_S_OL_MEMO_V : Nat := 22970000
+def OFF_S_OL_MEMO_GEN : Nat := 23040000
 
 def S_UNIV_CAP : Nat := 256
 def OFF_S_UNIV_HASH : Nat := 22119650
@@ -173,10 +183,38 @@ def lowerSurfRegSym : MLIRFunc :=
                , .selectI64 (R "new_nh") (R "do_nh") (R "h") (R "cur_nh")
                ] ++
                stStoreSArr OFF_S_C_NAME_HASH (R "scid") (R "new_nh") 450 ++
-               [ .addi64 (R "n1") (R "n") (R "c1")
+               [ .constI64 (R "ht_mask") S_SYM_HT_MASK
+               , .constI64 (R "ht_cap") S_SYM_HT_CAP
+               , .addi64 (R "n1") (R "n") (R "c1")
                ] ++
-               stStoreSurf S_NSYMS (R "n1") 50 ++
-               [ .constI64 (R "r1") 1 ])
+               stStoreSurf S_NSYMS (R "n1") 50)
+          , .whileI64 "htw" [R "c0", R "c1"]
+              [R "pr", R "go"]
+              [ .cmpi64 (R "plt") .ult (R "pr") (R "ht_cap")
+              , .cmpi64 (R "g1") .eq (R "go") (R "c1")
+              , .andi1 (R "htgo") (R "plt") (R "g1")
+              ]
+              (R "htgo")
+              [R "bpr", R "bgo"]
+              ([ .addi64 (R "raw_sl") (R "h") (R "bpr")
+               , .andi64 (R "sl") (R "raw_sl") (R "ht_mask")
+               ] ++
+               stLoadSArr (R "htv") OFF_S_SYM_HT (R "sl") 510 ++
+               [ .cmpi64 (R "is_emp") .eq (R "htv") (R "c0")
+               , .subi64 (R "oidx") (R "htv") (R "c1")
+               , .selectI64 (R "soidx") (R "is_emp") (R "c0") (R "oidx")
+               ] ++
+               stLoadSArr (R "oh") OFF_S_SYM_HASH (R "soidx") 520 ++
+               [ .cmpi64 (R "same_h") .eq (R "oh") (R "h")
+               , .ori1 (R "hit") (R "is_emp") (R "same_h")
+               , .selectI64 (R "nhtv") (R "hit") (R "n1") (R "htv")
+               ] ++
+               stStoreSArr OFF_S_SYM_HT (R "sl") (R "nhtv") 530 ++
+               [ .addi64 (R "bpr1") (R "bpr") (R "c1")
+               , .selectI64 (R "ngo") (R "hit") (R "c0") (R "c1")
+               ])
+              [R "bpr1", R "ngo"]
+          , .ops [ .constI64 (R "r1") 1 ]
           ]
           (R "r1")
           [ .ops [ .constI64 (R "r0") 0 ] ]
@@ -193,25 +231,39 @@ def lowerSurfLookupSym : MLIRFunc :=
   , retVal := .proj "ls" 1
   , stmts :=
       [ .ops
-          (stLoadSurf (R "n") S_NSYMS 10 ++
-           [ .constI64 (R "c0") 0
-           , .constI64 (R "c1") 1
-           , .constI64 (R "nf") 999999
-           ])
-      , .whileI64 "ls" [R "n", R "nf"]
-          [R "i", R "ans"]
-          [ .cmpi64 (R "gt0") .ugt (R "i") (R "c0")
-          , .cmpi64 (R "notf") .eq (R "ans") (R "nf")
-          , .andi1 (R "go") (R "gt0") (R "notf")
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "nf") 999999
+          , .constI64 (R "ht_mask") S_SYM_HT_MASK
+          , .constI64 (R "ht_cap") S_SYM_HT_CAP
           ]
-          (R "go")
-          [R "bi", R "bans"]
-          ([ .subi64 (R "bi1") (R "bi") (R "c1") ] ++
-           stLoadSArr (R "sh") OFF_S_SYM_HASH (R "bi1") 20 ++
-           [ .cmpi64 (R "eq") .eq (R "sh") (R "h")
-           , .selectI64 (R "nans") (R "eq") (R "bi1") (R "bans")
+      , .whileI64 "ls" [R "c0", R "nf", R "c1"]
+          [R "pr", R "ans", R "go"]
+          [ .cmpi64 (R "plt") .ult (R "pr") (R "ht_cap")
+          , .cmpi64 (R "g1") .eq (R "go") (R "c1")
+          , .andi1 (R "htgo") (R "plt") (R "g1")
+          ]
+          (R "htgo")
+          [R "bpr", R "bans", R "bgo"]
+          ([ .addi64 (R "raw_sl") (R "h") (R "bpr")
+           , .andi64 (R "sl") (R "raw_sl") (R "ht_mask")
+           ] ++
+           stLoadSArr (R "htv") OFF_S_SYM_HT (R "sl") 20 ++
+           [ .cmpi64 (R "is_emp") .eq (R "htv") (R "c0")
+           , .subi64 (R "idx") (R "htv") (R "c1")
+           , .selectI64 (R "sidx") (R "is_emp") (R "c0") (R "idx")
+           ] ++
+           stLoadSArr (R "sh") OFF_S_SYM_HASH (R "sidx") 30 ++
+           [ .cmpi64 (R "eq_h") .eq (R "sh") (R "h")
+           , .selectI64 (R "found_idx") (R "is_emp") (R "bans") (R "idx")
+           , .cmpi64 (R "nz_f") .ugt (R "htv") (R "c0")
+           , .andi1 (R "hit") (R "nz_f") (R "eq_h")
+           , .selectI64 (R "nans") (R "hit") (R "found_idx") (R "bans")
+           , .ori1 (R "done") (R "is_emp") (R "hit")
+           , .selectI64 (R "ngo") (R "done") (R "c0") (R "c1")
+           , .addi64 (R "bpr1") (R "bpr") (R "c1")
            ])
-          [R "bi1", R "nans"]
+          [R "bpr1", R "nans", R "ngo"]
       ]
   }
 
@@ -278,8 +330,8 @@ def lowerSurfLookupUniv : MLIRFunc :=
       ]
   }
 
-def OFF_S_SYM_BINFO : Nat := 22161000
-def OFF_S_SYM_NARGS : Nat := 22163100
+def OFF_S_SYM_BINFO : Nat := 23110000
+def OFF_S_SYM_NARGS : Nat := 23180000
 def OFF_S_CLASS_CTOR : Nat := 22165200
 def S_INST_CAP : Nat := 256
 def S_NINST : Nat := 22100028
@@ -746,9 +798,9 @@ def OFF_S_INC_OFF : Nat := 22156000
 def OFF_S_INC_LEN : Nat := 22156020
 def OFF_S_INC_BUF : Nat := 22156100
 
-def S_IMP_CAP : Nat := 64
-def OFF_S_IMP_HASH : Nat := 22160200
-def OFF_S_IMP_STATE : Nat := 22160270
+def S_IMP_CAP : Nat := 1024
+def OFF_S_IMP_HASH : Nat := 22850000
+def OFF_S_IMP_STATE : Nat := 22852000
 
 private def kwCheckOp (hReg : Reg) (bs : List Nat) (kind : Nat) (inReg outReg : Reg) (tid : Nat) : List MLIROp :=
   [ .constI64 (Reg.tmp tid) (surfHashBytes bs)

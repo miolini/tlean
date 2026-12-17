@@ -1184,3 +1184,19 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 3731928cd1fe401e7f04e060eb075a4e70d99ff53fac2997159fb090c7960383`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `8` positive + `10` negative `.lean` parity checks, unary `-` and malformed `∀` anti-hang checks, `Statements.lean` non-hang check, and `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity.
 - **Commit scope**: `Task 96: fix forall bare-binder loop, add Riemann surface syntax parity and dotted projections`.
+
+
+## 2026-12-17 - Task 97: True `.olean` v2/v4 Compacted-Region Deserializer, Transitive Imports, & `--inspect-olean` / `--verify-olean-kernel`
+
+- **What changed**:
+  - Extended `specs/tla/OleanLoaderSafety.{tla,cfg}` and `specs/tla/OleanLoaderSafety_Mutant.tla` with `MaxImportDepth = 2`, `MaxExprNodes = 4`, `LoadImport`, `DecodeExprNode`, `DecodeExprMemoHit`, `ImportDepthBounded`, and `ExprNodesBounded` (`[MODEL-CHECKED: IronTLA]`: `33924` total states, `514` distinct states, depth `15`; mutant caught).
+  - Extended `specs/lean/Titanium/Frontend/Olean.lean` (constructive `0`-axiom: `decodeOleanString`, `decodeOleanName`, `decodeOleanLevel`, `decodeOleanLevelList`, `decodeOleanExpr`, `OleanModuleSummary`, `inspectOleanBytes`, `oleanNatToAsciiBytes`) and `specs/lean/Titanium/Metatheory/OleanSoundness.lean` (`[PROVED: Lean 4]`: `olean_inspect_minimal_v2`, `olean_inspect_rejects_bad_magic`, `olean_inspect_axiom_const`).
+  - Scaled `specs/lean/Titanium/Codegen/SurfaceLower.lean` and `SurfaceParseLower.lean` to `S_SYM_CAP = 65536`, added `O(1)` open-addressing symbol hash table (`OFF_S_SYM_HT`, `131072` slots), scaled `S_IMP_CAP = 1024`, and added `.olean` DAG memoization cache (`S_OL_GEN`, `OFF_S_OL_MEMO_{K,V,GEN}`).
+  - Implemented full v2/v4 `.olean` compacted-region deserializer and CLI tools in `specs/lean/Titanium/Codegen/OleanLower.lean` and `Lower.lean` (`fread` up to `32` MB, `Name.num`, `Level`, `Expr` tags `0..11`, all `ConstantInfo` tags `0..7` including `rec` rules, binder info/arity extraction, transitive `ModuleData.imports` resolution, `--inspect-olean`, and `--verify-olean-kernel`).
+  - Added Stage 1 & Stage 2 tests in `tests/run_diff_tests.sh` Gates 7b & 8 for `--inspect-olean`, `--verify-olean-kernel`, corrupted/missing `.olean` rejection, and `import Titanium.Kernel.Level` typechecking, plus conditional v2 Mathlib/Batteries checks (`Batteries/Logic.olean`, `Mathlib/NumberTheory/LSeries/RiemannZeta.olean`), and updated `docs/TRACEABILITY.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (`315` Kernel `0` axioms, `546` Frontend `0` axioms, `242` Metatheory, `834` Codegen lowering `0` axioms, `77` stdlib-boundary, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.20.3` passed all 9 TLA+ specs (`OleanLoaderSafety`: `33924` total states, `514` distinct states, depth `15`) and caught all 9 mutants.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 335c96b1b500eb746a98172e9928ed540cdc3b613886918f15edf0d4490fcdc8`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `v4` `Level.olean` (`consts=87`, `exprs=2867`, `levels=112`), `v2` `Batteries/Logic.olean` (`consts=34`, `exprs=755`, `levels=65`), `v2` `RiemannZeta.olean` (`consts=39`, `exprs=936`, `levels=13`), and `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity.
+- **Commit scope**: `Task 97: implement true v2/v4 .olean compacted-region deserializer, transitive imports, and --inspect-olean / --verify-olean-kernel`.
