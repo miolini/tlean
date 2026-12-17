@@ -609,3 +609,17 @@
   - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `ExportCheckerSafety.cfg`): `315` generated, `130` distinct states (> 1), depth `6`, 0 errors (`31.222 ms` GPU).
   - Negative mutation (`ExportCheckerSafety_Mutant.cfg`): Caught `ConstTypesValidAndClosed` violation (`100` generated, `18` distinct).
 - **Commit**: `feat(tla): add ExportCheckerSafety + mutant, fix MLIR lowering bugs, and wire 13-spec provenance`
+
+
+## 2026-12-17 - Task 56: Wire Adversarial Fixtures, Zero-Init Fix, Docs, & Full SDD Gate Verification
+- **Changes**:
+  - Added `exinit` zero-initialization `scf.while` loop for `u_def`, `e_def`, and `c_def` (with `u_def[0] = 1` set post-loop) in `specs/lean/Titanium/Codegen/Lower.lean` so stack `memref.alloca` write-once checks are deterministic.
+  - Updated `specs/lean/Titanium/Codegen/Main.lean` to emit and self-verify 4 new `.tebc` files (`arena_check_has_type.tebc`, `arena_reject_check_has_type.tebc`, `export_const_app.tebc`, `export_reject_ill_typed_def.tebc`).
+  - Created 9 `tests/export/*.export` fixtures: 2 positive (`valid_prop_id.export`, `valid_zeta_let.export`) and 7 adversarial negative (`reject_def_oob.export`, `reject_overwrite_expr.export`, `reject_dot_bypass.export`, `reject_garbage_char.export`, `reject_num_overflow.export`, `reject_ill_typed_lam.export`, `reject_dangling_bvar.export`).
+  - Updated `tests/run_diff_tests.sh` Gate 3 (`ExportCheckerSafety` + `_Mutant`) and Gate 7 (`18/18` `.tebc`, `3` `Frontend.Export -> TEBC`, `13` `.export` fixtures + missing=`2`), and updated `docs/TRACEABILITY.md` and `docs/LESSONS_LEARNED.md` (lesson 12).
+  - Appended Task 56 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 146 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`), `ExprArenaSafety` (`22522` distinct, `41847` generated, depth `10`), `ExportCheckerSafety` (`130` distinct, `315` generated, depth `6`) + 5 mutants caught (`IronTLA 0.18.0`).
+  - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 68984530d7778ae9a5c9b38cf2c7bcb562d828b8c1e2c82163be15afe3c9a28c`, `13/13` `Spec-SHA256` headers verified, `18/18` `.tebc`, `export_{prop_id,const_app,reject_ill_typed_def}.tebc`, `6/6` `.tkbc`, `4` valid + `9` negative `.export` fixtures + missing=`2`, Official Lean `4.37.0-rc2` 3 positive / 4 negative tests).
+- **Commit**: `feat(tests): add zero-init fix, adversarial .export/.tebc suites, and Phase 6c docs`

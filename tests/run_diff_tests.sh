@@ -78,6 +78,10 @@ check_tla_spec \
   specs/tla/ExprArenaSafety.cfg specs/tla/ExprArenaSafety.tla \
   specs/tla/ExprArenaSafety_Mutant.cfg specs/tla/ExprArenaSafety_Mutant.tla
 
+check_tla_spec \
+  specs/tla/ExportCheckerSafety.cfg specs/tla/ExportCheckerSafety.tla \
+  specs/tla/ExportCheckerSafety_Mutant.cfg specs/tla/ExportCheckerSafety_Mutant.tla
+
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
 H1="$(shasum -a 256 generated/tlean_kernel.mlir | awk '{print $1}')"
@@ -203,7 +207,9 @@ run_expect_arena_stdin_rc 1 generated/tests/arena_reject_curried_forge.tebc
 run_expect_arena_stdin_rc 0 generated/tests/arena_higher_order.tebc
 run_expect_arena_stdin_rc 1 generated/tests/arena_reject_higher_order_mismatch.tebc
 run_expect_arena_stdin_rc 0 generated/tests/arena_dep_app.tebc
-echo "[OK] ./build/tlean shared-input .tebc ExprArena checker (argc=11, stdin) matched Lean 4 ExprArena.runArenaBytes (16/16)."
+run_expect_arena_stdin_rc 0 generated/tests/arena_check_has_type.tebc
+run_expect_arena_stdin_rc 1 generated/tests/arena_reject_check_has_type.tebc
+echo "[OK] ./build/tlean shared-input .tebc ExprArena checker (argc=11, stdin) matched Lean 4 ExprArena.runArenaBytes (18/18)."
 
 ver_out="$(./build/tlean --version)"
 if ! echo "$ver_out" | grep -q "TitaniumLEAN (tlean)"; then
@@ -228,8 +234,10 @@ run_expect_rc 1 ./build/tlean --check-tebc generated/tests/arena_reject_curried_
 run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_higher_order.tebc
 run_expect_rc 1 ./build/tlean --check-tebc generated/tests/arena_reject_higher_order_mismatch.tebc
 run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_dep_app.tebc
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_check_has_type.tebc
+run_expect_rc 1 ./build/tlean --check-tebc generated/tests/arena_reject_check_has_type.tebc
 run_expect_rc 2 ./build/tlean --check-tebc generated/tests/nonexistent.tebc
-echo "[OK] ./build/tlean --check-tebc <file> matched Lean 4 ExprArena (16/16; missing=2)."
+echo "[OK] ./build/tlean --check-tebc <file> matched Lean 4 ExprArena (18/18; missing=2)."
 
 run_expect_rc 0 ./build/tlean --check-tkbc generated/tests/valid_level_imax.tkbc
 run_expect_rc 0 ./build/tlean --check-tkbc generated/tests/valid_env_ind.tkbc
@@ -241,14 +249,25 @@ run_expect_rc 2 ./build/tlean --check-tkbc generated/tests/nonexistent.tkbc
 echo "[OK] ./build/tlean --check-tkbc <file> matched Lean 4 Bytecode (0,0,0,1,1,1; missing=2)."
 
 run_expect_rc 0 ./build/tlean --check-tebc generated/tests/export_prop_id.tebc
-echo "[OK] ./build/tlean --check-tebc generated/tests/export_prop_id.tebc (Frontend.Export -> TEBC) exited 0."
+run_expect_rc 0 ./build/tlean --check-tebc generated/tests/export_const_app.tebc
+run_expect_rc 1 ./build/tlean --check-tebc generated/tests/export_reject_ill_typed_def.tebc
+echo "[OK] ./build/tlean --check-tebc export_{prop_id,const_app,reject_ill_typed_def}.tebc (Frontend.Export -> TEBC) exited 0, 0, 1."
 
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_univ_def.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_const_app.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_prop_id.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_zeta_let.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ill_typed_def.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_unbound_const.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_def_oob.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_overwrite_expr.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_dot_bypass.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_garbage_char.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_num_overflow.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ill_typed_lam.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_dangling_bvar.export
 run_expect_rc 2 ./build/tlean --check-export tests/export/nonexistent.export
-echo "[OK] ./build/tlean --check-export <file> matched Lean 4 Export checker (0, 0, 1, 1; missing=2)."
+echo "[OK] ./build/tlean --check-export <file> matched Lean 4 Export checker (4 valid, 9 adversarial negative, missing=2)."
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"

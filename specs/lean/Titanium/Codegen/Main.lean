@@ -67,10 +67,22 @@ def main (_args : List String) : IO UInt32 := do
   writeArenaFile "generated/tests/arena_higher_order.tebc" Titanium.Kernel.ExprArena.progArenaHigherOrder 0
   writeArenaFile "generated/tests/arena_reject_higher_order_mismatch.tebc" Titanium.Kernel.ExprArena.progArenaRejectHigherOrderMismatch 1
   writeArenaFile "generated/tests/arena_dep_app.tebc" Titanium.Kernel.ExprArena.progArenaDepApp 0
+  writeArenaFile "generated/tests/arena_check_has_type.tebc" Titanium.Kernel.ExprArena.progArenaCheckHasType 0
+  writeArenaFile "generated/tests/arena_reject_check_has_type.tebc" Titanium.Kernel.ExprArena.progArenaRejectCheckHasType 1
   match Titanium.Frontend.Export.compileExportCharsToTeBc Titanium.Frontend.Export.exportValidPropId.toList with
   | none =>
     throw <| IO.userError "[tlean-emit] FATAL: failed to compile exportValidPropId to TEBC"
   | some expProg =>
     writeArenaFile "generated/tests/export_prop_id.tebc" expProg 0
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 17 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  match Titanium.Frontend.Export.compileExportCharsToTeBc Titanium.Frontend.Export.exportValidConstApp.toList with
+  | none =>
+    throw <| IO.userError "[tlean-emit] FATAL: failed to compile exportValidConstApp to TEBC"
+  | some expProg =>
+    writeArenaFile "generated/tests/export_const_app.tebc" expProg 0
+  match Titanium.Frontend.Export.compileExportCharsToTeBc Titanium.Frontend.Export.exportRejectIllTypedDef.toList with
+  | none =>
+    throw <| IO.userError "[tlean-emit] FATAL: failed to compile exportRejectIllTypedDef to TEBC"
+  | some expProg =>
+    writeArenaFile "generated/tests/export_reject_ill_typed_def.tebc" expProg 1
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0

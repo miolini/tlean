@@ -1736,7 +1736,6 @@ def lowerExportFileChecker : MLIRFunc :=
               , .bufStore (R "c0") (R "tok") (R "c256") 257 "ex_is_tok"
               , .bufStore (R "c0") (R "u_val") (R "c0") 257 "ex_is_uv0"
               , .bufStore (R "c0") (R "u_val") (R "c256") 257 "ex_is_uv"
-              , .bufStore (R "c1") (R "u_def") (R "c0") 257 "ex_is_ud0"
               , .bufStore (R "c0") (R "u_def") (R "c256") 257 "ex_is_ud"
               , .bufStore (R "c0") (R "e_tag") (R "c256") 257 "ex_is_etg"
               , .bufStore (R "c0") (R "e_a") (R "c256") 257 "ex_is_ea"
@@ -1747,6 +1746,20 @@ def lowerExportFileChecker : MLIRFunc :=
               , .bufStore (R "c0") (R "e_def") (R "c256") 257 "ex_is_ed"
               , .bufStore (R "c0") (R "c_ty") (R "c256") 257 "ex_is_cty"
               , .bufStore (R "c0") (R "c_def") (R "c256") 257 "ex_is_cd"
+              ]
+          , .whileI64 "exinit" [R "c0"]
+              [R "zi"]
+              [ .cmpi64 (R "zi_lt") .ult (R "zi") (R "c256") ]
+              (R "zi_lt")
+              [R "zidx"]
+              [ .bufStore (R "c0") (R "u_def") (R "zidx") 257 "zi_ud"
+              , .bufStore (R "c0") (R "e_def") (R "zidx") 257 "zi_ed"
+              , .bufStore (R "c0") (R "c_def") (R "zidx") 257 "zi_cd"
+              , .addi64 (R "zidx_next") (R "zidx") (R "c1")
+              ]
+              [R "zidx_next"]
+          , .ops
+              [ .bufStore (R "c1") (R "u_def") (R "c0") 257 "ex_is_ud0"
               ]
           , .whileI64 "exvm" [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0"]
               [R "c_it", R "c_tc", R "c_lt", R "c_cn", R "c_hn", R "c_nt", R "c_pl0", R "c_bch", R "c_sdot", R "c_err", R "c_done"]
