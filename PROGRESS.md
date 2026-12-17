@@ -1289,3 +1289,15 @@
   - `[VERIFIED-IR: LLVM 23]`: Clean-room deterministic MLIR (`SHA-256: cddc0784f93c19e7020ef52c22efe4d782017635d91b24c518ced79668736ab1`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean, `git ls-files '*.ll' '*.mlir'` empty.
   - `[DIFF-TESTED: Lean 4]`: Clean-room `make verify` (Gates 0-8) exited `0` with `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity, and staged `make install DESTDIR=... PREFIX=/usr/local` installed `tlean` `5.0.0` passing `--version`, `--short-version`, and `--self-test`.
 - **Commit scope**: `Task 104: release TitaniumLEAN v5.0.0 with clean-room verification and Lesson 21`.
+
+## 2026-12-17 - Task 105: Enforce Patch-Only Auto-Versioning in `AGENTS.md` & Set Version `0.1.5`
+
+- **What changed**:
+  - Added Law 8 (Strict Semantic Versioning Policy: Patch-Only Auto-Increment) and matching Strict Prohibition to `AGENTS.md`, forbidding automatic `MAJOR` or `MINOR` increments without explicit user approval or order.
+  - Synchronized version `0.1.5` (`tlean-0.1.5`) across `specs/lean/lakefile.toml`, `specs/lean/Titanium/Codegen/Lower.lean`, and `tests/run_diff_tests.sh` (including a mechanical check matching `lakefile.toml` against `./build/tlean --short-version`).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `246` Metatheory, `891` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.0` passed all 9 TLA+ specs (`KernelEnvLifecycle`: `30017`/`4864`, `ParallelTypeChecker`: `74`/`33`, `InductiveKernelSafety`: `131`/`60`, `ExprArenaSafety`: `41847`/`22522`, `ExportCheckerSafety`: `1834`/`668`, `NativeKernelSafety`: `59293`/`14580`, `SelfHostSafety`: `65`/`34`, `ElaboratorSafety`: `19544`/`5241`, plus `OleanLoaderSafety`) and caught all 9 mutants.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 6e1db8a9448422e2cf995d74e79da7403789476a866207a8497c1ab0ac20bc73`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean, `git ls-files '*.ll' '*.mlir'` empty.
+  - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0` with `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity, `./build/tlean --version` / `--short-version` reporting `0.1.5`, and `specs/lean/lakefile.toml` synchronized.
+- **Commit scope**: `Task 105: enforce patch-only auto-versioning in AGENTS.md and set version 0.1.5`.

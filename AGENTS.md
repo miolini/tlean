@@ -58,6 +58,12 @@ Every generated `.mlir` and `.ll` file under `generated/` **MUST** be determinis
 - **No AI slop**: Avoid filler, hype, buzzword padding (e.g., "delve", "tapestry", "seamless", "comprehensive", "it is worth noting", "not just X, it's Y"), emoji clutter, or padded restatements of obvious code.
 - **Direct engineering prose**: State rules, invariants, commands, and diffs plainly and concisely.
 
+### Law 8: Strict Semantic Versioning Policy (Patch-Only Auto-Increment)
+- **Version format**: TitaniumLEAN (`tlean`) uses `MAJOR.MINOR.PATCH` semantic versioning (current baseline: `0.1.5`).
+- **Patch-only automatic increments**: Automatic version increments are **strictly limited to the `PATCH` component** (e.g., `0.1.5` -> `0.1.6`).
+- **User approval for `MAJOR` / `MINOR`**: Automatic `MAJOR` or `MINOR` version increments are **strictly forbidden** and may only occur with explicit user approval or order.
+- **Single synchronized version**: Keep `specs/lean/lakefile.toml`, `specs/lean/Titanium/Codegen/Lower.lean`, and `tests/run_diff_tests.sh` synchronized on the exact same version string, enforced by `tests/run_diff_tests.sh`.
+
 ---
 
 ## 2. Planned Repository Layout
@@ -127,3 +133,4 @@ Every feature or change **MUST** pass all applicable gates in order:
 - **NO** skipping any verification gate in the 8-Step SDD Loop.
 - **NO** editing or deleting historical entries in `PROGRESS.md`.
 - **NO** AI slop or Unicode em-dashes (`U+2014`) / en-dashes (`U+2013`) in documentation, comments, specs, or commit messages.
+- **NO** automatic `MAJOR` or `MINOR` version increments: only `PATCH` may increment automatically; `MAJOR`/`MINOR` changes require explicit user approval or order.
