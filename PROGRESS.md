@@ -815,3 +815,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: e60e70d2186f46ec92efa5b9c0b99d2121ce2bfadd9cad96e8fb7fed96e17200`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `26/26` `tlean-emit` parity checks and all Gate 7 differential tests passed.
 - **Commit**: `feat(export): add #UP, universe-polymorphic #AX/#DEF/#EC, #IND, #EJ, and #EN to Export.lean`
+
+
+### Task 72: Lower `#UP`, Polymorphic `#AX`/`#DEF`/`#EC`, Delta Aliases, `#IND`, `#EJ`, and `#EN` to Native MLIR/LLVM 23
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated [`specs/lean/Titanium/Codegen/Lower.lean`](specs/lean/Titanium/Codegen/Lower.lean): bumped version strings to `0.3.0`, added 9 `memref<4097xi64>` tables (`u_is_param`, `c_nparams`, `c_val`, `c_hasval`, `s_def`, `s_nfields`, `s_f0`, `s_f1`, `s_isprop`) and `nat_nid`/`ns_word` loop registers across `lowerExportFileChecker` and `lowerExportStdinChecker`, and lowered `#UP`, universe-polymorphic `#AX`/`#DEF`/`#EC` (with arity check and `u_is_param` instantiation), 1-step delta type aliases, `#IND` (0/1/2 constructors, negative self-occurrence check, `StructInfo` extraction), `#EJ` (bounds + `Prop`-structure projection guard), and `#EN` (`Nat` literal typing) inside `lowerExportStepOpsWith`.
+  - Updated [`specs/tla/ExportCheckerSafety.tla`](specs/tla/ExportCheckerSafety.tla) with `cNParams`, `sDef`, `sNFields`, `DefineExprConstPoly`, `CommitAxPoly`, `DefineIndStruct`, `DefineProj`, `ProjFieldInBounds`, and `ConstArityPreserved`.
+  - Updated [`specs/lean/Titanium/Metatheory/CodegenExportSoundness.lean`](specs/lean/Titanium/Metatheory/CodegenExportSoundness.lean) (`exportInitRegs`, `exportInitMem`) and proved 8 single-step theorems (`eval_lowerExportStep_acceptUp`, `acceptPolyEc`, `rejectPolyEcMissingArg`, `rejectNonPositiveInd`, `rejectProjOOB`, `rejectProjPropToType`, `rejectNatLitUndeclared`, `acceptDeltaAliasDef`).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 20 Frontend (0 axioms), 182 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `668`/`1834` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 2d29fee291965a90277a550d08dd9b392f23a3a4c9b88ea1fa227b28c2ea0799`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `26/26` `tlean-emit` parity checks, CLI UX/stdin/diagnostic checks, `11` valid + `18` adversarial negative `.export` fixtures, and live Official Lean 4 export round-trip passed.
+- **Commit**: `feat(codegen): lower #UP, polymorphic #AX/#DEF/#EC, delta aliases, #IND, #EJ, and #EN to MLIR`

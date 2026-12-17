@@ -25,22 +25,26 @@ private def exportInitRegs (inTag tagCode lineTag curNum hasNum ntok pastL0 badC
   , (Reg.named "quot_init", Int.ofNat quotInit)
   , (Reg.named "err", 0)
   , (Reg.named "done", 0)
+  , (Reg.named "nat_nid", 0)
+  , (Reg.named "ns_word", 0)
   , (Reg.named "c0", 0), (Reg.named "c1", 1), (Reg.named "c2", 2), (Reg.named "c3", 3)
   , (Reg.named "c4", 4), (Reg.named "c5", 5), (Reg.named "c6", 6), (Reg.named "c7", 7), (Reg.named "c8", 8), (Reg.named "c9", 9)
   , (Reg.named "c10", 10), (Reg.named "c13", 13), (Reg.named "c32", 32), (Reg.named "c35", 35)
   , (Reg.named "c46", 46), (Reg.named "c48", 48), (Reg.named "c56", 56), (Reg.named "c58", 58)
   , (Reg.named "c64", 64), (Reg.named "c65", 65), (Reg.named "c67", 67), (Reg.named "c68", 68)
   , (Reg.named "c73", 73), (Reg.named "c83", 83), (Reg.named "c91", 91)
-  , (Reg.named "c161", 161), (Reg.named "c163", 163), (Reg.named "c172", 172)
+  , (Reg.named "c161", 161), (Reg.named "c163", 163), (Reg.named "c170", 170), (Reg.named "c172", 172), (Reg.named "c174", 174)
   , (Reg.named "c176", 176), (Reg.named "c179", 179), (Reg.named "c182", 182)
   , (Reg.named "c186", 186), (Reg.named "c457", 457), (Reg.named "c467", 467)
-  , (Reg.named "c685", 685), (Reg.named "c691", 691), (Reg.named "c4096", 4096)
-  , (Reg.named "c4262", 4262), (Reg.named "c21805", 21805), (Reg.named "c579060", 579060)
+  , (Reg.named "c685", 685), (Reg.named "c688", 688), (Reg.named "c691", 691), (Reg.named "c4096", 4096)
+  , (Reg.named "c4262", 4262), (Reg.named "c9668", 9668), (Reg.named "c21805", 21805)
+  , (Reg.named "c65536", 65536), (Reg.named "c579060", 579060), (Reg.named "c5136756", 5136756), (Reg.named "c16777215", 16777215)
   ]
 
 private def exportInitMem : List (Reg × List (Nat × Int)) :=
   [ (Reg.named "tok", [(4096, 0)])
   , (Reg.named "u_val", [(0, 0), (4096, 0)])
+  , (Reg.named "u_is_param", [(4096, 0)])
   , (Reg.named "u_def", [(0, 1), (4096, 0)])
   , (Reg.named "e_tag", [(4096, 0)])
   , (Reg.named "e_a", [(4096, 0)])
@@ -51,6 +55,14 @@ private def exportInitMem : List (Reg × List (Nat × Int)) :=
   , (Reg.named "e_def", [(4096, 0)])
   , (Reg.named "c_ty", [(4096, 0)])
   , (Reg.named "c_def", [(4096, 0)])
+  , (Reg.named "c_nparams", [(4096, 0)])
+  , (Reg.named "c_val", [(4096, 0)])
+  , (Reg.named "c_hasval", [(4096, 0)])
+  , (Reg.named "s_def", [(4096, 0)])
+  , (Reg.named "s_nfields", [(4096, 0)])
+  , (Reg.named "s_f0", [(4096, 0)])
+  , (Reg.named "s_f1", [(4096, 0)])
+  , (Reg.named "s_isprop", [(4096, 0)])
   ]
 
 set_option maxRecDepth 20000 in
@@ -298,6 +310,153 @@ theorem eval_lowerExportStep_rejectPolyIdWrongLevel :
       ⟨exportInitRegs 0 0 4262 20 1 2 1 0 0 0 0, mem0, [10]⟩
     (regGetInt st.regs (Reg.named "err_next"),
      regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `1 #UP 1` sets `u_def[1] = 1` and `u_is_param[1] = 1`. -/
+theorem eval_lowerExportStep_acceptUp :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 688 1 1 1 1 0 0 1 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     listGetInt (memGet st.mem (Reg.named "u_def")) 1,
+     listGetInt (memGet st.mem (Reg.named "u_is_param")) 1) = (0, 1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: polymorphic `#EC` (`4 #EC 10 2`) with `c_nparams[10] = 1` succeeds and instantiates level `1`. -/
+theorem eval_lowerExportStep_acceptPolyEc :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 4), (1, 10), (4096, 0)])
+      , (Reg.named "u_val", [(2, 1), (4096, 0)])
+      , (Reg.named "u_def", [(0, 1), (2, 1), (4096, 0)])
+      , (Reg.named "c_ty", [(10, 1), (4096, 0)])
+      , (Reg.named "c_def", [(10, 1), (4096, 0)])
+      , (Reg.named "c_nparams", [(10, 1), (4096, 0)])
+      , (Reg.named "e_tag", [(1, 0), (4096, 0)])
+      , (Reg.named "e_a", [(1, 0), (4096, 0)])
+      , (Reg.named "e_tc", [(1, 1), (4096, 0)])
+      , (Reg.named "e_def", [(1, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 163 2 1 2 1 0 0 1 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     listGetInt (memGet st.mem (Reg.named "e_tt")) 4,
+     listGetInt (memGet st.mem (Reg.named "e_ta")) 4) = (0, 0, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#EC` missing required universe arg (`4 #EC 10` with `c_nparams[10] = 1`) fails (`err_next = 1`). -/
+theorem eval_lowerExportStep_rejectPolyEcMissingArg :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 4), (4096, 0)])
+      , (Reg.named "c_ty", [(10, 1), (4096, 0)])
+      , (Reg.named "c_def", [(10, 1), (4096, 0)])
+      , (Reg.named "c_nparams", [(10, 1), (4096, 0)])
+      , (Reg.named "e_tag", [(1, 0), (4096, 0)])
+      , (Reg.named "e_def", [(1, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 163 10 1 1 1 0 0 1 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#IND` rejects non-strictly-positive `(Bad -> Prop) -> Bad` (`err_next = 1`). -/
+theorem eval_lowerExportStep_rejectNonPositiveInd :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 0), (1, 1), (2, 1), (3, 1), (4, 2), (4096, 0)])
+      , (Reg.named "e_tag", [(1, 0), (2, 2), (3, 5), (4, 5), (4096, 0)])
+      , (Reg.named "e_a", [(2, 1), (3, 2), (4, 3), (4096, 0)])
+      , (Reg.named "e_b", [(3, 1), (4, 2), (4096, 0)])
+      , (Reg.named "e_def", [(1, 1), (2, 1), (3, 1), (4, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 9668 4 1 5 1 0 0 0 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#EJ` rejects out-of-bounds field index (`t2 >= s_nfields`) (`err_next = 1`). -/
+theorem eval_lowerExportStep_rejectProjOOB :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 7), (1, 1), (2, 1), (4096, 0)])
+      , (Reg.named "s_def", [(1, 1), (4096, 0)])
+      , (Reg.named "s_nfields", [(1, 1), (4096, 0)])
+      , (Reg.named "e_tag", [(5, 2), (4096, 0)])
+      , (Reg.named "e_a", [(5, 1), (4096, 0)])
+      , (Reg.named "e_tt", [(6, 1), (4096, 0)])
+      , (Reg.named "e_ta", [(6, 5), (4096, 0)])
+      , (Reg.named "e_def", [(5, 1), (6, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 170 6 1 3 1 0 0 1 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#EJ` rejects projecting a `Type`-valued field from a `Prop` structure (`err_next = 1`). -/
+theorem eval_lowerExportStep_rejectProjPropToType :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 7), (1, 1), (2, 0), (4096, 0)])
+      , (Reg.named "s_def", [(1, 1), (4096, 0)])
+      , (Reg.named "s_nfields", [(1, 1), (4096, 0)])
+      , (Reg.named "s_f0", [(1, 2), (4096, 0)])
+      , (Reg.named "s_isprop", [(1, 1), (4096, 0)])
+      , (Reg.named "e_tag", [(2, 0), (5, 2), (4096, 0)])
+      , (Reg.named "e_a", [(2, 1), (5, 1), (4096, 0)])
+      , (Reg.named "e_tt", [(6, 1), (4096, 0)])
+      , (Reg.named "e_ta", [(6, 5), (4096, 0)])
+      , (Reg.named "e_def", [(2, 1), (5, 1), (6, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 170 6 1 3 1 0 0 1 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#EN` fails when `Nat` has not been declared (`nat_nid = 0`) (`err_next = 1`). -/
+theorem eval_lowerExportStep_rejectNatLitUndeclared :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 3), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 174 42 1 1 1 0 0 1 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#DEF` unfolds 1-step delta alias `c_hasval[alias] = 1` (`err_next = 0`, `c_def[11] = 1`). -/
+theorem eval_lowerExportStep_acceptDeltaAliasDef :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 11), (1, 5), (4096, 0)])
+      , (Reg.named "c_val", [(10, 1), (4096, 0)])
+      , (Reg.named "c_hasval", [(10, 1), (4096, 0)])
+      , (Reg.named "e_tag", [(1, 0), (5, 2), (6, 0), (4096, 0)])
+      , (Reg.named "e_a", [(1, 1), (5, 10), (6, 0), (4096, 0)])
+      , (Reg.named "e_tt", [(1, 0), (5, 0), (6, 0), (4096, 0)])
+      , (Reg.named "e_ta", [(1, 2), (5, 1), (6, 1), (4096, 0)])
+      , (Reg.named "e_def", [(1, 1), (5, 1), (6, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 4262 6 1 2 1 0 0 0 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     listGetInt (memGet st.mem (Reg.named "c_def")) 11) = (0, 1) :=
   rfl
 
 end Titanium.Metatheory

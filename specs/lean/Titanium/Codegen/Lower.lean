@@ -1215,6 +1215,7 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .cmpi64 (R "is_ep_lt") .eq (R "line_tag") (R "c176")
   , .ori1 (R "in_binder_lt") (R "is_el_lt") (R "is_ep_lt")
   , .cmpi64 (R "ntok_is1") .eq (R "ntok") (R "c1")
+  , .cmpi64 (R "ntok_is2") .eq (R "ntok") (R "c2")
   , .andi1 (R "add_dig") (R "is_dig") (R "not_in_tag")
   , .andi1 (R "add_up") (R "is_up") (R "in_tag_b")
   , .andi1 (R "ah1") (R "is_hash") (R "not_in_tag")
@@ -1274,8 +1275,8 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .andi1 (R "not_end_tag") (R "is_sep") (R "not_in_tag")
   , .andi1 (R "push_num") (R "not_end_tag") (R "has_num_b")
   , .ori1 (R "push_tok") (R "push_num") (R "push_bi_zero")
-  , .cmpi64 (R "ntok_lt8") .ult (R "ntok") (R "c8")
-  , .andi1 (R "do_push_tok") (R "push_tok") (R "ntok_lt8")
+  , .cmpi64 (R "ntok_lt10") .ult (R "ntok") (R "c10")
+  , .andi1 (R "do_push_tok") (R "push_tok") (R "ntok_lt10")
   , .selectI64 (R "wtok_idx") (R "do_push_tok") (R "ntok") (R "c4096")
   , .selectI64 (R "raw_tok_val") (R "push_num") (R "cur_num") (R "c0")
   , .selectI64 (R "wtok_val") (R "do_push_tok") (R "raw_tok_val") (R "c0")
@@ -1284,12 +1285,15 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .selectI64 (R "ntok_mid") (R "push_tok") (R "ntok_p1") (R "ntok")
   , .andi1 (R "set_lt") (R "end_tag") (R "lt_is0")
   , .selectI64 (R "lt_mid") (R "set_lt") (R "tag_code") (R "line_tag")
-  -- Load tok[0..4] for EOL processing
+  -- Load tok[0..7] for EOL processing
   , .bufLoad (R "t0") (R "tok") (R "c0") 4097 "ex_t0"
   , .bufLoad (R "t1") (R "tok") (R "c1") 4097 "ex_t1"
   , .bufLoad (R "t2") (R "tok") (R "c2") 4097 "ex_t2"
   , .bufLoad (R "t3") (R "tok") (R "c3") 4097 "ex_t3"
   , .bufLoad (R "t4") (R "tok") (R "c4") 4097 "ex_t4"
+  , .bufLoad (R "t5") (R "tok") (R "c5") 4097 "ex_t5"
+  , .bufLoad (R "t6") (R "tok") (R "c6") 4097 "ex_t6"
+  , .bufLoad (R "t7") (R "tok") (R "c7") 4097 "ex_t7"
   , .cmpi64 (R "ntok_pos") .ugt (R "ntok_mid") (R "c0")
   , .cmpi64 (R "lt_pos") .ugt (R "lt_mid") (R "c0")
   , .cmpi64 (R "bad_ch_b") .ugt (R "bad_ch_fin") (R "c0")
@@ -1309,6 +1313,7 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .andi1 (R "ver_ok") (R "ver1") (R "ver2")
   , .cmpi64 (R "is_ns") .eq (R "lt_mid") (R "c467")
   , .cmpi64 (R "is_ni") .eq (R "lt_mid") (R "c457")
+  , .cmpi64 (R "is_up_tag") .eq (R "lt_mid") (R "c688")
   , .cmpi64 (R "is_us") .eq (R "lt_mid") (R "c691")
   , .cmpi64 (R "is_um") .eq (R "lt_mid") (R "c685")
   , .cmpi64 (R "is_uim") .eq (R "lt_mid") (R "c21805")
@@ -1319,28 +1324,40 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .cmpi64 (R "is_ep") .eq (R "lt_mid") (R "c176")
   , .cmpi64 (R "is_ev") .eq (R "lt_mid") (R "c182")
   , .cmpi64 (R "is_ez") .eq (R "lt_mid") (R "c186")
+  , .cmpi64 (R "is_ej") .eq (R "lt_mid") (R "c170")
+  , .cmpi64 (R "is_en") .eq (R "lt_mid") (R "c174")
   , .cmpi64 (R "is_ax") .eq (R "lt_mid") (R "c56")
   , .cmpi64 (R "is_def") .eq (R "lt_mid") (R "c4262")
+  , .cmpi64 (R "is_ind") .eq (R "lt_mid") (R "c9668")
   , .cmpi64 (R "is_quot") .eq (R "lt_mid") (R "c579060")
   , .ori1 (R "is_u_bin") (R "is_um") (R "is_uim")
-  , .ori1 (R "is_u_any") (R "is_us") (R "is_u_bin")
-  -- Bounds checks on t0..t4 (< 4096)
+  , .ori1 (R "is_u_sb") (R "is_us") (R "is_u_bin")
+  , .ori1 (R "is_u_any") (R "is_up_tag") (R "is_u_sb")
+  -- Bounds checks on t0..t7 (< 4096)
   , .cmpi64 (R "t0_lt") .ult (R "t0") (R "c4096")
   , .cmpi64 (R "t1_lt") .ult (R "t1") (R "c4096")
   , .cmpi64 (R "t2_lt") .ult (R "t2") (R "c4096")
   , .cmpi64 (R "t3_lt") .ult (R "t3") (R "c4096")
   , .cmpi64 (R "t4_lt") .ult (R "t4") (R "c4096")
+  , .cmpi64 (R "t5_lt") .ult (R "t5") (R "c4096")
+  , .cmpi64 (R "t6_lt") .ult (R "t6") (R "c4096")
+  , .cmpi64 (R "t7_lt") .ult (R "t7") (R "c4096")
   , .selectI64 (R "rt0") (R "t0_lt") (R "t0") (R "c4096")
   , .selectI64 (R "rt1") (R "t1_lt") (R "t1") (R "c4096")
   , .selectI64 (R "rt2") (R "t2_lt") (R "t2") (R "c4096")
   , .selectI64 (R "rt3") (R "t3_lt") (R "t3") (R "c4096")
   , .selectI64 (R "rt4") (R "t4_lt") (R "t4") (R "c4096")
-  -- Load universe, expr, const slots (including write-once checks at rt0)
+  , .selectI64 (R "rt5") (R "t5_lt") (R "t5") (R "c4096")
+  , .selectI64 (R "rt6") (R "t6_lt") (R "t6") (R "c4096")
+  , .selectI64 (R "rt7") (R "t7_lt") (R "t7") (R "c4096")
+  -- Load universe, expr, const, struct slots
   , .bufLoad (R "u0_def") (R "u_def") (R "rt0") 4097 "ex_u0d"
   , .bufLoad (R "u1_def") (R "u_def") (R "rt1") 4097 "ex_u1d"
   , .bufLoad (R "u1_val") (R "u_val") (R "rt1") 4097 "ex_u1v"
+  , .bufLoad (R "u1_uip") (R "u_is_param") (R "rt1") 4097 "ex_u1p"
   , .bufLoad (R "u2_def") (R "u_def") (R "rt2") 4097 "ex_u2d"
   , .bufLoad (R "u2_val") (R "u_val") (R "rt2") 4097 "ex_u2v"
+  , .bufLoad (R "u2_uip") (R "u_is_param") (R "rt2") 4097 "ex_u2p"
   , .bufLoad (R "e0_def") (R "e_def") (R "rt0") 4097 "ex_e0d"
   , .bufLoad (R "e1_def") (R "e_def") (R "rt1") 4097 "ex_e1d"
   , .bufLoad (R "e1_tag") (R "e_tag") (R "rt1") 4097 "ex_e1tg"
@@ -1370,6 +1387,7 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .bufLoad (R "c0_def") (R "c_def") (R "rt0") 4097 "ex_c0d"
   , .bufLoad (R "c1_def") (R "c_def") (R "rt1") 4097 "ex_c1d"
   , .bufLoad (R "c1_ty") (R "c_ty") (R "rt1") 4097 "ex_c1t"
+  , .bufLoad (R "c1_np") (R "c_nparams") (R "rt1") 4097 "ex_c1np"
   , .cmpi64 (R "u0d_0") .eq (R "u0_def") (R "c0")
   , .cmpi64 (R "u1d_ok") .eq (R "u1_def") (R "c1")
   , .cmpi64 (R "u2d_ok") .eq (R "u2_def") (R "c1")
@@ -1382,14 +1400,30 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .cmpi64 (R "c1d_ok") .eq (R "c1_def") (R "c1")
   , .cmpi64 (R "nt_eq2") .eq (R "ntok_mid") (R "c2")
   , .cmpi64 (R "nt_eq3") .eq (R "ntok_mid") (R "c3")
+  , .cmpi64 (R "nt_eq4") .eq (R "ntok_mid") (R "c4")
   , .cmpi64 (R "nt_eq5") .eq (R "ntok_mid") (R "c5")
+  , .cmpi64 (R "nt_eq6") .eq (R "ntok_mid") (R "c6")
+  , .cmpi64 (R "nt_eq8") .eq (R "ntok_mid") (R "c8")
   , .cmpi64 (R "nt_ge2") .ugt (R "ntok_mid") (R "c1")
-  -- Level ops (#US, #UM, #UIM) with write-once protection
+  -- Level ops (#UP, #US, #UM, #UIM) with write-once protection & u_is_param propagation
+  , .cmpi64 (R "t0_pos") .ugt (R "t0") (R "c0")
+  , .andi1 (R "up_ok1") (R "nt_eq2") (R "t0_lt")
+  , .andi1 (R "up_ok2") (R "t1_lt") (R "t0_pos")
+  , .andi1 (R "up_ok3") (R "u0d_0") (R "tp_is1")
+  , .andi1 (R "up_ok12") (R "up_ok1") (R "up_ok2")
+  , .andi1 (R "up_ok") (R "up_ok12") (R "up_ok3")
   , .callI64 (R "ex_us") "tlean_tc_sort_type" [R "u1_val"]
   , .callI64 (R "ex_um") "tlean_level_max" [R "u1_val", R "u2_val"]
   , .callI64 (R "ex_uim") "tlean_level_imax" [R "u1_val", R "u2_val"]
   , .selectI64 (R "ex_u_bin") (R "is_um") (R "ex_um") (R "ex_uim")
-  , .selectI64 (R "ex_u_res") (R "is_us") (R "ex_us") (R "ex_u_bin")
+  , .selectI64 (R "ex_u_sb") (R "is_us") (R "ex_us") (R "ex_u_bin")
+  , .selectI64 (R "ex_u_res") (R "is_up_tag") (R "c0") (R "ex_u_sb")
+  , .cmpi64 (R "u1_p_b") .eq (R "u1_uip") (R "c1")
+  , .cmpi64 (R "u2_p_b") .eq (R "u2_uip") (R "c1")
+  , .ori1 (R "u12_p_b") (R "u1_p_b") (R "u2_p_b")
+  , .selectI64 (R "ex_uip_bin") (R "u12_p_b") (R "c1") (R "c0")
+  , .selectI64 (R "ex_uip_sb") (R "is_us") (R "u1_uip") (R "ex_uip_bin")
+  , .selectI64 (R "ex_uip_res") (R "is_up_tag") (R "c1") (R "ex_uip_sb")
   , .andi1 (R "us_ok1") (R "nt_eq2") (R "t0_lt")
   , .andi1 (R "us_ok2") (R "t1_lt") (R "u1d_ok")
   , .andi1 (R "u_arg1_ok") (R "us_ok1") (R "us_ok2")
@@ -1411,23 +1445,51 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .andi1 (R "ev_ok2") (R "t1_lt2") (R "e0d_0")
   , .andi1 (R "ev_ok12") (R "ev_ok1") (R "ev_ok2")
   , .andi1 (R "ev_ok") (R "ev_ok12") (R "tp_is1")
-  -- #EC (monomorphic only: nt_eq2, tp_is1)
+  -- #EC (monomorphic ntok=2 or 1-univ-param ntok=3, with delta-alias type resolution)
   , .cmpi64 (R "cty_lt") .ult (R "c1_ty") (R "c4096")
   , .selectI64 (R "rcty") (R "cty_lt") (R "c1_ty") (R "c4096")
   , .bufLoad (R "cty_def") (R "e_def") (R "rcty") 4097 "ex_ctyd"
   , .bufLoad (R "cty_tag") (R "e_tag") (R "rcty") 4097 "ex_ctytg"
   , .bufLoad (R "cty_a") (R "e_a") (R "rcty") 4097 "ex_ctya"
+  , .bufLoad (R "cty_tc") (R "e_tc") (R "rcty") 4097 "ex_ctytc"
+  , .cmpi64 (R "ctya_lt") .ult (R "cty_a") (R "c4096")
+  , .selectI64 (R "rctya") (R "ctya_lt") (R "cty_a") (R "c4096")
+  , .bufLoad (R "ctya_hv") (R "c_hasval") (R "rctya") 4097 "ex_ctyahv"
+  , .bufLoad (R "ctya_val") (R "c_val") (R "rctya") 4097 "ex_ctyav"
+  , .cmpi64 (R "cty_is2") .eq (R "cty_tag") (R "c2")
+  , .cmpi64 (R "ctya_hv1") .eq (R "ctya_hv") (R "c1")
+  , .andi1 (R "cty_unfold") (R "cty_is2") (R "ctya_hv1")
+  , .selectI64 (R "eff_cty_id") (R "cty_unfold") (R "ctya_val") (R "c1_ty")
+  , .cmpi64 (R "ecty_lt") .ult (R "eff_cty_id") (R "c4096")
+  , .selectI64 (R "recty") (R "ecty_lt") (R "eff_cty_id") (R "c4096")
+  , .bufLoad (R "ecty_tag") (R "e_tag") (R "recty") 4097 "ex_ectytg"
+  , .bufLoad (R "ecty_a") (R "e_a") (R "recty") 4097 "ex_ectya"
+  , .bufLoad (R "ecty_tc") (R "e_tc") (R "recty") 4097 "ex_ectytc"
   , .cmpi64 (R "ctyd_ok") .eq (R "cty_def") (R "c1")
-  , .cmpi64 (R "cty_is0") .eq (R "cty_tag") (R "c0")
+  , .cmpi64 (R "cty_is0") .eq (R "ecty_tag") (R "c0")
+  , .cmpi64 (R "ecty_uip") .eq (R "ecty_tc") (R "c1")
+  , .andi1 (R "ec_inst_p") (R "nt_eq3") (R "ecty_uip")
+  , .addi64 (R "ec_inst_lvl") (R "u2_val") (R "ecty_a")
+  , .selectI64 (R "ec_sort_lvl") (R "ec_inst_p") (R "ec_inst_lvl") (R "ecty_a")
   , .selectI64 (R "ec_tt") (R "cty_is0") (R "c0") (R "c1")
-  , .selectI64 (R "ec_ta") (R "cty_is0") (R "cty_a") (R "c1_ty")
-  , .andi1 (R "ec_ok1") (R "nt_eq2") (R "t0_lt")
+  , .selectI64 (R "ec_ta") (R "cty_is0") (R "ec_sort_lvl") (R "eff_cty_id")
+  , .selectI64 (R "ec_nargs") (R "nt_eq3") (R "c1") (R "c0")
+  , .cmpi64 (R "ec_arity_ok") .eq (R "ec_nargs") (R "c1_np")
+  , .ori1 (R "ec_nt_ok") (R "nt_eq2") (R "nt_eq3")
+  , .andi1 (R "ec_u2_need") (R "t2_lt") (R "u2d_ok")
+  , .selectI64 (R "ec_u2_ok64") (R "nt_eq3") (R "c1") (R "c0")
+  , .cmpi64 (R "ec_u2_need_b") .eq (R "ec_u2_ok64") (R "c1")
+  , .andi1 (R "ec_u2_chk") (R "ec_u2_need_b") (R "ec_u2_need")
+  , .ori1 (R "ec_u_ok") (R "nt_eq2") (R "ec_u2_chk")
+  , .andi1 (R "ec_ok1") (R "ec_nt_ok") (R "t0_lt")
   , .andi1 (R "ec_ok2") (R "t1_lt") (R "c1d_ok")
   , .andi1 (R "ec_ok3") (R "cty_lt") (R "ctyd_ok")
   , .andi1 (R "ec_ok4") (R "ec_ok3") (R "e0d_0")
   , .andi1 (R "ec_ok12") (R "ec_ok1") (R "ec_ok2")
   , .andi1 (R "ec_ok14") (R "ec_ok12") (R "ec_ok4")
-  , .andi1 (R "ec_ok") (R "ec_ok14") (R "tp_is1")
+  , .andi1 (R "ec_ok5") (R "ec_arity_ok") (R "ec_u_ok")
+  , .andi1 (R "ec_ok6") (R "ec_ok14") (R "ec_ok5")
+  , .andi1 (R "ec_ok") (R "ec_ok6") (R "tp_is1")
   -- Shared Sort/NodeRef/bvar0/bvar1/lam/odep helpers for e3 and e4
   , .cmpi64 (R "e3_s") .eq (R "e3_tt") (R "c0")
   , .cmpi64 (R "e3_tg0") .eq (R "e3_tag") (R "c0")
@@ -1546,7 +1608,13 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .cmpi64 (R "e2_tt1") .eq (R "e2_tt") (R "c1")
   , .cmpi64 (R "ea_r_eq") .eq (R "e2_ta") (R "ea_dom_id")
   , .andi1 (R "ea_dm1") (R "e2_tt1") (R "ea_r_eq")
-  , .ori1 (R "ea_dm") (R "ea_dm0") (R "ea_dm1")
+  , .cmpi64 (R "dom_is2") .eq (R "dom_tag") (R "c2")
+  , .cmpi64 (R "dom_is_nat") .eq (R "dom_a") (R "nat_nid")
+  , .cmpi64 (R "e2_tt9") .eq (R "e2_tt") (R "c9")
+  , .andi1 (R "ea_dm2a") (R "dom_is2") (R "dom_is_nat")
+  , .andi1 (R "ea_dm2") (R "ea_dm2a") (R "e2_tt9")
+  , .ori1 (R "ea_dm01") (R "ea_dm0") (R "ea_dm1")
+  , .ori1 (R "ea_dm") (R "ea_dm01") (R "ea_dm2")
   , .cmpi64 (R "cod_lt") .ult (R "pi_cod") (R "c4096")
   , .selectI64 (R "rcod") (R "cod_lt") (R "pi_cod") (R "c4096")
   , .bufLoad (R "cod_tag") (R "e_tag") (R "rcod") 4097 "ex_codtg"
@@ -1580,27 +1648,44 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .andi1 (R "ea_ok14") (R "ea_ok12") (R "ea_ok34")
   , .andi1 (R "ea_ok15") (R "ea_ok14") (R "e0d_0")
   , .andi1 (R "ea_ok") (R "ea_ok15") (R "tp_is1")
-  -- #AX & #DEF (including LamPi value against ForallE type + t0_lt OOB guard + tp_is0)
-  , .cmpi64 (R "e1_s") .eq (R "e1_tt") (R "c0")
-  , .andi1 (R "ax_ok1") (R "nt_eq2") (R "t0_lt")
+  -- #AX & #DEF (1-step delta unfolding on t1, 0/1 univ param, LamPi/LamPi2/DepIdLam/NatLit)
+  , .cmpi64 (R "e1a_lt") .ult (R "e1_a") (R "c4096")
+  , .selectI64 (R "re1a") (R "e1a_lt") (R "e1_a") (R "c4096")
+  , .bufLoad (R "e1a_hv") (R "c_hasval") (R "re1a") 4097 "ex_e1ahv"
+  , .bufLoad (R "e1a_val") (R "c_val") (R "re1a") 4097 "ex_e1aval"
+  , .cmpi64 (R "e1_tag2") .eq (R "e1_tag") (R "c2")
+  , .cmpi64 (R "e1a_hv1") .eq (R "e1a_hv") (R "c1")
+  , .andi1 (R "e1_unfold") (R "e1_tag2") (R "e1a_hv1")
+  , .selectI64 (R "eff_t1") (R "e1_unfold") (R "e1a_val") (R "rt1")
+  , .cmpi64 (R "eff_lt") .ult (R "eff_t1") (R "c4096")
+  , .selectI64 (R "reff1") (R "eff_lt") (R "eff_t1") (R "c4096")
+  , .bufLoad (R "eff_e1_tag") (R "e_tag") (R "reff1") 4097 "ex_ee1tg"
+  , .bufLoad (R "eff_e1_a") (R "e_a") (R "reff1") 4097 "ex_ee1a"
+  , .bufLoad (R "eff_e1_b") (R "e_b") (R "reff1") 4097 "ex_ee1b"
+  , .bufLoad (R "eff_e1_tt") (R "e_tt") (R "reff1") 4097 "ex_ee1tt"
+  , .cmpi64 (R "e1_s") .eq (R "eff_e1_tt") (R "c0")
+  , .ori1 (R "ax_nt_ok") (R "nt_eq2") (R "nt_eq3")
+  , .andi1 (R "ax_ok1") (R "ax_nt_ok") (R "t0_lt")
   , .andi1 (R "ax_ok2") (R "t1_lt") (R "c0d_0")
   , .andi1 (R "ax_ok3") (R "e1d_ok") (R "e1_s")
   , .andi1 (R "ax_ok12") (R "ax_ok1") (R "ax_ok2")
   , .andi1 (R "ax_ok13") (R "ax_ok12") (R "ax_ok3")
   , .andi1 (R "ax_ok") (R "ax_ok13") (R "tp_is0")
-  , .cmpi64 (R "e1_tag0") .eq (R "e1_tag") (R "c0")
-  , .cmpi64 (R "def_s_eq") .eq (R "e1_a") (R "e2_ta")
+  , .cmpi64 (R "e1_tag0") .eq (R "eff_e1_tag") (R "c0")
+  , .cmpi64 (R "def_s_eq") .eq (R "eff_e1_a") (R "e2_ta")
   , .andi1 (R "def_m0a") (R "e1_tag0") (R "e2_tt0")
   , .andi1 (R "def_m0") (R "def_m0a") (R "def_s_eq")
-  , .cmpi64 (R "def_r_eq") .eq (R "e2_ta") (R "t1")
+  , .cmpi64 (R "def_r_eq1") .eq (R "e2_ta") (R "t1")
+  , .cmpi64 (R "def_r_eq2") .eq (R "e2_ta") (R "eff_t1")
+  , .ori1 (R "def_r_eq") (R "def_r_eq1") (R "def_r_eq2")
   , .andi1 (R "def_m1") (R "e2_tt1") (R "def_r_eq")
-  , .cmpi64 (R "e1_tag5") .eq (R "e1_tag") (R "c5")
-  , .cmpi64 (R "e1a_lt") .ult (R "e1_a") (R "c4096")
-  , .selectI64 (R "re1a") (R "e1a_lt") (R "e1_a") (R "c4096")
-  , .bufLoad (R "e1a_tag") (R "e_tag") (R "re1a") 4097 "ex_e1atg"
-  , .bufLoad (R "e1a_a") (R "e_a") (R "re1a") 4097 "ex_e1aa"
-  , .cmpi64 (R "e1b_lt") .ult (R "e1_b") (R "c4096")
-  , .selectI64 (R "re1b") (R "e1b_lt") (R "e1_b") (R "c4096")
+  , .cmpi64 (R "e1_tag5") .eq (R "eff_e1_tag") (R "c5")
+  , .cmpi64 (R "ee1a_lt") .ult (R "eff_e1_a") (R "c4096")
+  , .selectI64 (R "ree1a") (R "ee1a_lt") (R "eff_e1_a") (R "c4096")
+  , .bufLoad (R "e1a_tag") (R "e_tag") (R "ree1a") 4097 "ex_e1atg"
+  , .bufLoad (R "e1a_a") (R "e_a") (R "ree1a") 4097 "ex_e1aa"
+  , .cmpi64 (R "e1b_lt") .ult (R "eff_e1_b") (R "c4096")
+  , .selectI64 (R "re1b") (R "e1b_lt") (R "eff_e1_b") (R "c4096")
   , .bufLoad (R "e1b_tag") (R "e_tag") (R "re1b") 4097 "ex_e1btg"
   , .bufLoad (R "e1b_a") (R "e_a") (R "re1b") 4097 "ex_e1ba"
   , .bufLoad (R "e1b_b") (R "e_b") (R "re1b") 4097 "ex_e1bb"
@@ -1609,7 +1694,7 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .selectI64 (R "re2a") (R "e2a_lt") (R "e2_a") (R "c4096")
   , .bufLoad (R "e2a_tag") (R "e_tag") (R "re2a") 4097 "ex_e2atg"
   , .bufLoad (R "e2a_a") (R "e_a") (R "re2a") 4097 "ex_e2aa"
-  , .cmpi64 (R "dl_d_id") .eq (R "e2_a") (R "e1_a")
+  , .cmpi64 (R "dl_d_id") .eq (R "e2_a") (R "eff_e1_a")
   , .cmpi64 (R "dl_d_s1") .eq (R "e1a_tag") (R "c0")
   , .cmpi64 (R "dl_d_s2") .eq (R "e2a_tag") (R "c0")
   , .cmpi64 (R "dl_d_sa") .eq (R "e1a_a") (R "e2a_a")
@@ -1622,7 +1707,7 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .andi1 (R "dl_c0a") (R "e1b_tg0") (R "e2tc_0")
   , .andi1 (R "dl_c0") (R "dl_c0a") (R "dl_cs_eq")
   , .cmpi64 (R "e2tc_1") .eq (R "e2_tc") (R "c1")
-  , .cmpi64 (R "dl_cr_eq") .eq (R "e2_ta") (R "e1_b")
+  , .cmpi64 (R "dl_cr_eq") .eq (R "e2_ta") (R "eff_e1_b")
   , .andi1 (R "dl_c1") (R "e2tc_1") (R "dl_cr_eq")
   , .ori1 (R "dl_cod") (R "dl_c0") (R "dl_c1")
   , .cmpi64 (R "e2_tt2") .eq (R "e2_tt") (R "c2")
@@ -1687,17 +1772,182 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .andi1 (R "dm4_h2") (R "e1a_tg0") (R "dm4_lvl_eq")
   , .andi1 (R "dm4_h12") (R "dm4_h1") (R "dm4_h2")
   , .andi1 (R "def_m4") (R "dm4_h12") (R "e1b_is_odep")
+  -- def_m5: Nat literal (e2_tt == 9) against #EC nat_nid
+  , .cmpi64 (R "ee1_is2") .eq (R "eff_e1_tag") (R "c2")
+  , .cmpi64 (R "ee1_is_nat") .eq (R "eff_e1_a") (R "nat_nid")
+  , .andi1 (R "def_m5a") (R "e2_tt9") (R "ee1_is2")
+  , .andi1 (R "def_m5") (R "def_m5a") (R "ee1_is_nat")
   , .ori1 (R "def_m01") (R "def_m0") (R "def_m1")
   , .ori1 (R "def_m23") (R "def_m2") (R "def_m3")
+  , .ori1 (R "def_m45") (R "def_m4") (R "def_m5")
   , .ori1 (R "def_m0123") (R "def_m01") (R "def_m23")
-  , .ori1 (R "def_m") (R "def_m0123") (R "def_m4")
-  , .andi1 (R "def_ok0") (R "t0_lt") (R "nt_eq3")
+  , .ori1 (R "def_m") (R "def_m0123") (R "def_m45")
+  , .ori1 (R "def_nt_ok") (R "nt_eq3") (R "nt_eq4")
+  , .andi1 (R "def_ok0") (R "t0_lt") (R "def_nt_ok")
   , .andi1 (R "def_ok1") (R "def_ok0") (R "ax_ok2")
   , .andi1 (R "def_ok2") (R "t2_lt") (R "ax_ok3")
   , .andi1 (R "def_ok3") (R "e2d_ok") (R "def_m")
   , .andi1 (R "def_ok12") (R "def_ok1") (R "def_ok2")
   , .andi1 (R "def_ok13") (R "def_ok12") (R "def_ok3")
   , .andi1 (R "def_ok") (R "def_ok13") (R "tp_is0")
+  -- #IND (t0=numParams=0, t1=indNid, t2=tyId, t3=numCtors in {0,1,2}, c0=(t4,t5), c1=(t6,t7))
+  , .bufLoad (R "c4_def") (R "c_def") (R "rt4") 4097 "ex_c4d"
+  , .bufLoad (R "c6_def") (R "c_def") (R "rt6") 4097 "ex_c6d"
+  , .bufLoad (R "e5_def") (R "e_def") (R "rt5") 4097 "ex_e5d"
+  , .bufLoad (R "e5_tag") (R "e_tag") (R "rt5") 4097 "ex_e5tg"
+  , .bufLoad (R "e5_a") (R "e_a") (R "rt5") 4097 "ex_e5a"
+  , .bufLoad (R "e5_b") (R "e_b") (R "rt5") 4097 "ex_e5b"
+  , .bufLoad (R "e5_tt") (R "e_tt") (R "rt5") 4097 "ex_e5tt"
+  , .bufLoad (R "e7_def") (R "e_def") (R "rt7") 4097 "ex_e7d"
+  , .bufLoad (R "e7_tag") (R "e_tag") (R "rt7") 4097 "ex_e7tg"
+  , .bufLoad (R "e7_a") (R "e_a") (R "rt7") 4097 "ex_e7a"
+  , .bufLoad (R "e7_tt") (R "e_tt") (R "rt7") 4097 "ex_e7tt"
+  , .cmpi64 (R "e5a_lt") .ult (R "e5_a") (R "c4096")
+  , .selectI64 (R "re5a") (R "e5a_lt") (R "e5_a") (R "c4096")
+  , .bufLoad (R "e5a_tag") (R "e_tag") (R "re5a") 4097 "ex_e5atg"
+  , .bufLoad (R "e5a_a") (R "e_a") (R "re5a") 4097 "ex_e5aa"
+  , .cmpi64 (R "e5aa_lt") .ult (R "e5a_a") (R "c4096")
+  , .selectI64 (R "re5aa") (R "e5aa_lt") (R "e5a_a") (R "c4096")
+  , .bufLoad (R "e5aa_tag") (R "e_tag") (R "re5aa") 4097 "ex_e5aatg"
+  , .bufLoad (R "e5aa_a") (R "e_a") (R "re5aa") 4097 "ex_e5aaa"
+  , .cmpi64 (R "e5_is_pi") .eq (R "e5_tag") (R "c5")
+  , .cmpi64 (R "e5a_is_pi") .eq (R "e5a_tag") (R "c5")
+  , .cmpi64 (R "e5aa_is_ec") .eq (R "e5aa_tag") (R "c2")
+  , .cmpi64 (R "e5aa_eq_ind") .eq (R "e5aa_a") (R "t1")
+  , .andi1 (R "neg_occ1") (R "e5_is_pi") (R "e5a_is_pi")
+  , .andi1 (R "neg_occ2") (R "e5aa_is_ec") (R "e5aa_eq_ind")
+  , .andi1 (R "c0_neg_occ") (R "neg_occ1") (R "neg_occ2")
+  , .selectI64 (R "c0_pos_64") (R "c0_neg_occ") (R "c0") (R "c1")
+  , .cmpi64 (R "c0_pos_ok") .eq (R "c0_pos_64") (R "c1")
+  , .cmpi64 (R "e7a_lt") .ult (R "e7_a") (R "c4096")
+  , .selectI64 (R "re7a") (R "e7a_lt") (R "e7_a") (R "c4096")
+  , .bufLoad (R "e7a_tag") (R "e_tag") (R "re7a") 4097 "ex_e7atg"
+  , .bufLoad (R "e7a_a") (R "e_a") (R "re7a") 4097 "ex_e7aa"
+  , .cmpi64 (R "e7aa_lt") .ult (R "e7a_a") (R "c4096")
+  , .selectI64 (R "re7aa") (R "e7aa_lt") (R "e7a_a") (R "c4096")
+  , .bufLoad (R "e7aa_tag") (R "e_tag") (R "re7aa") 4097 "ex_e7aatg"
+  , .bufLoad (R "e7aa_a") (R "e_a") (R "re7aa") 4097 "ex_e7aaa"
+  , .cmpi64 (R "e7_is_pi") .eq (R "e7_tag") (R "c5")
+  , .cmpi64 (R "e7a_is_pi") .eq (R "e7a_tag") (R "c5")
+  , .cmpi64 (R "e7aa_is_ec") .eq (R "e7aa_tag") (R "c2")
+  , .cmpi64 (R "e7aa_eq_ind") .eq (R "e7aa_a") (R "t1")
+  , .andi1 (R "neg7_1") (R "e7_is_pi") (R "e7a_is_pi")
+  , .andi1 (R "neg7_2") (R "e7aa_is_ec") (R "e7aa_eq_ind")
+  , .andi1 (R "c1_neg_occ") (R "neg7_1") (R "neg7_2")
+  , .selectI64 (R "c1_pos_64") (R "c1_neg_occ") (R "c0") (R "c1")
+  , .cmpi64 (R "c1_pos_ok") .eq (R "c1_pos_64") (R "c1")
+  , .cmpi64 (R "ind_np0") .eq (R "t0") (R "c0")
+  -- e2_s (e2_tt == c0) already defined in #EZ section above
+  , .cmpi64 (R "c1d_0") .eq (R "c1_def") (R "c0")
+  , .andi1 (R "ind_h1") (R "ind_np0") (R "t1_lt")
+  , .andi1 (R "ind_h2") (R "c1d_0") (R "t2_lt")
+  , .andi1 (R "ind_h3") (R "e2d_ok") (R "e2_s")
+  , .andi1 (R "ind_h12") (R "ind_h1") (R "ind_h2")
+  , .andi1 (R "ind_h13") (R "ind_h12") (R "ind_h3")
+  , .andi1 (R "ind_hdr") (R "ind_h13") (R "tp_is0")
+  , .cmpi64 (R "nc_is0") .eq (R "t3") (R "c0")
+  , .cmpi64 (R "nc_is1") .eq (R "t3") (R "c1")
+  , .cmpi64 (R "nc_is2") .eq (R "t3") (R "c2")
+  , .andi1 (R "ind_nc0") (R "nc_is0") (R "nt_eq4")
+  , .cmpi64 (R "c4d_0") .eq (R "c4_def") (R "c0")
+  , .cmpi64 (R "e5d_ok") .eq (R "e5_def") (R "c1")
+  , .cmpi64 (R "e5_s") .eq (R "e5_tt") (R "c0")
+  , .cmpi64 (R "t4_eq_t1") .eq (R "t4") (R "t1")
+  , .selectI64 (R "t4_ne_t1_64") (R "t4_eq_t1") (R "c0") (R "c1")
+  , .cmpi64 (R "t4_ne_t1") .eq (R "t4_ne_t1_64") (R "c1")
+  , .andi1 (R "c0_v1") (R "t4_lt") (R "t5_lt")
+  , .andi1 (R "c0_v2") (R "c4d_0") (R "t4_ne_t1")
+  , .andi1 (R "c0_v3") (R "e5d_ok") (R "e5_s")
+  , .andi1 (R "c0_v12") (R "c0_v1") (R "c0_v2")
+  , .andi1 (R "c0_v13") (R "c0_v12") (R "c0_v3")
+  , .andi1 (R "c0_ok") (R "c0_v13") (R "c0_pos_ok")
+  , .andi1 (R "ind_nc1a") (R "nc_is1") (R "nt_eq6")
+  , .andi1 (R "ind_nc1") (R "ind_nc1a") (R "c0_ok")
+  , .cmpi64 (R "c6d_0") .eq (R "c6_def") (R "c0")
+  , .cmpi64 (R "e7d_ok") .eq (R "e7_def") (R "c1")
+  , .cmpi64 (R "e7_s") .eq (R "e7_tt") (R "c0")
+  , .cmpi64 (R "t6_eq_t1") .eq (R "t6") (R "t1")
+  , .cmpi64 (R "t6_eq_t4") .eq (R "t6") (R "t4")
+  , .ori1 (R "t6_dup") (R "t6_eq_t1") (R "t6_eq_t4")
+  , .selectI64 (R "t6_uniq64") (R "t6_dup") (R "c0") (R "c1")
+  , .cmpi64 (R "t6_uniq") .eq (R "t6_uniq64") (R "c1")
+  , .andi1 (R "c1_v1") (R "t6_lt") (R "t7_lt")
+  , .andi1 (R "c1_v2") (R "c6d_0") (R "t6_uniq")
+  , .andi1 (R "c1_v3") (R "e7d_ok") (R "e7_s")
+  , .andi1 (R "c1_v12") (R "c1_v1") (R "c1_v2")
+  , .andi1 (R "c1_v13") (R "c1_v12") (R "c1_v3")
+  , .andi1 (R "c1_ok") (R "c1_v13") (R "c1_pos_ok")
+  , .andi1 (R "ind_nc2a") (R "nc_is2") (R "nt_eq8")
+  , .andi1 (R "ind_nc2b") (R "c0_ok") (R "c1_ok")
+  , .andi1 (R "ind_nc2") (R "ind_nc2a") (R "ind_nc2b")
+  , .ori1 (R "ind_body12") (R "ind_nc0") (R "ind_nc1")
+  , .ori1 (R "ind_body") (R "ind_body12") (R "ind_nc2")
+  , .andi1 (R "ind_ok") (R "ind_hdr") (R "ind_body")
+  -- Structure extraction for 1-ctor 0-param inductives
+  , .cmpi64 (R "e5b_lt") .ult (R "e5_b") (R "c4096")
+  , .selectI64 (R "re5b") (R "e5b_lt") (R "e5_b") (R "c4096")
+  , .bufLoad (R "e5b_tag") (R "e_tag") (R "re5b") 4097 "ex_e5btg"
+  , .bufLoad (R "e5b_a") (R "e_a") (R "re5b") 4097 "ex_e5ba"
+  , .cmpi64 (R "e5b_is_pi") .eq (R "e5b_tag") (R "c5")
+  , .andi1 (R "ind_s2") (R "e5_is_pi") (R "e5b_is_pi")
+  , .selectI64 (R "ind_nf1") (R "e5_is_pi") (R "c1") (R "c0")
+  , .selectI64 (R "ind_nf") (R "ind_s2") (R "c2") (R "ind_nf1")
+  , .andi1 (R "ind_s_def") (R "ind_nc1") (R "e5_is_pi")
+  -- e2_tg0 (e2_tag == c0) already defined in #EZ section above
+  , .cmpi64 (R "e2_a0") .eq (R "e2_a") (R "c0")
+  , .andi1 (R "ind_is_prop") (R "e2_tg0") (R "e2_a0")
+  -- #EJ (t0 #EJ struct_nid field_idx struct_eid)
+  , .bufLoad (R "s1_def") (R "s_def") (R "rt1") 4097 "ex_s1d"
+  , .bufLoad (R "s1_nf") (R "s_nfields") (R "rt1") 4097 "ex_s1nf"
+  , .bufLoad (R "s1_f0") (R "s_f0") (R "rt1") 4097 "ex_s1f0"
+  , .bufLoad (R "s1_f1") (R "s_f1") (R "rt1") 4097 "ex_s1f1"
+  , .bufLoad (R "s1_prop") (R "s_isprop") (R "rt1") 4097 "ex_s1pr"
+  , .cmpi64 (R "s1d_ok") .eq (R "s1_def") (R "c1")
+  , .cmpi64 (R "fidx_ok") .ult (R "t2") (R "s1_nf")
+  , .cmpi64 (R "e3_tt1") .eq (R "e3_tt") (R "c1")
+  , .cmpi64 (R "e3ta_lt") .ult (R "e3_ta") (R "c4096")
+  , .selectI64 (R "re3ta") (R "e3ta_lt") (R "e3_ta") (R "c4096")
+  , .bufLoad (R "e3ta_tag") (R "e_tag") (R "re3ta") 4097 "ex_e3tatg"
+  , .bufLoad (R "e3ta_a") (R "e_a") (R "re3ta") 4097 "ex_e3taa"
+  , .cmpi64 (R "e3ta_is2") .eq (R "e3ta_tag") (R "c2")
+  , .cmpi64 (R "e3ta_eq_s") .eq (R "e3ta_a") (R "t1")
+  , .andi1 (R "ej_ty1") (R "e3_tt1") (R "e3ta_is2")
+  , .andi1 (R "ej_ty_ok") (R "ej_ty1") (R "e3ta_eq_s")
+  , .cmpi64 (R "fidx_0") .eq (R "t2") (R "c0")
+  , .selectI64 (R "ej_fty") (R "fidx_0") (R "s1_f0") (R "s1_f1")
+  , .cmpi64 (R "ej_fty_lt") .ult (R "ej_fty") (R "c4096")
+  , .selectI64 (R "rej_fty") (R "ej_fty_lt") (R "ej_fty") (R "c4096")
+  , .bufLoad (R "ej_ftg") (R "e_tag") (R "rej_fty") 4097 "ex_ejftg"
+  , .bufLoad (R "ej_fa") (R "e_a") (R "rej_fty") 4097 "ex_ejfa"
+  , .bufLoad (R "ej_fta") (R "e_ta") (R "rej_fty") 4097 "ex_ejfta"
+  , .cmpi64 (R "ej_ft_is0") .eq (R "ej_ftg") (R "c0")
+  , .selectI64 (R "ej_f_lvl") (R "ej_ft_is0") (R "ej_fa") (R "ej_fta")
+  , .cmpi64 (R "ej_f_in_prop") .eq (R "ej_f_lvl") (R "c0")
+  , .cmpi64 (R "s1_not_prop") .eq (R "s1_prop") (R "c0")
+  , .ori1 (R "ej_prop_ok") (R "s1_not_prop") (R "ej_f_in_prop")
+  , .selectI64 (R "ej_tt") (R "ej_ft_is0") (R "c0") (R "c1")
+  , .selectI64 (R "ej_ta") (R "ej_ft_is0") (R "ej_fa") (R "ej_fty")
+  , .andi1 (R "ej_ok1") (R "nt_eq4") (R "t0_lt")
+  , .andi1 (R "ej_ok2") (R "t1_lt") (R "t3_lt")
+  , .andi1 (R "ej_ok3") (R "s1d_ok") (R "fidx_ok")
+  , .andi1 (R "ej_ok4") (R "e3d_ok") (R "ej_ty_ok")
+  , .andi1 (R "ej_ok5") (R "e0d_0") (R "ej_prop_ok")
+  , .andi1 (R "ej_ok12") (R "ej_ok1") (R "ej_ok2")
+  , .andi1 (R "ej_ok34") (R "ej_ok3") (R "ej_ok4")
+  , .andi1 (R "ej_ok14") (R "ej_ok12") (R "ej_ok34")
+  , .andi1 (R "ej_ok15") (R "ej_ok14") (R "ej_ok5")
+  , .andi1 (R "ej_ok") (R "ej_ok15") (R "tp_is1")
+  -- #EN (t0 #EN nat_val): requires nat_nid > 0 and c_def[nat_nid] == 1
+  , .cmpi64 (R "nat_pos") .ugt (R "nat_nid") (R "c0")
+  , .cmpi64 (R "nat_lt") .ult (R "nat_nid") (R "c4096")
+  , .selectI64 (R "rnat") (R "nat_lt") (R "nat_nid") (R "c4096")
+  , .bufLoad (R "nat_cdef") (R "c_def") (R "rnat") 4097 "ex_natcd"
+  , .cmpi64 (R "nat_cd1") .eq (R "nat_cdef") (R "c1")
+  , .andi1 (R "en_ok1") (R "nt_eq2") (R "t0_lt")
+  , .andi1 (R "en_ok2") (R "nat_pos") (R "e0d_0")
+  , .andi1 (R "en_ok3") (R "nat_cd1") (R "tp_is1")
+  , .andi1 (R "en_ok12") (R "en_ok1") (R "en_ok2")
+  , .andi1 (R "en_ok") (R "en_ok12") (R "en_ok3")
   -- Combine line validity (strictly require no_bad_ch)
   , .andi1 (R "lv_ns1") (R "is_ns") (R "nt_ge2")
   , .andi1 (R "lv_ns2") (R "lv_ns1") (R "t0_lt")
@@ -1707,6 +1957,7 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .andi1 (R "lv_ni") (R "lv_ni2") (R "tp_is1")
   , .ori1 (R "lv_nns") (R "lv_ns") (R "lv_ni")
   , .ori1 (R "lv_ig") (R "ver_ok") (R "lv_nns")
+  , .andi1 (R "lv_up") (R "is_up_tag") (R "up_ok")
   , .andi1 (R "lv_us") (R "is_us") (R "us_ok")
   , .andi1 (R "lv_ub") (R "is_u_bin") (R "ub_ok")
   , .andi1 (R "lv_es") (R "is_es") (R "es_ok")
@@ -1716,19 +1967,26 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .andi1 (R "lv_ep") (R "is_ep") (R "ep_ok")
   , .andi1 (R "lv_ev") (R "is_ev") (R "ev_ok")
   , .andi1 (R "lv_ez") (R "is_ez") (R "ez_ok")
+  , .andi1 (R "lv_ej") (R "is_ej") (R "ej_ok")
+  , .andi1 (R "lv_en") (R "is_en") (R "en_ok")
   , .andi1 (R "lv_ax") (R "is_ax") (R "ax_ok")
   , .andi1 (R "lv_def") (R "is_def") (R "def_ok")
+  , .andi1 (R "lv_ind") (R "is_ind") (R "ind_ok")
   , .cmpi64 (R "nt_eq0") .eq (R "ntok_mid") (R "c0")
   , .cmpi64 (R "qi_is0") .eq (R "quot_init") (R "c0")
   , .andi1 (R "quot_ok1") (R "nt_eq0") (R "tp_is0")
   , .andi1 (R "quot_ok") (R "quot_ok1") (R "qi_is0")
   , .andi1 (R "lv_quot") (R "is_quot") (R "quot_ok")
-  , .ori1 (R "lv_a") (R "lv_ig") (R "lv_us")
+  , .ori1 (R "lv_ig_up") (R "lv_ig") (R "lv_up")
+  , .ori1 (R "lv_a") (R "lv_ig_up") (R "lv_us")
   , .ori1 (R "lv_b") (R "lv_ub") (R "lv_es")
   , .ori1 (R "lv_c") (R "lv_ec") (R "lv_ea")
   , .ori1 (R "lv_d") (R "lv_el") (R "lv_ep")
-  , .ori1 (R "lv_e") (R "lv_ev") (R "lv_ez")
-  , .ori1 (R "lv_f") (R "lv_ax") (R "lv_def")
+  , .ori1 (R "lv_e1") (R "lv_ev") (R "lv_ez")
+  , .ori1 (R "lv_e2") (R "lv_ej") (R "lv_en")
+  , .ori1 (R "lv_e") (R "lv_e1") (R "lv_e2")
+  , .ori1 (R "lv_f1") (R "lv_ax") (R "lv_def")
+  , .ori1 (R "lv_f") (R "lv_f1") (R "lv_ind")
   , .ori1 (R "lv_fq") (R "lv_f") (R "lv_quot")
   , .ori1 (R "lv_ab") (R "lv_a") (R "lv_b")
   , .ori1 (R "lv_cd") (R "lv_c") (R "lv_d")
@@ -1740,19 +1998,23 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .cmpi64 (R "line_err") .eq (R "line_err64") (R "c1")
   , .andi1 (R "err_step") (R "do_line") (R "line_err")
   , .andi1 (R "ok_line") (R "do_line") (R "line_valid")
-  -- Stores to universe, expr, const tables (clamped strictly to rt0 / sink 4096)
+  -- Stores to universe, expr, const, struct tables
   , .andi1 (R "do_u") (R "ok_line") (R "is_u_any")
   , .selectI64 (R "wu_idx") (R "do_u") (R "rt0") (R "c4096")
   , .selectI64 (R "wu_val") (R "do_u") (R "ex_u_res") (R "c0")
+  , .selectI64 (R "wu_uip") (R "do_u") (R "ex_uip_res") (R "c0")
   , .selectI64 (R "wu_def") (R "do_u") (R "c1") (R "c0")
   , .bufStore (R "wu_val") (R "u_val") (R "wu_idx") 4097 "ex_st_uv"
+  , .bufStore (R "wu_uip") (R "u_is_param") (R "wu_idx") 4097 "ex_st_uip"
   , .bufStore (R "wu_def") (R "u_def") (R "wu_idx") 4097 "ex_st_ud"
   , .ori1 (R "is_e1") (R "is_es") (R "is_ec")
   , .ori1 (R "is_e2") (R "is_ea") (R "is_ep")
   , .ori1 (R "is_e3") (R "is_ev") (R "is_el")
+  , .ori1 (R "is_e4") (R "is_ej") (R "is_en")
   , .ori1 (R "is_e12") (R "is_e1") (R "is_e2")
   , .ori1 (R "is_e3z") (R "is_e3") (R "is_ez")
-  , .ori1 (R "is_e_any") (R "is_e12") (R "is_e3z")
+  , .ori1 (R "is_e123z") (R "is_e12") (R "is_e3z")
+  , .ori1 (R "is_e_any") (R "is_e123z") (R "is_e4")
   , .andi1 (R "do_e") (R "ok_line") (R "is_e_any")
   , .selectI64 (R "we_idx") (R "do_e") (R "rt0") (R "c4096")
   , .selectI64 (R "we_tg_1") (R "is_ec") (R "c2") (R "c0")
@@ -1760,13 +2022,16 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .selectI64 (R "we_tg_3") (R "is_ep") (R "c5") (R "we_tg_2")
   , .selectI64 (R "we_tg_4") (R "is_ev") (R "c1") (R "we_tg_3")
   , .selectI64 (R "we_tg_5") (R "is_el") (R "c4") (R "we_tg_4")
-  , .selectI64 (R "we_tg_r") (R "is_ez") (R "c6") (R "we_tg_5")
+  , .selectI64 (R "we_tg_6") (R "is_ez") (R "c6") (R "we_tg_5")
+  , .selectI64 (R "we_tg_7") (R "is_ej") (R "c7") (R "we_tg_6")
+  , .selectI64 (R "we_tg_r") (R "is_en") (R "c8") (R "we_tg_7")
   , .selectI64 (R "we_tg") (R "do_e") (R "we_tg_r") (R "c0")
   , .selectI64 (R "we_a_1") (R "is_es") (R "u1_val") (R "t1")
   , .selectI64 (R "we_a_2") (R "is_ev") (R "t1") (R "we_a_1")
   , .ori1 (R "is_el_ep") (R "is_el") (R "is_ep")
   , .selectI64 (R "we_a_3") (R "is_el_ep") (R "t3") (R "we_a_2")
-  , .selectI64 (R "we_a_r") (R "is_ez") (R "t2") (R "we_a_3")
+  , .selectI64 (R "we_a_4") (R "is_ez") (R "t2") (R "we_a_3")
+  , .selectI64 (R "we_a_r") (R "is_en") (R "t1") (R "we_a_4")
   , .selectI64 (R "we_a") (R "do_e") (R "we_a_r") (R "c0")
   , .selectI64 (R "we_b_1") (R "is_ea") (R "t2") (R "c0")
   , .selectI64 (R "we_b_2") (R "is_el_ep") (R "t4") (R "we_b_1")
@@ -1777,16 +2042,21 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .selectI64 (R "we_tt_2b") (R "is_ep") (R "ep_tt") (R "we_tt_2")
   , .selectI64 (R "we_tt_3") (R "is_ev") (R "c3") (R "we_tt_2b")
   , .selectI64 (R "we_tt_4") (R "is_el") (R "el_tt_out") (R "we_tt_3")
-  , .selectI64 (R "we_tt_r") (R "is_ez") (R "ez_tt") (R "we_tt_4")
+  , .selectI64 (R "we_tt_5") (R "is_ez") (R "ez_tt") (R "we_tt_4")
+  , .selectI64 (R "we_tt_6") (R "is_ej") (R "ej_tt") (R "we_tt_5")
+  , .selectI64 (R "we_tt_r") (R "is_en") (R "c9") (R "we_tt_6")
   , .selectI64 (R "we_tt") (R "do_e") (R "we_tt_r") (R "c0")
-  , .selectI64 (R "we_tc_r") (R "is_el") (R "el_tc_out") (R "c0")
+  , .selectI64 (R "we_tc_1") (R "is_es") (R "u1_uip") (R "c0")
+  , .selectI64 (R "we_tc_r") (R "is_el") (R "el_tc_out") (R "we_tc_1")
   , .selectI64 (R "we_tc") (R "do_e") (R "we_tc_r") (R "c0")
   , .selectI64 (R "we_ta_1") (R "is_es") (R "u1_p1") (R "ep_imax")
   , .selectI64 (R "we_ta_2") (R "is_ec") (R "ec_ta") (R "we_ta_1")
   , .selectI64 (R "we_ta_3") (R "is_ea") (R "ea_ta") (R "we_ta_2")
   , .selectI64 (R "we_ta_4") (R "is_ev") (R "c0") (R "we_ta_3")
   , .selectI64 (R "we_ta_5") (R "is_el") (R "el_ta_out") (R "we_ta_4")
-  , .selectI64 (R "we_ta_r") (R "is_ez") (R "ez_ta") (R "we_ta_5")
+  , .selectI64 (R "we_ta_6") (R "is_ez") (R "ez_ta") (R "we_ta_5")
+  , .selectI64 (R "we_ta_7") (R "is_ej") (R "ej_ta") (R "we_ta_6")
+  , .selectI64 (R "we_ta_r") (R "is_en") (R "nat_nid") (R "we_ta_7")
   , .selectI64 (R "we_ta") (R "do_e") (R "we_ta_r") (R "c0")
   , .selectI64 (R "we_def") (R "do_e") (R "c1") (R "c0")
   , .bufStore (R "we_tg") (R "e_tag") (R "we_idx") 4097 "ex_st_etg"
@@ -1801,9 +2071,82 @@ def lowerExportStepOpsWith (readByteOp : Reg → MLIROp) : List MLIROp :=
   , .selectI64 (R "wc_idx") (R "do_c") (R "rt0") (R "c4096")
   , .selectI64 (R "wc_ty") (R "do_c") (R "t1") (R "c0")
   , .selectI64 (R "wc_def") (R "do_c") (R "c1") (R "c0")
+  , .andi1 (R "ax_is_poly") (R "is_ax") (R "nt_eq3")
+  , .andi1 (R "def_is_poly") (R "is_def") (R "nt_eq4")
+  , .ori1 (R "c_is_poly") (R "ax_is_poly") (R "def_is_poly")
+  , .selectI64 (R "wc_np_r") (R "c_is_poly") (R "c1") (R "c0")
+  , .selectI64 (R "wc_np") (R "do_c") (R "wc_np_r") (R "c0")
+  , .selectI64 (R "wc_val_r") (R "is_def") (R "t2") (R "c0")
+  , .selectI64 (R "wc_val") (R "do_c") (R "wc_val_r") (R "c0")
+  , .selectI64 (R "wc_hv_r") (R "is_def") (R "c1") (R "c0")
+  , .selectI64 (R "wc_hv") (R "do_c") (R "wc_hv_r") (R "c0")
   , .bufStore (R "wc_ty") (R "c_ty") (R "wc_idx") 4097 "ex_st_cty"
   , .bufStore (R "wc_def") (R "c_def") (R "wc_idx") 4097 "ex_st_cd"
+  , .bufStore (R "wc_np") (R "c_nparams") (R "wc_idx") 4097 "ex_st_cnp"
+  , .bufStore (R "wc_val") (R "c_val") (R "wc_idx") 4097 "ex_st_cv"
+  , .bufStore (R "wc_hv") (R "c_hasval") (R "wc_idx") 4097 "ex_st_chv"
+  -- #IND stores (ind_nid at rt1, ctor0 at rt4, ctor1 at rt6, struct at rt1)
+  , .andi1 (R "do_ind") (R "ok_line") (R "is_ind")
+  , .selectI64 (R "wi_idx") (R "do_ind") (R "rt1") (R "c4096")
+  , .selectI64 (R "wi_ty") (R "do_ind") (R "t2") (R "c0")
+  , .selectI64 (R "wi_def") (R "do_ind") (R "c1") (R "c0")
+  , .bufStore (R "wi_ty") (R "c_ty") (R "wi_idx") 4097 "ex_st_ity"
+  , .bufStore (R "wi_def") (R "c_def") (R "wi_idx") 4097 "ex_st_id"
+  , .ori1 (R "ind_has_c0") (R "ind_nc1") (R "ind_nc2")
+  , .andi1 (R "do_ic0") (R "do_ind") (R "ind_has_c0")
+  , .selectI64 (R "wic0_idx") (R "do_ic0") (R "rt4") (R "c4096")
+  , .selectI64 (R "wic0_ty") (R "do_ic0") (R "t5") (R "c0")
+  , .selectI64 (R "wic0_def") (R "do_ic0") (R "c1") (R "c0")
+  , .bufStore (R "wic0_ty") (R "c_ty") (R "wic0_idx") 4097 "ex_st_ic0ty"
+  , .bufStore (R "wic0_def") (R "c_def") (R "wic0_idx") 4097 "ex_st_ic0d"
+  , .andi1 (R "do_ic1") (R "do_ind") (R "ind_nc2")
+  , .selectI64 (R "wic1_idx") (R "do_ic1") (R "rt6") (R "c4096")
+  , .selectI64 (R "wic1_ty") (R "do_ic1") (R "t7") (R "c0")
+  , .selectI64 (R "wic1_def") (R "do_ic1") (R "c1") (R "c0")
+  , .bufStore (R "wic1_ty") (R "c_ty") (R "wic1_idx") 4097 "ex_st_ic1ty"
+  , .bufStore (R "wic1_def") (R "c_def") (R "wic1_idx") 4097 "ex_st_ic1d"
+  , .andi1 (R "do_struct") (R "do_ind") (R "ind_s_def")
+  , .selectI64 (R "ws_idx") (R "do_struct") (R "rt1") (R "c4096")
+  , .selectI64 (R "ws_def") (R "do_struct") (R "c1") (R "c0")
+  , .selectI64 (R "ws_nf") (R "do_struct") (R "ind_nf") (R "c0")
+  , .selectI64 (R "ws_f0") (R "do_struct") (R "e5_a") (R "c0")
+  , .selectI64 (R "ws_f1") (R "do_struct") (R "e5b_a") (R "c0")
+  , .selectI64 (R "ws_pr") (R "ind_is_prop") (R "c1") (R "c0")
+  , .selectI64 (R "ws_pr_w") (R "do_struct") (R "ws_pr") (R "c0")
+  , .bufStore (R "ws_def") (R "s_def") (R "ws_idx") 4097 "ex_st_sd"
+  , .bufStore (R "ws_nf") (R "s_nfields") (R "ws_idx") 4097 "ex_st_snf"
+  , .bufStore (R "ws_f0") (R "s_f0") (R "ws_idx") 4097 "ex_st_sf0"
+  , .bufStore (R "ws_f1") (R "s_f1") (R "ws_idx") 4097 "ex_st_sf1"
+  , .bufStore (R "ws_pr_w") (R "s_isprop") (R "ws_idx") 4097 "ex_st_spr"
   , .andi1 (R "do_quot") (R "ok_line") (R "is_quot")
+  -- Capture nat_nid on `<id> #NS 0 Nat` (`ns_word == 5136756`)
+  , .andi1 (R "do_ns_ok") (R "ok_line") (R "is_ns")
+  , .cmpi64 (R "t1_is0_ns") .eq (R "t1") (R "c0")
+  , .cmpi64 (R "is_nat_word") .eq (R "ns_word") (R "c5136756")
+  , .cmpi64 (R "nat_is0") .eq (R "nat_nid") (R "c0")
+  , .andi1 (R "cap_nat1") (R "do_ns_ok") (R "t1_is0_ns")
+  , .andi1 (R "cap_nat2") (R "is_nat_word") (R "nat_is0")
+  , .andi1 (R "cap_nat") (R "cap_nat1") (R "cap_nat2")
+  , .selectI64 (R "nat_nid_next") (R "cap_nat") (R "rt0") (R "nat_nid")
+  -- Accumulate ns_word in `in_ns_line && ntok == 2 && !is_sep`
+  , .selectI64 (R "not_sep64") (R "is_sep") (R "c0") (R "c1")
+  , .cmpi64 (R "not_sep") .eq (R "not_sep64") (R "c1")
+  , .andi1 (R "add_ns1") (R "in_ns_line") (R "ntok_is2")
+  , .andi1 (R "add_ns") (R "add_ns1") (R "not_sep")
+  , .cmpi64 (R "nsw_lt65536") .ult (R "ns_word") (R "c65536")
+  , .addi64 (R "nsw2") (R "ns_word") (R "ns_word")
+  , .addi64 (R "nsw4") (R "nsw2") (R "nsw2")
+  , .addi64 (R "nsw8") (R "nsw4") (R "nsw4")
+  , .addi64 (R "nsw16") (R "nsw8") (R "nsw8")
+  , .addi64 (R "nsw32") (R "nsw16") (R "nsw16")
+  , .addi64 (R "nsw64") (R "nsw32") (R "nsw32")
+  , .addi64 (R "nsw128") (R "nsw64") (R "nsw64")
+  , .addi64 (R "nsw256") (R "nsw128") (R "nsw128")
+  , .addi64 (R "nsw_ch") (R "nsw256") (R "ch")
+  , .selectI64 (R "nsw_step") (R "nsw_lt65536") (R "nsw_ch") (R "c16777215")
+  , .selectI64 (R "nsw_d") (R "add_ns") (R "nsw_step") (R "ns_word")
+  , .selectI64 (R "nsw_s") (R "is_sep") (R "c0") (R "nsw_d")
+  , .selectI64 (R "ns_word_next") (R "is_eol") (R "c0") (R "nsw_s")
   -- Next loop state (trigger tag capture strictly on any_allow_hash)
   , .selectI64 (R "in_tag_s") (R "any_allow_hash") (R "c1") (R "in_tag")
   , .selectI64 (R "in_tag_sep") (R "is_sep") (R "c0") (R "in_tag_s")
@@ -1865,7 +2208,9 @@ def lowerExportFileChecker : MLIRFunc :=
           , .constI64 (R "c91") 91
           , .constI64 (R "c161") 161
           , .constI64 (R "c163") 163
+          , .constI64 (R "c170") 170
           , .constI64 (R "c172") 172
+          , .constI64 (R "c174") 174
           , .constI64 (R "c176") 176
           , .constI64 (R "c179") 179
           , .constI64 (R "c182") 182
@@ -1873,11 +2218,16 @@ def lowerExportFileChecker : MLIRFunc :=
           , .constI64 (R "c457") 457
           , .constI64 (R "c467") 467
           , .constI64 (R "c685") 685
+          , .constI64 (R "c688") 688
           , .constI64 (R "c691") 691
           , .constI64 (R "c4096") 4096
           , .constI64 (R "c4262") 4262
+          , .constI64 (R "c9668") 9668
           , .constI64 (R "c21805") 21805
+          , .constI64 (R "c65536") 65536
           , .constI64 (R "c579060") 579060
+          , .constI64 (R "c5136756") 5136756
+          , .constI64 (R "c16777215") 16777215
           , .constI32 (R "rc0") 0
           , .addrOf (R "prb") "str_rb"
           , .callExtern (R "fp") "fopen" [R "path", R "prb"] [.ptr, .ptr] .ptr
@@ -1888,6 +2238,7 @@ def lowerExportFileChecker : MLIRFunc :=
           [ .ops
               [ .bufAlloca (R "tok") 4097
               , .bufAlloca (R "u_val") 4097
+              , .bufAlloca (R "u_is_param") 4097
               , .bufAlloca (R "u_def") 4097
               , .bufAlloca (R "e_tag") 4097
               , .bufAlloca (R "e_a") 4097
@@ -1898,9 +2249,18 @@ def lowerExportFileChecker : MLIRFunc :=
               , .bufAlloca (R "e_def") 4097
               , .bufAlloca (R "c_ty") 4097
               , .bufAlloca (R "c_def") 4097
+              , .bufAlloca (R "c_nparams") 4097
+              , .bufAlloca (R "c_val") 4097
+              , .bufAlloca (R "c_hasval") 4097
+              , .bufAlloca (R "s_def") 4097
+              , .bufAlloca (R "s_nfields") 4097
+              , .bufAlloca (R "s_f0") 4097
+              , .bufAlloca (R "s_f1") 4097
+              , .bufAlloca (R "s_isprop") 4097
               , .bufStore (R "c0") (R "tok") (R "c4096") 4097 "ex_is_tok"
               , .bufStore (R "c0") (R "u_val") (R "c0") 4097 "ex_is_uv0"
               , .bufStore (R "c0") (R "u_val") (R "c4096") 4097 "ex_is_uv"
+              , .bufStore (R "c0") (R "u_is_param") (R "c4096") 4097 "ex_is_uip"
               , .bufStore (R "c0") (R "u_def") (R "c4096") 4097 "ex_is_ud"
               , .bufStore (R "c0") (R "e_tag") (R "c4096") 4097 "ex_is_etg"
               , .bufStore (R "c0") (R "e_a") (R "c4096") 4097 "ex_is_ea"
@@ -1911,6 +2271,14 @@ def lowerExportFileChecker : MLIRFunc :=
               , .bufStore (R "c0") (R "e_def") (R "c4096") 4097 "ex_is_ed"
               , .bufStore (R "c0") (R "c_ty") (R "c4096") 4097 "ex_is_cty"
               , .bufStore (R "c0") (R "c_def") (R "c4096") 4097 "ex_is_cd"
+              , .bufStore (R "c0") (R "c_nparams") (R "c4096") 4097 "ex_is_cnp"
+              , .bufStore (R "c0") (R "c_val") (R "c4096") 4097 "ex_is_cv"
+              , .bufStore (R "c0") (R "c_hasval") (R "c4096") 4097 "ex_is_chv"
+              , .bufStore (R "c0") (R "s_def") (R "c4096") 4097 "ex_is_sd"
+              , .bufStore (R "c0") (R "s_nfields") (R "c4096") 4097 "ex_is_snf"
+              , .bufStore (R "c0") (R "s_f0") (R "c4096") 4097 "ex_is_sf0"
+              , .bufStore (R "c0") (R "s_f1") (R "c4096") 4097 "ex_is_sf1"
+              , .bufStore (R "c0") (R "s_isprop") (R "c4096") 4097 "ex_is_spr"
               ]
           , .whileI64 "exinit" [R "c0"]
               [R "zi"]
@@ -1919,6 +2287,7 @@ def lowerExportFileChecker : MLIRFunc :=
               [R "zidx"]
               [ .bufStore (R "c0") (R "tok") (R "zidx") 4097 "zi_tok"
               , .bufStore (R "c0") (R "u_val") (R "zidx") 4097 "zi_uv"
+              , .bufStore (R "c0") (R "u_is_param") (R "zidx") 4097 "zi_uip"
               , .bufStore (R "c0") (R "u_def") (R "zidx") 4097 "zi_ud"
               , .bufStore (R "c0") (R "e_tag") (R "zidx") 4097 "zi_etg"
               , .bufStore (R "c0") (R "e_a") (R "zidx") 4097 "zi_ea"
@@ -1929,22 +2298,30 @@ def lowerExportFileChecker : MLIRFunc :=
               , .bufStore (R "c0") (R "e_def") (R "zidx") 4097 "zi_ed"
               , .bufStore (R "c0") (R "c_ty") (R "zidx") 4097 "zi_cty"
               , .bufStore (R "c0") (R "c_def") (R "zidx") 4097 "zi_cd"
+              , .bufStore (R "c0") (R "c_nparams") (R "zidx") 4097 "zi_cnp"
+              , .bufStore (R "c0") (R "c_val") (R "zidx") 4097 "zi_cv"
+              , .bufStore (R "c0") (R "c_hasval") (R "zidx") 4097 "zi_chv"
+              , .bufStore (R "c0") (R "s_def") (R "zidx") 4097 "zi_sd"
+              , .bufStore (R "c0") (R "s_nfields") (R "zidx") 4097 "zi_snf"
+              , .bufStore (R "c0") (R "s_f0") (R "zidx") 4097 "zi_sf0"
+              , .bufStore (R "c0") (R "s_f1") (R "zidx") 4097 "zi_sf1"
+              , .bufStore (R "c0") (R "s_isprop") (R "zidx") 4097 "zi_spr"
               , .addi64 (R "zidx_next") (R "zidx") (R "c1")
               ]
               [R "zidx_next"]
           , .ops
               [ .bufStore (R "c1") (R "u_def") (R "c0") 4097 "ex_is_ud0"
               ]
-          , .whileI64 "exvm" [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0"]
-              [R "c_it", R "c_tc", R "c_lt", R "c_cn", R "c_hn", R "c_nt", R "c_pl0", R "c_bch", R "c_sdot", R "c_tp", R "c_qi", R "c_err", R "c_done"]
+          , .whileI64 "exvm" [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0"]
+              [R "c_it", R "c_tc", R "c_lt", R "c_cn", R "c_hn", R "c_nt", R "c_pl0", R "c_bch", R "c_sdot", R "c_tp", R "c_qi", R "c_err", R "c_done", R "c_nnid", R "c_nsw"]
               [ .cmpi64 (R "not_done") .eq (R "c_done") (R "c0")
               , .cmpi64 (R "no_err") .eq (R "c_err") (R "c0")
               , .andi1 (R "keep_going") (R "not_done") (R "no_err")
               ]
               (R "keep_going")
-              [R "in_tag", R "tag_code", R "line_tag", R "cur_num", R "has_num", R "ntok", R "past_l0", R "bad_ch", R "seen_dot", R "tag_pos", R "quot_init", R "err", R "done"]
+              [R "in_tag", R "tag_code", R "line_tag", R "cur_num", R "has_num", R "ntok", R "past_l0", R "bad_ch", R "seen_dot", R "tag_pos", R "quot_init", R "err", R "done", R "nat_nid", R "ns_word"]
               (lowerExportStepOpsWith (fun r => .callExtern r "fgetc" [R "fp"] [.ptr] .i32))
-              [R "in_tag_next", R "tag_code_next", R "line_tag_next", R "cur_num_next", R "has_num_next", R "ntok_next", R "past_l0_next", R "bad_ch_next", R "seen_dot_next", R "tag_pos_next", R "quot_init_next", R "err_next", R "done_next"]
+              [R "in_tag_next", R "tag_code_next", R "line_tag_next", R "cur_num_next", R "has_num_next", R "ntok_next", R "past_l0_next", R "bad_ch_next", R "seen_dot_next", R "tag_pos_next", R "quot_init_next", R "err_next", R "done_next", R "nat_nid_next", R "ns_word_next"]
           , .ops
               [ .callExtern (R "ferr") "ferror" [R "fp"] [.ptr] .i32
               , .cmpi32 (R "ferr_is0") .eq (R "ferr") (R "rc0")
@@ -1998,7 +2375,9 @@ def lowerExportStdinChecker : MLIRFunc :=
           , .constI64 (R "c91") 91
           , .constI64 (R "c161") 161
           , .constI64 (R "c163") 163
+          , .constI64 (R "c170") 170
           , .constI64 (R "c172") 172
+          , .constI64 (R "c174") 174
           , .constI64 (R "c176") 176
           , .constI64 (R "c179") 179
           , .constI64 (R "c182") 182
@@ -2006,13 +2385,19 @@ def lowerExportStdinChecker : MLIRFunc :=
           , .constI64 (R "c457") 457
           , .constI64 (R "c467") 467
           , .constI64 (R "c685") 685
+          , .constI64 (R "c688") 688
           , .constI64 (R "c691") 691
           , .constI64 (R "c4096") 4096
           , .constI64 (R "c4262") 4262
+          , .constI64 (R "c9668") 9668
           , .constI64 (R "c21805") 21805
+          , .constI64 (R "c65536") 65536
           , .constI64 (R "c579060") 579060
+          , .constI64 (R "c5136756") 5136756
+          , .constI64 (R "c16777215") 16777215
           , .bufAlloca (R "tok") 4097
           , .bufAlloca (R "u_val") 4097
+          , .bufAlloca (R "u_is_param") 4097
           , .bufAlloca (R "u_def") 4097
           , .bufAlloca (R "e_tag") 4097
           , .bufAlloca (R "e_a") 4097
@@ -2023,9 +2408,18 @@ def lowerExportStdinChecker : MLIRFunc :=
           , .bufAlloca (R "e_def") 4097
           , .bufAlloca (R "c_ty") 4097
           , .bufAlloca (R "c_def") 4097
+          , .bufAlloca (R "c_nparams") 4097
+          , .bufAlloca (R "c_val") 4097
+          , .bufAlloca (R "c_hasval") 4097
+          , .bufAlloca (R "s_def") 4097
+          , .bufAlloca (R "s_nfields") 4097
+          , .bufAlloca (R "s_f0") 4097
+          , .bufAlloca (R "s_f1") 4097
+          , .bufAlloca (R "s_isprop") 4097
           , .bufStore (R "c0") (R "tok") (R "c4096") 4097 "ex_is_tok"
           , .bufStore (R "c0") (R "u_val") (R "c0") 4097 "ex_is_uv0"
           , .bufStore (R "c0") (R "u_val") (R "c4096") 4097 "ex_is_uv"
+          , .bufStore (R "c0") (R "u_is_param") (R "c4096") 4097 "ex_is_uip"
           , .bufStore (R "c0") (R "u_def") (R "c4096") 4097 "ex_is_ud"
           , .bufStore (R "c0") (R "e_tag") (R "c4096") 4097 "ex_is_etg"
           , .bufStore (R "c0") (R "e_a") (R "c4096") 4097 "ex_is_ea"
@@ -2036,6 +2430,14 @@ def lowerExportStdinChecker : MLIRFunc :=
           , .bufStore (R "c0") (R "e_def") (R "c4096") 4097 "ex_is_ed"
           , .bufStore (R "c0") (R "c_ty") (R "c4096") 4097 "ex_is_cty"
           , .bufStore (R "c0") (R "c_def") (R "c4096") 4097 "ex_is_cd"
+          , .bufStore (R "c0") (R "c_nparams") (R "c4096") 4097 "ex_is_cnp"
+          , .bufStore (R "c0") (R "c_val") (R "c4096") 4097 "ex_is_cv"
+          , .bufStore (R "c0") (R "c_hasval") (R "c4096") 4097 "ex_is_chv"
+          , .bufStore (R "c0") (R "s_def") (R "c4096") 4097 "ex_is_sd"
+          , .bufStore (R "c0") (R "s_nfields") (R "c4096") 4097 "ex_is_snf"
+          , .bufStore (R "c0") (R "s_f0") (R "c4096") 4097 "ex_is_sf0"
+          , .bufStore (R "c0") (R "s_f1") (R "c4096") 4097 "ex_is_sf1"
+          , .bufStore (R "c0") (R "s_isprop") (R "c4096") 4097 "ex_is_spr"
           ]
       , .whileI64 "exinit" [R "c0"]
           [R "zi"]
@@ -2044,6 +2446,7 @@ def lowerExportStdinChecker : MLIRFunc :=
           [R "zidx"]
           [ .bufStore (R "c0") (R "tok") (R "zidx") 4097 "zi_tok"
           , .bufStore (R "c0") (R "u_val") (R "zidx") 4097 "zi_uv"
+          , .bufStore (R "c0") (R "u_is_param") (R "zidx") 4097 "zi_uip"
           , .bufStore (R "c0") (R "u_def") (R "zidx") 4097 "zi_ud"
           , .bufStore (R "c0") (R "e_tag") (R "zidx") 4097 "zi_etg"
           , .bufStore (R "c0") (R "e_a") (R "zidx") 4097 "zi_ea"
@@ -2054,22 +2457,30 @@ def lowerExportStdinChecker : MLIRFunc :=
           , .bufStore (R "c0") (R "e_def") (R "zidx") 4097 "zi_ed"
           , .bufStore (R "c0") (R "c_ty") (R "zidx") 4097 "zi_cty"
           , .bufStore (R "c0") (R "c_def") (R "zidx") 4097 "zi_cd"
+          , .bufStore (R "c0") (R "c_nparams") (R "zidx") 4097 "zi_cnp"
+          , .bufStore (R "c0") (R "c_val") (R "zidx") 4097 "zi_cv"
+          , .bufStore (R "c0") (R "c_hasval") (R "zidx") 4097 "zi_chv"
+          , .bufStore (R "c0") (R "s_def") (R "zidx") 4097 "zi_sd"
+          , .bufStore (R "c0") (R "s_nfields") (R "zidx") 4097 "zi_snf"
+          , .bufStore (R "c0") (R "s_f0") (R "zidx") 4097 "zi_sf0"
+          , .bufStore (R "c0") (R "s_f1") (R "zidx") 4097 "zi_sf1"
+          , .bufStore (R "c0") (R "s_isprop") (R "zidx") 4097 "zi_spr"
           , .addi64 (R "zidx_next") (R "zidx") (R "c1")
           ]
           [R "zidx_next"]
       , .ops
           [ .bufStore (R "c1") (R "u_def") (R "c0") 4097 "ex_is_ud0"
           ]
-      , .whileI64 "exvm" [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0"]
-          [R "c_it", R "c_tc", R "c_lt", R "c_cn", R "c_hn", R "c_nt", R "c_pl0", R "c_bch", R "c_sdot", R "c_tp", R "c_qi", R "c_err", R "c_done"]
+      , .whileI64 "exvm" [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0"]
+          [R "c_it", R "c_tc", R "c_lt", R "c_cn", R "c_hn", R "c_nt", R "c_pl0", R "c_bch", R "c_sdot", R "c_tp", R "c_qi", R "c_err", R "c_done", R "c_nnid", R "c_nsw"]
           [ .cmpi64 (R "not_done") .eq (R "c_done") (R "c0")
           , .cmpi64 (R "no_err") .eq (R "c_err") (R "c0")
           , .andi1 (R "keep_going") (R "not_done") (R "no_err")
           ]
           (R "keep_going")
-          [R "in_tag", R "tag_code", R "line_tag", R "cur_num", R "has_num", R "ntok", R "past_l0", R "bad_ch", R "seen_dot", R "tag_pos", R "quot_init", R "err", R "done"]
+          [R "in_tag", R "tag_code", R "line_tag", R "cur_num", R "has_num", R "ntok", R "past_l0", R "bad_ch", R "seen_dot", R "tag_pos", R "quot_init", R "err", R "done", R "nat_nid", R "ns_word"]
           (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
-          [R "in_tag_next", R "tag_code_next", R "line_tag_next", R "cur_num_next", R "has_num_next", R "ntok_next", R "past_l0_next", R "bad_ch_next", R "seen_dot_next", R "tag_pos_next", R "quot_init_next", R "err_next", R "done_next"]
+          [R "in_tag_next", R "tag_code_next", R "line_tag_next", R "cur_num_next", R "has_num_next", R "ntok_next", R "past_l0_next", R "bad_ch_next", R "seen_dot_next", R "tag_pos_next", R "quot_init_next", R "err_next", R "done_next", R "nat_nid_next", R "ns_word_next"]
       , .ops
           [ .cmpi64 (R "err_is_zero") .eq (Reg.proj "exvm" 11) (R "c0")
           , .cmpi64 (R "has_hdr") .eq (Reg.proj "exvm" 6) (R "c1")
@@ -2482,7 +2893,7 @@ def buildKernelModule
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals :=
-      [ { sym := "str_version", text := "TitaniumLEAN (tlean) 0.2.0 (Lean 4.37.0-rc2 compatible)" }
+      [ { sym := "str_version", text := "TitaniumLEAN (tlean) 0.3.0 (Lean 4.37.0-rc2 compatible)" }
       , { sym := "str_flag_version", text := "--version" }
       , { sym := "str_flag_v", text := "-v" }
       , { sym := "str_flag_help", text := "--help" }
@@ -2501,7 +2912,7 @@ def buildKernelModule
       , { sym := "str_mode_forall_prop", text := "forall_prop" }
       , { sym := "str_mode_or_to_type", text := "or_to_type" }
       , { sym := "str_mode_proof_irrel", text := "proof_irrel" }
-      , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.2.0 - Spec-Driven Lean 4 Kernel Checker" }
+      , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.3.0 - Spec-Driven Lean 4 Kernel Checker" }
       , { sym := "str_help_2", text := "Usage: tlean [--help | -h | --version | -v | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->]" }
       , { sym := "str_help_3", text := "Exit codes: 0 = valid, 1 = kernel rejected, 2 = usage or I/O error" }
       , { sym := "str_selftest_ok", text := "[tlean] kernel self-test: OK" }
