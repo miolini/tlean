@@ -454,4 +454,34 @@ run_expect_rc 0 bash -c '[ "$(./build/tlean --sha256 specs/lean/Titanium/Codegen
 run_expect_rc 2 bash -c './build/tlean --sha256 tests/positive/nonexistent.lean >/dev/null'
 echo "[OK] Native ./build/tlean --sha256 matched FIPS 180-4 vectors and shasum -a 256 on spec files."
 
+echo "=== Gate 7d: Native ./build/tlean --audit-project self-audit & negative mutation tests ==="
+run_expect_rc 0 bash -c './build/tlean --audit-project specs/lean | grep -q "\[tlean\] project audit: OK"'
+run_expect_rc 2 bash -c './build/tlean --audit-project tests/positive/nonexistent_dir >/dev/null'
+TMP_AUD=$(mktemp -d)
+trap 'rm -rf "$TMP_AUD"' EXIT
+cp specs/lean/Titanium.lean "$TMP_AUD/"
+cp -R specs/lean/Titanium "$TMP_AUD/"
+cp "$TMP_AUD/Titanium/Kernel/Level.lean" "$TMP_AUD/Level.lean.orig"
+run_expect_rc 0 bash -c "\"./build/tlean\" --audit-project \"$TMP_AUD\" >/dev/null"
+printf '\ndef bad := sorry\n' >> "$TMP_AUD/Titanium/Kernel/Level.lean"
+run_expect_rc 1 bash -c "\"./build/tlean\" --audit-project \"$TMP_AUD\" >/dev/null"
+cp "$TMP_AUD/Level.lean.orig" "$TMP_AUD/Titanium/Kernel/Level.lean"
+printf '\nunsafe def bad := 0\n' >> "$TMP_AUD/Titanium/Kernel/Level.lean"
+run_expect_rc 1 bash -c "\"./build/tlean\" --audit-project \"$TMP_AUD\" >/dev/null"
+cp "$TMP_AUD/Level.lean.orig" "$TMP_AUD/Titanium/Kernel/Level.lean"
+printf '\npartial def bad (x : Nat) : Nat := bad x\n' >> "$TMP_AUD/Titanium/Kernel/Level.lean"
+run_expect_rc 1 bash -c "\"./build/tlean\" --audit-project \"$TMP_AUD\" >/dev/null"
+cp "$TMP_AUD/Level.lean.orig" "$TMP_AUD/Titanium/Kernel/Level.lean"
+python3 -c 'import sys; open(sys.argv[1], "ab").write(b"\n-- \xe2\x80\x94\n")' "$TMP_AUD/Titanium/Kernel/Level.lean"
+run_expect_rc 1 bash -c "\"./build/tlean\" --audit-project \"$TMP_AUD\" >/dev/null"
+cp "$TMP_AUD/Level.lean.orig" "$TMP_AUD/Titanium/Kernel/Level.lean"
+python3 -c 'import sys; open(sys.argv[1], "ab").write(b"\n-- \x2fUsers\x2fbad\x2ffile\n")' "$TMP_AUD/Titanium/Kernel/Level.lean"
+run_expect_rc 1 bash -c "\"./build/tlean\" --audit-project \"$TMP_AUD\" >/dev/null"
+cp "$TMP_AUD/Level.lean.orig" "$TMP_AUD/Titanium/Kernel/Level.lean"
+python3 -c 'import sys; p=sys.argv[1]; t=open(p).read(); open(p,"w").write("import Titanium.Kernel.Expr\n"+t)' "$TMP_AUD/Titanium/Kernel/Level.lean"
+run_expect_rc 1 bash -c "\"./build/tlean\" --audit-project \"$TMP_AUD\" >/dev/null"
+rm -rf "$TMP_AUD"
+trap - EXIT
+echo "[OK] Native ./build/tlean --audit-project passed clean specs and rejected sorry, unsafe, partial, em-dash, host-path, and import-cycle mutants."
+
 echo "=== ALL SDD GATES PASSED ==="

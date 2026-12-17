@@ -1,4 +1,5 @@
 import Titanium.Codegen.SelfHost
+import Titanium.Codegen.SelfHostParseLower
 
 namespace Titanium.Metatheory
 
@@ -62,12 +63,24 @@ theorem auditSourceBytes_rejects_unsafe :
 theorem auditSourceBytes_rejects_emdash :
     auditSourceBytes false [97, 0xE2, 0x80, 0x94, 98] = false := rfl
 
-/-- `auditSourceBytes` rejects `/Users/` host paths. -/
+/-- `auditSourceBytes` rejects absolute user-home host paths. -/
 theorem auditSourceBytes_rejects_users_path :
     auditSourceBytes false [47, 85, 115, 101, 114, 115, 47, 120] = false := rfl
 
 /-- `auditSourceBytes` accepts clean source (`def x : Nat := 1`). -/
 theorem auditSourceBytes_accepts_clean :
     auditSourceBytes true [100, 101, 102, 32, 120, 32, 58, 32, 78, 97, 116, 32, 58, 61, 32, 49] = true := rfl
+
+/-- `shHashBytes` separates distinct audit keywords (`sorry` vs `unsafe`). -/
+theorem shHashBytes_deterministic_distinct :
+    Titanium.Codegen.shHashBytes [115, 111, 114, 114, 121] ≠
+      Titanium.Codegen.shHashBytes [117, 110, 115, 97, 102, 101] := by
+  decide
+
+/-- `selfHostParseLowerFuncs` exports `tlean_audit_project` and `tlean_sh_load_module`. -/
+theorem selfHostParseLowerFuncs_contains_audit_project :
+    let names := Titanium.Codegen.selfHostParseLowerFuncs.map (·.name)
+    ("tlean_audit_project" ∈ names) ∧ ("tlean_sh_load_module" ∈ names) := by
+  decide
 
 end Titanium.Metatheory

@@ -5,6 +5,7 @@ import Titanium.Codegen.KernelLower
 import Titanium.Codegen.ExportLower
 import Titanium.Codegen.SurfaceParseLower
 import Titanium.Codegen.SHA256Lower
+import Titanium.Codegen.SelfHostParseLower
 
 namespace Titanium.Codegen
 
@@ -3120,8 +3121,45 @@ def lowerMainCLI : MLIRFunc :=
                                   (R "c2")
                               ]
                               (R "sha_diag")
-                              [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
-                              (R "a3_lean_rc")
+                              [ .ops
+                                  [ .addrOf (R "p_aud_flag") "str_flag_audit_project"
+                                  , .callExtern (R "cmp_aud") "strcmp" [R "a3_arg1", R "p_aud_flag"] [.ptr, .ptr] .i32
+                                  , .cmpi32 (R "is_aud") .eq (R "cmp_aud") (R "rc0")
+                                  ]
+                              , .ifI64 (R "a3_aud_out") (R "is_aud")
+                                  [ .ops
+                                      [ .callI64 (R "aud_rc") "tlean_audit_project" [R "a3_arg2"]
+                                      , .cmpi64 (R "aud_is0") .eq (R "aud_rc") (R "c0")
+                                      , .cmpi64 (R "aud_is1") .eq (R "aud_rc") (R "c1")
+                                      ]
+                                  , .ifI64 (R "aud_diag") (R "aud_is0")
+                                      [ .ops
+                                          [ .addrOf (R "p_aud_ok") "str_audit_ok"
+                                          , .callExtern (R "paok_rc") "puts" [R "p_aud_ok"] [.ptr] .i32
+                                          ]
+                                      ]
+                                      (R "c0")
+                                      [ .ifI64 (R "aud_err_diag") (R "aud_is1")
+                                          [ .ops
+                                              [ .addrOf (R "p_err_aud") "str_err_audit"
+                                              , .callExtern (R "pae_rc") "puts" [R "p_err_aud"] [.ptr] .i32
+                                              ]
+                                          ]
+                                          (R "c1")
+                                          [ .ops
+                                              [ .addrOf (R "p_err_io5") "str_err_io"
+                                              , .callExtern (R "peio5_rc") "puts" [R "p_err_io5"] [.ptr] .i32
+                                              ]
+                                          ]
+                                          (R "c2")
+                                      ]
+                                      (R "aud_err_diag")
+                                  ]
+                                  (R "aud_diag")
+                                  [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
+                                  (R "a3_lean_rc")
+                              ]
+                              (R "a3_aud_out")
                           ]
                           (R "a3_sha_out")
                       ]
@@ -3190,6 +3228,7 @@ def buildKernelModule
       , { sym := "str_flag_check_export", text := "--check-export" }
       , { sym := "str_flag_internal_diff", text := "--internal-diff" }
       , { sym := "str_flag_sha256", text := "--sha256" }
+      , { sym := "str_flag_audit_project", text := "--audit-project" }
       , { sym := "str_flag_stdin", text := "--stdin" }
       , { sym := "str_flag_q", text := "-q" }
       , { sym := "str_flag_quiet", text := "--quiet" }
@@ -3204,11 +3243,13 @@ def buildKernelModule
       , { sym := "str_mode_or_to_type", text := "or_to_type" }
       , { sym := "str_mode_proof_irrel", text := "proof_irrel" }
       , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 1.0.0 - Spec-Driven Lean 4 Kernel Checker" }
-      , { sym := "str_help_2", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --help | -h | --version | -v | -V | --short-version | --features | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->" }
+      , { sym := "str_help_2", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --help | -h | --version | -v | -V | --short-version | --features | --self-test | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->" }
       , { sym := "str_help_3", text := "Exit codes: 0 = valid, 1 = kernel rejected, 2 = usage or I/O error" }
       , { sym := "str_selftest_ok", text := "[tlean] kernel self-test: OK" }
       , { sym := "str_selftest_fail", text := "[tlean] kernel self-test: FAIL" }
-      , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --help | --version | -V | --features | --self-test | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->" }
+      , { sym := "str_audit_ok", text := "[tlean] project audit: OK" }
+      , { sym := "str_err_audit", text := "[tlean] error: project audit rejected" }
+      , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --help | --version | -V | --features | --self-test | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->" }
       , { sym := "str_err_lean", text := "[tlean] error: lean check rejected" }
       , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
       , { sym := "str_err_tebc", text := "[tlean] error: tebc kernel check rejected" }
@@ -3246,7 +3287,7 @@ def buildKernelModule
       , lowerExportStdinChecker
       , lowerCliCheckLeanArgs
       , lowerMainCLI
-      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs
   }
 
 end Titanium.Codegen

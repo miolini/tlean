@@ -455,7 +455,7 @@ private def containsAttrPrefix (pat : List Nat) (bs : List Nat) : Bool :=
     rejects forbidden constructs (`sorry`, `admit`, `sorryAx`, `native_decide`,
     `Lean.ofReduceBool`, `Lean.trustCompiler`, `unsafe`, `@[implemented_by`,
     `@[extern`, `dbg_trace`, plus `noncomputable`/`partial` in strict namespaces),
-    Unicode em/en dashes, and `/Users/` or `/home/` host paths. -/
+    Unicode em/en dashes, and absolute user-home host paths. -/
 def auditSourceBytes (strictNamespace : Bool) (bs : List Nat) : Bool :=
   let kwSorry := [115, 111, 114, 114, 121]
   let kwAdmit := [97, 100, 109, 105, 116]

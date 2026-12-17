@@ -992,3 +992,18 @@
   - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `4f31ecd86f8fe7a1b75ecfd923d088aa593087ac25cc1d992d2066161cc8d3bc`; `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, `clang -O2 -Werror` passed.
   - `[DIFF-TESTED: Lean 4]` All Gate 7, 7b, and 7c differential tests passed.
 - **Commit scope**: `Task 83: Stage-2 self-hosting spec, soundness proofs, and SelfHostSafety TLA+ model`.
+
+## 2026-12-17 - Task 84: Native Multi-File Lean 4 Lexer, Module Loader & `--audit-project` CLI
+
+- **What changed**:
+  - Created `specs/lean/Titanium/Codegen/SelfHostParseLower.lean` (0 axioms): shared 32 MB `SH_HEAP_WORDS` + 32 MB `SH_SBUF_BYTES` arena layout and 12 lowered `MLIRFunc`s (`tlean_sh_hash_slice`, `tlean_sh_hash_tok`, `tlean_sh_append_tok`, `tlean_sh_skip_string`, `tlean_sh_skip_sstring`, `tlean_sh_skip_block_comment`, `tlean_sh_read_file`, `tlean_sh_audit_buf`, `tlean_sh_lex_buf`, `tlean_sh_index_module`, `tlean_sh_load_module`, `tlean_audit_project`).
+  - Wired `--audit-project <dir>` into `specs/lean/Titanium/Codegen/Lower.lean` (`lowerMainCLI`, `buildKernelModule`, `str_flag_audit_project`, `str_audit_ok`, `str_err_audit`, updated help/usage strings).
+  - Removed literal host-path strings from doc comments in `specs/lean/Titanium/Codegen/SelfHost.lean` and `specs/lean/Titanium/Metatheory/SelfHostSoundness.lean`.
+  - Added `[PROVED: Lean 4]` theorems `shHashBytes_deterministic_distinct` and `selfHostParseLowerFuncs_contains_audit_project` in `specs/lean/Titanium/Metatheory/SelfHostSoundness.lean`.
+  - Added Gate 7d in `tests/run_diff_tests.sh` verifying `./build/tlean --audit-project specs/lean` (exit `0`), nonexistent path (exit `2`), and 6 negative mutation tests (`sorry`, `unsafe`, `partial`, UTF-8 em-dash, absolute user-home path, and import cycle, all exit `1`).
+- **Verification**:
+  - `[PROVED: Lean 4]` `lake build` (`94` jobs, `0` warnings) + `Audit.lean`: `315 Kernel (0 axioms), 306 Frontend (0 axioms), 221 Metatheory, 588 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]` `IronTLA 0.18.0`: all 7 specs + all 7 mutants caught (`KernelEnvLifecycle` `4864`/`30017`/`17`, `ParallelTypeChecker` `33`/`74`/`10`, `InductiveKernelSafety` `60`/`131`/`10`, `ExprArenaSafety` `22522`/`41847`/`10`, `ExportCheckerSafety` `668`/`1834`/`7`, `NativeKernelSafety` `3888`/`15445`/`12`, `SelfHostSafety` `34`/`65`/`12`).
+  - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `aa4f3d5fe53f15a8494870146209ad5bbbe16f6b778e28c1a471bb75ad5741ab`; `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, `clang -O2 -Wno-override-module -Werror` passed.
+  - `[DIFF-TESTED: Lean 4]` `IRONTLA=... make verify` exited `0` (Gates 0-7d all passed).
+- **Commit scope**: `Task 84: native multi-file Lean 4 lexer, module loader, and --audit-project CLI`.
