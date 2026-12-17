@@ -12,4 +12,6 @@ import Titanium.Metatheory.InductiveSoundness
 import Titanium.Metatheory.BytecodeSoundness
 import Titanium.Metatheory.ExprArenaSoundness
 import Titanium.Metatheory.CodegenSoundness
+import Titanium.Frontend.Export
+import Titanium.Metatheory.ExportSoundness
 import Titanium.Audit

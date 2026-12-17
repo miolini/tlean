@@ -1,0 +1,56 @@
+import Titanium.Frontend.Export
+
+namespace Titanium.Metatheory
+
+open Titanium.Kernel
+open Titanium.Frontend.Export
+
+/-- Positive fixture with universe ops `#US`, `#UM`, `#UIM`, `#AX`, and `#DEF`. -/
+def exportValidUnivDef : String :=
+  "0.1.0\n" ++
+  "1 #US 0\n" ++
+  "2 #UM 1 0\n" ++
+  "3 #UIM 2 0\n" ++
+  "1 #ES 0\n" ++
+  "2 #ES 1\n" ++
+  "3 #EC 1\n" ++
+  "#AX 1 2\n" ++
+  "#DEF 2 2 1\n"
+
+/-- Negative fixture: ill-typed `#DEF` claiming `Type 0 : Prop`. -/
+def exportRejectIllTypedDef : String :=
+  "0.1.0\n" ++
+  "1 #US 0\n" ++
+  "1 #ES 0\n" ++
+  "2 #ES 1\n" ++
+  "#DEF 1 1 2\n"
+
+/-- Negative fixture: `#AX` with dangling unbound `BVar 0`. -/
+def exportRejectUnboundBVar : String :=
+  "0.1.0\n" ++
+  "1 #EV 0\n" ++
+  "#AX 1 1\n"
+
+theorem checkExportText_validPropId :
+    (checkExportChars 20 exportValidPropId.toList).isOk = true :=
+  rfl
+
+theorem checkExportText_validUnivDef :
+    (checkExportChars 20 exportValidUnivDef.toList).isOk = true :=
+  rfl
+
+theorem checkExportText_rejectIllTypedDef :
+    (checkExportChars 20 exportRejectIllTypedDef.toList).isOk = false :=
+  rfl
+
+theorem checkExportText_rejectUnboundBVar :
+    (checkExportChars 20 exportRejectUnboundBVar.toList).isOk = false :=
+  rfl
+
+theorem compileExportToTeBc_validPropId_passes_arena :
+    match compileExportCharsToTeBc exportValidPropId.toList with
+    | some prog => ExprArena.runArenaBytes (ExprArena.encodeArenaProgram prog) = 0
+    | none => False :=
+  rfl
+
+end Titanium.Metatheory

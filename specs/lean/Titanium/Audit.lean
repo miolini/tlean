@@ -13,6 +13,8 @@ import Titanium.Metatheory.InductiveSoundness
 import Titanium.Metatheory.BytecodeSoundness
 import Titanium.Metatheory.ExprArenaSoundness
 import Titanium.Metatheory.CodegenSoundness
+import Titanium.Frontend.Export
+import Titanium.Metatheory.ExportSoundness
 import Titanium.Codegen.MLIREmitter
 import Titanium.Codegen.Main
 
@@ -71,6 +73,7 @@ private def isCompilerAux (nm : Name) : Bool :=
 #eval show CoreM Unit from do
   let env ← getEnv
   let mut kernelCount : Nat := 0
+  let mut frontendCount : Nat := 0
   let mut metaCount : Nat := 0
   let mut codegenPureCount : Nat := 0
   let mut codegenBoundaryCount : Nat := 0
@@ -88,6 +91,10 @@ private def isCompilerAux (nm : Name) : Bool :=
           if !axioms.isEmpty then
             throwError "Audit failure: constructive kernel target {nm} depends on axioms {axioms.toList}"
           kernelCount := kernelCount + 1
+        else if s.startsWith "Titanium.Frontend." then
+          if !axioms.isEmpty then
+            throwError "Audit failure: constructive frontend target {nm} depends on axioms {axioms.toList}"
+          frontendCount := frontendCount + 1
         else if s.startsWith "Titanium.Metatheory." then
           metaCount := metaCount + 1
         else if s.startsWith "Titanium.Codegen." || s == "main" then
@@ -99,8 +106,8 @@ private def isCompilerAux (nm : Name) : Bool :=
             codegenPureCount := codegenPureCount + 1
         else
           throwError "Audit failure: uncategorized namespace for {nm}"
-  if kernelCount == 0 || metaCount == 0 || codegenPureCount == 0 || codegenBoundaryCount == 0 then
-    throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, meta={metaCount}, codegenPure={codegenPureCount}, codegenBoundary={codegenBoundaryCount})"
-  IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {metaCount} Metatheory, {codegenPureCount} Codegen lowering (0 axioms), {codegenBoundaryCount} Codegen stdlib-boundary (allowlist only, 0 unsafe)."
+  if kernelCount == 0 || frontendCount == 0 || metaCount == 0 || codegenPureCount == 0 || codegenBoundaryCount == 0 then
+    throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, frontend={frontendCount}, meta={metaCount}, codegenPure={codegenPureCount}, codegenBoundary={codegenBoundaryCount})"
+  IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {frontendCount} Frontend (0 axioms), {metaCount} Metatheory, {codegenPureCount} Codegen lowering (0 axioms), {codegenBoundaryCount} Codegen stdlib-boundary (allowlist only, 0 unsafe)."
 
 end Titanium.Audit

@@ -520,3 +520,14 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct), `ParallelTypeChecker` (`33` distinct), `InductiveKernelSafety` (`60` distinct), `ExprArenaSafety` (`22522` distinct) + 4 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 (`Deterministic MLIR SHA-256: 033fe298f4b274b00187bc84cf61ebef4752f5a2678f05bf11bc07141ea8a9e7`, `16/16` `.tebc` stdin + `--check-tebc` matched Lean 4 `ExprArena.runArenaBytes`).
 - **Commit**: `feat(codegen): lower canonical TypeRef ExprArena to MLIR and verify 16 .tebc differential tests`
+
+
+## 2026-12-17 - Task 49: Verified 0-Axiom `lean4export` Frontend (`Titanium/Frontend/Export.lean` & `ExportSoundness.lean`)
+- **Changes**:
+  - Created `specs/lean/Titanium/Frontend/Export.lean` (strictly 0-axiom constructive `List Char` parser & translator supporting `#NS`, `#US`, `#UM`, `#UIM`, `#ES`, `#EV`, `#EC`, `#EA`, `#EL`, `#EP`, `#EZ`, `#AX`, `#DEF`, `checkExportChars` delegating to trusted kernel `checkDecl`, and `compileExportCharsToTeBc` targeting `TEBC` `ExprArena`).
+  - Created `specs/lean/Titanium/Metatheory/ExportSoundness.lean`: proved `checkExportText_{validPropId,validUnivDef,rejectIllTypedDef,rejectUnboundBVar}` and `compileExportToTeBc_validPropId_passes_arena`.
+  - Updated `specs/lean/Titanium/Audit.lean` with an explicit `Titanium.Frontend.` 0-axiom / 0-`unsafe` check, and registered both modules in `specs/lean/Titanium.lean`.
+  - Appended Task 49 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (63 jobs, zero warnings); `Audit.lean` verified `273 Kernel (0 axioms), 9 Frontend (0 axioms), 132 Metatheory, 118 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `feat(frontend): add 0-axiom lean4export parser, kernel checker bridge, and ExportSoundness proofs`

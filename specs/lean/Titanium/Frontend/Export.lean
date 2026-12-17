@@ -1,0 +1,458 @@
+import Titanium.Kernel.TypeCheck
+import Titanium.Kernel.ExprArena
+
+namespace Titanium.Frontend.Export
+
+open Titanium.Kernel
+
+/-- Parsed state of a `lean4export` file (levels, expressions, and kernel declarations). -/
+structure ExportState where
+  levels : List (Nat × Level) := [(0, .zero)]
+  exprs : List (Nat × Expr) := []
+  decls : List Decl := []
+  deriving Repr
+
+private def charsEq (xs ys : List Char) : Bool :=
+  match xs with
+  | [] =>
+    match ys with
+    | [] => true
+    | _ :: _ => false
+  | c1 :: r1 =>
+    match ys with
+    | [] => false
+    | c2 :: r2 => c1.toNat == c2.toNat && charsEq r1 r2
+
+private def tokEq (a b : List Char) : Bool :=
+  charsEq a b
+
+private def splitLinesCharsGo (cur : List Char) (acc : List (List Char)) : List Char → List (List Char)
+  | [] =>
+    match cur with
+    | [] => acc.reverse
+    | _ :: _ => (cur.reverse :: acc).reverse
+  | c :: rest =>
+    if c.toNat == 10 then
+      splitLinesCharsGo [] (cur.reverse :: acc) rest
+    else if c.toNat == 13 then
+      splitLinesCharsGo cur acc rest
+    else
+      splitLinesCharsGo (c :: cur) acc rest
+
+private def splitSpacesCharsGo (cur : List Char) (acc : List (List Char)) : List Char → List (List Char)
+  | [] =>
+    match cur with
+    | [] => acc.reverse
+    | _ :: _ => (cur.reverse :: acc).reverse
+  | c :: rest =>
+    if c.toNat == 32 || c.toNat == 9 then
+      match cur with
+      | [] => splitSpacesCharsGo [] acc rest
+      | _ :: _ => splitSpacesCharsGo [] (cur.reverse :: acc) rest
+    else
+      splitSpacesCharsGo (c :: cur) acc rest
+
+private def parseCharsNatGo (acc : Nat) : List Char → Option Nat
+  | [] => some acc
+  | c :: rest =>
+    let d := c.toNat
+    if d >= 48 && d <= 57 then
+      parseCharsNatGo (acc * 10 + (d - 48)) rest
+    else
+      none
+
+private def parseCharsNat : List Char → Option Nat
+  | [] => none
+  | c :: rest => parseCharsNatGo 0 (c :: rest)
+
+private def hasDot : List Char → Bool
+  | [] => false
+  | c :: rest => if c.toNat == 46 then true else hasDot rest
+
+private def natLookup {α : Type} : List (Nat × α) → Nat → Option α
+  | [], _ => none
+  | (k, v) :: rest, key => if k == key then some v else natLookup rest key
+
+private def exprCollectDeps : Expr → List Nat
+  | .sort _ => []
+  | .bvar _ => []
+  | .const n _ => [n]
+  | .app f a => exprCollectDeps f ++ exprCollectDeps a
+  | .lam d b => exprCollectDeps d ++ exprCollectDeps b
+  | .forallE d b => exprCollectDeps d ++ exprCollectDeps b
+  | .letE t v b => exprCollectDeps t ++ exprCollectDeps v ++ exprCollectDeps b
+
+private def pushUniqueNat (xs : List Nat) (x : Nat) : List Nat :=
+  if xs.any (fun y => y == x) then xs else xs ++ [x]
+
+private def dedupNatsGo (acc : List Nat) : List Nat → List Nat
+  | [] => acc
+  | x :: rest => dedupNatsGo (pushUniqueNat acc x) rest
+
+private def parseTwoNats (a b : List Char) : Option (Nat × Nat) :=
+  match parseCharsNat a with
+  | none => none
+  | some x =>
+    match parseCharsNat b with
+    | none => none
+    | some y => some (x, y)
+
+private def parseThreeNats (a b c : List Char) : Option (Nat × Nat × Nat) :=
+  match parseTwoNats a b with
+  | none => none
+  | some (x, y) =>
+    match parseCharsNat c with
+    | none => none
+    | some z => some (x, y, z)
+
+private def lookupTwo {α : Type} (xs : List (Nat × α)) (k1 k2 : Nat) : Option (α × α) :=
+  match natLookup xs k1 with
+  | none => none
+  | some v1 =>
+    match natLookup xs k2 with
+    | none => none
+    | some v2 => some (v1, v2)
+
+private def lookupThree {α : Type} (xs : List (Nat × α)) (k1 k2 k3 : Nat) : Option (α × α × α) :=
+  match lookupTwo xs k1 k2 with
+  | none => none
+  | some (v1, v2) =>
+    match natLookup xs k3 with
+    | none => none
+    | some v3 => some (v1, v2, v3)
+
+private def parseTokens (st : ExportState) (toks : List (List Char)) : Except String ExportState :=
+  match toks with
+  | [] => .ok st
+  | t0 :: r1 =>
+    if tokEq t0 ['#', 'A', 'X'] then
+      match r1 with
+      | tNid :: r2 =>
+        match r2 with
+        | tTy :: r3 =>
+          match r3 with
+          | [] =>
+            match parseTwoNats tNid tTy with
+            | some (nid, tyId) =>
+              match natLookup st.exprs tyId with
+              | none => .error "export: unknown type expr id in #AX"
+              | some tyE =>
+                let deps := dedupNatsGo [] (exprCollectDeps tyE)
+                let d : Decl := { name := nid, levelParams := [], type := tyE, deps := deps, value := none }
+                .ok { st with decls := st.decls ++ [d] }
+            | none => .error "export: invalid integer in #AX"
+          | _ :: _ => .error "export: malformed #AX line"
+        | [] => .error "export: malformed #AX line"
+      | [] => .error "export: malformed #AX line"
+    else if tokEq t0 ['#', 'D', 'E', 'F'] then
+      match r1 with
+      | tNid :: r2 =>
+        match r2 with
+        | tTy :: r3 =>
+          match r3 with
+          | tVal :: r4 =>
+            match r4 with
+            | [] =>
+              match parseThreeNats tNid tTy tVal with
+              | some (nid, tyId, valId) =>
+                match lookupTwo st.exprs tyId valId with
+                | some (tyE, valE) =>
+                  let deps := dedupNatsGo [] (exprCollectDeps tyE ++ exprCollectDeps valE)
+                  let d : Decl := { name := nid, levelParams := [], type := tyE, deps := deps, value := some valE }
+                  .ok { st with decls := st.decls ++ [d] }
+                | none => .error "export: unknown expr id in #DEF"
+              | none => .error "export: invalid integer in #DEF"
+            | _ :: _ => .error "export: malformed #DEF line"
+          | [] => .error "export: malformed #DEF line"
+        | [] => .error "export: malformed #DEF line"
+      | [] => .error "export: malformed #DEF line"
+    else
+      match parseCharsNat t0 with
+      | none =>
+        if hasDot t0 then .ok st else .error "export: expected numeric id or #AX/#DEF"
+      | some objId =>
+        match r1 with
+        | [] => .ok st
+        | tag :: args =>
+          if tokEq tag ['#', 'N', 'S'] then
+            .ok st
+          else if tokEq tag ['#', 'U', 'S'] then
+            match args with
+            | tU :: r2 =>
+              match r2 with
+              | [] =>
+                match parseCharsNat tU with
+                | some u =>
+                  match natLookup st.levels u with
+                  | some l => .ok { st with levels := (objId, .succ l) :: st.levels }
+                  | none => .error "export: unknown level id in #US"
+                | none => .error "export: invalid level id in #US"
+              | _ :: _ => .error "export: malformed #US line"
+            | [] => .error "export: malformed #US line"
+          else if tokEq tag ['#', 'U', 'M'] then
+            match args with
+            | t1 :: r2 =>
+              match r2 with
+              | t2 :: r3 =>
+                match r3 with
+                | [] =>
+                  match parseTwoNats t1 t2 with
+                  | some (u1, u2) =>
+                    match lookupTwo st.levels u1 u2 with
+                    | some (l1, l2) => .ok { st with levels := (objId, .max l1 l2) :: st.levels }
+                    | none => .error "export: unknown level id in #UM"
+                  | none => .error "export: invalid level id in #UM"
+                | _ :: _ => .error "export: malformed #UM line"
+              | [] => .error "export: malformed #UM line"
+            | [] => .error "export: malformed #UM line"
+          else if tokEq tag ['#', 'U', 'I', 'M'] then
+            match args with
+            | t1 :: r2 =>
+              match r2 with
+              | t2 :: r3 =>
+                match r3 with
+                | [] =>
+                  match parseTwoNats t1 t2 with
+                  | some (u1, u2) =>
+                    match lookupTwo st.levels u1 u2 with
+                    | some (l1, l2) => .ok { st with levels := (objId, .imax l1 l2) :: st.levels }
+                    | none => .error "export: unknown level id in #UIM"
+                  | none => .error "export: invalid level id in #UIM"
+                | _ :: _ => .error "export: malformed #UIM line"
+              | [] => .error "export: malformed #UIM line"
+            | [] => .error "export: malformed #UIM line"
+          else if tokEq tag ['#', 'E', 'S'] then
+            match args with
+            | tU :: r2 =>
+              match r2 with
+              | [] =>
+                match parseCharsNat tU with
+                | some u =>
+                  match natLookup st.levels u with
+                  | some l => .ok { st with exprs := (objId, .sort l) :: st.exprs }
+                  | none => .error "export: unknown level id in #ES"
+                | none => .error "export: invalid level id in #ES"
+              | _ :: _ => .error "export: malformed #ES line"
+            | [] => .error "export: malformed #ES line"
+          else if tokEq tag ['#', 'E', 'V'] then
+            match args with
+            | tIdx :: r2 =>
+              match r2 with
+              | [] =>
+                match parseCharsNat tIdx with
+                | some idx => .ok { st with exprs := (objId, .bvar idx) :: st.exprs }
+                | none => .error "export: invalid bvar index in #EV"
+              | _ :: _ => .error "export: malformed #EV line"
+            | [] => .error "export: malformed #EV line"
+          else if tokEq tag ['#', 'E', 'C'] then
+            match args with
+            | tNid :: _ =>
+              match parseCharsNat tNid with
+              | some nid => .ok { st with exprs := (objId, .const nid []) :: st.exprs }
+              | none => .error "export: invalid const id in #EC"
+            | [] => .error "export: malformed #EC line"
+          else if tokEq tag ['#', 'E', 'A'] then
+            match args with
+            | tFn :: r2 =>
+              match r2 with
+              | tArg :: r3 =>
+                match r3 with
+                | [] =>
+                  match parseTwoNats tFn tArg with
+                  | some (fnId, argId) =>
+                    match lookupTwo st.exprs fnId argId with
+                    | some (fnE, argE) => .ok { st with exprs := (objId, .app fnE argE) :: st.exprs }
+                    | none => .error "export: unknown expr id in #EA"
+                  | none => .error "export: invalid expr id in #EA"
+                | _ :: _ => .error "export: malformed #EA line"
+              | [] => .error "export: malformed #EA line"
+            | [] => .error "export: malformed #EA line"
+          else if tokEq tag ['#', 'E', 'L'] then
+            match args with
+            | _bi :: r2 =>
+              match r2 with
+              | _nid :: r3 =>
+                match r3 with
+                | tDom :: r4 =>
+                  match r4 with
+                  | tBody :: r5 =>
+                    match r5 with
+                    | [] =>
+                      match parseTwoNats tDom tBody with
+                      | some (domId, bodyId) =>
+                        match lookupTwo st.exprs domId bodyId with
+                        | some (domE, bodyE) => .ok { st with exprs := (objId, .lam domE bodyE) :: st.exprs }
+                        | none => .error "export: unknown expr id in #EL"
+                      | none => .error "export: invalid expr id in #EL"
+                    | _ :: _ => .error "export: malformed #EL line"
+                  | [] => .error "export: malformed #EL line"
+                | [] => .error "export: malformed #EL line"
+              | [] => .error "export: malformed #EL line"
+            | [] => .error "export: malformed #EL line"
+          else if tokEq tag ['#', 'E', 'P'] then
+            match args with
+            | _bi :: r2 =>
+              match r2 with
+              | _nid :: r3 =>
+                match r3 with
+                | tDom :: r4 =>
+                  match r4 with
+                  | tBody :: r5 =>
+                    match r5 with
+                    | [] =>
+                      match parseTwoNats tDom tBody with
+                      | some (domId, bodyId) =>
+                        match lookupTwo st.exprs domId bodyId with
+                        | some (domE, bodyE) => .ok { st with exprs := (objId, .forallE domE bodyE) :: st.exprs }
+                        | none => .error "export: unknown expr id in #EP"
+                      | none => .error "export: invalid expr id in #EP"
+                    | _ :: _ => .error "export: malformed #EP line"
+                  | [] => .error "export: malformed #EP line"
+                | [] => .error "export: malformed #EP line"
+              | [] => .error "export: malformed #EP line"
+            | [] => .error "export: malformed #EP line"
+          else if tokEq tag ['#', 'E', 'Z'] then
+            match args with
+            | _nid :: r2 =>
+              match r2 with
+              | tTy :: r3 =>
+                match r3 with
+                | tVal :: r4 =>
+                  match r4 with
+                  | tBody :: r5 =>
+                    match r5 with
+                    | [] =>
+                      match parseThreeNats tTy tVal tBody with
+                      | some (tyId, valId, bodyId) =>
+                        match lookupThree st.exprs tyId valId bodyId with
+                        | some (tyE, valE, bodyE) =>
+                          .ok { st with exprs := (objId, .letE tyE valE bodyE) :: st.exprs }
+                        | none => .error "export: unknown expr id in #EZ"
+                      | none => .error "export: invalid expr id in #EZ"
+                    | _ :: _ => .error "export: malformed #EZ line"
+                  | [] => .error "export: malformed #EZ line"
+                | [] => .error "export: malformed #EZ line"
+              | [] => .error "export: malformed #EZ line"
+            | [] => .error "export: malformed #EZ line"
+          else
+            .error "export: unsupported tag"
+
+private def parseLinesGo (st : ExportState) : List (List Char) → Except String ExportState
+  | [] => .ok st
+  | line :: rest =>
+    let toks := splitSpacesCharsGo [] [] line
+    match parseTokens st toks with
+    | .error msg => .error msg
+    | .ok st' => parseLinesGo st' rest
+
+/-- Parse a `lean4export` ASCII character list into `ExportState` (0 axioms). -/
+def parseExportChars (cs : List Char) : Except String ExportState :=
+  let lines := splitLinesCharsGo [] [] cs
+  parseLinesGo {} lines
+
+private def checkDeclsSeq (fuel : Nat) (env : Env) : List Decl → Except String Env
+  | [] => .ok env
+  | d :: rest =>
+    match checkDecl fuel env d with
+    | .error msg => .error msg
+    | .ok env' => checkDeclsSeq fuel env' rest
+
+/-- Parse `lean4export` chars and verify every declaration using the trusted kernel `checkDecl` (0 axioms). -/
+def checkExportChars (fuel : Nat) (cs : List Char) : Except String Env :=
+  match parseExportChars cs with
+  | .error msg => .error msg
+  | .ok st => checkDeclsSeq fuel { decls := [], capacity := st.decls.length + 1 } st.decls
+
+private def levelToNat : Level → Option Nat
+  | .zero => some 0
+  | .succ l =>
+    match levelToNat l with
+    | some n => some (n + 1)
+    | none => none
+  | .max l1 l2 =>
+    match levelToNat l1 with
+    | none => none
+    | some n1 =>
+      match levelToNat l2 with
+      | none => none
+      | some n2 => some (Nat.max n1 n2)
+  | .imax l1 l2 =>
+    match levelToNat l1 with
+    | none => none
+    | some n1 =>
+      match levelToNat l2 with
+      | none => none
+      | some n2 => some (if n2 == 0 then 0 else Nat.max n1 n2)
+  | .param _ => none
+
+/-- Compile a closed/scoped `Expr` into `TEBC` `ArenaInstr`s, returning `(nextId, instrs, rootId)`. -/
+def compileExprToArena (nextId : Nat) : Expr → Option (Nat × List ExprArena.ArenaInstr × Nat)
+  | .sort l =>
+    match levelToNat l with
+    | some u => some (nextId + 1, [.allocNode 0 u 0], nextId)
+    | none => none
+  | .bvar idx => some (nextId + 1, [.allocNode 1 idx 0], nextId)
+  | .const cid _ => some (nextId + 1, [.allocNode 2 cid 0], nextId)
+  | .app fn arg =>
+    match compileExprToArena nextId fn with
+    | none => none
+    | some (id1, ins1, fnId) =>
+      match compileExprToArena id1 arg with
+      | none => none
+      | some (id2, ins2, argId) =>
+        some (id2 + 1, ins1 ++ ins2 ++ [.allocNode 3 fnId argId], id2)
+  | .lam dom body =>
+    match compileExprToArena nextId dom with
+    | none => none
+    | some (id1, ins1, domId) =>
+      match compileExprToArena id1 body with
+      | none => none
+      | some (id2, ins2, bodyId) =>
+        some (id2 + 1, ins1 ++ [.pushCtx domId] ++ ins2 ++ [.popCtx, .allocNode 4 domId bodyId], id2)
+  | .forallE dom body =>
+    match compileExprToArena nextId dom with
+    | none => none
+    | some (id1, ins1, domId) =>
+      match compileExprToArena id1 body with
+      | none => none
+      | some (id2, ins2, bodyId) =>
+        some (id2 + 1, ins1 ++ [.pushCtx domId] ++ ins2 ++ [.popCtx, .allocNode 5 domId bodyId], id2)
+  | .letE ty val body =>
+    match compileExprToArena nextId ty with
+    | none => none
+    | some (id1, ins1, tyId) =>
+      match compileExprToArena id1 val with
+      | none => none
+      | some (id2, ins2, valId) =>
+        match compileExprToArena id2 body with
+        | none => none
+        | some (id3, ins3, bodyId) =>
+          some (id3 + 1, ins1 ++ ins2 ++ [.pushCtx tyId] ++ ins3 ++ [.popCtx, .allocLet tyId valId bodyId], id3)
+
+private def compileDeclsToTeBc (nextId : Nat) (acc : List ExprArena.ArenaInstr) :
+    List Decl → Option (List ExprArena.ArenaInstr)
+  | [] => some (acc ++ [.halt])
+  | d :: rest =>
+    match compileExprToArena nextId d.type with
+    | none => none
+    | some (id1, tyIns, tyId) =>
+      match d.value with
+      | none =>
+        compileDeclsToTeBc id1 (acc ++ tyIns ++ [.commitConst tyId]) rest
+      | some val =>
+        match compileExprToArena id1 val with
+        | none => none
+        | some (id2, valIns, _valId) =>
+          compileDeclsToTeBc id2 (acc ++ tyIns ++ valIns ++ [.commitConst tyId]) rest
+
+/-- Translate a `lean4export` character list into a `TEBC` `ArenaInstr` program (0 axioms). -/
+def compileExportCharsToTeBc (cs : List Char) : Option (List ExprArena.ArenaInstr) :=
+  match parseExportChars cs with
+  | .error _ => none
+  | .ok st => compileDeclsToTeBc 0 [] st.decls
+
+/-- Positive fixture: `idProp : Prop -> Prop := fun (p : Prop) => p`. -/
+def exportValidPropId : String :=
+  "0.1.0\n1 #NS 0 1\n1 #ES 0\n2 #EP 0 1 1 1\n3 #EV 0\n4 #EL 0 1 1 3\n#DEF 1 2 4\n"
+
+end Titanium.Frontend.Export
