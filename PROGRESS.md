@@ -970,3 +970,11 @@
   - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `538ca47f498ded5acf15019fde699c49fddf2f966d1f18679547a70022aad4a5`; `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, `clang -O2 -Werror` passed.
   - `[DIFF-TESTED: Lean 4]` Gate 7c verified `./build/tlean --sha256` against FIPS 180-4 vectors (`""`, `"abc"`, 56-byte vector) and `shasum -a 256` on `Level.lean` and `Lower.lean` (plus Gate 7 & 7b).
 - **Commit scope**: `Task 82: bitwise/div/trunc32 MLIR ops and native FIPS 180-4 SHA-256`.
+
+## 2026-12-16 - Add `VERSION` File (`1.0.0`)
+
+- **What changed**:
+  - Added root `VERSION` file containing `1.0.0`.
+- **Verification**:
+  - Verified `VERSION` contents match `1.0.0` in `README.md`, `CHANGELOG.md`, `SECURITY.md`, and `Lower.lean`.
+- **Commit scope**: `Add VERSION file (1.0.0)`.
