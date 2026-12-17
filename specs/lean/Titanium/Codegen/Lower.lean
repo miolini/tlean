@@ -4,6 +4,7 @@ import Titanium.Codegen.SHA256
 import Titanium.Codegen.KernelLower
 import Titanium.Codegen.ExportLower
 import Titanium.Codegen.SurfaceParseLower
+import Titanium.Codegen.OleanLower
 import Titanium.Codegen.SHA256Lower
 import Titanium.Codegen.SelfHostParseLower
 import Titanium.Codegen.SelfHostEvalLower
@@ -3240,8 +3241,45 @@ def lowerMainCLI : MLIRFunc :=
                                   , .ifI64 (R "a3_run_out") (R "is_run")
                                       [ .ops [ .callI64 (R "run_rc") "tlean_run_lean_file" [R "a3_arg2"] ] ]
                                       (R "run_rc")
-                                      [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
-                                      (R "a3_lean_rc")
+                                      [ .ops
+                                          [ .addrOf (R "p_ol_flag") "str_flag_check_olean"
+                                          , .callExtern (R "cmp_ol") "strcmp" [R "a3_arg1", R "p_ol_flag"] [.ptr, .ptr] .i32
+                                          , .cmpi32 (R "is_ol") .eq (R "cmp_ol") (R "rc0")
+                                          ]
+                                      , .ifI64 (R "a3_ol_out") (R "is_ol")
+                                          [ .ops
+                                              [ .callI64 (R "ol_rc") "tlean_check_olean_file" [R "a3_arg2"]
+                                              , .cmpi64 (R "ol_is0") .eq (R "ol_rc") (R "c0")
+                                              , .cmpi64 (R "ol_is1") .eq (R "ol_rc") (R "c1")
+                                              ]
+                                          , .ifI64 (R "ol_diag") (R "ol_is0")
+                                              [ .ops
+                                                  [ .addrOf (R "p_ol_ok") "str_olean_ok"
+                                                  , .callExtern (R "pol_rc") "puts" [R "p_ol_ok"] [.ptr] .i32
+                                                  ]
+                                              ]
+                                              (R "c0")
+                                              [ .ifI64 (R "ol_err_diag") (R "ol_is1")
+                                                  [ .ops
+                                                      [ .addrOf (R "p_err_ol") "str_err_olean"
+                                                      , .callExtern (R "peol_rc") "puts" [R "p_err_ol"] [.ptr] .i32
+                                                      ]
+                                                  ]
+                                                  (R "c1")
+                                                  [ .ops
+                                                      [ .addrOf (R "p_err_io6") "str_err_io"
+                                                      , .callExtern (R "peio6_rc") "puts" [R "p_err_io6"] [.ptr] .i32
+                                                      ]
+                                                  ]
+                                                  (R "c2")
+                                              ]
+                                              (R "ol_err_diag")
+                                          ]
+                                          (R "ol_diag")
+                                          [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
+                                          (R "a3_lean_rc")
+                                      ]
+                                      (R "a3_ol_out")
                                   ]
                                   (R "a3_run_out")
                               ]
@@ -3276,7 +3314,7 @@ def lowerMainCLI : MLIRFunc :=
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec : String) : MLIRModule :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -3295,6 +3333,7 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/tla/ExportCheckerSafety.tla {sha256Hex tlaExportSpec}"
       , s!"Spec-SHA256: specs/tla/NativeKernelSafety.tla {sha256Hex tlaNativeKernelSpec}"
       , s!"Spec-SHA256: specs/tla/SelfHostSafety.tla {sha256Hex tlaSelfHostSpec}"
+      , s!"Spec-SHA256: specs/tla/OleanLoaderSafety.tla {sha256Hex tlaOleanSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals :=
@@ -3312,6 +3351,7 @@ def buildKernelModule
       , { sym := "str_flag_check_tebc", text := "--check-tebc" }
       , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
       , { sym := "str_flag_check_export", text := "--check-export" }
+      , { sym := "str_flag_check_olean", text := "--check-olean" }
       , { sym := "str_flag_internal_diff", text := "--internal-diff" }
       , { sym := "str_flag_sha256", text := "--sha256" }
       , { sym := "str_flag_audit_project", text := "--audit-project" }
@@ -3342,6 +3382,8 @@ def buildKernelModule
       , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --help | --version | -V | --features" }
       , { sym := "str_err_lean", text := "[tlean] error: lean check rejected" }
       , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
+      , { sym := "str_olean_ok", text := "[tlean] olean check: OK" }
+      , { sym := "str_err_olean", text := "[tlean] error: olean check rejected" }
       , { sym := "str_err_tebc", text := "[tlean] error: tebc kernel check rejected" }
       , { sym := "str_err_tkbc", text := "[tlean] error: tkbc kernel check rejected" }
       , { sym := "str_err_io", text := "[tlean] error: cannot open file" }
@@ -3377,7 +3419,7 @@ def buildKernelModule
       , lowerExportStdinChecker
       , lowerCliCheckLeanArgs
       , lowerMainCLI
-      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs ++ oleanLowerFuncs
   }
 
 end Titanium.Codegen

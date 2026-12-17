@@ -6,9 +6,9 @@ namespace Titanium.Codegen
 def emitKernelMLIR
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec : String) : String :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec : String) : String :=
   printModule (buildKernelModule levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec
     exprArenaSpec surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec)
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec)
 
 end Titanium.Codegen

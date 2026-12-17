@@ -4304,6 +4304,7 @@ def lowerSelfHost : MLIRFunc :=
     , [115,112,101,99,115,47,116,108,97,47,69,120,112,111,114,116,67,104,101,99,107,101,114,83,97,102,101,116,121,46,116,108,97]
     , [115,112,101,99,115,47,116,108,97,47,78,97,116,105,118,101,75,101,114,110,101,108,83,97,102,101,116,121,46,116,108,97]
     , [115,112,101,99,115,47,116,108,97,47,83,101,108,102,72,111,115,116,83,97,102,101,116,121,46,116,108,97]
+    , [115,112,101,99,115,47,116,108,97,47,79,108,101,97,110,76,111,97,100,101,114,83,97,102,101,116,121,46,116,108,97]
     ]
   { name := "tlean_self_host"
     params := [(R "root_dir", .ptr), (R "out_mlir", .ptr)]
@@ -4389,7 +4390,7 @@ def lowerSelfHost : MLIRFunc :=
                        , .callI64 (Reg.tmp 8500) "tlean_sh_eval" [R "heap", R "sbuf", R "ebuf", R "east", R "c0"]
                        ]
                    ] ++
-                   (specPaths.zip (List.range 16)).map (fun (sp, idx) =>
+                   (specPaths.zip (List.range 17)).map (fun (sp, idx) =>
                      .ops
                        ([ .constI64 (Reg.tmp (8000 + idx * 10)) (2048 + idx * 64)
                         , .constI64 (Reg.tmp (8000 + idx * 10 + 1)) sp.length
@@ -4399,11 +4400,11 @@ def lowerSelfHost : MLIRFunc :=
                         , .callI64 (Reg.tmp (8500 + idx + 1)) "tlean_sh_apply" [R "heap", R "sbuf", R "ebuf", Reg.tmp (8500 + idx), Reg.tmp (8000 + idx * 10 + 2)]
                         ])) ++
                    [ .ops
-                       (eLoadField (R "res_o") E_VAL_OFF 3 (Reg.tmp 8516) 1 250 ++
-                        eLoadField (R "res_l") E_VAL_OFF 3 (Reg.tmp 8516) 2 255 ++
+                       (eLoadField (R "res_o") E_VAL_OFF 3 (Reg.tmp 8517) 1 250 ++
+                        eLoadField (R "res_l") E_VAL_OFF 3 (Reg.tmp 8517) 2 255 ++
                         [ .constI64 (R "ev_str") EV_STR
                         ] ++
-                        eLoadField (R "res_k") E_VAL_OFF 3 (Reg.tmp 8516) 0 260 ++
+                        eLoadField (R "res_k") E_VAL_OFF 3 (Reg.tmp 8517) 0 260 ++
                         [ .cmpi64 (R "res_ok") .eq (R "res_k") (R "ev_str") ])
                    , .ifI64 (R "wr_rc") (R "res_ok")
                        [ .ops

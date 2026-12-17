@@ -1085,3 +1085,16 @@
   - `[MODEL-CHECKED: IronTLA]`: All 7 TLA+ specs (`KernelEnvLifecycle` 4864 distinct, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34) + 7 mutants passed.
   - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` parity without `lean`/`lake` in `PATH`, multi-file import acceptance/cycle/missing rejection on both `build/tlean` and `build/tlean_stage2`, and `--audit-project tests/imports/import_main.lean`.
 - **Commit scope**: `Task 89: add multi-file import resolution, -I search paths, and generic --audit-project`.
+
+## 2026-12-17 - Task 90: Native `.olean` v2/v4 Binary Module Reader (`--check-olean` & `.olean` Import Loading)
+
+- **What changed**:
+  - Added constructive `0`-axiom `.olean` binary format specification `specs/lean/Titanium/Frontend/Olean.lean` (`parseOleanHeader`, `derefOleanPtr`, `validateOleanArray`, `validateOleanBytes` for `ver = 1, 2, 4`) and `[PROVED: Lean 4]` soundness theorems in `specs/lean/Titanium/Metatheory/OleanSoundness.lean` (`olean_rejects_empty`, `olean_rejects_bad_magic`, `olean_deref_bounds`, `olean_accepts_minimal_v2`), wired into `specs/lean/Titanium.lean` for `Audit.lean`.
+  - Added `specs/tla/OleanLoaderSafety.{tla,cfg}` and `specs/tla/OleanLoaderSafety_Mutant.tla` (`[MODEL-CHECKED: IronTLA]`: `34` total states, `22` distinct states, depth `7`; mutant caught via `NoOutOfBoundsDeref`), wired into `Spec-SHA256` provenance across `MLIREmitter.lean`, `Lower.lean`, `Main.lean`, and `SelfHostEvalLower.lean`.
+  - Implemented `specs/lean/Titanium/Codegen/OleanLower.lean` (`@tlean_olean_u64`, `@tlean_olean_u32`, `@tlean_olean_deref`, `@tlean_olean_hash_name`, `@tlean_olean_validate_buf`, `@tlean_check_olean_file`, `@tlean_olean_load_into_surf`), wired `--check-olean <file.olean>` into `Lower.lean`, and added `.olean` fallback import loading to `lowerSurfImportMod` in `SurfaceParseLower.lean`.
+  - Added `--check-olean` and `.olean` import tests (covering `Level.olean` v4, corrupted/non-`.olean` rejection, missing file exit `2`, and `Mathlib.olean` / `RiemannZeta.olean` v2) to `tests/run_diff_tests.sh` Gates 7b & 8.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed with 0 axioms on `Frontend.Olean` and `OleanLower`.
+  - `[MODEL-CHECKED: IronTLA]`: All 8 TLA+ specs (including `OleanLoaderSafety`: `22` distinct states > 1) + 8 mutants passed.
+  - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` parity and `--check-olean` on both `build/tlean` and `build/tlean_stage2`.
+- **Commit scope**: `Task 90: add native .olean v2/v4 validator, --check-olean CLI, and .olean import fallback`.

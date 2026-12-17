@@ -448,6 +448,20 @@ run_expect_rc 0 ./build/tlean tests/imports/import_main.lean
 run_expect_rc 0 ./build/tlean -I tests/imports tests/imports/import_main.lean
 run_expect_rc 1 bash -c './build/tlean tests/imports/import_missing.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/imports/import_cycle_a.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean --check-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "\[tlean\] olean check: OK"'
+run_expect_rc 1 bash -c './build/tlean --check-olean tests/positive/kernel_typecheck.lean >/dev/null'
+run_expect_rc 2 bash -c './build/tlean --check-olean tests/positive/nonexistent.olean >/dev/null'
+TMP_OL=$(mktemp -d)
+printf 'import Titanium.Kernel.Level\ndef okOlean : Nat := 42\n' > "$TMP_OL/use_olean.lean"
+run_expect_rc 0 ./build/tlean -I specs/lean/.lake/build/lib/lean "$TMP_OL/use_olean.lean"
+cp specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean "$TMP_OL/bad.olean"
+python3 -c "import sys; b=bytearray(open(sys.argv[1],'rb').read()); b[0]=66; open(sys.argv[1],'wb').write(b)" "$TMP_OL/bad.olean"
+run_expect_rc 1 bash -c "./build/tlean --check-olean \"$TMP_OL/bad.olean\" >/dev/null"
+rm -rf "$TMP_OL"
+if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean ]; then
+  run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "\[tlean\] olean check: OK"'
+  run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "\[tlean\] olean check: OK"'
+fi
 run_expect_rc 1 bash -c './build/tlean --stdin < tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 2 bash -c './build/tlean tests/positive/nonexistent.lean >/dev/null'
 echo "[OK] Native ./build/tlean matched Lean 4 on 4 positive + 5 negative .lean files, --stdin, and drop-in flags (-V, --short-version, --features, -q, -D)."
@@ -559,6 +573,11 @@ run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/ill_typed_app.lean 
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_tactic_and_if.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_missing.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_cycle_a.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean_stage2 --check-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "\[tlean\] olean check: OK"'
+run_expect_rc 1 bash -c './build/tlean_stage2 --check-olean tests/positive/kernel_typecheck.lean >/dev/null'
+if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean ]; then
+  run_expect_rc 0 bash -c './build/tlean_stage2 --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "\[tlean\] olean check: OK"'
+fi
 echo "[OK] Stage 1 == Stage 2 == Stage 3 bit-for-bit parity (no lean/lake in PATH), anti-quine mutation check, and Stage 2 execution tests passed."
 
 echo "=== ALL SDD GATES PASSED ==="

@@ -2327,11 +2327,115 @@ def lowerSurfImportMod : MLIRFunc :=
               , .ops
                   [ .cmpi64 (R "not_fnd") .eq (.proj "si" 1) (R "c0") ]
               , .ifI64 (R "r_fnd") (R "not_fnd")
-                  [ .ops
-                      ([ .callVoidExtern "free" [R "pbuf"] [.ptr] ] ++
-                       stStoreSP S_ERR (R "c1") 130)
+                  [ .whileStmts "si_ol" [R "c0", R "c0"]
+                      [R "oi", R "ofnd"]
+                      [ .cmpi64 (R "oilt") .ult (R "oi") (R "ninc")
+                      , .cmpi64 (R "onf0") .eq (R "ofnd") (R "c0")
+                      , .andi1 (R "osgo") (R "oilt") (R "onf0")
+                      ]
+                      (R "osgo")
+                      [R "boi", R "bofnd"]
+                      [ .ops
+                          (stLoadSPArr (R "oioff") OFF_S_INC_OFF (R "boi") 310 ++
+                           stLoadSPArr (R "oilen") OFF_S_INC_LEN (R "boi") 320)
+                      , .whileI64 "ocdir" [R "c0"]
+                          [R "oj"]
+                          [ .cmpi64 (R "ojlt") .ult (R "oj") (R "oilen") ]
+                          (R "ojlt")
+                          [R "boj"]
+                          ([ .addi64 (R "osidx") (R "oioff") (R "boj") ] ++
+                           stLoadSPArr (R "och") OFF_S_INC_BUF (R "osidx") 330 ++
+                           [ .trunci64to8 (R "och8") (R "och")
+                           , .gepI8 (R "owp") (R "pbuf") (R "boj")
+                           , .storeI8Ptr (R "och8") (R "owp")
+                           , .addi64 (R "boj1") (R "boj") (R "c1")
+                           ])
+                          [R "boj1"]
+                      , .ops
+                          [ .trunci64to8 (R "osl8") (R "c47")
+                          , .gepI8 (R "oslp") (R "pbuf") (R "oilen")
+                          , .storeI8Ptr (R "osl8") (R "oslp")
+                          , .addi64 (R "omoff") (R "oilen") (R "c1")
+                          ]
+                      , .whileI64 "ocmod" [R "c0"]
+                          [R "ok"]
+                          [ .cmpi64 (R "oklt") .ult (R "ok") (R "slen") ]
+                          (R "oklt")
+                          [R "bok"]
+                          ([ .addi64 (R "omidx") (R "soff") (R "bok") ] ++
+                           stLoadSPArr (R "omch") OFF_S_STR_BUF (R "omidx") 340 ++
+                           [ .cmpi64 (R "ois_dt") .eq (R "omch") (R "c46")
+                           , .selectI64 (R "omch2") (R "ois_dt") (R "c47") (R "omch")
+                           , .trunci64to8 (R "omch8") (R "omch2")
+                           , .addi64 (R "odstk") (R "omoff") (R "bok")
+                           , .gepI8 (R "omwp") (R "pbuf") (R "odstk")
+                           , .storeI8Ptr (R "omch8") (R "omwp")
+                           , .addi64 (R "bok1") (R "bok") (R "c1")
+                           ])
+                          [R "bok1"]
+                      , .ops
+                          [ .addi64 (R "oeoff") (R "omoff") (R "slen")
+                          , .constI64 (R "oc3") 3
+                          , .constI64 (R "oc4") 4
+                          , .constI64 (R "oc5") 5
+                          , .constI64 (R "oc6") 6
+                          , .constI64 (R "c111") 111
+                          , .trunci64to8 (R "ob46") (R "c46")
+                          , .trunci64to8 (R "ob111") (R "c111")
+                          , .trunci64to8 (R "ob108") (R "c108")
+                          , .trunci64to8 (R "ob101") (R "c101")
+                          , .trunci64to8 (R "ob97") (R "c97")
+                          , .trunci64to8 (R "ob110") (R "c110")
+                          , .trunci64to8 (R "ob0") (R "c0")
+                          , .gepI8 (R "oep0") (R "pbuf") (R "oeoff")
+                          , .storeI8Ptr (R "ob46") (R "oep0")
+                          , .addi64 (R "oeo1") (R "oeoff") (R "c1")
+                          , .gepI8 (R "oep1") (R "pbuf") (R "oeo1")
+                          , .storeI8Ptr (R "ob111") (R "oep1")
+                          , .addi64 (R "oeo2") (R "oeoff") (R "c2")
+                          , .gepI8 (R "oep2") (R "pbuf") (R "oeo2")
+                          , .storeI8Ptr (R "ob108") (R "oep2")
+                          , .addi64 (R "oeo3") (R "oeoff") (R "oc3")
+                          , .gepI8 (R "oep3") (R "pbuf") (R "oeo3")
+                          , .storeI8Ptr (R "ob101") (R "oep3")
+                          , .addi64 (R "oeo4") (R "oeoff") (R "oc4")
+                          , .gepI8 (R "oep4") (R "pbuf") (R "oeo4")
+                          , .storeI8Ptr (R "ob97") (R "oep4")
+                          , .addi64 (R "oeo5") (R "oeoff") (R "oc5")
+                          , .gepI8 (R "oep5") (R "pbuf") (R "oeo5")
+                          , .storeI8Ptr (R "ob110") (R "oep5")
+                          , .addi64 (R "oeo6") (R "oeoff") (R "oc6")
+                          , .gepI8 (R "oep6") (R "pbuf") (R "oeo6")
+                          , .storeI8Ptr (R "ob0") (R "oep6")
+                          , .callExtern (R "ofp") "fopen" [R "pbuf", R "p_rb"] [.ptr, .ptr] .ptr
+                          , .ptrEq (R "ofp_null") (R "ofp") (R "np")
+                          ]
+                      , .ifI64 (R "ogot") (R "ofp_null")
+                          [] (R "c0") [ .ops [ .callExtern (R "ocl0") "fclose" [R "ofp"] [.ptr] .i32 ] ] (R "c1")
+                      , .ops [ .addi64 (R "boi1") (R "boi") (R "c1") ]
+                      ]
+                      [R "boi1", R "ogot"]
+                  , .ops [ .cmpi64 (R "has_ol") .eq (.proj "si_ol" 1) (R "c1") ]
+                  , .ifI64 (R "r_ol") (R "has_ol")
+                      [ .ops
+                          [ .callI64 (R "ol_ok") "tlean_olean_load_into_surf" [R "st", R "pbuf"]
+                          , .callVoidExtern "free" [R "pbuf"] [.ptr]
+                          , .cmpi64 (R "ol_1") .eq (R "ol_ok") (R "c1")
+                          ]
+                      , .ifI64 (R "r_ol2") (R "ol_1")
+                          [ .ops (stStoreSPArr OFF_S_IMP_STATE (R "icnt") (R "c2") 350) ]
+                          (R "c1")
+                          [ .ops (stStoreSP S_ERR (R "c1") 360) ]
+                          (R "c0")
+                      ]
+                      (R "r_ol2")
+                      [ .ops
+                          ([ .callVoidExtern "free" [R "pbuf"] [.ptr] ] ++
+                           stStoreSP S_ERR (R "c1") 130)
+                      ]
+                      (R "c0")
                   ]
-                  (R "c0")
+                  (R "r_ol")
                   [ .ops
                       [ .callExtern (R "fp_open") "fopen" [R "pbuf", R "p_rb"] [.ptr, .ptr] .ptr
                       , .callVoidExtern "free" [R "pbuf"] [.ptr]
