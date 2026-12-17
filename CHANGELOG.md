@@ -3,6 +3,23 @@
 All notable changes to TitaniumLEAN (**TLEAN**) are documented in this file.
 For detailed per-task verification logs, see [`PROGRESS.md`](PROGRESS.md).
 
+## [4.0.0] - 2026-12-17
+
+### Added & Verified
+- **Riemann Proof Syntax Parity & Parser Progress Guards (Task 96)**:
+  - Model-checked `ParserNoNonAdvancingLoop` in `ElaboratorSafety.tla` (`5,241` distinct / `19,544` generated states, depth `17` + mutant caught).
+  - Added bare `∀` binders, `¬∃`/`¬∀` prefix chaining, unary `-`, `show ... from ...`, dotted field/method projection (`e.field`, `e.method`), `open scoped`, `variable (...)`, and `noncomputable section` (`riemann_syntax_parity.lean`, `bad_riemann_syntax.lean`).
+- **True `.olean` v2/v4 Compacted-Region Deserializer & Transitive Imports (Task 97)**:
+  - Model-checked `OleanLoaderSafety.tla` (`514` distinct / `33,924` generated states, depth `15` + mutant caught) and proved `olean_inspect_minimal_v2` / `olean_inspect_rejects_bad_magic` / `olean_inspect_axiom_const` in `OleanSoundness.lean`.
+  - Implemented full v2/v4 compacted-region deserialization (`Name`, `Level`, `Expr`, `ConstantInfo`, recursor rules), transitive `ModuleData.imports` resolution, `O(1)` symbol hash table (`OFF_S_SYM_HT`), DAG memoization (`OFF_S_OL_MEMO_*`), `--inspect-olean`, and `--verify-olean-kernel`.
+- **Mathlib-Grade Tactic Engine (Task 98)**:
+  - Added `SCID 44..55` (`Exists.elim`, `Classical.{em,byContradiction}`, `congr`, `Eq.trans`, `Nat.{le_refl,le_trans,lt_irrefl,add_comm,add_assoc,add_zero,zero_add}`) and constructive `asNot?` (`0` axioms).
+  - Added `obtain`, `rcases`, `unfold`, `show`, `rw/simp at h`, `by_cases`, `by_contra`, `push_neg`, `subst`, `congr`, `specialize`, `clear`, `exfalso`, `norm_num`, `omega`, `linarith`, and `ring`, plus Pi/MVar type stopping in `@tlean_surf_parse_app` (`mathlib_tactics_suite.lean`, `bad_mathlib_tactics.lean`).
+- **Exact-Size `.olean` I/O & `data/riemann_proof` Verification (Task 99)**:
+  - Replaced `calloc(33554432, 1)` with exact-size `fseek`/`ftell`/`malloc` via `@tlean_olean_file_size`, enabling fast live `import Mathlib.Init` (`0.523s`) and `--verify-olean-kernel` on `RiemannZeta.olean`, `DirichletContinuation.olean`, `DirichletCharacter/Basic.olean`, and `Complex/Basic.olean`, plus `riemann_proof_kernel_check.lean` and `bad_riemann_proof.lean`.
+- **`v4.0.0` Release Polish & Clean-Room Self-Hosting (Task 100)**:
+  - Bumped `tlean` version to `4.0.0`, codified Lesson 20 in `docs/LESSONS_LEARNED.md`, and verified clean-room `make clean && make verify` (Gates 0-8, `Stage 1 == Stage 2 == Stage 3`) and `DESTDIR` `make install`.
+
 ## [3.0.0] - 2026-12-17
 
 ### Added & Verified

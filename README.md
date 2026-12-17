@@ -21,6 +21,8 @@ Basic commands:
 ./build/tlean --self-host . generated/stage2/tlean_kernel.mlir  # emit MLIR without official Lean
 ./build/tlean --check-export file.export               # check a lean4export file
 ./build/tlean --check-olean file.olean                 # validate a Lean 4 .olean artifact
+./build/tlean --inspect-olean file.olean               # inspect .olean header, imports, and constants
+./build/tlean --verify-olean-kernel file.olean         # verify .olean constants in the kernel
 ./build/tlean --audit-project specs/lean               # check project specs against repo rules
 ./build/tlean --self-test                              # run built-in checks
 ./build/tlean --help
@@ -38,8 +40,8 @@ Exit codes: `0` means ok, `1` means the check failed, `2` means bad flags or a m
 ## What works today
 
 - Core Lean 4 kernel checking (universes, expressions, reduction, inductives, quotients, parametric projections, general `#REC` iota reduction, and closed-expr DAG type memoization across 2M expr / 256K const arenas)
-- Checking `lean4export` files (`--check-export`) and `.olean` v2/v4 artifacts (`--check-olean`), including live output from Official Lean 4 and Mathlib/Batteries slices
-- Direct `.lean` file checking and `#eval` execution (`--run`), including `import` resolution (`-I`, `.olean` fallback), UTF-8 Unicode math syntax (`∀`, `∃`, `→`, `↔`, `¬`, `∧`, `∨`, `≠`, `≤`, `≥`, `×`, `⟨a, b⟩`, `.1`/`.2`), implicit `{x}`/`[Inst]` arguments with unification and `class`/`instance` resolution, `namespace`/`section`/`open`/`private`/`protected`, `Bool` + `if ... then ... else ...`, and `by` tactics (`rfl`, `exact`, `assumption`, `intro`, `apply`, `have`, `let`, `constructor`, `left`/`right`, `use`/`exists`, `refine`, `trivial`, `contradiction`, `cases`, `rw`/`←`, `simp`, `ext`)
+- Checking `lean4export` files (`--check-export`) and `.olean` v2/v4 compacted-region artifacts (`--check-olean`, `--inspect-olean`, `--verify-olean-kernel`), including exact-size `malloc` I/O, transitive `ModuleData.imports`, `O(1)` symbol hash table + DAG memoization, and live Mathlib/Batteries `.olean` slices (`RiemannZeta.olean`, `DirichletContinuation.olean`, `DirichletCharacter/Basic.olean`, `Complex/Basic.olean`, `Mathlib.olean`, `Mathlib.Init`)
+- Direct `.lean` file checking and `#eval` execution (`--run`), including `import` resolution (`-I`, `.olean` fallback), UTF-8 Unicode math syntax (`∀`, `∃`, `→`, `↔`, `¬`, `∧`, `∨`, `≠`, `≤`, `≥`, `×`, `⟨a, b⟩`, `.1`/`.2`), bare `∀` binders, `¬∃`/`¬∀` prefix chaining, unary `-`, `show ... from ...`, dotted field/method projection, `open scoped`, `variable (...)`, `noncomputable section`, implicit `{x}`/`[Inst]` arguments with unification and `class`/`instance` resolution, `namespace`/`section`/`open`/`private`/`protected`, `Bool` + `if ... then ... else ...`, and Mathlib-grade `by` tactics (`rfl`, `exact`, `assumption`, `intro`, `apply`, `have`, `let`, `constructor`, `left`/`right`, `use`/`exists`, `refine`, `trivial`, `contradiction`, `cases`, `rw`/`←`, `simp`, `ext`, `obtain`, `rcases`, `unfold`, `show`, `rw/simp at h`, `by_cases`, `by_contra`, `push_neg`, `subst`, `congr`, `specialize`, `clear`, `exfalso`, `norm_num`, `omega`, `linarith`, `ring`)
 - Full Stage-2 / Stage-3 self-hosting (`--self-host`, `make stage2`, bit-for-bit `Stage 1 == Stage 2 == Stage 3` MLIR parity with `lean` and `lake` stripped from `PATH`)
 - Built-in project auditor (`--audit-project`) and FIPS 180-4 SHA-256 (`--sha256`)
 
