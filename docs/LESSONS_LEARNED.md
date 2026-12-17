@@ -101,3 +101,9 @@
       - Enforced constructive `List Nat` encodings and exhaustive nested `match`es (`Literal.eqb`) checked automatically by `Audit.lean` (`315` Kernel, `20` Frontend at `0` axioms).
       - Added `FwdConst` (`e_tt = 10`) tracking in `Lower.lean` for `#EC`/`#EP`/`#AX`/`#DEF`/`#IND` (proved in `CodegenExportSoundness.lean`) so `#IND` forward references resolve while unresolved `#AX`/`#DEF` constants remain rejected.
       - Added `tlean-emit --check-export-spec` in `Main.lean` and wired triple-oracle parity (`Official Lean 4` vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export`) into `tests/run_diff_tests.sh` Gate 7 alongside `35/35` `.export` parity checks.
+
+
+## Lesson 17 (Task 80, v1.0.0): Stack-Indexed Locals & Expected-Type Threading in Lowered Surface Elaboration
+- **Symptom**: During native `./build/tlean` bring-up on `.lean` files, nested `fun` binders clobbered outer declaration binder types stored in a flat `OFF_S_BIND_TY[0..63]` array, multi-identifier binders `(h1 h2 : P)` lacked De Bruijn lifting for `h2`, standalone `rfl` lost its expected type when `parse_app` passed `0`, and `r_qlift` applied `β` (`fn2_b`) instead of `f` (`fna_b`).
+- **Root Cause**: Flat scratch arrays (`OFF_S_BIND_TY`) are unsafe across recursive `parse_expr` calls, and missing `mlir-opt` / native smoke tests on multi-binder `.lean` expressions allowed SSA-level and binder-depth bugs to hide behind `.export`-only tests.
+- **Mechanized Prevention**: Replaced all 8 `OFF_S_BIND_TY` binder-wrapping loads in `SurfaceParseLower.lean` with stack-indexed `OFF_S_LOC_TY[saved_nloc + i]`, lifted multi-ident binder types by `bpi - bnb`, threaded expected types into `parse_app`/`fun`, fixed `r_qlift` to apply `fna_b`, and added `Main.lean` + Gate 7b (`tests/run_diff_tests.sh`) native `./build/tlean` parity checks over all 7 `.lean` files and drop-in flags.

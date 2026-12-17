@@ -22,10 +22,15 @@ make verify
 ### CLI Usage (`build/tlean`)
 
 ```bash
+./build/tlean <file.lean>                  # Type-check a .lean source file directly (exit 0/1/2)
+./build/tlean --stdin                     # Type-check .lean source from stdin
+./build/tlean -q -DwarningAsError=true <file.lean> # Drop-in Lean 4 CLI flags (-q/--quiet/--stats/-D...)
 ./build/tlean --help                      # Show usage and exit codes
-./build/tlean --version                   # Print version (0.3.0)
+./build/tlean --version                   # Print version (1.0.0)
+./build/tlean -V                          # Print short version (1.0.0)
+./build/tlean --features                  # Print compiled feature flags
 ./build/tlean --self-test                 # Run built-in kernel self-tests
-./build/tlean --check-export <file|->     # Check lean4export stream (4,096 ID slots, #QUOT, #UP, #AX/#DEF/#EC, #IND, #EJ, #EN)
+./build/tlean --check-export <file|->     # Check lean4export stream (unbounded heap-backed arena)
 ./build/tlean --check-tebc <file|->       # Check TEBC ExprArena bytecode
 ./build/tlean --check-tkbc <file|->       # Check TKBC kernel bytecode
 ```
@@ -34,28 +39,29 @@ Exit codes: `0` = valid/accepted, `1` = kernel check failed/rejected (with `[tle
 
 ---
 
-## Verified Status (`v0.3.0`)
+## Verified Status (`v1.0.0`)
 
 | Assurance Layer | Verified Result |
 | :--- | :--- |
-| `[PROVED: Lean 4]` | `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `315` Kernel (`0` axioms), `20` Frontend (`0` axioms), `184` Metatheory, `121` Codegen lowering (`0` axioms), `56` Codegen stdlib-boundary (allowlist only, `0` unsafe). |
-| `[MODEL-CHECKED: IronTLA]` | `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4,864` distinct, `ParallelTypeChecker`: `33`, `InductiveKernelSafety`: `60`, `ExprArenaSafety`: `22,522`, `ExportCheckerSafety`: `668` distinct / `1,834` generated / depth `7`) + `5` negative mutants caught. |
-| `[VERIFIED-IR: LLVM 23]` | Deterministic `generated/tlean_kernel.mlir` with `13/13` `Spec-SHA256` provenance headers, verified by `mlir-opt --verify-diagnostics`, `mlir-translate`, `opt -passes=verify`, and `clang -O2 -Werror`. |
-| `[DIFF-TESTED: Lean 4]` | `35/35` `.export` spec-vs-native parity checks, `15` positive + `23` adversarial negative `.export` fixtures, triple-oracle live Official Lean 4 `v4.37.0-rc2` parity (`Official Lean 4` vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export` over file & stdin: `0` accept, `1` tampered `#DEF` reject), `18/18` `.tebc`, `6/6` `.tkbc`, and `4` positive + `4` negative `.lean` tests. |
+| `[PROVED: Lean 4]` | `lake build` (`87` jobs, `0` warnings); `Audit.lean` verified `315` Kernel (`0` axioms), `306` Frontend (`0` axioms), `204` Metatheory, `310` Codegen lowering (`0` axioms), `70` Codegen stdlib-boundary (allowlist only, `0` unsafe). |
+| `[MODEL-CHECKED: IronTLA]` | `IronTLA 0.18.0` passed all 6 specs (`KernelEnvLifecycle`: `4,864` distinct, `30,017` total, depth `17`; `ParallelTypeChecker`: `33` distinct, `74` total, depth `10`; `InductiveKernelSafety`: `60` distinct, `131` total, depth `10`; `ExprArenaSafety`: `22,522` distinct, `41,847` total, depth `10`; `ExportCheckerSafety`: `668` distinct, `1,834` total, depth `7`; `NativeKernelSafety`: `3,888` distinct, `15,445` total, depth `12`) + `6` negative mutants caught. |
+| `[VERIFIED-IR: LLVM 23]` | Deterministic `generated/tlean_kernel.mlir` with `15/15` `Spec-SHA256` provenance headers, verified by `mlir-opt --verify-diagnostics`, `mlir-translate`, `opt -passes=verify`, and `clang -O2 -Werror`. |
+| `[DIFF-TESTED: Lean 4]` | `41/41` `.export` spec-vs-native parity checks, `19` positive + `25` adversarial negative `.export` fixtures, triple-oracle live Official Lean 4 `v4.37.0-rc2` parity (`Official Lean 4` vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export` over file & stdin: `0` accept, `1` tampered `#DEF` reject), `18/18` `.tebc`, `6/6` `.tkbc`, and `7/7` native `./build/tlean` `.lean` differential tests (`3` positive + `4` negative, `--stdin`, `-V`, `--short-version`, `--features`, `-q`, `-D`). |
 
 ---
 
-## Feature Parity Matrix (`v0.3.0`)
+## Feature Parity Matrix (`v1.0.0`)
 
-| Kernel / Export Feature | Official Lean 4 (`v4.37.0-rc2`) | `Kernel/` Spec | `Frontend/Export.lean` | Native `build/tlean --check-export` |
-| :--- | :--- | :--- | :--- | :--- |
-| All 9 `Expr` constructors (`.bvar`, `.fvar`, `.mvar`, `.sort`, `.const`, `.app`, `.lam`, `.forallE`, `.letE`, `.lit`, `.proj`) | Supported | Supported (constructive, `0` axioms) | `#EV`/`#ES`/`#EC`/`#EA`/`#EL`/`#EP`/`#EZ`/`#EJ`/`#EN` | Supported (`4,096` slots, `#EV 0..1`) |
-| Universe levels (`.zero`, `.succ`, `.max`, `.imax`, `.param`) & `#UP` | Supported | Supported (`Level.eval`, `Level.normalize`) | `#US`/`#UM`/`#UIM`/`#UP` | Supported (`#US`/`#UM`/`#UIM`/`#UP`) |
-| Universe-polymorphic `#AX`/`#DEF`/`#EC` (arity & instantiation) | Supported | Supported (`substLevels`, `levelParamsIn`) | Supported (arbitrary arity) | Supported (`0`/`1` universe param + arity check) |
-| Delta type aliases & WHNF (`beta`/`delta`/`zeta`/`iota`/`quot`/`.proj`/`.lit`) | Supported | Supported (`whnf`, `ReduceSoundness`) | Supported (`TypeCheck.checkDecl`) | Supported (1-step delta alias unfolding) |
-| Inductives (`#IND`), strict positivity, & `StructInfo` | Supported | Supported (`Inductive.lean`, `Env.lean`) | Supported (arbitrary ctors & params) | Supported (`0` params, `0..2` ctors, forward `#EC`, negativity guard) |
-| Primitive projections (`#EJ`), `Prop`-struct guard, & structure eta | Supported | Supported (`TypeCheck.lean`, `ReduceSoundness`) | Supported (`StructInfo`, `Prop` guard) | Supported (bounds + `Prop`-struct guard) |
-| `Nat` literals (`#EN`) & `#QUOT` | Supported | Supported (`Literal.natVal`/`strVal`, `Quot`) | Supported (`Nat` `#NS` detection, `#QUOT`) | Supported (`Nat` `#NS` detection, `#QUOT`) |
+| Kernel / Frontend Feature | Official Lean 4 (`v4.37.0-rc2`) | `Kernel/` + `Frontend/` Specs | Native `build/tlean` |
+| :--- | :--- | :--- | :--- |
+| All 9 `Expr` constructors (`.bvar`, `.fvar`, `.mvar`, `.sort`, `.const`, `.app`, `.lam`, `.forallE`, `.letE`, `.lit`, `.proj`) | Supported | Supported (`0` axioms) | Supported (heap-backed `KernelLower` arena) |
+| Universe levels (`.zero`, `.succ`, `.max`, `.imax`, `.param`) & `#UP` | Supported | Supported (`Level.eval`, `Level.normalize`) | Supported (`#US`/`#UM`/`#UIM`/`#UP` + surface level parser) |
+| Universe-polymorphic `#AX`/`#DEF`/`#EC` (arbitrary arity & instantiation) | Supported | Supported (`substLevels`, `levelParamsIn`) | Supported (arbitrary arity + multi-param substitution) |
+| Full WHNF & definitional equality (`beta`/`delta`/`zeta`/`iota`/`quot`/`.proj`/`Nat`-lit, proof irrelevance, struct eta) | Supported | Supported (`whnf`, `isDefEqCtx`, `ReduceSoundness`) | Supported (`@tlean_k_whnf`, `@tlean_k_is_def_eq`) |
+| Inductives (`#IND`), strict positivity (incl. nested `.app`), & `StructInfo` | Supported | Supported (`Inductive.lean`, `Env.lean`) | Supported (arbitrary params/ctors, positivity, recursor/iota) |
+| Primitive projections (`#EJ`), `Prop`-struct guard, `Nat` literals (`#EN`), & `#QUOT` | Supported | Supported (`TypeCheck.lean`, `Quot`) | Supported (`#EJ`, `#EN`, `#QUOT`, `Quot.lift`/`Quot.mk`) |
+| `.lean` surface syntax (`universe`, `axiom`, `def`, `theorem`, `inductive`, `structure`, binders, `fun`, `let`, `∀`, `→`, `=`, `rfl`, `∨`/`∧`/`×`, `Quot`, `+`) | Supported | Supported (`Frontend/Surface.lean`, `306` decls, `0` axioms) | Supported (`SurfaceLower` + `SurfaceParseLower`, `tlean <file.lean>` & `--stdin`) |
+| Drop-in CLI flags (`-v`/`--version`, `-V`/`--short-version`, `--features`, `-h`/`--help`, `--stdin`, `-q`/`--quiet`, `--stats`, `-D...`) | Supported | Supported (`Lower.lean`) | Supported (`build/tlean`) |
 
 ---
 
@@ -109,12 +115,12 @@ flowchart LR
 
 ---
 
-## Current Scope (`v0.3.0`) vs. Roadmap
+## Current Scope (`v1.0.0`) vs. Roadmap
 
-### Current Scope (`v0.3.0`)
+### Current Scope (`v1.0.0`)
 - **Full 9-Constructor Kernel Spec (`specs/lean/Titanium/Kernel/`)**: Constructive `0`-axiom formalization of all 9 Lean 4 `Expr` constructors (including `.lit` and `.proj`), `StructInfo`, projection reduction, `Nat` literal unfolding, `Prop`-structure projection guard, and structure eta.
-- **Stage 1 Native Kernel Checker (`build/tlean`)**: Operational native binary generated purely from Lean 4 + TLA+ specs via typed MLIR and LLVM 23. Supports `--check-export <file|->` (`4,096` ID slots, `#QUOT`, `#UP`, universe-polymorphic `#AX`/`#DEF`/`#EC`, 1-step delta aliases, `#IND` with strict positivity and forward `#EC`, `#EJ` with bounds and `Prop`-struct guard, `#EN` `Nat` literals, `#EV 0..1`, curried 2-binder lambdas, and polymorphic dependent identity `(A : Sort u) -> A -> A`), `--check-tebc <file|->`, `--check-tkbc <file|->`, `--self-test`, `--version`/`-v`, `--help`/`-h`, explicit diagnostics (`[tlean] error: ...`), and strict exit-`2` validation on bare `tlean`, invalid flags, directories, or missing files.
-- **Not Yet Implemented (Future Roadmap)**: Full `.lean` surface parser, elaborator, tactic engine, `.olean` module loading, arbitrary-parameter `#IND` / arbitrary-depth reduction in the native MLIR checker, and Stage 2 bit-for-bit self-hosting.
+- **Stage 1 Native Lean 4 Drop-In & Kernel Checker (`build/tlean`)**: Operational native binary generated purely from Lean 4 + TLA+ specs via typed MLIR and LLVM 23. Supports direct `.lean` source checking (`tlean <file.lean>`, `--stdin`, `-q`/`--quiet`, `--stats`, `-D...`, `-V`/`--short-version`, `--features`, `-v`/`--version`, `-h`/`--help`), full heap-backed `--check-export <file|->` (`#QUOT`, `#UP`, arbitrary-arity polymorphic `#AX`/`#DEF`/`#EC`, full WHNF/defeq/struct-eta/proof-irrel, arbitrary-param/ctor `#IND` with strict positivity and iota recursion, `#EJ`, `#EN`), `--check-tebc <file|->`, `--check-tkbc <file|->`, `--self-test`, and strict exit-`2` validation on bare `tlean`, invalid flags, directories, or missing files.
+- **Not Yet Implemented (Future Roadmap)**: Full Lean 4 tactic/metaprogramming engine, `.olean` module loading, and Stage 2 bit-for-bit self-hosting.
 
 ### Phased Roadmap
 

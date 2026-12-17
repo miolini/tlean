@@ -943,3 +943,15 @@
   - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `88d3a6c4a577ce1066c65ee3df1903140c16c47dccd44ae5b1ae2679b0e7a2e1`; `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, `clang -O2 -Werror` passed.
   - `[DIFF-TESTED: Lean 4]` `Main.lean` verified 41 `.export` + 7 `.lean` parity checks; Gate 7 & 7b verified `./build/tlean` directly on all 3 positive and 4 negative `.lean` files, `--stdin`, `-V`, `--short-version`, `--features`, `-q`, `-DwarningAsError=true`, missing file (`2`), and `--check-export` (19 valid + 25 negative + live triple-oracle).
 - **Commit scope**: `Task 80: native .lean surface compiler and v1.0.0 drop-in CLI parity`.
+
+## 2026-12-16 - Task 81: `v1.0.0` Documentation Sync, Lesson 17, Clean-Room Verification & Staged Install
+
+- **What changed**:
+  - Updated `README.md`, `CHANGELOG.md` (`[1.0.0]`), `SECURITY.md`, `docs/TRACEABILITY.md`, and `docs/TRUST_MODEL.md` to reflect `v1.0.0` (native `.lean` surface compiler, full heap-backed `.export` checker, drop-in Lean 4 CLI flags, `6/6` IronTLA models, `15/15` `Spec-SHA256` provenance headers, and updated `Audit.lean` counts).
+  - Appended Lesson 17 (stack-indexed `OFF_S_LOC_TY`, multi-identifier binder lifting, expected-type threading, and `r_qlift` `fna_b` fix) to `docs/LESSONS_LEARNED.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]` Clean-room `make clean && make verify`: `lake build` (`87` jobs, `0` warnings) + `Audit.lean`: `315 Kernel (0 axioms), 306 Frontend (0 axioms), 204 Metatheory, 310 Codegen lowering (0 axioms), 70 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]` `IronTLA 0.18.0`: `KernelEnvLifecycle` (`4864` distinct, `30017` total, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` total, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` total, depth `10`), `ExprArenaSafety` (`22522` distinct, `41847` total, depth `10`), `ExportCheckerSafety` (`668` distinct, `1834` total, depth `7`), `NativeKernelSafety` (`3888` distinct, `15445` total, depth `12`), all 6 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `88d3a6c4a577ce1066c65ee3df1903140c16c47dccd44ae5b1ae2679b0e7a2e1`; `mlir-opt --verify-diagnostics`, `mlir-translate`, `opt -passes=verify`, `clang -O2 -Werror` passed; `git ls-files '*.ll' '*.mlir'` empty.
+  - `[DIFF-TESTED: Lean 4]` `41/41` `.export` + `7/7` `.lean` parity checks, Gate 7 + Gate 7b passed, and staged `DESTDIR=/tmp/tlean-stage make install` smoke test passed (`-v`, `-V`, `--features`, positive `.lean`, negative `.lean`, `--check-export`).
+- **Commit scope**: `Task 81: v1.0.0 release documentation, Lesson 17, and clean-room verification`.

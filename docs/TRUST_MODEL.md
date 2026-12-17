@@ -79,7 +79,7 @@ A bug in the frontend **MUST NEVER** allow an ill-typed or unsound proof term to
 
 As a drop-in replacement for Official Lean 4 (`v4.37.0-rc2`), TLEAN must match Official Lean 4's kernel acceptance/rejection semantics and CLI compatibility across **two** mandatory corpora under `tests/`:
 
-1. **Positive Corpus**: Valid Lean 4 kernel exports and programs that must be accepted with identical types and reductions as Official Lean 4, including the live Official Lean 4 `v4.37.0-rc2` export round-trip oracle (`tests/positive/live_export_oracle.lean`) verifying native `tlean --check-export` acceptance (`0`) and tampered `#DEF` rejection (`1`).
+1. **Positive Corpus**: Valid Lean 4 kernel exports and `.lean` programs that must be accepted with identical types and reductions as Official Lean 4, including `tests/positive/{kernel_typecheck,inductive_and_prop_irrel,level_and_env}.lean` and the live Official Lean 4 `v4.37.0-rc2` export round-trip oracle (`tests/positive/live_export_oracle.lean`) verifying native `tlean --check-export` acceptance (`0`) and tampered `#DEF` rejection (`1`).
 2. **Adversarial Negative Corpus**: Deliberately malformed or unsound inputs that **MUST** be rejected by TitaniumLEAN's kernel, including:
    - Invalid or cyclic universe levels
    - Non-strictly-positive inductive definitions

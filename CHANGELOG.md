@@ -3,6 +3,18 @@
 All notable changes to TitaniumLEAN (**TLEAN**) are documented in this file.
 For detailed per-task verification logs, see [`PROGRESS.md`](PROGRESS.md).
 
+## [1.0.0] - 2026-12-17
+
+### Added & Verified
+- **Modular Heap-Backed Native Kernel (`specs/lean/Titanium/Codegen/KernelLower.lean`, `specs/tla/NativeKernelSafety.tla`)**:
+  - Replaced bounded fixed-depth export tables with a unified `calloc`-backed 64-bit kernel heap arena (`@tlean_k_*`, 20 MLIR functions): arbitrary-depth `u_subst`/`e_lift`/`e_inst`, full `whnf` (beta/delta/zeta/iota/`Quot.lift`/`Proj`/`Nat.succ`/`Nat.add` folding), `is_def_eq` (with proof irrelevance and structure eta), `infer_type`, `check_ind` (strict positivity + recursor/iota rules), and `MLIR.lean` heap ops + `whileStmts` (`CodegenKernelSoundness.lean`, `204` Metatheory declarations).
+  - Model-checked `NativeKernelSafety.tla` (`3,888` distinct / `15,445` generated / depth `12`) + `NativeKernelSafety_Mutant.tla`.
+- **Full Native `.export` Checker (`specs/lean/Titanium/Codegen/ExportLower.lean`)**:
+  - Lowered `@tlean_check_export_full_stream` onto the heap-backed kernel, supporting arbitrary-arity `#UP`/`#AX`/`#DEF`/`#EC`/`#IND`, `#EJ`, `#EN`, `#QUOT`, and `#EV`, verified against `41/41` parity checks in `Main.lean` (`19` valid + `25` negative fixtures + triple-oracle `live_export_oracle.lean`).
+- **Native `.lean` Surface Compiler & Drop-In CLI Parity (`Frontend/Surface.lean`, `SurfaceLower.lean`, `SurfaceParseLower.lean`, `Lower.lean`)**:
+  - Added constructive `0`-axiom `.lean` surface lexer, parser, and elaborator (`Frontend/Surface.lean`, `306` Frontend declarations at `0` axioms, `SurfaceSoundness.lean`) lowered to native MLIR (`SurfaceLower.lean` + `SurfaceParseLower.lean`).
+  - Upgraded `build/tlean` CLI to `1.0.0` drop-in parity: `<file.lean>`, `--stdin`, `-V`/`--short-version`, `--features`, `-q`/`--quiet`, `--stats`, `-D...`, passing `7/7` native `.lean` differential tests against Official Lean 4 `v4.37.0-rc2`.
+
 ## [0.3.0] - 2026-12-17
 
 ### Added & Verified
