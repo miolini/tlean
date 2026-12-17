@@ -441,4 +441,13 @@ run_expect_rc 1 bash -c './build/tlean --stdin < tests/negative/ill_typed_app.le
 run_expect_rc 2 bash -c './build/tlean tests/positive/nonexistent.lean >/dev/null'
 echo "[OK] Native ./build/tlean matched Lean 4 on 3 positive + 4 negative .lean files, --stdin, and drop-in flags (-V, --short-version, --features, -q, -D)."
 
+echo "=== Gate 7c: Native ./build/tlean --sha256 FIPS 180-4 differential tests ==="
+run_expect_rc 0 bash -c '[ "$(printf "" | ./build/tlean --sha256 -)" = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ]'
+run_expect_rc 0 bash -c '[ "$(printf "abc" | ./build/tlean --sha256 -)" = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" ]'
+run_expect_rc 0 bash -c '[ "$(printf "abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq" | ./build/tlean --sha256 -)" = "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1" ]'
+run_expect_rc 0 bash -c '[ "$(./build/tlean --sha256 specs/lean/Titanium/Kernel/Level.lean)" = "$(shasum -a 256 specs/lean/Titanium/Kernel/Level.lean | awk '\''{print $1}'\'')" ]'
+run_expect_rc 0 bash -c '[ "$(./build/tlean --sha256 specs/lean/Titanium/Codegen/Lower.lean)" = "$(shasum -a 256 specs/lean/Titanium/Codegen/Lower.lean | awk '\''{print $1}'\'')" ]'
+run_expect_rc 2 bash -c './build/tlean --sha256 tests/positive/nonexistent.lean >/dev/null'
+echo "[OK] Native ./build/tlean --sha256 matched FIPS 180-4 vectors and shasum -a 256 on spec files."
+
 echo "=== ALL SDD GATES PASSED ==="

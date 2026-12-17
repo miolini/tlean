@@ -955,3 +955,18 @@
   - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `88d3a6c4a577ce1066c65ee3df1903140c16c47dccd44ae5b1ae2679b0e7a2e1`; `mlir-opt --verify-diagnostics`, `mlir-translate`, `opt -passes=verify`, `clang -O2 -Werror` passed; `git ls-files '*.ll' '*.mlir'` empty.
   - `[DIFF-TESTED: Lean 4]` `41/41` `.export` + `7/7` `.lean` parity checks, Gate 7 + Gate 7b passed, and staged `DESTDIR=/tmp/tlean-stage make install` smoke test passed (`-v`, `-V`, `--features`, positive `.lean`, negative `.lean`, `--check-export`).
 - **Commit scope**: `Task 81: v1.0.0 release documentation, Lesson 17, and clean-room verification`.
+
+## 2026-12-16 - Task 82: Bitwise/Division/Trunc32 MLIR Ops & Native FIPS 180-4 SHA-256 (`SHA256Lower.lean`)
+
+- **What changed**:
+  - Extended `specs/lean/Titanium/Codegen/MLIR.lean` with 7 typed `MLIROp`s (`ori64`, `xori64`, `shli64`, `shrui64`, `divui64`, `remui64`, `trunci64to32`), their operational semantics in `evalOpsWith` and `evalOpsTrieWith`, and MLIR serialization in `printOp`.
+  - Created `specs/lean/Titanium/Codegen/SHA256Lower.lean` (0 axioms) implementing native FIPS 180-4 SHA-256 (`@tlean_sha256_rotr32`, `@tlean_sha256_buf`, `@tlean_sha256_stream`, `@tlean_sha256_file`).
+  - Wired `sha256LowerFuncs`, `fputc` extern, `str_wb`, and `--sha256 <file|->` CLI dispatch into `specs/lean/Titanium/Codegen/Lower.lean`.
+  - Added `[PROVED: Lean 4]` theorems `eval_mlir_bitwise_div_trunc_ops` and `eval_tlean_sha256_rotr32_vec` in `specs/lean/Titanium/Metatheory/CodegenKernelSoundness.lean`.
+  - Added Gate 7c differential SHA-256 tests in `tests/run_diff_tests.sh`.
+- **Verification**:
+  - `[PROVED: Lean 4]` `lake build` (`90` jobs, `0` warnings) + `Audit.lean`: `315 Kernel (0 axioms), 306 Frontend (0 axioms), 206 Metatheory, 322 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]` `IronTLA 0.18.0`: all 6 specs (`KernelEnvLifecycle` `4864`/`30017`/`17`, `ParallelTypeChecker` `33`/`74`/`10`, `InductiveKernelSafety` `60`/`131`/`10`, `ExprArenaSafety` `22522`/`41847`/`10`, `ExportCheckerSafety` `668`/`1834`/`7`, `NativeKernelSafety` `3888`/`15445`/`12`) + all 6 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `538ca47f498ded5acf15019fde699c49fddf2f966d1f18679547a70022aad4a5`; `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, `clang -O2 -Werror` passed.
+  - `[DIFF-TESTED: Lean 4]` Gate 7c verified `./build/tlean --sha256` against FIPS 180-4 vectors (`""`, `"abc"`, 56-byte vector) and `shasum -a 256` on `Level.lean` and `Lower.lean` (plus Gate 7 & 7b).
+- **Commit scope**: `Task 82: bitwise/div/trunc32 MLIR ops and native FIPS 180-4 SHA-256`.

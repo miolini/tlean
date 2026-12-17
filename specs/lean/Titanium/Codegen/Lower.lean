@@ -4,6 +4,7 @@ import Titanium.Codegen.SHA256
 import Titanium.Codegen.KernelLower
 import Titanium.Codegen.ExportLower
 import Titanium.Codegen.SurfaceParseLower
+import Titanium.Codegen.SHA256Lower
 
 namespace Titanium.Codegen
 
@@ -3096,8 +3097,33 @@ def lowerMainCLI : MLIRFunc :=
                               (R "c2")
                           ]
                           (R "idiff_diag")
-                          [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
-                          (R "a3_lean_rc")
+                          [ .ops
+                              [ .addrOf (R "p_sha_flag") "str_flag_sha256"
+                              , .callExtern (R "cmp_sha") "strcmp" [R "a3_arg1", R "p_sha_flag"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_sha") .eq (R "cmp_sha") (R "rc0")
+                              ]
+                          , .ifI64 (R "a3_sha_out") (R "is_sha")
+                              [ .ifI64 (R "sha_rc") (R "is_dash")
+                                  [ .ops [ .callI64 (R "sha_sin_rc") "tlean_sha256_stream" [R "a3_arg2", R "c1"] ] ]
+                                  (R "sha_sin_rc")
+                                  [ .ops [ .callI64 (R "sha_f_rc") "tlean_sha256_file" [R "a3_arg2"] ] ]
+                                  (R "sha_f_rc")
+                              , .ops [ .cmpi64 (R "sha_is0") .eq (R "sha_rc") (R "c0") ]
+                              , .ifI64 (R "sha_diag") (R "sha_is0")
+                                  []
+                                  (R "c0")
+                                  [ .ops
+                                      [ .addrOf (R "p_err_io4") "str_err_io"
+                                      , .callExtern (R "peio4_rc") "puts" [R "p_err_io4"] [.ptr] .i32
+                                      ]
+                                  ]
+                                  (R "c2")
+                              ]
+                              (R "sha_diag")
+                              [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
+                              (R "a3_lean_rc")
+                          ]
+                          (R "a3_sha_out")
                       ]
                       (R "idiff_out")
                   ]
@@ -3161,6 +3187,7 @@ def buildKernelModule
       , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
       , { sym := "str_flag_check_export", text := "--check-export" }
       , { sym := "str_flag_internal_diff", text := "--internal-diff" }
+      , { sym := "str_flag_sha256", text := "--sha256" }
       , { sym := "str_flag_stdin", text := "--stdin" }
       , { sym := "str_flag_q", text := "-q" }
       , { sym := "str_flag_quiet", text := "--quiet" }
@@ -3186,6 +3213,7 @@ def buildKernelModule
       , { sym := "str_err_tkbc", text := "[tlean] error: tkbc kernel check rejected" }
       , { sym := "str_err_io", text := "[tlean] error: cannot open file" }
       , { sym := "str_rb", text := "rb" }
+      , { sym := "str_wb", text := "wb" }
       ]
     externs :=
       [ { name := "getchar", params := [], retTy := .i32 }
@@ -3193,6 +3221,7 @@ def buildKernelModule
       , { name := "strcmp", params := [.ptr, .ptr], retTy := .i32 }
       , { name := "fopen", params := [.ptr, .ptr], retTy := .ptr }
       , { name := "fgetc", params := [.ptr], retTy := .i32 }
+      , { name := "fputc", params := [.i32, .ptr], retTy := .i32 }
       , { name := "ferror", params := [.ptr], retTy := .i32 }
       , { name := "fclose", params := [.ptr], retTy := .i32 }
       , { name := "calloc", params := [.i64, .i64], retTy := .ptr }
@@ -3215,7 +3244,7 @@ def buildKernelModule
       , lowerExportStdinChecker
       , lowerCliCheckLeanArgs
       , lowerMainCLI
-      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs
   }
 
 end Titanium.Codegen

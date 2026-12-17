@@ -1,4 +1,5 @@
 import Titanium.Codegen.KernelLower
+import Titanium.Codegen.SHA256Lower
 
 namespace Titanium.Metatheory
 
@@ -163,6 +164,37 @@ theorem eval_tlean_k_infer_type_sort0 :
           ]
         retVal := R "out" }
     evalFuncStateful 2 (("test_infer_s0", testFn) :: inferFnEnv) testFn [] [] = 1 :=
+  rfl
+
+/-- All 7 new bitwise/division/trunc32 `MLIROp`s preserve exact semantics under `evalOpsWith`. -/
+theorem eval_mlir_bitwise_div_trunc_ops :
+    let ops : List MLIROp :=
+      [ .constI64 (R "a") 0x123456789abcdef0
+      , .constI64 (R "b") 0x0f0f0f0f0f0f0f0f
+      , .ori64 (R "o") (R "a") (R "b")
+      , .xori64 (R "x") (R "a") (R "b")
+      , .shli64 (R "sl") (R "b") (R "b")
+      , .constI64 (R "c4") 4
+      , .shli64 (R "s1") (R "a") (R "c4")
+      , .shrui64 (R "sr") (R "a") (R "c4")
+      , .divui64 (R "dv") (R "a") (R "c4")
+      , .remui64 (R "rm") (R "a") (R "c4")
+      , .trunci64to32 (R "tr") (R "a")
+      ]
+    let regs := evalOpsWith (fun _ _ => 0) ops []
+    regGet regs (R "o") = (0x123456789abcdef0 ||| 0x0f0f0f0f0f0f0f0f) ∧
+    regGet regs (R "x") = (0x123456789abcdef0 ^^^ 0x0f0f0f0f0f0f0f0f) ∧
+    regGet regs (R "s1") = (0x123456789abcdef0 <<< 4) ∧
+    regGet regs (R "sr") = (0x123456789abcdef0 >>> 4) ∧
+    regGet regs (R "dv") = (0x123456789abcdef0 / 4) ∧
+    regGet regs (R "rm") = (0x123456789abcdef0 % 4) ∧
+    regGet regs (R "tr") = (0x123456789abcdef0 % 4294967296) := by
+  decide
+
+/-- `@tlean_sha256_rotr32` matches 32-bit right rotation under `evalFuncStateful`. -/
+theorem eval_tlean_sha256_rotr32_vec :
+    evalFuncStateful 2 [ ("tlean_sha256_rotr32", lowerSha256Rotr32) ]
+      lowerSha256Rotr32 [0x12345678, 8] [] = 0x78123456 :=
   rfl
 
 end Titanium.Metatheory

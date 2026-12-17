@@ -47,6 +47,12 @@ inductive MLIROp where
   | subi64 (dst lhs rhs : Reg)
   | mulI64 (dst lhs rhs : Reg)
   | andi64 (dst lhs rhs : Reg)
+  | ori64 (dst lhs rhs : Reg)
+  | xori64 (dst lhs rhs : Reg)
+  | shli64 (dst lhs rhs : Reg)
+  | shrui64 (dst lhs rhs : Reg)
+  | divui64 (dst lhs rhs : Reg)
+  | remui64 (dst lhs rhs : Reg)
   | andi1 (dst lhs rhs : Reg)
   | ori1 (dst lhs rhs : Reg)
   | cmpi64 (dst : Reg) (pred : CmpPred) (lhs rhs : Reg)
@@ -60,6 +66,7 @@ inductive MLIROp where
   | extsi32to64 (dst src : Reg)
   | extui8to64 (dst src : Reg)
   | trunci64to8 (dst src : Reg)
+  | trunci64to32 (dst src : Reg)
   | addrOf (dst : Reg) (sym : String)
   | nullPtr (dst : Reg)
   | ptrEq (dst lhs rhs : Reg)
@@ -162,6 +169,12 @@ def evalOpsWith (evalCall : String → List Nat → Nat)
       | .subi64 dst lhs rhs => regSet regs dst (regGet regs lhs - regGet regs rhs)
       | .mulI64 dst lhs rhs => regSet regs dst (regGet regs lhs * regGet regs rhs)
       | .andi64 dst lhs rhs => regSet regs dst (regGet regs lhs &&& regGet regs rhs)
+      | .ori64 dst lhs rhs => regSet regs dst (regGet regs lhs ||| regGet regs rhs)
+      | .xori64 dst lhs rhs => regSet regs dst (regGet regs lhs ^^^ regGet regs rhs)
+      | .shli64 dst lhs rhs => regSet regs dst (regGet regs lhs <<< regGet regs rhs)
+      | .shrui64 dst lhs rhs => regSet regs dst (regGet regs lhs >>> regGet regs rhs)
+      | .divui64 dst lhs rhs => regSet regs dst (regGet regs lhs / regGet regs rhs)
+      | .remui64 dst lhs rhs => regSet regs dst (regGet regs lhs % regGet regs rhs)
       | .andi1 dst lhs rhs =>
         let v := if regGet regs lhs != 0 && regGet regs rhs != 0 then 1 else 0
         regSet regs dst v
@@ -187,6 +200,7 @@ def evalOpsWith (evalCall : String → List Nat → Nat)
       | .extsi32to64 dst src => regSet regs dst (regGet regs src)
       | .extui8to64 dst src => regSet regs dst (regGet regs src)
       | .trunci64to8 dst src => regSet regs dst (regGet regs src % 256)
+      | .trunci64to32 dst src => regSet regs dst (regGet regs src % 4294967296)
       | .addrOf dst _ => regSet regs dst 0
       | .nullPtr dst => regSet regs dst 0
       | .ptrEq dst _ _ => regSet regs dst 0
@@ -417,6 +431,24 @@ private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
     | .andi64 dst lhs rhs =>
       let v := Int.ofNat (intToU64Nat (t.get lhs) &&& intToU64Nat (t.get rhs))
       strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .ori64 dst lhs rhs =>
+      let v := Int.ofNat (intToU64Nat (t.get lhs) ||| intToU64Nat (t.get rhs))
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .xori64 dst lhs rhs =>
+      let v := Int.ofNat (intToU64Nat (t.get lhs) ^^^ intToU64Nat (t.get rhs))
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .shli64 dst lhs rhs =>
+      let v := Int.ofNat ((intToU64Nat (t.get lhs) <<< (intToU64Nat (t.get rhs) % 64)) % 18446744073709551616)
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .shrui64 dst lhs rhs =>
+      let v := Int.ofNat (intToU64Nat (t.get lhs) >>> (intToU64Nat (t.get rhs) % 64))
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .divui64 dst lhs rhs =>
+      let v := Int.ofNat (intToU64Nat (t.get lhs) / intToU64Nat (t.get rhs))
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .remui64 dst lhs rhs =>
+      let v := Int.ofNat (intToU64Nat (t.get lhs) % intToU64Nat (t.get rhs))
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
     | .andi1 dst lhs rhs =>
       let v : Int := if t.get lhs != 0 && t.get rhs != 0 then 1 else 0
       strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
@@ -474,6 +506,9 @@ private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
         (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
     | .trunci64to8 dst src =>
       strictStoreTrie dst (t.get src % 256)
+        (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .trunci64to32 dst src =>
+      strictStoreTrie dst (t.get src % 4294967296)
         (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
     | .addrOf dst _ =>
       evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
@@ -733,6 +768,12 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
   | .subi64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.subi %{printReg lhs}, %{printReg rhs} : i64"
   | .mulI64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.muli %{printReg lhs}, %{printReg rhs} : i64"
   | .andi64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.andi %{printReg lhs}, %{printReg rhs} : i64"
+  | .ori64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.ori %{printReg lhs}, %{printReg rhs} : i64"
+  | .xori64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.xori %{printReg lhs}, %{printReg rhs} : i64"
+  | .shli64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.shli %{printReg lhs}, %{printReg rhs} : i64"
+  | .shrui64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.shrui %{printReg lhs}, %{printReg rhs} : i64"
+  | .divui64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.divui %{printReg lhs}, %{printReg rhs} : i64"
+  | .remui64 dst lhs rhs => s!"{indent}%{printReg dst} = arith.remui %{printReg lhs}, %{printReg rhs} : i64"
   | .andi1 dst lhs rhs => s!"{indent}%{printReg dst} = arith.andi %{printReg lhs}, %{printReg rhs} : i1"
   | .ori1 dst lhs rhs => s!"{indent}%{printReg dst} = arith.ori %{printReg lhs}, %{printReg rhs} : i1"
   | .cmpi64 dst pred lhs rhs => s!"{indent}%{printReg dst} = arith.cmpi {printPred pred}, %{printReg lhs}, %{printReg rhs} : i64"
@@ -763,6 +804,8 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
     s!"{indent}%{printReg dst} = arith.extui %{printReg src} : i8 to i64"
   | .trunci64to8 dst src =>
     s!"{indent}%{printReg dst} = arith.trunci %{printReg src} : i64 to i8"
+  | .trunci64to32 dst src =>
+    s!"{indent}%{printReg dst} = arith.trunci %{printReg src} : i64 to i32"
   | .addrOf dst sym =>
     s!"{indent}%{printReg dst} = llvm.mlir.addressof @{sym} : !llvm.ptr"
   | .nullPtr dst =>
