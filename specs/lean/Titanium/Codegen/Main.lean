@@ -119,5 +119,14 @@ def main (_args : List String) : IO UInt32 := do
   verifyExportFixture "tests/export/reject_open_lam_bv1_def.export" 1
   verifyExportFixture "tests/export/reject_open_dep_pi_ax.export" 1
   verifyExportFixture "tests/export/reject_empty.export" 1
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 26 .export parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  verifyExportFixture "tests/export/valid_univ_poly.export" 0
+  verifyExportFixture "tests/export/valid_delta_alias.export" 0
+  verifyExportFixture "tests/export/valid_ind_bool_nat_lit.export" 0
+  verifyExportFixture "tests/export/valid_struct_proj.export" 0
+  verifyExportFixture "tests/export/reject_univ_arity_missing.export" 1
+  verifyExportFixture "tests/export/reject_non_positive_ind.export" 1
+  verifyExportFixture "tests/export/reject_proj_oob.export" 1
+  verifyExportFixture "tests/export/reject_proj_prop_to_type.export" 1
+  verifyExportFixture "tests/export/reject_nat_lit_undeclared.export" 1
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 35 .export parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0

@@ -341,6 +341,10 @@ run_expect_rc 0 ./build/tlean --check-export tests/export/valid_large_300.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_k_and_poly_id.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_crlf.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_no_trailing_nl.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_univ_poly.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_delta_alias.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_ind_bool_nat_lit.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_struct_proj.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ill_typed_def.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_unbound_const.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_def_oob.export
@@ -359,13 +363,18 @@ run_expect_rc 1 ./build/tlean --check-export tests/export/reject_poly_id_wrong_r
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_open_lam_bv1_def.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_open_dep_pi_ax.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_empty.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_univ_arity_missing.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_non_positive_ind.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_proj_oob.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_proj_prop_to_type.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_nat_lit_undeclared.export
 run_expect_rc 2 ./build/tlean --check-export tests/export/nonexistent.export >/dev/null
 run_expect_rc 2 ./build/tlean --check-export tests/export >/dev/null
 run_expect_rc 0 bash -c './build/tlean --check-export - < tests/export/valid_prop_id.export'
 run_expect_rc 0 bash -c './build/tlean --check-export - < tests/export/valid_k_and_poly_id.export'
 run_expect_rc 1 bash -c './build/tlean --check-export - < tests/export/reject_ill_typed_def.export >/dev/null'
 run_expect_rc 1 bash -c './build/tlean --check-export - < tests/export/reject_empty.export >/dev/null'
-echo "[OK] ./build/tlean --check-export <file|-> matched Lean 4 Export checker (11 valid, 18 adversarial negative, stdin, dir=2, missing=2)."
+echo "[OK] ./build/tlean --check-export <file|-> matched Lean 4 Export checker (15 valid, 23 adversarial negative, stdin, dir=2, missing=2)."
 
 lean -DwarningAsError=true tests/positive/live_export_oracle.lean > generated/tests/lean4_live_export.export
 run_expect_rc 0 ./build/tlean --check-export generated/tests/lean4_live_export.export

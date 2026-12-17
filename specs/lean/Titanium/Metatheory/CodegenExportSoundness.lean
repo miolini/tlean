@@ -459,4 +459,38 @@ theorem eval_lowerExportStep_acceptDeltaAliasDef :
      listGetInt (memGet st.mem (Reg.named "c_def")) 11) = (0, 1) :=
   rfl
 
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: forward `#EC 53` (`c_def[53] = 0`)
+    records `FwdConst` (`e_tt = 10`, `e_ta = 53`) with `err_next = 0`. -/
+theorem eval_lowerExportStep_acceptFwdEc :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 33), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 163 53 1 1 1 0 0 1 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     listGetInt (memGet st.mem (Reg.named "e_tt")) 33,
+     listGetInt (memGet st.mem (Reg.named "e_ta")) 33) = (0, 10, 53) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#AX 1 1` referencing unresolved
+    `FwdConst` `1` (`e_tt[1] = 10`, `e_ta[1] = 99`, `c_def[99] = 0`) fails (`err_next = 1`). -/
+theorem eval_lowerExportStep_rejectUnboundFwdAx :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 1), (4096, 0)])
+      , (Reg.named "e_tag", [(1, 2), (4096, 0)])
+      , (Reg.named "e_a", [(1, 99), (4096, 0)])
+      , (Reg.named "e_tt", [(1, 10), (4096, 0)])
+      , (Reg.named "e_ta", [(1, 99), (4096, 0)])
+      , (Reg.named "e_def", [(1, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 4279 1 1 1 1 0 0 0 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
 end Titanium.Metatheory

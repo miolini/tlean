@@ -829,3 +829,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 2d29fee291965a90277a550d08dd9b392f23a3a4c9b88ea1fa227b28c2ea0799`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `26/26` `tlean-emit` parity checks, CLI UX/stdin/diagnostic checks, `11` valid + `18` adversarial negative `.export` fixtures, and live Official Lean 4 export round-trip passed.
 - **Commit**: `feat(codegen): lower #UP, polymorphic #AX/#DEF/#EC, delta aliases, #IND, #EJ, and #EN to MLIR`
+
+
+### Task 73: Live Official Lean 4 Feature-Parity Oracle, Forward-`#EC` for `#IND`, & 9 `.export` Fixtures
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated [`specs/lean/Titanium/Codegen/Lower.lean`](specs/lean/Titanium/Codegen/Lower.lean) to support forward `#EC <indNid>` (`FwdConst`, `e_tt = 10`) in `#EC`, `#EP`, `#AX`/`#DEF`, and `#IND` constructor types (matching `Frontend/Export.lean` while still rejecting unresolved forward constants in `#AX`/`#DEF`), and proved `eval_lowerExportStep_acceptFwdEc` and `eval_lowerExportStep_rejectUnboundFwdAx` in [`specs/lean/Titanium/Metatheory/CodegenExportSoundness.lean`](specs/lean/Titanium/Metatheory/CodegenExportSoundness.lean).
+  - Extended [`tests/positive/live_export_oracle.lean`](tests/positive/live_export_oracle.lean) to emit `#UP`, `#UM`, `#UIM`, polymorphic `#EC`/`#AX`/`#DEF`, `#IND`, `#EJ`, and `#EN` from live Official Lean 4 declarations (`myUnivAx`, `myUnivMaxAx`, `myUnivImaxAx`, `myUnivSortId`, `myUnivInst`, `myAliasProp`, `myAliasP`, `myAliasFn`, `myAliasId`, `MyEmpty`, `MyUnit`, `MyBool`, `MyPair`, `MyAndProp`, `myPairFst`, `myAndLeft`, `Nat`, `myNat42`).
+  - Added 9 `.export` fixtures under `tests/export/` (`valid_univ_poly`, `valid_delta_alias`, `valid_ind_bool_nat_lit`, `valid_struct_proj`, `reject_univ_arity_missing`, `reject_non_positive_ind`, `reject_proj_oob`, `reject_proj_prop_to_type`, `reject_nat_lit_undeclared`) and registered them in [`specs/lean/Titanium/Codegen/Main.lean`](specs/lean/Titanium/Codegen/Main.lean) (`35` parity checks) and [`tests/run_diff_tests.sh`](tests/run_diff_tests.sh) (`15` valid, `23` adversarial negative).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 20 Frontend (0 axioms), 184 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `668`/`1834` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 98f2263d755a65c05ae115a73e1b7a368eaea409f68f461a1b5364866ec1c4de`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `35/35` `tlean-emit` parity checks, `15` valid + `23` adversarial negative `.export` fixtures, and expanded live Official Lean 4 export round-trip passed over file & stdin.
+- **Commit**: `feat(tests): add v0.3.0 live Lean 4 feature-parity oracle and 9 .export fixtures`
