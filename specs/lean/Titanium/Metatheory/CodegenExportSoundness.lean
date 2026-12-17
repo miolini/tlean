@@ -26,7 +26,7 @@ private def exportInitRegs (inTag tagCode lineTag curNum hasNum ntok pastL0 badC
   , (Reg.named "err", 0)
   , (Reg.named "done", 0)
   , (Reg.named "c0", 0), (Reg.named "c1", 1), (Reg.named "c2", 2), (Reg.named "c3", 3)
-  , (Reg.named "c4", 4), (Reg.named "c5", 5), (Reg.named "c6", 6), (Reg.named "c8", 8), (Reg.named "c9", 9)
+  , (Reg.named "c4", 4), (Reg.named "c5", 5), (Reg.named "c6", 6), (Reg.named "c7", 7), (Reg.named "c8", 8), (Reg.named "c9", 9)
   , (Reg.named "c10", 10), (Reg.named "c13", 13), (Reg.named "c32", 32), (Reg.named "c35", 35)
   , (Reg.named "c46", 46), (Reg.named "c48", 48), (Reg.named "c56", 56), (Reg.named "c58", 58)
   , (Reg.named "c64", 64), (Reg.named "c65", 65), (Reg.named "c67", 67), (Reg.named "c68", 68)
@@ -208,6 +208,94 @@ set_option maxHeartbeats 800000 in
 theorem eval_lowerExportStep_rejectDupQuot :
     let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
       ⟨exportInitRegs 0 0 579060 0 0 0 1 0 0 0 1, exportInitMem, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `3 #EV 1` succeeds and stores `e_tag[3] = 1`, `e_a[3] = 1`, `e_tt[3] = 3`. -/
+theorem eval_lowerExportStep_acceptBVar1 :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 3), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 182 1 1 1 1 0 0 1 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     listGetInt (memGet st.mem (Reg.named "e_tag")) 3,
+     listGetInt (memGet st.mem (Reg.named "e_a")) 3,
+     listGetInt (memGet st.mem (Reg.named "e_tt")) 3) = (0, 1, 1, 3) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#DEF 1 10 20` for `K : Prop -> Prop -> Prop` (`LamPi2` with `e_tc = 1`) succeeds (`err_next = 0`, `c_def[1] = 1`). -/
+theorem eval_lowerExportStep_acceptDefK :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 1), (1, 10), (4096, 0)])
+      , (Reg.named "e_tag", [(1, 0), (10, 5), (11, 5), (19, 4), (20, 4), (4096, 0)])
+      , (Reg.named "e_a", [(1, 0), (10, 1), (11, 1), (19, 1), (20, 1), (4096, 0)])
+      , (Reg.named "e_b", [(10, 11), (11, 1), (19, 3), (20, 19), (4096, 0)])
+      , (Reg.named "e_tt", [(1, 0), (10, 0), (11, 0), (19, 4), (20, 5), (4096, 0)])
+      , (Reg.named "e_tc", [(20, 1), (4096, 0)])
+      , (Reg.named "e_ta", [(1, 1), (10, 0), (11, 0), (19, 0), (20, 19), (4096, 0)])
+      , (Reg.named "e_def", [(1, 1), (10, 1), (11, 1), (19, 1), (20, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 4262 20 1 2 1 0 0 0 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     listGetInt (memGet st.mem (Reg.named "c_def")) 1) = (0, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#DEF 1 10 20` for `(A : Type) -> A -> A` (`DepIdLam`) succeeds (`err_next = 0`, `c_def[1] = 1`). -/
+theorem eval_lowerExportStep_acceptDefPolyId :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 1), (1, 10), (4096, 0)])
+      , (Reg.named "e_tag", [(2, 0), (10, 5), (11, 5), (20, 4), (4096, 0)])
+      , (Reg.named "e_a", [(2, 1), (10, 2), (20, 2), (4096, 0)])
+      , (Reg.named "e_b", [(10, 11), (4096, 0)])
+      , (Reg.named "e_tt", [(2, 0), (10, 0), (11, 6), (20, 8), (4096, 0)])
+      , (Reg.named "e_ta", [(2, 2), (10, 1), (20, 1), (4096, 0)])
+      , (Reg.named "e_def", [(2, 1), (10, 1), (11, 1), (20, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 4262 20 1 2 1 0 0 0 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     listGetInt (memGet st.mem (Reg.named "c_def")) 1) = (0, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#AX 1 11` with open `OpenDepArrow` (`e_tt = 6`) fails (`err_next = 1`). -/
+theorem eval_lowerExportStep_rejectOpenDepAx :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 1), (4096, 0)])
+      , (Reg.named "e_tt", [(11, 6), (4096, 0)])
+      , (Reg.named "e_def", [(11, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 56 11 1 1 1 0 0 0 0, mem0, [10]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 800000 in
+/-- Single-step theorem on `lowerExportStepOpsWith`: `#DEF 1 10 20` with `DepIdLam` at wrong universe level (`0 != 1`) fails (`err_next = 1`). -/
+theorem eval_lowerExportStep_rejectPolyIdWrongLevel :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "tok", [(0, 1), (1, 10), (4096, 0)])
+      , (Reg.named "e_tag", [(2, 0), (10, 5), (11, 5), (20, 4), (4096, 0)])
+      , (Reg.named "e_a", [(2, 1), (10, 2), (20, 2), (4096, 0)])
+      , (Reg.named "e_b", [(10, 11), (4096, 0)])
+      , (Reg.named "e_tt", [(2, 0), (10, 0), (11, 6), (20, 8), (4096, 0)])
+      , (Reg.named "e_ta", [(2, 2), (10, 1), (20, 0), (4096, 0)])
+      , (Reg.named "e_def", [(2, 1), (10, 1), (11, 1), (20, 1), (4096, 0)])
+      ] ++ exportInitMem
+    let st := evalOpsStateful 2 2 exportFnEnv (lowerExportStepOpsWith (fun r => .callExternI32 r "getchar"))
+      ⟨exportInitRegs 0 0 4262 20 1 2 1 0 0 0 0, mem0, [10]⟩
     (regGetInt st.regs (Reg.named "err_next"),
      regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
   rfl

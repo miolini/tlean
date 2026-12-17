@@ -97,6 +97,37 @@ CommitDef(cid, ty, val) ==
   /\ cOrigKind' = [cOrigKind EXCEPT ![cid] = eKind[ty]]
   /\ UNCHANGED <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, quotInit, hasErr>>
 
+DefineExprBVar1(id) ==
+  /\ ~hasErr
+  /\ id \in EIds /\ ~eDef[id]
+  /\ eDef' = [eDef EXCEPT ![id] = TRUE]
+  /\ eKind' = [eKind EXCEPT ![id] = "bvar1"]
+  /\ eTyKind' = [eTyKind EXCEPT ![id] = "open"]
+  /\ eTyVal' = [eTyVal EXCEPT ![id] = 1]
+  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
+
+DefineExprOpenDepPi(id, dom, body) ==
+  /\ ~hasErr
+  /\ id \in EIds /\ ~eDef[id]
+  /\ dom \in EIds /\ eDef[dom] /\ eKind[dom] = "bvar0"
+  /\ body \in EIds /\ eDef[body] /\ eKind[body] = "bvar1"
+  /\ eDef' = [eDef EXCEPT ![id] = TRUE]
+  /\ eKind' = [eKind EXCEPT ![id] = "open_dep_pi"]
+  /\ eTyKind' = [eTyKind EXCEPT ![id] = "open"]
+  /\ eTyVal' = [eTyVal EXCEPT ![id] = 0]
+  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
+
+CloseDepPi(id, dom, body) ==
+  /\ ~hasErr
+  /\ id \in EIds /\ ~eDef[id]
+  /\ dom \in EIds /\ eDef[dom] /\ eKind[dom] = "sort"
+  /\ body \in EIds /\ eDef[body] /\ eKind[body] = "open_dep_pi"
+  /\ eDef' = [eDef EXCEPT ![id] = TRUE]
+  /\ eKind' = [eKind EXCEPT ![id] = "dep_pi"]
+  /\ eTyKind' = [eTyKind EXCEPT ![id] = "sort"]
+  /\ eTyVal' = [eTyVal EXCEPT ![id] = eTyVal[dom]]
+  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
+
 InitQuot ==
   /\ ~hasErr
   /\ ~quotInit
@@ -115,6 +146,9 @@ Next ==
   \/ \E id \in UIds, u \in UIds : DefineUnivSucc(id, u)
   \/ \E id \in EIds, u \in UIds : DefineExprSort(id, u)
   \/ \E id \in EIds : DefineExprBVar(id)
+  \/ \E id \in EIds : DefineExprBVar1(id)
+  \/ \E id \in EIds, dom \in EIds, body \in EIds : DefineExprOpenDepPi(id, dom, body)
+  \/ \E id \in EIds, dom \in EIds, body \in EIds : CloseDepPi(id, dom, body)
   \/ \E id \in EIds, dom \in EIds, body \in EIds : DefineExprLam(id, dom, body)
   \/ \E id \in EIds, cid \in CIds : DefineExprConst(id, cid)
   \/ \E cid \in CIds, ty \in EIds : CommitAx(cid, ty)
@@ -127,10 +161,10 @@ TypeOK ==
   /\ uDef \in [UIds -> BOOLEAN]
   /\ uVal \in [UIds -> Lvls]
   /\ eDef \in [EIds -> BOOLEAN]
-  /\ eKind \in [EIds -> {"none", "sort", "bvar0", "lam", "const"}]
+  /\ eKind \in [EIds -> {"none", "sort", "bvar0", "bvar1", "open_dep_pi", "dep_pi", "lam", "const"}]
   /\ eTyKind \in [EIds -> {"none", "sort", "open", "lampi", "ref"}]
   /\ cDef \in [CIds -> BOOLEAN]
-  /\ cOrigKind \in [CIds -> {"none", "sort", "bvar0", "lam", "const"}]
+  /\ cOrigKind \in [CIds -> {"none", "sort", "bvar0", "bvar1", "open_dep_pi", "dep_pi", "lam", "const"}]
   /\ quotInit \in BOOLEAN
   /\ hasErr \in BOOLEAN
 
@@ -143,7 +177,7 @@ ConstTypesValidAndClosed ==
 
 NoOpenBVarAsConstType ==
   \A cid \in CIds :
-    cDef[cid] => eKind[cTy[cid]] /= "bvar0"
+    cDef[cid] => ~(eKind[cTy[cid]] \in {"bvar0", "bvar1", "open_dep_pi"})
 
 ConstTypeSlotImmutable ==
   \A cid \in CIds :

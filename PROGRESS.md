@@ -737,3 +737,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 9335ce880588ad0953b64bd878c6ff73c61224da7da865f0742ad83868468090`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; Gate 0, 0b, 0c, and all Gate 7 CLI/stdin/diagnostic/export tests passed.
 - **Commit**: `feat(cli): harden CLI dispatch, add stdin piping (-), and emit diagnostics`
+
+### Task 66: Multi-Binder Curried Lambdas and Polymorphic Dependent Identity in Native `--check-export`
+- **Date**: 2026-12-17
+- **Changes**:
+  - Extended `lowerExportStepOpsWith` in [`specs/lean/Titanium/Codegen/Lower.lean`](specs/lean/Titanium/Codegen/Lower.lean) to support `#EV 1`, curried 2-binder lambdas (`LamPi2`, `OpenLamBv1`, `def_m3`), and polymorphic dependent identity `(A : Sort u) -> A -> A` (`OpenDepArrow`, `OpenDepIdLam`, `DepIdLam`, `def_m4`) while keeping all open expressions strictly rejected by `#AX` and `#DEF`.
+  - Updated [`specs/tla/ExportCheckerSafety.tla`](specs/tla/ExportCheckerSafety.tla) with `DefineExprBVar1`, `DefineExprOpenDepPi`, and `CloseDepPi` actions and extended `NoOpenBVarAsConstType` to cover `bvar1` and `open_dep_pi`.
+  - Added 5 `[PROVED: Lean 4]` single-step theorems in [`specs/lean/Titanium/Metatheory/CodegenExportSoundness.lean`](specs/lean/Titanium/Metatheory/CodegenExportSoundness.lean) (`eval_lowerExportStep_acceptBVar1`, `eval_lowerExportStep_acceptDefK`, `eval_lowerExportStep_acceptDefPolyId`, `eval_lowerExportStep_rejectOpenDepAx`, `eval_lowerExportStep_rejectPolyIdWrongLevel`).
+  - Extended [`tests/positive/live_export_oracle.lean`](tests/positive/live_export_oracle.lean) with `myK`, `mySecond`, `myPolyId`, and `myPolyIdProp` (`thmInfo` export) for live Official Lean 4 `v4.37.0-rc2` round-trip checking.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 162 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `348`/`946` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: ec034c31923ea29a053189eb3e4e50f3b0ada2c669157a296f2886506d4fc36c`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; live Official Lean 4 export round-trip including `myK`, `mySecond`, `myPolyId`, and `myPolyIdProp` accepted (`0`) and tampered `#DEF` rejected (`1`).
+- **Commit**: `feat(export,codegen): support multi-binder curried lambdas and polymorphic dependent identity`

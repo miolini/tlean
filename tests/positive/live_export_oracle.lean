@@ -8,6 +8,10 @@ def myConstApp : Prop := myAxiomF myAxiomP
 axiom myDepAx : (A : Type) → A
 def myDepApp : Prop := myDepAx Prop
 def myLet : Type := let x : Type := Prop; x
+def myK : Prop → Prop → Prop := fun p _ => p
+def mySecond : Prop → Prop → Prop := fun _ q => q
+def myPolyId : (A : Type) → A → A := fun _ x => x
+theorem myPolyIdProp : (P : Prop) → P → P := fun _ h => h
 
 structure EmitSt where
   nextN : Nat := 1
@@ -138,7 +142,8 @@ partial def emitExpr (e : Expr) : EmitM Nat := do
 #eval show MetaM Unit from do
   let env ← getEnv
   let decls : List Name :=
-    [`myPropId, `myAxiomP, `myAxiomF, `myConstApp, `myDepAx, `myDepApp, `myLet]
+    [`myPropId, `myAxiomP, `myAxiomF, `myConstApp, `myDepAx, `myDepApp, `myLet,
+     `myK, `mySecond, `myPolyId, `myPolyIdProp]
   let (_, st) ← (do
     for nm in decls do
       match env.find? nm with
@@ -151,6 +156,11 @@ partial def emitExpr (e : Expr) : EmitM Nat := do
         let nid ← emitName nm
         let tid ← emitExpr di.type
         let vid ← emitExpr di.value
+        modify fun (s : EmitSt) => { s with lines := s.lines ++ [s!"#DEF {nid} {tid} {vid}"] }
+      | some (.thmInfo ti) =>
+        let nid ← emitName nm
+        let tid ← emitExpr ti.type
+        let vid ← emitExpr ti.value
         modify fun (s : EmitSt) => { s with lines := s.lines ++ [s!"#DEF {nid} {tid} {vid}"] }
       | some _ => throw <| IO.userError s!"unexpected decl kind {nm}"
   ).run {}
