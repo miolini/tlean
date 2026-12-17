@@ -751,3 +751,15 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: ec034c31923ea29a053189eb3e4e50f3b0ada2c669157a296f2886506d4fc36c`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; live Official Lean 4 export round-trip including `myK`, `mySecond`, `myPolyId`, and `myPolyIdProp` accepted (`0`) and tampered `#DEF` rejected (`1`).
 - **Commit**: `feat(export,codegen): support multi-binder curried lambdas and polymorphic dependent identity`
+
+### Task 67: Portable LLVM Auto-Detection, Clean-Build + Staged Install Verification, and Hardened CI
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated [`Makefile`](Makefile) and [`tests/run_diff_tests.sh`](tests/run_diff_tests.sh) to auto-detect `LLVM_BIN` portably across `/opt/homebrew/opt/llvm/bin`, `/usr/local/opt/llvm/bin`, `/usr/lib/llvm-23/bin`, and `PATH` (`mlir-opt`) while preserving explicit `LLVM_BIN` overrides.
+  - Hardened [`.github/workflows/ci.yml`](.github/workflows/ci.yml) by removing `|| true` from LLVM 23 installation, verifying `mlir-opt --version` and `clang --version`, running `make verify`, and testing staged `DESTDIR` installation (`make install`).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 162 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `348`/`946` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: `make clean && make build` produced deterministic MLIR (`SHA-256: ec034c31923ea29a053189eb3e4e50f3b0ada2c669157a296f2886506d4fc36c`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: Staged `DESTDIR=/tmp/tlean-stage make install` (`--self-test`: `OK`, `--version`: `0.2.0`) and `make verify` exited `0`.
+- **Commit**: `build(ci): make LLVM_BIN auto-detection portable and harden CI + install checks`

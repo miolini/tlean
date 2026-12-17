@@ -1,7 +1,21 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-LLVM_BIN="${LLVM_BIN:-/opt/homebrew/opt/llvm/bin}"
+if [ -z "${LLVM_BIN:-}" ]; then
+  for d in /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin /usr/lib/llvm-23/bin; do
+    if [ -x "$d/mlir-opt" ]; then
+      LLVM_BIN="$d"
+      break
+    fi
+  done
+  if [ -z "${LLVM_BIN:-}" ] && command -v mlir-opt >/dev/null 2>&1; then
+    LLVM_BIN="$(dirname "$(command -v mlir-opt)")"
+  fi
+fi
+if [ -z "${LLVM_BIN:-}" ] || [ ! -x "$LLVM_BIN/mlir-opt" ]; then
+  echo "ERROR: LLVM_BIN/mlir-opt not found. Set LLVM_BIN to your LLVM/MLIR 23 bin directory." >&2
+  exit 1
+fi
 IRONTLA="${IRONTLA:-irontla}"
 
 echo "=== Gate 0: Verify zero hand-written/committed .ll or .mlir ==="

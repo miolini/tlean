@@ -1,5 +1,8 @@
 SHELL := /usr/bin/env bash
-LLVM_BIN ?= /opt/homebrew/opt/llvm/bin
+LLVM_BIN ?= $(shell for d in /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin /usr/lib/llvm-23/bin; do if [ -x "$$d/mlir-opt" ]; then echo "$$d"; break; fi; done)
+ifeq ($(LLVM_BIN),)
+LLVM_BIN := $(patsubst %/,%,$(dir $(shell command -v mlir-opt 2>/dev/null)))
+endif
 IRONTLA ?= irontla
 PREFIX ?= /usr/local
 

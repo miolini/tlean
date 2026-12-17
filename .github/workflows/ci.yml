@@ -17,8 +17,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y curl git build-essential ca-certificates lsb-release wget software-properties-common gnupg
-          wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s -- 23 all || true
-          sudo apt-get install -y llvm-23 mlir-23-tools clang-23 lld-23 || true
+          wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s -- 23 all
+          sudo apt-get install -y llvm-23 mlir-23-tools clang-23 lld-23
+          /usr/lib/llvm-23/bin/mlir-opt --version
+          /usr/lib/llvm-23/bin/clang --version
 
       - name: Install elan & Lean 4 toolchain
         run: |
@@ -35,4 +37,7 @@ jobs:
         env:
           LLVM_BIN: /usr/lib/llvm-23/bin
         run: |
-          bash tests/run_diff_tests.sh
+          make verify
+          DESTDIR=/tmp/tlean-stage make install
+          /tmp/tlean-stage/usr/local/bin/tlean --self-test
+          /tmp/tlean-stage/usr/local/bin/tlean --version
