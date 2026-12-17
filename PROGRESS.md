@@ -1015,3 +1015,11 @@
 - **Verification**:
   - Verified Gate 0 (`git ls-files '*.ll' '*.mlir'` empty), Gate 0b (zero Unicode em-dashes or en-dashes in `README.md`), and Gate 0c (zero hardcoded user-home paths in `README.md`).
 - **Commit scope**: `Docs: rewrite README.md for compact readability`.
+
+## 2026-12-17 - Docs: Simplify `README.md` to Plain Table-Free Style
+
+- **What changed**:
+  - Rewrote `README.md` in plain, casual, table-free language without complex formatting.
+- **Verification**:
+  - Verified Gate 0 (`git ls-files '*.ll' '*.mlir'` empty), Gate 0b (no Unicode em/en dashes in `README.md`), and Gate 0c (no user-home paths in `README.md`).
+- **Commit scope**: `Docs: simplify README.md to plain table-free style`.
