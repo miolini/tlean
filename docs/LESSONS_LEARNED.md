@@ -93,3 +93,11 @@
       - Eliminated positional-`argc` trapdoors in `lowerMainCLI`, added `-` stdin piping (`@tlean_check_export_stdin`) and explicit `--internal-diff <mode>`, and asserted `Usage:` + exit `2` for bare `tlean` and multi-arg junk in `tests/run_diff_tests.sh`.
       - Extended `lowerExportStepOpsWith`, `ExportCheckerSafety.tla` (`348` distinct states), `CodegenExportSoundness.lean` (5 new theorems), and `live_export_oracle.lean` to cover `#EV 1`, curried 2-binder lambdas (`LamPi2`), and polymorphic dependent identity (`DepIdLam`).
       - Added `ferror(fp)` check in `lowerExportFileChecker` (`dir -> exit 2`), `past_l0 == 1` non-empty check (`empty -> exit 1`), and `parseExportChars_rejectEmpty` in `ExportSoundness.lean`, verified by `26/26` `tlean-emit` parity checks.
+
+
+16. **Phase 9 (`v0.3.0` Kernel & Export Feature Parity, Forward `#EC` for `#IND`, & Triple-Oracle Catch)**:
+    - *Root Cause*: Reaching `v0.3.0` feature parity exposed three subtle specification-to-IR gaps: (a) `BEq String` and multi-discriminant/wildcard pattern matches in `Kernel/` and `Frontend/` pull `[propext, Classical.choice]` and violate `Audit.lean`'s 0-axiom rule; (b) `lean4export` emits `#EC <indNid>` inside constructor types before the `#IND` line declares `indNid`, which `Lower.lean`'s eager `c_def[t1] == 1` check rejected; and (c) `live_export_oracle.lean` initially emitted `#UP` level IDs instead of universe parameter name IDs on polymorphic `#AX`/`#DEF`, which `Lower.lean` did not catch until `tlean-emit --check-export-spec` was added as a third oracle.
+    - *Mechanized Prevention*:
+      - Enforced constructive `List Nat` encodings and exhaustive nested `match`es (`Literal.eqb`) checked automatically by `Audit.lean` (`315` Kernel, `20` Frontend at `0` axioms).
+      - Added `FwdConst` (`e_tt = 10`) tracking in `Lower.lean` for `#EC`/`#EP`/`#AX`/`#DEF`/`#IND` (proved in `CodegenExportSoundness.lean`) so `#IND` forward references resolve while unresolved `#AX`/`#DEF` constants remain rejected.
+      - Added `tlean-emit --check-export-spec` in `Main.lean` and wired triple-oracle parity (`Official Lean 4` vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export`) into `tests/run_diff_tests.sh` Gate 7 alongside `35/35` `.export` parity checks.

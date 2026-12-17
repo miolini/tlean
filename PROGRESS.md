@@ -857,3 +857,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 98f2263d755a65c05ae115a73e1b7a368eaea409f68f461a1b5364866ec1c4de`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; triple-oracle live parity (`Official Lean 4` -> `tlean-emit --check-export-spec` -> `build/tlean --check-export`) passed (`0` accept, `1` tampered reject).
 - **Commit**: `feat(tests): add triple-oracle live parity check (Lean 4 vs Frontend.Export vs native tlean)`
+
+
+### Task 75: `v0.3.0` Documentation Sync, Lesson 16, and Clean-Room Release Audit
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated [`README.md`](README.md) with `v0.3.0` Verified Status, Feature Parity Matrix, and Current Scope (`0.3.0`).
+  - Updated [`CHANGELOG.md`](CHANGELOG.md) (`[0.3.0]`), [`SECURITY.md`](SECURITY.md) (`0.3.0`), [`docs/TRACEABILITY.md`](docs/TRACEABILITY.md), and appended Lesson 16 to [`docs/LESSONS_LEARNED.md`](docs/LESSONS_LEARNED.md).
+  - Executed clean-room `make clean && make verify`, staged `DESTDIR=/tmp/tlean-stage make install` CLI smoke tests, and `git ls-files '*.ll' '*.mlir'` hygiene verification.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `make clean && make verify` (`lake build` `68` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 20 Frontend (0 axioms), 184 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `668`/`1834` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 98f2263d755a65c05ae115a73e1b7a368eaea409f68f461a1b5364866ec1c4de`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `35/35` `.export` parity checks, `15` positive + `23` adversarial negative `.export` fixtures, triple-oracle live parity (`Official Lean 4` vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export`), and staged `make install` (`--version`: `0.3.0`, `--self-test`: `OK`, `valid_struct_proj.export` & `lean4_live_export.export` via `--check-export -`: `0`) passed; `git ls-files '*.ll' '*.mlir'` empty.
+- **Commit**: `docs(release): update docs to v0.3.0, append Lesson 16, and record clean-room audit`

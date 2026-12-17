@@ -3,6 +3,19 @@
 All notable changes to TitaniumLEAN (**TLEAN**) are documented in this file.
 For detailed per-task verification logs, see [`PROGRESS.md`](PROGRESS.md).
 
+## [0.3.0] - 2026-12-17
+
+### Added & Verified
+- **Full 9-Constructor Kernel `Expr` Parity (`specs/lean/Titanium/Kernel/`)**:
+  - Added `Literal` (`natVal`, `strVal` with constructive 0-axiom `Literal.eqb`), `.lit`, and `.proj` to `Expr.lean`; added `StructInfo`, `natTypeName`, `stringTypeName`, `addStructChecked`, and `findStruct` to `Env.lean`; added projection reduction & `Nat` literal unfolding in `Reduce.lean`; and added `.lit`/`.proj` inference, `Prop`-structure projection guard, and structure eta in `TypeCheck.lean`.
+  - Proved 6 new soundness theorems in `ReduceSoundness.lean` (`315` Kernel declarations at `0` axioms).
+- **Full `lean4export` Spec & Native MLIR/LLVM 23 Parity (`Frontend/Export.lean`, `Lower.lean`)**:
+  - Extended `Frontend/Export.lean` (`20` declarations at `0` axioms) and `ExportSoundness.lean` with `#UP`, universe-polymorphic `#AX`/`#DEF`/`#EC`, `#IND` (strict positivity + `StructInfo`), `#EJ`, `#EN`, and `Nat`/`String` `#NS` detection.
+  - Extended `Lower.lean` (`0.3.0`, 9 new `memref<4097xi64>` tables), `ExportCheckerSafety.tla` (`668` distinct / `1,834` generated / depth `7` + mutant), and `CodegenExportSoundness.lean` (10 new theorems, `184` Metatheory declarations) with `#UP`, polymorphic `#AX`/`#DEF`/`#EC`, 1-step delta aliases, `#IND` (`0..2` ctors, negativity guard, forward `#EC`), `#EJ` (bounds + `Prop`-struct guard), and `#EN` (`Nat` literals).
+- **Triple-Oracle Live Parity & Expanded Suite (`tests/`)**:
+  - Added `tlean-emit --check-export-spec` in `Main.lean` and verified triple-oracle parity (`Official Lean 4` vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export`) on live Lean 4 `v4.37.0-rc2` declarations (`myUnivAx`, `myUnivMaxAx`, `myUnivImaxAx`, `myUnivSortId`, `myUnivInst`, `myAliasProp`, `myAliasP`, `myAliasFn`, `myAliasId`, `MyEmpty`, `MyUnit`, `MyBool`, `MyPair`, `MyAndProp`, `myPairFst`, `myAndLeft`, `myNat42`).
+  - Added 9 `.export` fixtures (`35/35` spec-vs-native parity checks, `15` positive + `23` adversarial negative `.export` tests).
+
 ## [0.2.0] - 2026-12-17
 
 ### Added & Hardened

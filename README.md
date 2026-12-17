@@ -23,9 +23,9 @@ make verify
 
 ```bash
 ./build/tlean --help                      # Show usage and exit codes
-./build/tlean --version                   # Print version (0.2.0)
+./build/tlean --version                   # Print version (0.3.0)
 ./build/tlean --self-test                 # Run built-in kernel self-tests
-./build/tlean --check-export <file|->     # Check lean4export stream (4,096 ID slots, #QUOT, curried & DepId)
+./build/tlean --check-export <file|->     # Check lean4export stream (4,096 ID slots, #QUOT, #UP, #AX/#DEF/#EC, #IND, #EJ, #EN)
 ./build/tlean --check-tebc <file|->       # Check TEBC ExprArena bytecode
 ./build/tlean --check-tkbc <file|->       # Check TKBC kernel bytecode
 ```
@@ -34,14 +34,28 @@ Exit codes: `0` = valid/accepted, `1` = kernel check failed/rejected (with `[tle
 
 ---
 
-## Verified Status (`v0.2.0`)
+## Verified Status (`v0.3.0`)
 
 | Assurance Layer | Verified Result |
 | :--- | :--- |
-| `[PROVED: Lean 4]` | `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `276` Kernel (`0` axioms), `12` Frontend (`0` axioms), `163` Metatheory, `121` Codegen lowering (`0` axioms), `56` Codegen stdlib-boundary (allowlist only, `0` unsafe). |
-| `[MODEL-CHECKED: IronTLA]` | `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4,864` distinct, `ParallelTypeChecker`: `33`, `InductiveKernelSafety`: `60`, `ExprArenaSafety`: `22,522`, `ExportCheckerSafety`: `348`) + `5` negative mutants caught. |
+| `[PROVED: Lean 4]` | `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `315` Kernel (`0` axioms), `20` Frontend (`0` axioms), `184` Metatheory, `121` Codegen lowering (`0` axioms), `56` Codegen stdlib-boundary (allowlist only, `0` unsafe). |
+| `[MODEL-CHECKED: IronTLA]` | `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4,864` distinct, `ParallelTypeChecker`: `33`, `InductiveKernelSafety`: `60`, `ExprArenaSafety`: `22,522`, `ExportCheckerSafety`: `668` distinct / `1,834` generated / depth `7`) + `5` negative mutants caught. |
 | `[VERIFIED-IR: LLVM 23]` | Deterministic `generated/tlean_kernel.mlir` with `13/13` `Spec-SHA256` provenance headers, verified by `mlir-opt --verify-diagnostics`, `mlir-translate`, `opt -passes=verify`, and `clang -O2 -Werror`. |
-| `[DIFF-TESTED: Lean 4]` | `26/26` `.export` spec-vs-native parity checks, `11` positive + `18` adversarial negative `.export` fixtures (including curried `K`/`second`, `(A : Sort u) -> A -> A`, CRLF, no-trailing-NL, empty, directory `ferror`), live Official Lean 4 `v4.37.0-rc2` export round-trip oracle (`0` accept, `1` tampered `#DEF` reject over file & stdin), `18/18` `.tebc`, `6/6` `.tkbc`, and `4` positive + `4` negative `.lean` tests. |
+| `[DIFF-TESTED: Lean 4]` | `35/35` `.export` spec-vs-native parity checks, `15` positive + `23` adversarial negative `.export` fixtures, triple-oracle live Official Lean 4 `v4.37.0-rc2` parity (`Official Lean 4` vs. `tlean-emit --check-export-spec` vs. `build/tlean --check-export` over file & stdin: `0` accept, `1` tampered `#DEF` reject), `18/18` `.tebc`, `6/6` `.tkbc`, and `4` positive + `4` negative `.lean` tests. |
+
+---
+
+## Feature Parity Matrix (`v0.3.0`)
+
+| Kernel / Export Feature | Official Lean 4 (`v4.37.0-rc2`) | `Kernel/` Spec | `Frontend/Export.lean` | Native `build/tlean --check-export` |
+| :--- | :--- | :--- | :--- | :--- |
+| All 9 `Expr` constructors (`.bvar`, `.fvar`, `.mvar`, `.sort`, `.const`, `.app`, `.lam`, `.forallE`, `.letE`, `.lit`, `.proj`) | Supported | Supported (constructive, `0` axioms) | `#EV`/`#ES`/`#EC`/`#EA`/`#EL`/`#EP`/`#EZ`/`#EJ`/`#EN` | Supported (`4,096` slots, `#EV 0..1`) |
+| Universe levels (`.zero`, `.succ`, `.max`, `.imax`, `.param`) & `#UP` | Supported | Supported (`Level.eval`, `Level.normalize`) | `#US`/`#UM`/`#UIM`/`#UP` | Supported (`#US`/`#UM`/`#UIM`/`#UP`) |
+| Universe-polymorphic `#AX`/`#DEF`/`#EC` (arity & instantiation) | Supported | Supported (`substLevels`, `levelParamsIn`) | Supported (arbitrary arity) | Supported (`0`/`1` universe param + arity check) |
+| Delta type aliases & WHNF (`beta`/`delta`/`zeta`/`iota`/`quot`/`.proj`/`.lit`) | Supported | Supported (`whnf`, `ReduceSoundness`) | Supported (`TypeCheck.checkDecl`) | Supported (1-step delta alias unfolding) |
+| Inductives (`#IND`), strict positivity, & `StructInfo` | Supported | Supported (`Inductive.lean`, `Env.lean`) | Supported (arbitrary ctors & params) | Supported (`0` params, `0..2` ctors, forward `#EC`, negativity guard) |
+| Primitive projections (`#EJ`), `Prop`-struct guard, & structure eta | Supported | Supported (`TypeCheck.lean`, `ReduceSoundness`) | Supported (`StructInfo`, `Prop` guard) | Supported (bounds + `Prop`-struct guard) |
+| `Nat` literals (`#EN`) & `#QUOT` | Supported | Supported (`Literal.natVal`/`strVal`, `Quot`) | Supported (`Nat` `#NS` detection, `#QUOT`) | Supported (`Nat` `#NS` detection, `#QUOT`) |
 
 ---
 
@@ -95,11 +109,12 @@ flowchart LR
 
 ---
 
-## Current Scope (`v0.2.0`) vs. Roadmap
+## Current Scope (`v0.3.0`) vs. Roadmap
 
-### Current Scope (`v0.2.0`)
-- **Stage 1 Native Kernel Checker (`build/tlean`)**: Operational native binary generated purely from Lean 4 + TLA+ specs via typed MLIR and LLVM 23. Supports `--check-export <file|->` (up to `4,096` ID slots, `#QUOT`, `#AX`, `#DEF`, `#US`/`#UM`/`#UIM`, `#ES`/`#EC`/`#EA`/`#EL`/`#EP`/`#EZ`/`#EV` `0..1`, curried 2-binder lambdas, and polymorphic dependent identity `(A : Sort u) -> A -> A`), `--check-tebc <file|->`, `--check-tkbc <file|->`, `--self-test`, `--version`/`-v`, `--help`/`-h`, explicit diagnostics (`[tlean] error: ...`), and strict exit-`2` validation on bare `tlean`, invalid flags, directories, or missing files.
-- **Not Yet Implemented (Future Roadmap)**: Full `.lean` surface parser, elaborator, tactic engine, `.olean` module loading, and Stage 2 bit-for-bit self-hosting.
+### Current Scope (`v0.3.0`)
+- **Full 9-Constructor Kernel Spec (`specs/lean/Titanium/Kernel/`)**: Constructive `0`-axiom formalization of all 9 Lean 4 `Expr` constructors (including `.lit` and `.proj`), `StructInfo`, projection reduction, `Nat` literal unfolding, `Prop`-structure projection guard, and structure eta.
+- **Stage 1 Native Kernel Checker (`build/tlean`)**: Operational native binary generated purely from Lean 4 + TLA+ specs via typed MLIR and LLVM 23. Supports `--check-export <file|->` (`4,096` ID slots, `#QUOT`, `#UP`, universe-polymorphic `#AX`/`#DEF`/`#EC`, 1-step delta aliases, `#IND` with strict positivity and forward `#EC`, `#EJ` with bounds and `Prop`-struct guard, `#EN` `Nat` literals, `#EV 0..1`, curried 2-binder lambdas, and polymorphic dependent identity `(A : Sort u) -> A -> A`), `--check-tebc <file|->`, `--check-tkbc <file|->`, `--self-test`, `--version`/`-v`, `--help`/`-h`, explicit diagnostics (`[tlean] error: ...`), and strict exit-`2` validation on bare `tlean`, invalid flags, directories, or missing files.
+- **Not Yet Implemented (Future Roadmap)**: Full `.lean` surface parser, elaborator, tactic engine, `.olean` module loading, arbitrary-parameter `#IND` / arbitrary-depth reduction in the native MLIR checker, and Stage 2 bit-for-bit self-hosting.
 
 ### Phased Roadmap
 
