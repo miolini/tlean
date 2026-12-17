@@ -1,0 +1,38 @@
+SHELL := /usr/bin/env bash
+LLVM_BIN ?= /opt/homebrew/opt/llvm/bin
+IRONTLA ?= irontla
+PREFIX ?= /usr/local
+
+.PHONY: all build verify test audit install clean
+
+all: build
+
+build:
+	cd specs/lean && lake build
+	./specs/lean/.lake/build/bin/tlean-emit
+	"$(LLVM_BIN)/mlir-opt" --verify-diagnostics generated/tlean_kernel.mlir \
+	  --convert-scf-to-cf --convert-cf-to-llvm --convert-arith-to-llvm \
+	  --finalize-memref-to-llvm --convert-func-to-llvm --reconcile-unrealized-casts \
+	  -o generated/tlean_kernel.llvm.mlir
+	"$(LLVM_BIN)/mlir-translate" --mlir-to-llvmir generated/tlean_kernel.llvm.mlir -o generated/tlean_kernel.ll
+	"$(LLVM_BIN)/opt" -passes=verify generated/tlean_kernel.ll -o /dev/null
+	mkdir -p build
+	"$(LLVM_BIN)/clang" -O2 -Wno-override-module -Werror generated/tlean_kernel.ll -o build/tlean
+
+verify:
+	LLVM_BIN="$(LLVM_BIN)" IRONTLA="$(IRONTLA)" bash tests/run_diff_tests.sh
+
+test: verify
+
+audit:
+	test -z "$$(git ls-files '*.ll' '*.mlir')"
+	cd specs/lean && lake build
+	LLVM_BIN="$(LLVM_BIN)" IRONTLA="$(IRONTLA)" bash tests/run_diff_tests.sh
+	./build/tlean --self-test
+
+install: build
+	install -d "$(DESTDIR)$(PREFIX)/bin"
+	install -m 0755 build/tlean "$(DESTDIR)$(PREFIX)/bin/tlean"
+
+clean:
+	rm -rf generated build

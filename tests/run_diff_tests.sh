@@ -16,6 +16,11 @@ import glob, sys
 paths = sorted(
   glob.glob("AGENTS.md")
   + glob.glob("README.md")
+  + glob.glob("Makefile")
+  + glob.glob("CONTRIBUTING.md")
+  + glob.glob("SECURITY.md")
+  + glob.glob("CHANGELOG.md")
+  + glob.glob(".github/workflows/*.yml")
   + glob.glob("docs/*.md")
   + glob.glob("specs/lean/Titanium/**/*.lean", recursive=True)
   + glob.glob("specs/tla/*.tla")
@@ -34,7 +39,28 @@ if bad:
   print("ERROR: Unicode em-dash/en-dash found in: " + ", ".join(bad), file=sys.stderr)
   sys.exit(1)
 '
-echo "[OK] Zero Unicode dashes in tracked docs, specs, and tests."
+echo "[OK] Zero Unicode dashes in tracked docs, specs, CI, and tests."
+
+echo "=== Gate 0c: Law 4 portable path check (no hardcoded /Users/ or /home/) ==="
+python3 -c '
+import subprocess, sys
+files = subprocess.check_output(["git", "ls-files"], text=True).splitlines()
+bad = []
+for p in files:
+  if p in ("AGENTS.md", "PROGRESS.md", "docs/TRUST_MODEL.md", "tests/run_diff_tests.sh", ".github/workflows/ci.yml"):
+    continue
+  try:
+    text = open(p, encoding="utf-8").read()
+  except (IsADirectoryError, UnicodeDecodeError):
+    continue
+  for i, line in enumerate(text.splitlines(), 1):
+    if "/Users/" in line or "/home/" in line:
+      bad.append(f"{p}:{i}")
+if bad:
+  print("ERROR: Hardcoded /Users/ or /home/ path found in: " + ", ".join(bad), file=sys.stderr)
+  sys.exit(1)
+'
+echo "[OK] Zero hardcoded machine-specific paths in tracked files."
 
 echo "=== Gate 1 & 2: Official Lean 4 specs, proofs & namespace-wide Audit.lean ==="
 (cd specs/lean && lake build)

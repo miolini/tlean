@@ -685,3 +685,17 @@
 - **Verification**:
   - `[PROVED: Lean 4]` `[MODEL-CHECKED: IronTLA]` `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 in `14s` (`Deterministic MLIR SHA-256: a9d02b421f1adaa436e55fd4a6a9418d32727996cab157100738570951256d56`, `13/13` `Spec-SHA256` headers verified, `18/18` Lean-spec parity checks, CLI UX `--help`/`-v`/`--self-test`/`exit 2`, `8` valid + `13` negative `.export` fixtures, live Official Lean `4.37.0-rc2` export round-trip `0` / tampered `1`, 4 positive / 4 negative Lean 4 tests).
 - **Commit**: `feat(tests): add live Lean 4 export round-trip oracle, 4096-slot stress test, and CLI UX checks`
+
+### Task 62: Add Apache-2.0 LICENSE, Makefile, GitHub Actions CI, and Gate 0c
+- **Date**: 2026-12-17
+- **Changes**:
+  - Added [`LICENSE`](LICENSE) (Apache License 2.0).
+  - Added [`Makefile`](Makefile) with `all`, `build`, `verify`, `test`, `audit`, `install`, and `clean` targets invoking the Lean 4 emitter, LLVM 23 lowering/compilation, and `tests/run_diff_tests.sh`.
+  - Added [`.github/workflows/ci.yml`](.github/workflows/ci.yml) for Ubuntu 24.04 CI with LLVM 23, `leanprover/lean4:v4.37.0-rc2`, `miolini/irontla`, and full `bash tests/run_diff_tests.sh` execution.
+  - Updated [`tests/run_diff_tests.sh`](tests/run_diff_tests.sh) to include `Makefile`, `CONTRIBUTING.md`, `SECURITY.md`, `CHANGELOG.md`, and `.github/workflows/*.yml` in Gate 0b, and added Gate 0c forbidding hardcoded `/Users/` or `/home/` paths in tracked files (exempting documented platform-path references and append-only `PROGRESS.md`).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 157 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `260`/`694` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: a9d02b421f1adaa436e55fd4a6a9418d32727996cab157100738570951256d56`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` (`bash tests/run_diff_tests.sh`) exited `0`; Gate 0, 0b, 0c, and all Gate 7 differential suites passed.
+- **Commit**: `feat(ci,build): add Apache-2.0 LICENSE, Makefile, GitHub Actions CI, and Gate 0c`

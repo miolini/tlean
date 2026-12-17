@@ -1,0 +1,38 @@
+name: TitaniumLEAN SDD Verification
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  sdd-gates:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout TitaniumLEAN
+        uses: actions/checkout@v4
+
+      - name: Install system dependencies & LLVM 23
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl git build-essential ca-certificates lsb-release wget software-properties-common gnupg
+          wget -qO- https://apt.llvm.org/llvm.sh | sudo bash -s -- 23 all || true
+          sudo apt-get install -y llvm-23 mlir-23-tools clang-23 lld-23 || true
+
+      - name: Install elan & Lean 4 toolchain
+        run: |
+          curl -sSf https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain leanprover/lean4:v4.37.0-rc2
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Build IronTLA from source
+        run: |
+          git clone --depth 1 https://github.com/miolini/irontla.git /tmp/irontla
+          cd /tmp/irontla && make
+          echo "/tmp/irontla/build" >> "$GITHUB_PATH"
+
+      - name: Run full 8-step SDD verification gates
+        env:
+          LLVM_BIN: /usr/lib/llvm-23/bin
+        run: |
+          bash tests/run_diff_tests.sh
