@@ -1277,3 +1277,15 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 13ae335ee40e5a721e879d7730d41526907f86889c87bca95ee15a0ca8f8688a`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0` with `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity, live `Mathlib.Data.Complex.Basic` `#check` symbols (`rc=0`), `Complex/Basic.olean` `--verify-olean-kernel` (`consts=729 exprs=4803 levels=172`), `data/riemann_proof/src` `--audit-project` (`rc=0`), and live `import Mathlib` (`rc=0`).
 - **Commit scope**: `Task 103: add guarded live Mathlib symbol checks and data/riemann_proof audit gates`.
+
+## 2026-12-17 - Task 104: Release TitaniumLEAN `v5.0.0` with Clean-Room Verification & Lesson 21
+
+- **What changed**:
+  - Bumped `tlean` version metadata (`str_version`, `str_short_version`, `str_features` with `tlean-5.0.0` and `polymorphic-ops`, `str_help_1`) in `specs/lean/Titanium/Codegen/Lower.lean` and updated version assertions in `tests/run_diff_tests.sh`.
+  - Appended Lesson 21 (Tasks 101-104, `v5.0.0`) to `docs/LESSONS_LEARNED.md` documenting the five root causes and mechanized gates (`OFF_C_NPARAMS` universe-param count, `tlean_surf_synth_inst` depth vs fuel, `Const`-wrapped MVar checks + `tlean_surf_zonk`, `Coe` `Type 0` default level, and self-host arena scaling).
+- **Verification**:
+  - `[PROVED: Lean 4]`: Clean-room `lake build` + `Titanium.Audit` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `246` Metatheory, `891` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.0` passed all 9 TLA+ specs (`KernelEnvLifecycle`: `30017`/`4864`, `ParallelTypeChecker`: `74`/`33`, `InductiveKernelSafety`: `131`/`60`, `ExprArenaSafety`: `41847`/`22522`, `ExportCheckerSafety`: `1834`/`668`, `NativeKernelSafety`: `59293`/`14580`, `SelfHostSafety`: `65`/`34`, `ElaboratorSafety`: `19544`/`5241`, plus `OleanLoaderSafety`) and caught all 9 mutants.
+  - `[VERIFIED-IR: LLVM 23]`: Clean-room deterministic MLIR (`SHA-256: cddc0784f93c19e7020ef52c22efe4d782017635d91b24c518ced79668736ab1`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean, `git ls-files '*.ll' '*.mlir'` empty.
+  - `[DIFF-TESTED: Lean 4]`: Clean-room `make verify` (Gates 0-8) exited `0` with `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity, and staged `make install DESTDIR=... PREFIX=/usr/local` installed `tlean` `5.0.0` passing `--version`, `--short-version`, and `--self-test`.
+- **Commit scope**: `Task 104: release TitaniumLEAN v5.0.0 with clean-room verification and Lesson 21`.
