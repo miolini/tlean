@@ -713,3 +713,14 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: a9d02b421f1adaa436e55fd4a6a9418d32727996cab157100738570951256d56`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` (`bash tests/run_diff_tests.sh`) exited `0`; Gate 0, 0b, 0c, and all Gate 7 differential suites passed.
 - **Commit**: `docs: prepare public release documentation (README, TRUST_MODEL, TRACEABILITY, CONTRIBUTING, SECURITY, CHANGELOG, Lesson 14)`
+
+### Task 64: Final v0.1.0 Release Audit, CLI Smoke Tests, and Gate Verification
+- **Date**: 2026-12-17
+- **Changes**:
+  - Executed final public-release audit (`make audit`, `make verify`), interactive `./build/tlean` CLI smoke tests, and repository hygiene checks (`git ls-files '*.ll' '*.mlir'` empty).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `make audit` and `make verify` (`lake build` `68` jobs, `0` warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 157 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `260`/`694` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: a9d02b421f1adaa436e55fd4a6a9418d32727996cab157100738570951256d56`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; interactive `./build/tlean` smoke tests passed (`--help`: `0`, `--version`: `0`, `-v`: `0`, `--self-test`: `0`, `--unknown`: `2`, `--check-export tests/export/valid_large_300.export`: `0`, `--check-export generated/tests/lean4_live_export.export`: `0`, `--check-export generated/tests/lean4_live_export_tampered.export`: `1`); `git ls-files '*.ll' '*.mlir'` empty.
+- **Commit**: `chore(release): record final v0.1.0 audit and verification in PROGRESS.md`
