@@ -1266,3 +1266,14 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 13ae335ee40e5a721e879d7730d41526907f86889c87bca95ee15a0ca8f8688a`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean, `git ls-files '*.ll' '*.mlir'` empty.
   - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0` with `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity (no `lean`/`lake` in `PATH`) and all positive/negative differential tests matching Official Lean 4.
 - **Commit scope**: `Task 102: add polymorphic OfNat/ops/Coe, Unicode number aliases, and attribute/run_cmd support`.
+
+## 2026-12-17 - Task 103: Guarded Live Mathlib Symbol Resolution & `data/riemann_proof` Audit Gates
+
+- **What changed**:
+  - Wired guarded live `Mathlib.Data.Complex.Basic` symbol checks (`#check @Complex`, `#check @Real`, `#check @Complex.re`, `#check @NeZero`) via `LEAN_PATH` and guarded `data/riemann_proof/src` `--audit-project` verification into `tests/run_diff_tests.sh` Gate 7b, and documented them in `docs/TRACEABILITY.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `246` Metatheory, `891` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.0` passed all 9 TLA+ specs (`KernelEnvLifecycle`: `30017`/`4864`, `ParallelTypeChecker`: `74`/`33`, `InductiveKernelSafety`: `131`/`60`, `ExprArenaSafety`: `41847`/`22522`, `ExportCheckerSafety`: `1834`/`668`, `NativeKernelSafety`: `59293`/`14580`, `SelfHostSafety`: `65`/`34`, `ElaboratorSafety`: `19544`/`5241`, plus `OleanLoaderSafety`) and caught all 9 mutants.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 13ae335ee40e5a721e879d7730d41526907f86889c87bca95ee15a0ca8f8688a`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0` with `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity, live `Mathlib.Data.Complex.Basic` `#check` symbols (`rc=0`), `Complex/Basic.olean` `--verify-olean-kernel` (`consts=729 exprs=4803 levels=172`), `data/riemann_proof/src` `--audit-project` (`rc=0`), and live `import Mathlib` (`rc=0`).
+- **Commit scope**: `Task 103: add guarded live Mathlib symbol checks and data/riemann_proof audit gates`.

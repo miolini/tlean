@@ -836,6 +836,11 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 bash -c 'printf "import Mathlib.Init\n" | ./build/tlean -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
   run_expect_rc 0 bash -c 'printf "import Mathlib.NumberTheory.LSeries.RiemannZeta\n" | ./build/tlean -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
+  RIEMANN_LP="data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean:data/riemann_proof/.lake/packages/Qq/.lake/build/lib/lean:data/riemann_proof/.lake/packages/aesop/.lake/build/lib/lean:data/riemann_proof/.lake/packages/importGraph/.lake/build/lib/lean:data/riemann_proof/.lake/packages/LeanSearchClient/.lake/build/lib/lean:data/riemann_proof/.lake/packages/plausible/.lake/build/lib/lean:data/riemann_proof/.lake/packages/proofwidgets/.lake/build/lib/lean:$(cd data/riemann_proof && lean --print-libdir 2>/dev/null || lean --print-libdir)"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Complex.Basic\n#check @Complex\n#check @Real\n#check @Complex.re\n#check @NeZero\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  if [ -d data/riemann_proof/src ]; then
+    run_expect_rc 0 bash -c './build/tlean --audit-project data/riemann_proof/src | grep -q "\[tlean\] project audit: OK"'
+  fi
   if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/Dirichlet.olean ]; then
     run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/Dirichlet.olean | grep -q "\[tlean\] olean check: OK"'
   fi
