@@ -128,6 +128,18 @@ def SCID_NAT_LE : Nat := 40
 def SCID_EQ_SYMM : Nat := 41
 def SCID_EQ_SUBST : Nat := 42
 def SCID_FUNEXT : Nat := 43
+def SCID_EXISTS_ELIM : Nat := 44
+def SCID_CLASSICAL_EM : Nat := 45
+def SCID_CLASSICAL_BY_CONTRA : Nat := 46
+def SCID_CONGR : Nat := 47
+def SCID_EQ_TRANS : Nat := 48
+def SCID_NAT_LE_REFL : Nat := 49
+def SCID_NAT_LE_TRANS : Nat := 50
+def SCID_NAT_LT_IRREFL : Nat := 51
+def SCID_NAT_ADD_COMM : Nat := 52
+def SCID_NAT_ADD_ASSOC : Nat := 53
+def SCID_NAT_ADD_ZERO : Nat := 54
+def SCID_NAT_ZERO_ADD : Nat := 55
 
 -- Helper to emit prelude symbol + constant registration ops
 private def regConstOps (cid : Nat) (defKind : Nat) (tyReg : Reg) (valReg : Reg)
@@ -400,6 +412,9 @@ def lowerKInitPrelude : MLIRFunc :=
            , .callI64 (R "eb2") "tlean_k_alloc_e" [R "st", R "c0", R "c2", R "c0", R "c0"]
            , .callI64 (R "eb3") "tlean_k_alloc_e" [R "st", R "c0", R "c3", R "c0", R "c0"]
            , .callI64 (R "eb4") "tlean_k_alloc_e" [R "st", R "c0", R "c4", R "c0", R "c0"]
+           , .constI64 (R "c6") 6
+           , .callI64 (R "eb5") "tlean_k_alloc_e" [R "st", R "c0", R "c5", R "c0", R "c0"]
+           , .callI64 (R "eb6") "tlean_k_alloc_e" [R "st", R "c0", R "c6", R "c0", R "c0"]
            ] ++
            -- Store header slots
            stStoreSurf S_NEXT_CID (R "c100") 10 ++
@@ -728,6 +743,129 @@ def lowerKInitPrelude : MLIRFunc :=
            , .callI64 (R "fx_beta") "tlean_k_alloc_e" [R "st", R "c5", R "eb0", R "esV", R "c0"]
            , .callI64 (R "fx_p3") "tlean_k_alloc_e" [R "st", R "c5", R "fx_beta", R "fx_p2", R "c0"]
            , .callI64 (R "tyFX") "tlean_k_alloc_e" [R "st", R "c5", R "esU", R "fx_p3", R "c0"]
+           -- Exists.elim (44)
+           , .callI64 (R "eEx21a") "tlean_k_alloc_e" [R "st", R "c3", R "eEx", R "eb2", R "c0"]
+           , .callI64 (R "eEx21") "tlean_k_alloc_e" [R "st", R "c3", R "eEx21a", R "eb1", R "c0"]
+           , .callI64 (R "ee_k1") "tlean_k_alloc_e" [R "st", R "c3", R "eb3", R "eb0", R "c0"]
+           , .callI64 (R "ee_k2") "tlean_k_alloc_e" [R "st", R "c5", R "ee_k1", R "eb3", R "c0"]
+           , .callI64 (R "ee_k") "tlean_k_alloc_e" [R "st", R "c5", R "eb3", R "ee_k2", R "c0"]
+           , .callI64 (R "ee_p0") "tlean_k_alloc_e" [R "st", R "c5", R "ee_k", R "eb2", R "c0"]
+           , .callI64 (R "ee_p1") "tlean_k_alloc_e" [R "st", R "c5", R "eEx21", R "ee_p0", R "c0"]
+           , .callI64 (R "ee_p2") "tlean_k_alloc_e" [R "st", R "c5", R "eProp", R "ee_p1", R "c0"]
+           , .callI64 (R "ee_p3") "tlean_k_alloc_e" [R "st", R "c5", R "b0Prop", R "ee_p2", R "c0"]
+           , .callI64 (R "tyEE") "tlean_k_alloc_e" [R "st", R "c5", R "esU", R "ee_p3", R "c0"]
+           -- Classical.em (45) and Classical.byContradiction (46)
+           , .constI64 (R "cNot_p") SCID_NOT
+           , .callI64 (R "eNot_p") "tlean_k_alloc_e" [R "st", R "c2", R "cNot_p", R "c0", R "c0"]
+           , .callI64 (R "notB0") "tlean_k_alloc_e" [R "st", R "c3", R "eNot_p", R "eb0", R "c0"]
+           , .callI64 (R "em_o1") "tlean_k_alloc_e" [R "st", R "c3", R "eOr", R "eb0", R "c0"]
+           , .callI64 (R "em_o") "tlean_k_alloc_e" [R "st", R "c3", R "em_o1", R "notB0", R "c0"]
+           , .callI64 (R "tyEM") "tlean_k_alloc_e" [R "st", R "c5", R "eProp", R "em_o", R "c0"]
+           , .callI64 (R "bc_h") "tlean_k_alloc_e" [R "st", R "c5", R "notB0", R "eFa", R "c0"]
+           , .callI64 (R "bc_1") "tlean_k_alloc_e" [R "st", R "c5", R "bc_h", R "eb1", R "c0"]
+           , .callI64 (R "tyBC") "tlean_k_alloc_e" [R "st", R "c5", R "eProp", R "bc_1", R "c0"]
+           -- congr (47)
+           , .callI64 (R "cg_b55") "tlean_k_alloc_e" [R "st", R "c5", R "eb5", R "eb5", R "c0"]
+           , .callI64 (R "cg_r1") "tlean_k_alloc_e" [R "st", R "c3", R "eb5", R "eb3", R "c0"]
+           , .callI64 (R "cg_r2") "tlean_k_alloc_e" [R "st", R "c3", R "eb4", R "eb2", R "c0"]
+           , .callI64 (R "cg_eq1") "tlean_k_alloc_e" [R "st", R "c3", R "eEqv", R "eb6", R "c0"]
+           , .callI64 (R "cg_eq2") "tlean_k_alloc_e" [R "st", R "c3", R "cg_eq1", R "cg_r1", R "c0"]
+           , .callI64 (R "cg_ret") "tlean_k_alloc_e" [R "st", R "c3", R "cg_eq2", R "cg_r2", R "c0"]
+           , .callI64 (R "cg_ha1") "tlean_k_alloc_e" [R "st", R "c3", R "eEq", R "eb6", R "c0"]
+           , .callI64 (R "cg_ha2") "tlean_k_alloc_e" [R "st", R "c3", R "cg_ha1", R "eb2", R "c0"]
+           , .callI64 (R "cg_ha") "tlean_k_alloc_e" [R "st", R "c3", R "cg_ha2", R "eb1", R "c0"]
+           , .callI64 (R "cg_hf1") "tlean_k_alloc_e" [R "st", R "c3", R "eEqImax", R "cg_b55", R "c0"]
+           , .callI64 (R "cg_hf2") "tlean_k_alloc_e" [R "st", R "c3", R "cg_hf1", R "eb3", R "c0"]
+           , .callI64 (R "cg_hf") "tlean_k_alloc_e" [R "st", R "c3", R "cg_hf2", R "eb2", R "c0"]
+           , .callI64 (R "cg_p0") "tlean_k_alloc_e" [R "st", R "c5", R "cg_ha", R "cg_ret", R "c0"]
+           , .callI64 (R "cg_p1") "tlean_k_alloc_e" [R "st", R "c5", R "cg_hf", R "cg_p0", R "c0"]
+           , .callI64 (R "cg_p2") "tlean_k_alloc_e" [R "st", R "c5", R "eb4", R "cg_p1", R "c0"]
+           , .callI64 (R "cg_p3") "tlean_k_alloc_e" [R "st", R "c5", R "eb3", R "cg_p2", R "c0"]
+           , .callI64 (R "cg_f2") "tlean_k_alloc_e" [R "st", R "c5", R "eb2", R "eb2", R "c0"]
+           , .callI64 (R "cg_p4") "tlean_k_alloc_e" [R "st", R "c5", R "cg_f2", R "cg_p3", R "c0"]
+           , .callI64 (R "cg_f1") "tlean_k_alloc_e" [R "st", R "c5", R "eb1", R "eb1", R "c0"]
+           , .callI64 (R "cg_p5") "tlean_k_alloc_e" [R "st", R "c5", R "cg_f1", R "cg_p4", R "c0"]
+           , .callI64 (R "cg_p6") "tlean_k_alloc_e" [R "st", R "c5", R "esV", R "cg_p5", R "c0"]
+           , .callI64 (R "tyCG") "tlean_k_alloc_e" [R "st", R "c5", R "esU", R "cg_p6", R "c0"]
+           -- Eq.trans (48)
+           , .callI64 (R "et_r1") "tlean_k_alloc_e" [R "st", R "c3", R "eEq", R "eb5", R "c0"]
+           , .callI64 (R "et_r2") "tlean_k_alloc_e" [R "st", R "c3", R "et_r1", R "eb4", R "c0"]
+           , .callI64 (R "et_ret") "tlean_k_alloc_e" [R "st", R "c3", R "et_r2", R "eb2", R "c0"]
+           , .callI64 (R "et_h2a") "tlean_k_alloc_e" [R "st", R "c3", R "eEq", R "eb4", R "c0"]
+           , .callI64 (R "et_h2b") "tlean_k_alloc_e" [R "st", R "c3", R "et_h2a", R "eb2", R "c0"]
+           , .callI64 (R "et_h2") "tlean_k_alloc_e" [R "st", R "c3", R "et_h2b", R "eb1", R "c0"]
+           , .callI64 (R "et_h1a") "tlean_k_alloc_e" [R "st", R "c3", R "eEq", R "eb3", R "c0"]
+           , .callI64 (R "et_h1b") "tlean_k_alloc_e" [R "st", R "c3", R "et_h1a", R "eb2", R "c0"]
+           , .callI64 (R "et_h1") "tlean_k_alloc_e" [R "st", R "c3", R "et_h1b", R "eb1", R "c0"]
+           , .callI64 (R "et_p0") "tlean_k_alloc_e" [R "st", R "c5", R "et_h2", R "et_ret", R "c0"]
+           , .callI64 (R "et_p1") "tlean_k_alloc_e" [R "st", R "c5", R "et_h1", R "et_p0", R "c0"]
+           , .callI64 (R "et_p2") "tlean_k_alloc_e" [R "st", R "c5", R "eb2", R "et_p1", R "c0"]
+           , .callI64 (R "et_p3") "tlean_k_alloc_e" [R "st", R "c5", R "eb1", R "et_p2", R "c0"]
+           , .callI64 (R "et_p4") "tlean_k_alloc_e" [R "st", R "c5", R "eb0", R "et_p3", R "c0"]
+           , .callI64 (R "tyET") "tlean_k_alloc_e" [R "st", R "c5", R "esU", R "et_p4", R "c0"]
+           -- Nat.le_refl (49), Nat.le_trans (50), Nat.lt_irrefl (51)
+           , .constI64 (R "cNLe") SCID_NAT_LE
+           , .constI64 (R "cNLt") SCID_NAT_LT
+           , .constI64 (R "cNAdd") SCID_NAT_ADD
+           , .constI64 (R "cNZero") SCID_NAT_ZERO
+           , .callI64 (R "eNLe") "tlean_k_alloc_e" [R "st", R "c2", R "cNLe", R "c0", R "c0"]
+           , .callI64 (R "eNLt") "tlean_k_alloc_e" [R "st", R "c2", R "cNLt", R "c0", R "c0"]
+           , .callI64 (R "eNAdd") "tlean_k_alloc_e" [R "st", R "c2", R "cNAdd", R "c0", R "c0"]
+           , .callI64 (R "eNZero") "tlean_k_alloc_e" [R "st", R "c2", R "cNZero", R "c0", R "c0"]
+           , .callI64 (R "nlr_1") "tlean_k_alloc_e" [R "st", R "c3", R "eNLe", R "eb0", R "c0"]
+           , .callI64 (R "nlr_2") "tlean_k_alloc_e" [R "st", R "c3", R "nlr_1", R "eb0", R "c0"]
+           , .callI64 (R "tyNLR") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "nlr_2", R "c0"]
+           , .callI64 (R "nlt_r1") "tlean_k_alloc_e" [R "st", R "c3", R "eNLe", R "eb4", R "c0"]
+           , .callI64 (R "nlt_ret") "tlean_k_alloc_e" [R "st", R "c3", R "nlt_r1", R "eb2", R "c0"]
+           , .callI64 (R "nlt_h2a") "tlean_k_alloc_e" [R "st", R "c3", R "eNLe", R "eb2", R "c0"]
+           , .callI64 (R "nlt_h2") "tlean_k_alloc_e" [R "st", R "c3", R "nlt_h2a", R "eb1", R "c0"]
+           , .callI64 (R "nlt_h1a") "tlean_k_alloc_e" [R "st", R "c3", R "eNLe", R "eb2", R "c0"]
+           , .callI64 (R "nlt_h1") "tlean_k_alloc_e" [R "st", R "c3", R "nlt_h1a", R "eb1", R "c0"]
+           , .callI64 (R "nlt_p0") "tlean_k_alloc_e" [R "st", R "c5", R "nlt_h2", R "nlt_ret", R "c0"]
+           , .callI64 (R "nlt_p1") "tlean_k_alloc_e" [R "st", R "c5", R "nlt_h1", R "nlt_p0", R "c0"]
+           , .callI64 (R "nlt_p2") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "nlt_p1", R "c0"]
+           , .callI64 (R "nlt_p3") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "nlt_p2", R "c0"]
+           , .callI64 (R "tyNLT") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "nlt_p3", R "c0"]
+           , .callI64 (R "nli_1") "tlean_k_alloc_e" [R "st", R "c3", R "eNLt", R "eb0", R "c0"]
+           , .callI64 (R "nli_2") "tlean_k_alloc_e" [R "st", R "c3", R "nli_1", R "eb0", R "c0"]
+           , .callI64 (R "nli_3") "tlean_k_alloc_e" [R "st", R "c3", R "eNot_p", R "nli_2", R "c0"]
+           , .callI64 (R "tyNLI") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "nli_3", R "c0"]
+           -- Nat.add_comm (52), Nat.add_assoc (53), Nat.add_zero (54), Nat.zero_add (55)
+           , .callI64 (R "lu1_n") "tlean_k_alloc_u" [R "st", R "c1", R "c0", R "c0"]
+           , .callI64 (R "la_1") "tlean_k_pool_cons" [R "st", R "lu1_n", R "c0"]
+           , .callI64 (R "eEq1") "tlean_k_alloc_e" [R "st", R "c2", R "cEq", R "la_1", R "c0"]
+           , .callI64 (R "eEqNat") "tlean_k_alloc_e" [R "st", R "c3", R "eEq1", R "eNat", R "c0"]
+           , .callI64 (R "nac_ab1") "tlean_k_alloc_e" [R "st", R "c3", R "eNAdd", R "eb1", R "c0"]
+           , .callI64 (R "nac_ab") "tlean_k_alloc_e" [R "st", R "c3", R "nac_ab1", R "eb0", R "c0"]
+           , .callI64 (R "nac_ba1") "tlean_k_alloc_e" [R "st", R "c3", R "eNAdd", R "eb0", R "c0"]
+           , .callI64 (R "nac_ba") "tlean_k_alloc_e" [R "st", R "c3", R "nac_ba1", R "eb1", R "c0"]
+           , .callI64 (R "nac_eq1") "tlean_k_alloc_e" [R "st", R "c3", R "eEqNat", R "nac_ab", R "c0"]
+           , .callI64 (R "nac_eq") "tlean_k_alloc_e" [R "st", R "c3", R "nac_eq1", R "nac_ba", R "c0"]
+           , .callI64 (R "nac_p1") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "nac_eq", R "c0"]
+           , .callI64 (R "tyNAC") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "nac_p1", R "c0"]
+           , .callI64 (R "naa_21a") "tlean_k_alloc_e" [R "st", R "c3", R "eNAdd", R "eb2", R "c0"]
+           , .callI64 (R "naa_21") "tlean_k_alloc_e" [R "st", R "c3", R "naa_21a", R "eb1", R "c0"]
+           , .callI64 (R "naa_l1") "tlean_k_alloc_e" [R "st", R "c3", R "eNAdd", R "naa_21", R "c0"]
+           , .callI64 (R "naa_l") "tlean_k_alloc_e" [R "st", R "c3", R "naa_l1", R "eb0", R "c0"]
+           , .callI64 (R "naa_10a") "tlean_k_alloc_e" [R "st", R "c3", R "eNAdd", R "eb1", R "c0"]
+           , .callI64 (R "naa_10") "tlean_k_alloc_e" [R "st", R "c3", R "naa_10a", R "eb0", R "c0"]
+           , .callI64 (R "naa_r1") "tlean_k_alloc_e" [R "st", R "c3", R "eNAdd", R "eb2", R "c0"]
+           , .callI64 (R "naa_r") "tlean_k_alloc_e" [R "st", R "c3", R "naa_r1", R "naa_10", R "c0"]
+           , .callI64 (R "naa_eq1") "tlean_k_alloc_e" [R "st", R "c3", R "eEqNat", R "naa_l", R "c0"]
+           , .callI64 (R "naa_eq") "tlean_k_alloc_e" [R "st", R "c3", R "naa_eq1", R "naa_r", R "c0"]
+           , .callI64 (R "naa_p1") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "naa_eq", R "c0"]
+           , .callI64 (R "naa_p2") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "naa_p1", R "c0"]
+           , .callI64 (R "tyNAA") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "naa_p2", R "c0"]
+           , .callI64 (R "naz_a0a") "tlean_k_alloc_e" [R "st", R "c3", R "eNAdd", R "eb0", R "c0"]
+           , .callI64 (R "naz_a0") "tlean_k_alloc_e" [R "st", R "c3", R "naz_a0a", R "eNZero", R "c0"]
+           , .callI64 (R "naz_eq1") "tlean_k_alloc_e" [R "st", R "c3", R "eEqNat", R "naz_a0", R "c0"]
+           , .callI64 (R "naz_eq") "tlean_k_alloc_e" [R "st", R "c3", R "naz_eq1", R "eb0", R "c0"]
+           , .callI64 (R "tyNAZ") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "naz_eq", R "c0"]
+           , .callI64 (R "nza_0aa") "tlean_k_alloc_e" [R "st", R "c3", R "eNAdd", R "eNZero", R "c0"]
+           , .callI64 (R "nza_0a") "tlean_k_alloc_e" [R "st", R "c3", R "nza_0aa", R "eb0", R "c0"]
+           , .callI64 (R "nza_eq1") "tlean_k_alloc_e" [R "st", R "c3", R "eEqNat", R "nza_0a", R "c0"]
+           , .callI64 (R "nza_eq") "tlean_k_alloc_e" [R "st", R "c3", R "nza_eq1", R "eb0", R "c0"]
+           , .callI64 (R "tyNZA") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "nza_eq", R "c0"]
            ] ++
            regConstOps SCID_NOT 2 (R "tyNot") (R "valNot") (R "c0") 0 0 0 3700 ++
            regConstOps SCID_IFF 1 (R "tyIff") (R "c0") (R "c0") 0 0 0 3800 ++
@@ -754,16 +892,49 @@ def lowerKInitPrelude : MLIRFunc :=
            regSymCall [69, 113, 46, 115, 121, 109, 109] SCID_EQ_SYMM 1 5100 ++
            regSymCall [69, 113, 46, 115, 117, 98, 115, 116] SCID_EQ_SUBST 1 5110 ++
            regSymCall [102, 117, 110, 101, 120, 116] SCID_FUNEXT 2 5120 ++
+           regConstOps SCID_EXISTS_ELIM 1 (R "tyEE") (R "c0") (R "up1") 1 0 0 5200 ++
+           regConstOps SCID_CLASSICAL_EM 1 (R "tyEM") (R "c0") (R "c0") 0 0 0 5300 ++
+           regConstOps SCID_CLASSICAL_BY_CONTRA 1 (R "tyBC") (R "c0") (R "c0") 0 0 0 5400 ++
+           regConstOps SCID_CONGR 1 (R "tyCG") (R "c0") (R "up2") 2 0 0 5500 ++
+           regConstOps SCID_EQ_TRANS 1 (R "tyET") (R "c0") (R "up1") 1 0 0 5600 ++
+           regConstOps SCID_NAT_LE_REFL 1 (R "tyNLR") (R "c0") (R "c0") 0 0 0 5700 ++
+           regConstOps SCID_NAT_LE_TRANS 1 (R "tyNLT") (R "c0") (R "c0") 0 0 0 5800 ++
+           regConstOps SCID_NAT_LT_IRREFL 1 (R "tyNLI") (R "c0") (R "c0") 0 0 0 5900 ++
+           regConstOps SCID_NAT_ADD_COMM 1 (R "tyNAC") (R "c0") (R "c0") 0 0 0 6000 ++
+           regConstOps SCID_NAT_ADD_ASSOC 1 (R "tyNAA") (R "c0") (R "c0") 0 0 0 6100 ++
+           regConstOps SCID_NAT_ADD_ZERO 1 (R "tyNAZ") (R "c0") (R "c0") 0 0 0 6200 ++
+           regConstOps SCID_NAT_ZERO_ADD 1 (R "tyNZA") (R "c0") (R "c0") 0 0 0 6300 ++
+           regSymCall [69, 120, 105, 115, 116, 115, 46, 101, 108, 105, 109] SCID_EXISTS_ELIM 1 6500 ++
+           regSymCall [67, 108, 97, 115, 115, 105, 99, 97, 108, 46, 101, 109] SCID_CLASSICAL_EM 0 6510 ++
+           regSymCall [67, 108, 97, 115, 115, 105, 99, 97, 108, 46, 98, 121, 67, 111, 110, 116, 114, 97, 100, 105, 99, 116, 105, 111, 110] SCID_CLASSICAL_BY_CONTRA 0 6520 ++
+           regSymCall [99, 111, 110, 103, 114] SCID_CONGR 2 6530 ++
+           regSymCall [69, 113, 46, 116, 114, 97, 110, 115] SCID_EQ_TRANS 1 6540 ++
+           regSymCall [78, 97, 116, 46, 108, 101, 95, 114, 101, 102, 108] SCID_NAT_LE_REFL 0 6550 ++
+           regSymCall [78, 97, 116, 46, 108, 101, 95, 116, 114, 97, 110, 115] SCID_NAT_LE_TRANS 0 6560 ++
+           regSymCall [78, 97, 116, 46, 108, 116, 95, 105, 114, 114, 101, 102, 108] SCID_NAT_LT_IRREFL 0 6570 ++
+           regSymCall [78, 97, 116, 46, 97, 100, 100, 95, 99, 111, 109, 109] SCID_NAT_ADD_COMM 0 6580 ++
+           regSymCall [78, 97, 116, 46, 97, 100, 100, 95, 97, 115, 115, 111, 99] SCID_NAT_ADD_ASSOC 0 6590 ++
+           regSymCall [78, 97, 116, 46, 97, 100, 100, 95, 122, 101, 114, 111] SCID_NAT_ADD_ZERO 0 6600 ++
+           regSymCall [78, 97, 116, 46, 122, 101, 114, 111, 95, 97, 100, 100] SCID_NAT_ZERO_ADD 0 6610 ++
            [ .constI64 (R "cAI_cc") SCID_AND_INTRO
            , .constI64 (R "cPM_cc") SCID_PROD_MK
            , .constI64 (R "cEqSy_id") SCID_EQ_SYMM
            , .constI64 (R "cEqSu_id") SCID_EQ_SUBST
            , .constI64 (R "cFx_id") SCID_FUNEXT
+           , .constI64 (R "cEE_id") SCID_EXISTS_ELIM
+           , .constI64 (R "cBC_id") SCID_CLASSICAL_BY_CONTRA
+           , .constI64 (R "cCG_id") SCID_CONGR
+           , .constI64 (R "cET_id") SCID_EQ_TRANS
+           , .constI64 (R "cNLT_id") SCID_NAT_LE_TRANS
+           , .constI64 (R "cBi1") 1
            , .constI64 (R "cBi21") 21
            , .constI64 (R "cBi85") 85
+           , .constI64 (R "cBi1365") 1365
+           , .constI64 (R "cNa2") 2
            , .constI64 (R "cNa4") 4
            , .constI64 (R "cNa5") 5
            , .constI64 (R "cNa6") 6
+           , .constI64 (R "cNa8") 8
            ] ++
            stStoreSurf S_NINST (R "c0") 4700 ++
            stStoreSurf S_NMVAR (R "c0") 4710 ++
@@ -774,7 +945,17 @@ def lowerKInitPrelude : MLIRFunc :=
            stStoreSArr OFF_S_SYM_BINFO (R "cEqSu_id") (R "cBi85") 5150 ++
            stStoreSArr OFF_S_SYM_NARGS (R "cEqSu_id") (R "cNa6") 5160 ++
            stStoreSArr OFF_S_SYM_BINFO (R "cFx_id") (R "cBi85") 5170 ++
-           stStoreSArr OFF_S_SYM_NARGS (R "cFx_id") (R "cNa5") 5180)
+           stStoreSArr OFF_S_SYM_NARGS (R "cFx_id") (R "cNa5") 5180 ++
+           stStoreSArr OFF_S_SYM_BINFO (R "cEE_id") (R "cBi21") 6620 ++
+           stStoreSArr OFF_S_SYM_NARGS (R "cEE_id") (R "cNa5") 6630 ++
+           stStoreSArr OFF_S_SYM_BINFO (R "cBC_id") (R "cBi1") 6640 ++
+           stStoreSArr OFF_S_SYM_NARGS (R "cBC_id") (R "cNa2") 6650 ++
+           stStoreSArr OFF_S_SYM_BINFO (R "cCG_id") (R "cBi1365") 6660 ++
+           stStoreSArr OFF_S_SYM_NARGS (R "cCG_id") (R "cNa8") 6670 ++
+           stStoreSArr OFF_S_SYM_BINFO (R "cET_id") (R "cBi85") 6680 ++
+           stStoreSArr OFF_S_SYM_NARGS (R "cET_id") (R "cNa6") 6690 ++
+           stStoreSArr OFF_S_SYM_BINFO (R "cNLT_id") (R "cBi21") 6700 ++
+           stStoreSArr OFF_S_SYM_NARGS (R "cNLT_id") (R "cNa5") 6710)
       ]
   }
 

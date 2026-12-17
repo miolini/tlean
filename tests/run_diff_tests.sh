@@ -756,6 +756,9 @@ run_expect_rc 0 ./build/tlean tests/positive/surface_parity.lean
 run_expect_rc 0 ./build/tlean tests/positive/unicode_and_syntax.lean
 run_expect_rc 0 ./build/tlean tests/positive/implicits_and_typeclasses.lean
 run_expect_rc 0 ./build/tlean tests/positive/tactics_suite.lean
+run_expect_rc 0 ./build/tlean tests/positive/mathlib_tactics_suite.lean
+run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/mathlib_tactics_suite.lean >/dev/null'
+run_expect_rc 0 bash -c 'printf "theorem t1 (p : Prop) (h : ¬p → False) : p := by by_contra hp; exact h hp\ntheorem t2 (p : Prop) (h : p) : ¬¬p := by push_neg; exact h\ntheorem t3 (p : Prop) (h : ¬¬p) : p := by push_neg at h; exact h\ntheorem t4 : 2 + 2 = 4 := by norm_num\ntheorem t5 (a b : Nat) : a + b = b + a := by ring\ntheorem t6 (a b c : Nat) (h1 : a ≤ b) (h2 : b ≤ c) : a ≤ c := by linarith\n" | ./build/tlean --stdin >/dev/null'
 run_expect_rc 0 ./build/tlean tests/positive/riemann_syntax_parity.lean
 run_expect_rc 0 bash -c 'printf "class Neg (α : Type) where\n  neg : α -> α\ninstance : Neg Nat where\n  neg := fun n => n\ndef negZero : Nat := -0\n" | ./build/tlean --stdin'
 run_expect_rc 0 ./build/tlean -q -DwarningAsError=true tests/positive/kernel_typecheck.lean
@@ -769,6 +772,15 @@ run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unicode_syntax.lean >/
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_missing_instance.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unify_mismatch.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_expanded_tactics.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_mathlib_tactics.lean >/dev/null'
+run_expect_rc 1 bash -c 'lean tests/negative/bad_mathlib_tactics.lean >/dev/null 2>&1'
+run_expect_rc 1 bash -c 'printf "theorem bad_rw (a b : Nat) (h : a = b) (p : Nat → Prop) (hp : p b) : p a := by rw [h] at hp; exact hp\n" | ./build/tlean --stdin >/dev/null 2>&1'
+run_expect_rc 1 bash -c 'printf "theorem bad_show (a b : Nat) : a = a := by show a = b; rfl\n" | ./build/tlean --stdin >/dev/null 2>&1'
+run_expect_rc 1 bash -c 'printf "theorem bad_omega : 2 + 2 = 5 := by omega\n" | ./build/tlean --stdin >/dev/null 2>&1'
+run_expect_rc 1 bash -c 'printf "theorem bad_ring (a b : Nat) : a + b = a := by ring\n" | ./build/tlean --stdin >/dev/null 2>&1'
+run_expect_rc 1 bash -c 'printf "theorem bad_nn : 2 + 2 = 5 := by norm_num\n" | ./build/tlean --stdin >/dev/null 2>&1'
+run_expect_rc 1 bash -c 'printf "theorem bad_lin (a b : Nat) : a ≤ b := by linarith\n" | ./build/tlean --stdin >/dev/null 2>&1'
+run_expect_rc 1 bash -c 'printf "theorem bad_bc (a : Nat) : a = a := by by_contra h; exact h\n" | ./build/tlean --stdin >/dev/null 2>&1'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_riemann_syntax.lean >/dev/null'
 run_expect_rc 1 bash -c 'printf "theorem badFa : ∀ : Nat, True := True.intro\n" | ./build/tlean --stdin >/dev/null'
 if [ -f data/riemann_proof/src/Statements.lean ]; then
@@ -923,6 +935,8 @@ run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/surface_parity.lean
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/unicode_and_syntax.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/implicits_and_typeclasses.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/tactics_suite.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/mathlib_tactics_suite.lean >/dev/null'
+run_expect_rc 0 bash -c 'printf "theorem t1 (p : Prop) (h : ¬p → False) : p := by by_contra hp; exact h hp\ntheorem t2 (p : Prop) (h : p) : ¬¬p := by push_neg; exact h\ntheorem t3 (p : Prop) (h : ¬¬p) : p := by push_neg at h; exact h\ntheorem t4 : 2 + 2 = 4 := by norm_num\ntheorem t5 (a b : Nat) : a + b = b + a := by ring\ntheorem t6 (a b c : Nat) (h1 : a ≤ b) (h2 : b ≤ c) : a ≤ c := by linarith\n" | ./build/tlean_stage2 --stdin >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 -I tests/imports tests/imports/import_main.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_tactic_and_if.lean >/dev/null'
@@ -930,6 +944,7 @@ run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_unicode_syntax.
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_missing_instance.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_unify_mismatch.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_expanded_tactics.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_mathlib_tactics.lean >/dev/null'
 run_expect_rc 0 ./build/tlean_stage2 --check-export tests/export/valid_rec_iota.export
 run_expect_rc 1 bash -c './build/tlean_stage2 --check-export tests/export/reject_rec_bad_ctor.export >/dev/null'
 if [ -f generated/tests/riemann_env_live.export ]; then
