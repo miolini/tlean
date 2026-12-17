@@ -67,7 +67,8 @@ def OFF_S_LOC_TY : Nat := 22120460
 def OFF_S_BIND_HASH : Nat := 22120720
 def OFF_S_BIND_TY : Nat := 22120800
 def OFF_S_CTOR_TY : Nat := 22120900
-def OFF_S_TMP_U : Nat := 426000
+def OFF_S_TMP_U : Nat := 22121000
+def OFF_S_C_NAME_HASH : Nat := 22200000
 
 /-- Constructive 64-bit polynomial hash matching runtime `mulI64 131 + b` (0 axioms). -/
 def surfHashBytes (bs : List Nat) : Nat :=
@@ -160,8 +161,19 @@ def lowerSurfRegSym : MLIRFunc :=
               (stStoreSArr OFF_S_SYM_HASH (R "n") (R "h") 20 ++
                stStoreSArr OFF_S_SYM_CID (R "n") (R "cid") 30 ++
                stStoreSArr OFF_S_SYM_NUNIV (R "n") (R "nu") 40 ++
-               [ .constI64 (R "c1") 1
-               , .addi64 (R "n1") (R "n") (R "c1")
+               [ .constI64 (R "c0") 0
+               , .constI64 (R "c1") 1
+               , .constI64 (R "ccap") C_CAP
+               , .cmpi64 (R "clt") .ult (R "cid") (R "ccap")
+               , .selectI64 (R "scid") (R "clt") (R "cid") (R "c0")
+               ] ++
+               stLoadSArr (R "cur_nh") OFF_S_C_NAME_HASH (R "scid") 420 ++
+               [ .cmpi64 (R "nh_z") .eq (R "cur_nh") (R "c0")
+               , .andi1 (R "do_nh") (R "clt") (R "nh_z")
+               , .selectI64 (R "new_nh") (R "do_nh") (R "h") (R "cur_nh")
+               ] ++
+               stStoreSArr OFF_S_C_NAME_HASH (R "scid") (R "new_nh") 450 ++
+               [ .addi64 (R "n1") (R "n") (R "c1")
                ] ++
                stStoreSurf S_NSYMS (R "n1") 50 ++
                [ .constI64 (R "r1") 1 ])
@@ -751,7 +763,7 @@ def lowerSurfClassify : MLIRFunc :=
   , params := [(R "h", .i64)]
   , retTy := .i64
   , ops := []
-  , retVal := R "k36"
+  , retVal := R "k37"
   , stmts :=
       [ .ops
           ([ .constI64 (R "k0") 1 ] ++
@@ -790,7 +802,8 @@ def lowerSurfClassify : MLIRFunc :=
            kwCheckOp (R "h") [105, 110] 76 (R "k32") (R "k33") 330 ++
            kwCheckOp (R "h") [115, 101, 116, 95, 111, 112, 116, 105, 111, 110] 77 (R "k33") (R "k34") 340 ++
            kwCheckOp (R "h") [99, 108, 97, 115, 115] 78 (R "k34") (R "k35") 350 ++
-           kwCheckOp (R "h") [105, 110, 115, 116, 97, 110, 99, 101] 79 (R "k35") (R "k36") 360)
+           kwCheckOp (R "h") [105, 110, 115, 116, 97, 110, 99, 101] 79 (R "k35") (R "k36") 360 ++
+           kwCheckOp (R "h") [102, 114, 111, 109] 81 (R "k36") (R "k37") 370)
       ]
   }
 

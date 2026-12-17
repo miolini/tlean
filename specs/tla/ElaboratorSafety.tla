@@ -3,9 +3,9 @@ EXTENDS Naturals
 
 CONSTANTS MaxMVar, MaxDepth
 
-VARIABLES nmvar, assigned, target, saveDepth, savedNmvar, savedAssigned, savedTarget, submitted
+VARIABLES nmvar, assigned, target, saveDepth, savedNmvar, savedAssigned, savedTarget, submitted, parsePos, parseStuck
 
-vars == <<nmvar, assigned, target, saveDepth, savedNmvar, savedAssigned, savedTarget, submitted>>
+vars == <<nmvar, assigned, target, saveDepth, savedNmvar, savedAssigned, savedTarget, submitted, parsePos, parseStuck>>
 
 Init ==
   /\ nmvar = 0
@@ -16,6 +16,8 @@ Init ==
   /\ savedAssigned = [d \in 1..MaxDepth |-> [i \in 1..MaxMVar |-> FALSE]]
   /\ savedTarget = [d \in 1..MaxDepth |-> [i \in 1..MaxMVar |-> 0]]
   /\ submitted = FALSE
+  /\ parsePos = 0
+  /\ parseStuck = FALSE
 
 AllocMVar ==
   /\ ~submitted
@@ -23,7 +25,7 @@ AllocMVar ==
   /\ nmvar' = nmvar + 1
   /\ assigned' = [assigned EXCEPT ![nmvar + 1] = FALSE]
   /\ target' = [target EXCEPT ![nmvar + 1] = 0]
-  /\ UNCHANGED <<saveDepth, savedNmvar, savedAssigned, savedTarget, submitted>>
+  /\ UNCHANGED <<saveDepth, savedNmvar, savedAssigned, savedTarget, submitted, parsePos, parseStuck>>
 
 AssignMVar(m, t) ==
   /\ ~submitted
@@ -34,7 +36,7 @@ AssignMVar(m, t) ==
   /\ IF t = 0 THEN TRUE ELSE target[t] /= m
   /\ assigned' = [assigned EXCEPT ![m] = TRUE]
   /\ target' = [target EXCEPT ![m] = t]
-  /\ UNCHANGED <<nmvar, saveDepth, savedNmvar, savedAssigned, savedTarget, submitted>>
+  /\ UNCHANGED <<nmvar, saveDepth, savedNmvar, savedAssigned, savedTarget, submitted, parsePos, parseStuck>>
 
 TryInstance ==
   /\ ~submitted
@@ -43,13 +45,13 @@ TryInstance ==
   /\ savedNmvar' = [savedNmvar EXCEPT ![saveDepth + 1] = nmvar]
   /\ savedAssigned' = [savedAssigned EXCEPT ![saveDepth + 1] = assigned]
   /\ savedTarget' = [savedTarget EXCEPT ![saveDepth + 1] = target]
-  /\ UNCHANGED <<nmvar, assigned, target, submitted>>
+  /\ UNCHANGED <<nmvar, assigned, target, submitted, parsePos, parseStuck>>
 
 CommitInstance ==
   /\ ~submitted
   /\ saveDepth > 0
   /\ saveDepth' = saveDepth - 1
-  /\ UNCHANGED <<nmvar, assigned, target, savedNmvar, savedAssigned, savedTarget, submitted>>
+  /\ UNCHANGED <<nmvar, assigned, target, savedNmvar, savedAssigned, savedTarget, submitted, parsePos, parseStuck>>
 
 BacktrackInstance ==
   /\ ~submitted
@@ -58,13 +60,26 @@ BacktrackInstance ==
   /\ assigned' = savedAssigned[saveDepth]
   /\ target' = savedTarget[saveDepth]
   /\ saveDepth' = saveDepth - 1
-  /\ UNCHANGED <<savedNmvar, savedAssigned, savedTarget, submitted>>
+  /\ UNCHANGED <<savedNmvar, savedAssigned, savedTarget, submitted, parsePos, parseStuck>>
 
 SubmitToKernel ==
   /\ ~submitted
   /\ \A i \in 1..nmvar : assigned[i]
   /\ submitted' = TRUE
-  /\ UNCHANGED <<nmvar, assigned, target, saveDepth, savedNmvar, savedAssigned, savedTarget>>
+  /\ UNCHANGED <<nmvar, assigned, target, saveDepth, savedNmvar, savedAssigned, savedTarget, parsePos, parseStuck>>
+
+ParserAdvance ==
+  /\ ~submitted
+  /\ ~parseStuck
+  /\ parsePos < MaxDepth
+  /\ parsePos' = parsePos + 1
+  /\ UNCHANGED <<nmvar, assigned, target, saveDepth, savedNmvar, savedAssigned, savedTarget, submitted, parseStuck>>
+
+ParserStop ==
+  /\ ~submitted
+  /\ ~parseStuck
+  /\ parseStuck' = FALSE
+  /\ UNCHANGED <<nmvar, assigned, target, saveDepth, savedNmvar, savedAssigned, savedTarget, submitted, parsePos>>
 
 Stutter ==
   /\ submitted
@@ -76,6 +91,8 @@ Next ==
   \/ TryInstance
   \/ CommitInstance
   \/ BacktrackInstance
+  \/ ParserAdvance
+  \/ ParserStop
   \/ SubmitToKernel
   \/ Stutter
 
@@ -86,6 +103,11 @@ TypeOK ==
   /\ saveDepth \in 0..MaxDepth
   /\ savedNmvar \in [1..MaxDepth -> 0..MaxMVar]
   /\ submitted \in BOOLEAN
+  /\ parsePos \in 0..MaxDepth
+  /\ parseStuck \in BOOLEAN
+
+ParserNoNonAdvancingLoop ==
+  parseStuck = FALSE
 
 NoCyclicMVar ==
   \A m \in 1..MaxMVar :

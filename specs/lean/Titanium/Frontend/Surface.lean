@@ -37,7 +37,7 @@ inductive Tok where
   | kwImport
   | kwExists | notOp | neOp | iffOp | langle | rangle | minus | star | slash
   | ltOp | gtOp | leOp | geOp | timesOp | atOp | kwIn | kwSetOption
-  | kwClass | kwInstance
+  | kwClass | kwInstance | kwFrom
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
   | larrow
@@ -55,7 +55,7 @@ def tokTag : Tok → Nat
   | .langle => 65 | .rangle => 66 | .minus => 67 | .star => 68 | .slash => 69
   | .ltOp => 70 | .gtOp => 71 | .leOp => 72 | .geOp => 73
   | .timesOp => 74 | .atOp => 75 | .kwIn => 76 | .kwSetOption => 77
-  | .kwClass => 78 | .kwInstance => 79
+  | .kwClass => 78 | .kwInstance => 79 | .kwFrom => 81
   | .lparen => 30 | .rparen => 31 | .lbrace => 32 | .rbrace => 33
   | .lbrack => 34 | .rbrack => 35 | .dotBrace => 36
   | .colon => 37 | .colonEq => 38 | .arrow => 39 | .fatArrow => 40
@@ -72,7 +72,7 @@ def tokIdent? : Tok → Option (List Nat)
   | .kwIf | .kwThen | .kwElse | .kwImport
   | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
-  | .kwClass | .kwInstance
+  | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow => none
 
@@ -85,7 +85,7 @@ def tokNat? : Tok → Option Nat
   | .kwIf | .kwThen | .kwElse | .kwImport
   | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
-  | .kwClass | .kwInstance
+  | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow => none
 
@@ -98,7 +98,7 @@ def tokStr? : Tok → Option (List Nat)
   | .kwIf | .kwThen | .kwElse | .kwImport
   | .kwExists | .notOp | .neOp | .iffOp | .langle | .rangle | .minus | .star | .slash
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
-  | .kwClass | .kwInstance
+  | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow => none
 
@@ -229,6 +229,7 @@ def classifyIdent (bs : List Nat) : Tok :=
   else if bytesEq bs [115, 101, 116, 95, 111, 112, 116, 105, 111, 110] then .kwSetOption
   else if bytesEq bs [99, 108, 97, 115, 115] then .kwClass
   else if bytesEq bs [105, 110, 115, 116, 97, 110, 99, 101] then .kwInstance
+  else if bytesEq bs [102, 114, 111, 109] then .kwFrom
   else .ident bs
 
 def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
@@ -771,6 +772,17 @@ mutual
                     else none
               else none
 
+  def parseBareIdents (fuel : Nat) (acc : List (List Nat)) (ts : List Tok) : List (List Nat) × List Tok :=
+    match fuel with
+    | 0 => (acc.reverse, ts)
+    | fuel' + 1 =>
+      match ts with
+      | [] => (acc.reverse, [])
+      | t :: rest =>
+        match tokIdent? t with
+        | some nm => parseBareIdents fuel' (nm :: acc) rest
+        | none => (acc.reverse, ts)
+
   def parseForallBody (fuel : Nat) (ts : List Tok) : Option (SExpr × List Tok) :=
     match fuel with
     | 0 => none
@@ -793,23 +805,32 @@ mutual
                 some (bs.foldr (fun (nms, ty, _) acc => .pi nms ty acc) body, rem2)
               | none => none
       else
-        match ts with
-        | [] => none
-        | tn :: rest =>
-          match tokIdent? tn with
-          | none => none
-          | some nm =>
-            match rest with
-            | [] => none
-            | tc :: rem =>
-              if tokTag tc == 46 then
-                match parseArrowOrPi fuel' rem with
-                | some (body, rem2) => some (.pi [nm] (.type none) body, rem2)
-                | none => none
-              else
-                match parseForallBody fuel' rest with
-                | some (body, rem2) => some (.pi [nm] (.type none) body, rem2)
-                | none => none
+        let (nms, rest) := parseBareIdents fuel' [] ts
+        if nms.isEmpty then none
+        else
+          match rest with
+          | [] => none
+          | tc :: rem =>
+            if tokTag tc == 37 then
+              match parseExpr fuel' rem with
+              | none => none
+              | some (ty, rem2) =>
+                match rem2 with
+                | [] => none
+                | tcm :: rem3 =>
+                  if tokTag tcm == 46 then
+                    match parseArrowOrPi fuel' rem3 with
+                    | some (body, rem4) => some (.pi nms ty body, rem4)
+                    | none => none
+                  else
+                    match parseForallBody fuel' rem2 with
+                    | some (body, rem4) => some (.pi nms ty body, rem4)
+                    | none => none
+            else if tokTag tc == 46 then
+              match parseArrowOrPi fuel' rem with
+              | some (body, rem2) => some (.pi nms (.type none) body, rem2)
+              | none => none
+            else none
 
   def parsePiBinderGroup (fuel : Nat) (ts : List Tok) : Option (List (List (List Nat) × SExpr × Nat) × List Tok) :=
     match fuel with
@@ -1069,6 +1090,18 @@ mutual
             | some nm =>
               if bytesEq nm [95] then
                 some (.hole, rest)
+              else if bytesEq nm [115, 104, 111, 119] then
+                match parseExpr fuel' rest with
+                | none => none
+                | some (ty, r1) =>
+                  match r1 with
+                  | [] => none
+                  | tfr :: r2 =>
+                    if tokTag tfr == 81 then
+                      match parseExpr fuel' r2 with
+                      | some (val, r3) => some (.app (.lam [([120], some ty)] (.ident [120] [])) val, r3)
+                      | none => none
+                    else none
               else
                 let (qnm, rem) := parseQualIdent fuel' nm rest
                 match rem with
@@ -1162,8 +1195,20 @@ mutual
               else if k == 56 then
                 parseTacticSeq fuel' rest
               else if k == 62 then
+                match rest with
+                | [] => none
+                | nt :: _ =>
+                  if tokTag nt == 61 || tokTag nt == 19 then
+                    match parseExpr fuel' rest with
+                    | some (e, r1) => some (.notE e, r1)
+                    | none => none
+                  else
+                    match parseAtom fuel' rest with
+                    | some (e, r1) => some (.notE e, r1)
+                    | none => none
+              else if k == 67 then
                 match parseAtom fuel' rest with
-                | some (e, r1) => some (.notE e, r1)
+                | some (e, r1) => some (.app (.ident [78, 101, 103, 46, 110, 101, 103] []) e, r1)
                 | none => none
               else if k == 75 then
                 match parseAtom fuel' rest with
@@ -1600,6 +1645,29 @@ def parseInstFields (fuel : Nat) (acc : List SInstField) (ts : List Tok) : List 
             | none => (acc.reverse, ts)
           else (acc.reverse, ts)
 
+def skipOptBinderList (fuel : Nat) (ts : List Tok) : List Tok :=
+  match fuel with
+  | 0 => ts
+  | fuel' + 1 =>
+    if isBinderStart ts then
+      match parsePiBinderGroup fuel' ts with
+      | some (_, rem) => skipOptBinderList fuel' rem
+      | none => ts
+    else ts
+
+def parseOpenIdentList (fuel : Nat) (acc : List (List Nat)) (ts : List Tok) : List (List Nat) × List Tok :=
+  match fuel with
+  | 0 => (acc.reverse, ts)
+  | fuel' + 1 =>
+    match ts with
+    | [] => (acc.reverse, [])
+    | t :: rest =>
+      match tokIdent? t with
+      | some nm =>
+        if bytesEq nm [118, 97, 114, 105, 97, 98, 108, 101] then (acc.reverse, ts)
+        else parseOpenIdentList fuel' (nm :: acc) rest
+      | none => (acc.reverse, ts)
+
 def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
   match ts with
   | [] => none
@@ -1609,17 +1677,29 @@ def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
       match fuel with
       | 0 => none
       | fuel' + 1 => parseOneDecl fuel' rest
-    else if k == 50 || k == 53 then
+    else if k == 53 then
+      let rOpen :=
+        match rest with
+        | [] => []
+        | t1 :: r1 => if tokTag t1 == 54 then r1 else rest
+      let (_, rem) := parseOpenIdentList fuel [] rOpen
+      match rem with
+      | tin :: r2 =>
+        if tokTag tin == 76 then some (.noopDecl, r2) else some (.noopDecl, rem)
+      | [] => some (.noopDecl, [])
+    else if k == 50 then
       match rest with
       | [] => none
       | t1 :: r0 =>
         match tokIdent? t1 with
-        | some _ =>
-          match r0 with
-          | tin :: r1 =>
-            if tokTag tin == 76 then some (.noopDecl, r1) else some (.noopDecl, r0)
-          | [] => some (.noopDecl, [])
+        | some _ => some (.noopDecl, r0)
         | none => none
+    else if k == 1 && (match tokIdent? t0 with | some nm => bytesEq nm [110, 111, 110, 99, 111, 109, 112, 117, 116, 97, 98, 108, 101] | none => false) then
+      match fuel with
+      | 0 => none
+      | fuel' + 1 => parseOneDecl fuel' rest
+    else if k == 1 && (match tokIdent? t0 with | some nm => bytesEq nm [118, 97, 114, 105, 97, 98, 108, 101] | none => false) then
+      some (.noopDecl, skipOptBinderList fuel rest)
     else if k == 77 then
       match rest with
       | [] => none
@@ -1632,7 +1712,9 @@ def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
       | [] => some (.noopDecl, [])
       | t1 :: r0 =>
         match tokIdent? t1 with
-        | some _ => some (.noopDecl, r0)
+        | some nm =>
+          if bytesEq nm [118, 97, 114, 105, 97, 98, 108, 101] then some (.noopDecl, rest)
+          else some (.noopDecl, r0)
         | none => some (.noopDecl, rest)
     else if k == 60 then
       match rest with
@@ -2155,6 +2237,24 @@ def initElabSt : ElabSt :=
 def lookupSym (nm : List Nat) : List SymEntry → Option SymEntry
   | [] => none
   | s :: rest => if bytesEq nm s.name then some s else lookupSym nm rest
+
+def lookupSymByCid (cid : Nat) : List SymEntry → Option SymEntry
+  | [] => none
+  | s :: rest => if s.cid == cid then some s else lookupSymByCid cid rest
+
+def splitLastDotGo (cur : List Nat) (best : Option (List Nat × List Nat)) :
+    List Nat → Option (List Nat × List Nat)
+  | [] => best
+  | b :: rest =>
+    if b == 46 then
+      if cur.isEmpty || rest.isEmpty then splitLastDotGo (cur ++ [b]) best rest
+      else splitLastDotGo (cur ++ [b]) (some (cur, rest)) rest
+    else splitLastDotGo (cur ++ [b]) best rest
+
+def headConstCid? : Expr → Option Nat
+  | .const cid _ => some cid
+  | .app f _ => headConstCid? f
+  | .bvar _ | .sort _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
 
 def lookupUniv (nm : List Nat) : List (List Nat × Nat) → Option Nat
   | [] => none
@@ -3257,7 +3357,24 @@ def elabExprM (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
       | some idx => some (.bvar idx, mvs)
       | none =>
         match lookupSym nm st.syms with
-        | none => none
+        | none =>
+          match splitLastDotGo [] none nm with
+          | none => none
+          | some (baseNm, fieldNm) =>
+            match elabExprM fuel' st us locals ctx none (.ident baseNm []) mvs with
+            | none => none
+            | some (eBase, mvs1) =>
+              match inferExprType 32 st.env ctx mvs1 eBase with
+              | none => none
+              | some bTy =>
+                match headConstCid? (whnf 64 st.env bTy) with
+                | none => none
+                | some tyCid =>
+                  match lookupSymByCid tyCid st.syms with
+                  | none => none
+                  | some tySym =>
+                    elabExprM fuel' st us locals ctx expOpt
+                      (.app (.ident (tySym.name ++ [46] ++ fieldNm) lvs) (.ident baseNm [])) mvs1
         | some sym =>
           if sym.cid == cidRfl then
             match expOpt with

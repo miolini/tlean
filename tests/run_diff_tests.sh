@@ -756,6 +756,8 @@ run_expect_rc 0 ./build/tlean tests/positive/surface_parity.lean
 run_expect_rc 0 ./build/tlean tests/positive/unicode_and_syntax.lean
 run_expect_rc 0 ./build/tlean tests/positive/implicits_and_typeclasses.lean
 run_expect_rc 0 ./build/tlean tests/positive/tactics_suite.lean
+run_expect_rc 0 ./build/tlean tests/positive/riemann_syntax_parity.lean
+run_expect_rc 0 bash -c 'printf "class Neg (α : Type) where\n  neg : α -> α\ninstance : Neg Nat where\n  neg := fun n => n\ndef negZero : Nat := -0\n" | ./build/tlean --stdin'
 run_expect_rc 0 ./build/tlean -q -DwarningAsError=true tests/positive/kernel_typecheck.lean
 run_expect_rc 0 bash -c './build/tlean --stdin < tests/positive/level_and_env.lean'
 run_expect_rc 1 bash -c './build/tlean tests/negative/ill_typed_app.lean >/dev/null'
@@ -767,6 +769,11 @@ run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unicode_syntax.lean >/
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_missing_instance.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_unify_mismatch.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_expanded_tactics.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_riemann_syntax.lean >/dev/null'
+run_expect_rc 1 bash -c 'printf "theorem badFa : ∀ : Nat, True := True.intro\n" | ./build/tlean --stdin >/dev/null'
+if [ -f data/riemann_proof/src/Statements.lean ]; then
+  run_expect_rc 1 bash -c './build/tlean data/riemann_proof/src/Statements.lean >/dev/null'
+fi
 run_expect_rc 0 ./build/tlean tests/imports/import_main.lean
 run_expect_rc 0 ./build/tlean -I tests/imports tests/imports/import_main.lean
 run_expect_rc 1 bash -c './build/tlean tests/imports/import_missing.lean >/dev/null'
@@ -793,7 +800,7 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
 fi
 run_expect_rc 1 bash -c './build/tlean --stdin < tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 2 bash -c './build/tlean tests/positive/nonexistent.lean >/dev/null'
-echo "[OK] Native ./build/tlean matched Lean 4 on 7 positive + 9 negative .lean files, --stdin, and drop-in flags (-V, --short-version, --features, -q, -D)."
+echo "[OK] Native ./build/tlean matched Lean 4 on 8 positive + 10 negative .lean files, --stdin, and drop-in flags (-V, --short-version, --features, -q, -D)."
 
 echo "=== Gate 7c: Native ./build/tlean --sha256 FIPS 180-4 differential tests ==="
 run_expect_rc 0 bash -c '[ "$(printf "" | ./build/tlean --sha256 -)" = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ]'
