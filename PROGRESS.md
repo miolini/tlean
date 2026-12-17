@@ -788,3 +788,18 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 1db0603e4995b457295ddc1f28e38f3b8a69665d76874d29b35490382b6aab27`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0` (`26/26` `.export` parity checks, `11` positive + `18` negative `.export` fixtures, live Official Lean 4 export round-trip over file & stdin); staged `make install` (`--version`: `0.2.0`, `--self-test`: `OK`, `lean4_live_export.export` via `--check-export -`: `0`) passed; `git ls-files '*.ll' '*.mlir'` empty.
 - **Commit**: `docs(release): update docs to v0.2.0, append Lesson 15, and record final audit`
+
+### Task 70: Full 9-Constructor Lean 4 Kernel `Expr` Parity (`.lit`, `.proj`, `StructInfo`, Projection Reduction, Structure Eta)
+- **Date**: 2026-12-17
+- **Changes**:
+  - Extended [`specs/lean/Titanium/Kernel/Expr.lean`](specs/lean/Titanium/Kernel/Expr.lean) to all 9 Lean 4 `Expr` constructors by adding `Literal` (`natVal`, `strVal` with constructive 0-axiom `Literal.eqb`), `.lit`, and `.proj`, updating `lift`, `instantiate`, `hasLooseBVar`, `substLevels`, `levelParamsIn`, and `constsIn`.
+  - Extended [`specs/lean/Titanium/Kernel/Env.lean`](specs/lean/Titanium/Kernel/Env.lean) with `StructInfo`, `structs`, `natTypeName`, `stringTypeName`, `natZeroName`, `natSuccName`, `findStruct`, `findStructByCtor`, and `addStructChecked`.
+  - Extended [`specs/lean/Titanium/Kernel/Inductive.lean`](specs/lean/Titanium/Kernel/Inductive.lean) positivity checks and [`specs/lean/Titanium/Kernel/Reduce.lean`](specs/lean/Titanium/Kernel/Reduce.lean) `whnf` (projection reduction & `Nat` literal unfolding).
+  - Extended [`specs/lean/Titanium/Kernel/TypeCheck.lean`](specs/lean/Titanium/Kernel/TypeCheck.lean) with `.lit`/`.proj` type inference, the `Prop`-structure projection guard (`illegal projection from Prop structure`), and structure eta in `isDefEqCtx`.
+  - Updated [`specs/lean/Titanium/Frontend/Export.lean`](specs/lean/Titanium/Frontend/Export.lean) and proved `whnf_proj_ctor`, `inferType_nat_lit`, `inferType_str_lit`, `inferType_proj_pair`, `inferType_proj_prop_guard_rejects_type_field`, and `isDefEq_struct_eta` in [`specs/lean/Titanium/Metatheory/ReduceSoundness.lean`](specs/lean/Titanium/Metatheory/ReduceSoundness.lean).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 12 Frontend (0 axioms), 169 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `348`/`946` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: e60e70d2186f46ec92efa5b9c0b99d2121ce2bfadd9cad96e8fb7fed96e17200`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; all Gate 7 differential and live Official Lean 4 export round-trip tests passed.
+- **Commit**: `feat(kernel): add Expr.lit, Expr.proj, StructInfo, projection reduction, and structure eta`

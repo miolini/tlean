@@ -2,7 +2,37 @@ import Titanium.Kernel.Level
 
 namespace Titanium.Kernel
 
-/-- Core De Bruijn kernel expressions. -/
+/-- Kernel literal values (`Nat` and `String` codepoints, constructive 0-axiom `BEq`). -/
+inductive Literal where
+  | natVal : Nat → Literal
+  | strVal : List Nat → Literal
+  deriving Repr
+
+private def listNatEqb (xs ys : List Nat) : Bool :=
+  match xs with
+  | [] =>
+    match ys with
+    | [] => true
+    | _ :: _ => false
+  | x :: xr =>
+    match ys with
+    | [] => false
+    | y :: yr => x == y && listNatEqb xr yr
+
+def Literal.eqb (a b : Literal) : Bool :=
+  match a with
+  | .natVal x =>
+    match b with
+    | .natVal y => x == y
+    | .strVal _ => false
+  | .strVal x =>
+    match b with
+    | .strVal y => listNatEqb x y
+    | .natVal _ => false
+
+instance : BEq Literal := ⟨Literal.eqb⟩
+
+/-- Core De Bruijn kernel expressions (9 constructors matching Lean 4). -/
 inductive Expr where
   | bvar : Nat → Expr
   | sort : Level → Expr
@@ -11,6 +41,8 @@ inductive Expr where
   | lam : Expr → Expr → Expr
   | forallE : Expr → Expr → Expr
   | letE : Expr → Expr → Expr → Expr
+  | lit : Literal → Expr
+  | proj : Nat → Nat → Expr → Expr
   deriving BEq, Repr
 
 namespace Expr
@@ -25,6 +57,8 @@ def lift (amount cutoff : Nat) : Expr → Expr
   | .forallE ty body => .forallE (lift amount cutoff ty) (lift amount (cutoff + 1) body)
   | .letE ty val body =>
     .letE (lift amount cutoff ty) (lift amount cutoff val) (lift amount (cutoff + 1) body)
+  | .lit l => .lit l
+  | .proj s idx e => .proj s idx (lift amount cutoff e)
 
 /-- Substitute `val` for loose De Bruijn variable `depth`. -/
 def instantiate (val : Expr) (depth : Nat) : Expr → Expr
@@ -39,6 +73,8 @@ def instantiate (val : Expr) (depth : Nat) : Expr → Expr
   | .forallE ty body => .forallE (instantiate val depth ty) (instantiate val (depth + 1) body)
   | .letE ty v body =>
     .letE (instantiate val depth ty) (instantiate val depth v) (instantiate val (depth + 1) body)
+  | .lit l => .lit l
+  | .proj s idx e => .proj s idx (instantiate val depth e)
 
 /-- Check whether `target` occurs as a loose bound variable. -/
 def hasLooseBVar (target : Nat) : Expr → Bool
@@ -50,6 +86,8 @@ def hasLooseBVar (target : Nat) : Expr → Bool
   | .forallE ty body => hasLooseBVar target ty || hasLooseBVar (target + 1) body
   | .letE ty val body =>
     hasLooseBVar target ty || hasLooseBVar target val || hasLooseBVar (target + 1) body
+  | .lit _ => false
+  | .proj _ _ e => hasLooseBVar target e
 
 /-- Instantiate universe parameters across all `Level` occurrences in `e` (0 axioms). -/
 def substLevels (params : List Nat) (args : List Level) : Expr → Expr
@@ -61,6 +99,8 @@ def substLevels (params : List Nat) (args : List Level) : Expr → Expr
   | .forallE ty body => .forallE (substLevels params args ty) (substLevels params args body)
   | .letE ty val body =>
     .letE (substLevels params args ty) (substLevels params args val) (substLevels params args body)
+  | .lit l => .lit l
+  | .proj s idx e => .proj s idx (substLevels params args e)
 
 /-- Return true iff all universe parameters in `ls` are in `allowed` (0 axioms). -/
 def listLevelParamsIn (allowed : List Nat) (ls : List Level) : Bool :=
@@ -79,6 +119,8 @@ def levelParamsIn (allowed : List Nat) (e : Expr) : Bool :=
   | .forallE ty body => levelParamsIn allowed ty && levelParamsIn allowed body
   | .letE ty val body =>
     levelParamsIn allowed ty && levelParamsIn allowed val && levelParamsIn allowed body
+  | .lit _ => true
+  | .proj _ _ e => levelParamsIn allowed e
 
 /-- Return true iff all `.const name _` occurrences in `e` are listed in `allowed` (0 axioms). -/
 def constsIn (allowed : List Nat) (e : Expr) : Bool :=
@@ -91,6 +133,8 @@ def constsIn (allowed : List Nat) (e : Expr) : Bool :=
   | .forallE ty body => constsIn allowed ty && constsIn allowed body
   | .letE ty val body =>
     constsIn allowed ty && constsIn allowed val && constsIn allowed body
+  | .lit _ => true
+  | .proj s _ e => Level.natInList s allowed && constsIn allowed e
 
 end Expr
 

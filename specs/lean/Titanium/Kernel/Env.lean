@@ -32,13 +32,28 @@ structure RecInfo where
   canLargeElim : Bool
   deriving BEq, Repr
 
-/-- Bounded kernel environment storing validated declarations, recursors, and quotient names. -/
+/-- Kernel metadata for a 1-constructor structure supporting primitive `.proj` and eta. -/
+structure StructInfo where
+  structName : Nat
+  ctorName : Nat
+  levelParams : List Nat := []
+  numParams : Nat
+  fieldTypes : List Expr
+  isPropStruct : Bool := false
+  deriving BEq, Repr
+
+/-- Bounded kernel environment storing validated declarations, recursors, structures, and builtin names. -/
 structure Env where
   decls : List Decl
   capacity : Nat
   recs : List RecInfo := []
+  structs : List StructInfo := []
   quotLiftName : Option Nat := none
   quotMkName : Option Nat := none
+  natTypeName : Option Nat := none
+  stringTypeName : Option Nat := none
+  natZeroName : Option Nat := none
+  natSuccName : Option Nat := none
   deriving Repr
 
 namespace Env
@@ -72,6 +87,34 @@ def addRecChecked (env : Env) (r : RecInfo) : Except String Env :=
       .error "duplicate recursor universe parameter"
     else
       .ok { env with recs := r :: env.recs }
+
+/-- Look up a structure by `structName` in `env` (0 axioms). -/
+def findStruct (env : Env) (structName : Nat) : Option StructInfo :=
+  let rec go : List StructInfo → Option StructInfo
+    | [] => none
+    | s :: rest => if s.structName == structName then some s else go rest
+  go env.structs
+
+/-- Look up a structure by its constructor `ctorName` in `env` (0 axioms). -/
+def findStructByCtor (env : Env) (ctorName : Nat) : Option StructInfo :=
+  let rec go : List StructInfo → Option StructInfo
+    | [] => none
+    | s :: rest => if s.ctorName == ctorName then some s else go rest
+  go env.structs
+
+/-- Register a structure in `env` after checking duplicates, inductive/ctor existence, and unique level params (0 axioms). -/
+def addStructChecked (env : Env) (s : StructInfo) : Except String Env :=
+  match env.findStruct s.structName with
+  | some _ => .error "duplicate structure"
+  | none =>
+    if !env.contains s.structName then
+      .error "unknown inductive for structure"
+    else if !env.contains s.ctorName then
+      .error "unknown constructor for structure"
+    else if !Level.natListUnique s.levelParams then
+      .error "duplicate structure universe parameter"
+    else
+      .ok { env with structs := s :: env.structs }
 
 /-- Add a declaration to `env`, rejecting duplicates, self-cycles, missing deps, or overflow. -/
 def addDecl (env : Env) (d : Decl) : Except String Env :=

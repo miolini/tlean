@@ -21,6 +21,8 @@ def ensureSort (fuel : Nat) (env : Env) (e : Expr) : Except String Level :=
   | .lam _ _ => .error "expected sort"
   | .forallE _ _ => .error "expected sort"
   | .letE _ _ _ => .error "expected sort"
+  | .lit _ => .error "expected sort"
+  | .proj _ _ _ => .error "expected sort"
 
 /-- Return true iff `e` is a `Sort` or `ForallE`, which never inhabits a `Prop` (0 axioms). -/
 def isSortOrForall (e : Expr) : Bool :=
@@ -32,6 +34,25 @@ def isSortOrForall (e : Expr) : Bool :=
   | .app _ _ => false
   | .lam _ _ => false
   | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
+
+private def instantiateBinderList (vals : List Expr) (e : Expr) : Expr :=
+  match vals with
+  | [] => e
+  | v :: rest => instantiateBinderList rest (Expr.instantiate v rest.length e)
+
+private def mkProjPrefix (sName : Nat) (target : Expr) (i n : Nat) : List Expr :=
+  match n with
+  | 0 => []
+  | n' + 1 => .proj sName i target :: mkProjPrefix sName target (i + 1) n'
+
+private def structFieldsMatch (defEqFn : Expr → Expr → Bool) (sName : Nat)
+    (other : Expr) (fieldArgs : List Expr) (idx : Nat) : Bool :=
+  match fieldArgs with
+  | [] => true
+  | f :: rest =>
+    defEqFn (.proj sName idx other) f && structFieldsMatch defEqFn sName other rest (idx + 1)
 
 /-- Combined constructive bidirectional type inference and context-aware definitional equality
     (including structural recursion, neutral-head eta, and proof irrelevance). 0 axioms. -/
@@ -101,6 +122,60 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .app _ _ => .error "expected function type"
           | .lam _ _ => .error "expected function type"
           | .letE _ _ _ => .error "expected function type"
+          | .lit _ => .error "expected function type"
+          | .proj _ _ _ => .error "expected function type"
+      | .lit l =>
+        match l with
+        | .natVal _ =>
+          match env.natTypeName with
+          | some n =>
+            if env.contains n then .ok (.const n []) else .error "unknown Nat type for literal"
+          | none => .error "unknown Nat type for literal"
+        | .strVal _ =>
+          match env.stringTypeName with
+          | some s =>
+            if env.contains s then .ok (.const s []) else .error "unknown String type for literal"
+          | none => .error "unknown String type for literal"
+      | .proj sName idx target =>
+        match env.findStruct sName with
+        | none => .error "unknown structure in projection"
+        | some si =>
+          match inferPrev ctx target with
+          | .error msg => .error msg
+          | .ok targetTy =>
+            let (tHead, tArgs) := getAppFnArgs (whnf fuel' env targetTy)
+            match tHead with
+            | .const hName ls =>
+              if hName == sName && ls.length == si.levelParams.length && tArgs.length == si.numParams then
+                match listGetOpt si.fieldTypes idx with
+                | none => .error "projection index out of bounds"
+                | some fldTyRaw =>
+                  let fldTySub := Expr.substLevels si.levelParams ls fldTyRaw
+                  let priorProjs := mkProjPrefix sName target 0 idx
+                  let fldTy := instantiateBinderList (tArgs ++ priorProjs) fldTySub
+                  if si.isPropStruct then
+                    match inferPrev ctx fldTy with
+                    | .error msg => .error msg
+                    | .ok fldSort =>
+                      match ensureSort fuel' env fldSort with
+                      | .error msg => .error msg
+                      | .ok u =>
+                        if Level.isZero (Level.normalize u) then
+                          .ok fldTy
+                        else
+                          .error "illegal projection from Prop structure"
+                  else
+                    .ok fldTy
+              else
+                .error "projection target type mismatch"
+            | .bvar _ => .error "projection target type mismatch"
+            | .sort _ => .error "projection target type mismatch"
+            | .app _ _ => .error "projection target type mismatch"
+            | .lam _ _ => .error "projection target type mismatch"
+            | .forallE _ _ => .error "projection target type mismatch"
+            | .letE _ _ _ => .error "projection target type mismatch"
+            | .lit _ => .error "projection target type mismatch"
+            | .proj _ _ _ => .error "projection target type mismatch"
       | .letE ty val body =>
         match inferPrev ctx ty with
         | .error msg => .error msg
@@ -129,6 +204,8 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .lam ty2 b2 => defEqPrev (ty2 :: ctx) (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
           | .forallE _ _ => false
           | .letE _ _ _ => false
+          | .lit _ => false
+          | .proj _ _ _ => false
         | .sort u1 =>
           match w2 with
           | .bvar _ => false
@@ -138,6 +215,8 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .lam _ _ => false
           | .forallE _ _ => false
           | .letE _ _ _ => false
+          | .lit _ => false
+          | .proj _ _ _ => false
         | .const n1 ls1 =>
           match w2 with
           | .bvar _ => false
@@ -147,6 +226,8 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .lam ty2 b2 => defEqPrev (ty2 :: ctx) (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
           | .forallE _ _ => false
           | .letE _ _ _ => false
+          | .lit _ => false
+          | .proj _ _ _ => false
         | .app f1 a1 =>
           match w2 with
           | .bvar _ => false
@@ -156,6 +237,8 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .lam ty2 b2 => defEqPrev (ty2 :: ctx) (.app (Expr.lift 1 0 w1) (.bvar 0)) b2
           | .forallE _ _ => false
           | .letE _ _ _ => false
+          | .lit _ => false
+          | .proj _ _ _ => false
         | .lam ty1 b1 =>
           match w2 with
           | .lam ty2 b2 => defEqPrev ctx ty1 ty2 && defEqPrev (ty1 :: ctx) b1 b2
@@ -165,6 +248,8 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .app _ _ => defEqPrev (ty1 :: ctx) b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
           | .forallE _ _ => false
           | .letE _ _ _ => false
+          | .lit _ => false
+          | .proj _ _ _ => false
         | .forallE ty1 b1 =>
           match w2 with
           | .bvar _ => false
@@ -174,6 +259,8 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .lam _ _ => false
           | .forallE ty2 b2 => defEqPrev ctx ty1 ty2 && defEqPrev (ty1 :: ctx) b1 b2
           | .letE _ _ _ => false
+          | .lit _ => false
+          | .proj _ _ _ => false
         | .letE _ _ _ =>
           match w2 with
           | .bvar _ => false
@@ -183,7 +270,71 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .lam _ _ => false
           | .forallE _ _ => false
           | .letE _ _ _ => false
-      if structEq then
+          | .lit _ => false
+          | .proj _ _ _ => false
+        | .lit l1 =>
+          match w2 with
+          | .lit l2 => l1 == l2
+          | .bvar _ => false
+          | .sort _ => false
+          | .const _ _ => false
+          | .app _ _ => false
+          | .lam _ _ => false
+          | .forallE _ _ => false
+          | .letE _ _ _ => false
+          | .proj _ _ _ => false
+        | .proj s1 i1 t1 =>
+          match w2 with
+          | .proj s2 i2 t2 => s1 == s2 && i1 == i2 && defEqPrev ctx t1 t2
+          | .bvar _ => false
+          | .sort _ => false
+          | .const _ _ => false
+          | .app _ _ => false
+          | .lam _ _ => false
+          | .forallE _ _ => false
+          | .letE _ _ _ => false
+          | .lit _ => false
+      let structEtaEq :=
+        if structEq then
+          true
+        else
+          let checkEta (ctorSide otherSide : Expr) : Bool :=
+            let (cHead, cArgs) := getAppFnArgs ctorSide
+            match cHead with
+            | .const cName _ =>
+              match env.findStructByCtor cName with
+              | none => false
+              | some si =>
+                if cArgs.length == si.numParams + si.fieldTypes.length then
+                  match inferPrev ctx otherSide with
+                  | .error _ => false
+                  | .ok otherTy =>
+                    let (oHead, _) := getAppFnArgs (whnf fuel' env otherTy)
+                    match oHead with
+                    | .const oName _ =>
+                      oName == si.structName &&
+                      structFieldsMatch (defEqPrev ctx) si.structName otherSide
+                        (listDrop si.numParams cArgs) 0
+                    | .bvar _ => false
+                    | .sort _ => false
+                    | .app _ _ => false
+                    | .lam _ _ => false
+                    | .forallE _ _ => false
+                    | .letE _ _ _ => false
+                    | .lit _ => false
+                    | .proj _ _ _ => false
+                else
+                  false
+            | .bvar _ => false
+            | .sort _ => false
+            | .app _ _ => false
+            | .lam _ _ => false
+            | .forallE _ _ => false
+            | .letE _ _ _ => false
+            | .lit _ => false
+            | .proj _ _ _ => false
+          checkEta w1 w2 || checkEta w2 w1
+      if structEtaEq then
         true
       else if isSortOrForall w1 || isSortOrForall w2 then
         false

@@ -21,6 +21,9 @@ theorem lift_zero (cutoff : Nat) (e : Expr) :
     simp [Expr.lift, ih1 cutoff, ih2 (cutoff + 1)]
   | letE ty val body ih1 ih2 ih3 =>
     simp [Expr.lift, ih1 cutoff, ih2 cutoff, ih3 (cutoff + 1)]
+  | lit _ => rfl
+  | proj s idx e ih =>
+    simp [Expr.lift, ih cutoff]
 
 /-- `whnf` performs a β-reduction step on `(.lam ty body).app arg`. -/
 theorem whnf_beta_step (fuel : Nat) (env : Env) (ty body arg : Expr) :
@@ -82,6 +85,8 @@ theorem expr_substLevels_nil (e : Expr) : Expr.substLevels [] [] e = e := by
   | lam ty body ih1 ih2 => simp [Expr.substLevels, ih1, ih2]
   | forallE ty body ih1 ih2 => simp [Expr.substLevels, ih1, ih2]
   | letE ty val body ih1 ih2 ih3 => simp [Expr.substLevels, ih1, ih2, ih3]
+  | lit _ => rfl
+  | proj s idx e ih => simp [Expr.substLevels, ih]
 
 /-- `isDefEq` immediately rejects comparing a lambda to a sort (no eta). -/
 theorem isDefEq_lam_sort_false (fuel : Nat) (env : Env) (ty body : Expr) (u : Level) :
@@ -105,6 +110,56 @@ theorem inferType_const_level_subst :
     inferType 10
       { decls := [{ name := 1, levelParams := [0], type := .sort (.param 0), deps := [] }]
       , capacity := 4 } [] (.const 1 [.succ .zero]) = .ok (.sort (.succ .zero)) :=
+  rfl
+
+private def pairEnv (isProp : Bool) (sndTy : Expr) : Env :=
+  { decls :=
+      [ { name := 1, type := .sort (if isProp then .zero else .succ .zero), deps := [] }
+      , { name := 2, type := .forallE (.sort .zero) (.forallE sndTy (.const 1 [])), deps := [1] }
+      , { name := 3, type := .const 1 [], deps := [1] }
+      , { name := 4, type := .sort .zero, deps := [] }
+      , { name := 5, type := .sort (.succ .zero), deps := [] }
+      ]
+  , capacity := 8
+  , structs :=
+      [ { structName := 1, ctorName := 2, levelParams := [], numParams := 0
+        , fieldTypes := [.sort .zero, sndTy], isPropStruct := isProp }
+      ]
+  , natTypeName := some 4
+  , stringTypeName := some 5
+  }
+
+/-- `whnf` reduces a structure projection `.proj s 1 (ctor a b)` to its second field `b`. -/
+theorem whnf_proj_ctor :
+    whnf 10 (pairEnv false (.sort .zero))
+      (.proj 1 1 (.app (.app (.const 2 []) (.sort .zero)) (.sort .zero))) = .sort .zero :=
+  rfl
+
+/-- `inferType` types `.lit (.natVal 42)` as `Nat` when `natTypeName` is registered. -/
+theorem inferType_nat_lit :
+    inferType 10 (pairEnv false (.sort .zero)) [] (.lit (.natVal 42)) = .ok (.const 4 []) :=
+  rfl
+
+/-- `inferType` types `.lit (.strVal ...)` as `String` when `stringTypeName` is registered. -/
+theorem inferType_str_lit :
+    inferType 10 (pairEnv false (.sort .zero)) [] (.lit (.strVal [104, 105])) = .ok (.const 5 []) :=
+  rfl
+
+/-- `inferType` infers the field type of `.proj 1 0 (.const 3 [])`. -/
+theorem inferType_proj_pair :
+    inferType 10 (pairEnv false (.sort .zero)) [] (.proj 1 0 (.const 3 [])) = .ok (.sort .zero) :=
+  rfl
+
+/-- `inferType` rejects projecting a `Type`-valued field from a `Prop` structure. -/
+theorem inferType_proj_prop_guard_rejects_type_field :
+    ∃ msg, inferType 10 (pairEnv true (.sort (.succ .zero))) [] (.proj 1 1 (.const 3 [])) = .error msg :=
+  ⟨"illegal projection from Prop structure", rfl⟩
+
+/-- `isDefEq` validates structure eta `Pair.mk (Pair.1 p) (Pair.2 p) == p`. -/
+theorem isDefEq_struct_eta :
+    isDefEq 10 (pairEnv false (.sort .zero))
+      (.app (.app (.const 2 []) (.proj 1 0 (.const 3 []))) (.proj 1 1 (.const 3 [])))
+      (.const 3 []) = true :=
   rfl
 
 end Titanium.Metatheory

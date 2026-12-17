@@ -106,6 +106,8 @@ private def exprCollectDeps : Expr → List Nat
   | .lam d b => exprCollectDeps d ++ exprCollectDeps b
   | .forallE d b => exprCollectDeps d ++ exprCollectDeps b
   | .letE t v b => exprCollectDeps t ++ exprCollectDeps v ++ exprCollectDeps b
+  | .lit _ => []
+  | .proj s _ e => s :: exprCollectDeps e
 
 private def pushUniqueNat (xs : List Nat) (x : Nat) : List Nat :=
   if xs.any (fun y => y == x) then xs else xs ++ [x]
@@ -525,6 +527,8 @@ def compileExprToArena (constMap : List (Nat × Nat)) (nextId : Nat) :
         | none => none
         | some (id3, ins3, bodyId) =>
           some (id3 + 1, ins1 ++ ins2 ++ [.pushCtx tyId] ++ ins3 ++ [.popCtx, .allocLet tyId valId bodyId], id3)
+  | .lit _ => none
+  | .proj _ _ _ => none
 
 private def compileDeclsToTeBc (constMap : List (Nat × Nat)) (nextConst nextId : Nat)
     (acc : List ExprArena.ArenaInstr) : List Decl → Option (List ExprArena.ArenaInstr)

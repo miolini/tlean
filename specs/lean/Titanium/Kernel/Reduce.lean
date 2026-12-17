@@ -12,6 +12,8 @@ def getAppFnArgsAux (e : Expr) (acc : List Expr) : Expr × List Expr :=
   | .lam ty b => (.lam ty b, acc)
   | .forallE ty b => (.forallE ty b, acc)
   | .letE ty v b => (.letE ty v b, acc)
+  | .lit l => (.lit l, acc)
+  | .proj s idx t => (.proj s idx t, acc)
 
 /-- Decompose an application `f a1 ... an` into `(f, [a1, ..., an])` (0 axioms). -/
 def getAppFnArgs (e : Expr) : Expr × List Expr :=
@@ -83,6 +85,8 @@ def reduceAppHead (whnfStep : Expr → Expr) (env : Env) (e : Expr) : Option Exp
           | .lam _ _ => none
           | .forallE _ _ => none
           | .letE _ _ _ => none
+          | .lit _ => none
+          | .proj _ _ _ => none
       else
         none
     | none =>
@@ -117,6 +121,8 @@ def reduceAppHead (whnfStep : Expr → Expr) (env : Env) (e : Expr) : Option Exp
                 | .lam _ _ => none
                 | .forallE _ _ => none
                 | .letE _ _ _ => none
+                | .lit _ => none
+                | .proj _ _ _ => none
         else
           none
   | .bvar _ => none
@@ -125,8 +131,10 @@ def reduceAppHead (whnfStep : Expr → Expr) (env : Env) (e : Expr) : Option Exp
   | .lam _ _ => none
   | .forallE _ _ => none
   | .letE _ _ _ => none
+  | .lit _ => none
+  | .proj _ _ _ => none
 
-/-- Fuel-bounded weak head normal form reduction (beta, delta, zeta, iota, quot). Constructive (0 axioms). -/
+/-- Fuel-bounded weak head normal form reduction (beta, delta, zeta, iota, quot, proj, nat-lit). Constructive (0 axioms). -/
 def whnf (fuel : Nat) (env : Env) (e : Expr) : Expr :=
   match fuel with
   | 0 => e
@@ -136,6 +144,39 @@ def whnf (fuel : Nat) (env : Env) (e : Expr) : Expr :=
     | .sort _ => e
     | .lam _ _ => e
     | .forallE _ _ => e
+    | .lit l =>
+      match l with
+      | .natVal 0 =>
+        match env.natZeroName with
+        | some z => .const z []
+        | none => e
+      | .natVal (n + 1) =>
+        match env.natSuccName with
+        | some s => .app (.const s []) (.lit (.natVal n))
+        | none => e
+      | .strVal _ => e
+    | .proj sName idx target =>
+      let target' := whnf fuel' env target
+      match env.findStruct sName with
+      | none => .proj sName idx target'
+      | some si =>
+        let (tHead, tArgs) := getAppFnArgs target'
+        match tHead with
+        | .const cName _ =>
+          if cName == si.ctorName && tArgs.length == si.numParams + si.fieldTypes.length then
+            match listGetOpt tArgs (si.numParams + idx) with
+            | some fld => whnf fuel' env fld
+            | none => .proj sName idx target'
+          else
+            .proj sName idx target'
+        | .bvar _ => .proj sName idx target'
+        | .sort _ => .proj sName idx target'
+        | .app _ _ => .proj sName idx target'
+        | .lam _ _ => .proj sName idx target'
+        | .forallE _ _ => .proj sName idx target'
+        | .letE _ _ _ => .proj sName idx target'
+        | .lit _ => .proj sName idx target'
+        | .proj _ _ _ => .proj sName idx target'
     | .const name ls =>
       match env.find name with
       | none => e
@@ -164,6 +205,8 @@ def whnf (fuel : Nat) (env : Env) (e : Expr) : Expr :=
         | none => .app fn' arg
       | .forallE _ _ => .app fn' arg
       | .letE _ _ _ => .app fn' arg
+      | .lit _ => .app fn' arg
+      | .proj _ _ _ => .app fn' arg
 
 /-- Structural equality on lists of universe levels after normalization. -/
 def listLevelEqb (xs ys : List Level) : Bool :=

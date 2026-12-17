@@ -23,6 +23,8 @@ def occursConst (target : Nat) : Expr → Bool
   | .forallE ty body => occursConst target ty || occursConst target body
   | .letE ty val body =>
     occursConst target ty || occursConst target val || occursConst target body
+  | .lit _ => false
+  | .proj s _ e => s == target || occursConst target e
 
 /-- Check that an expression is a valid inductive application `indName a1 ... an` with no `indName` in args (0 axioms). -/
 def isValidIndApp (indName : Nat) : Expr → Bool
@@ -33,6 +35,8 @@ def isValidIndApp (indName : Nat) : Expr → Bool
   | .lam _ _ => false
   | .forallE _ _ => false
   | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
 
 /-- Check strict positivity of a constructor argument type (no negative occurrence in `dom`, 0 axioms). -/
 def isStrictlyPositiveArg (indName : Nat) : Expr → Bool
@@ -47,6 +51,8 @@ def isStrictlyPositiveArg (indName : Nat) : Expr → Bool
   | .lam ty body => !occursConst indName ty && !occursConst indName body
   | .letE ty val body =>
     !occursConst indName ty && !occursConst indName val && !occursConst indName body
+  | .lit _ => true
+  | .proj s _ e => s != indName && !occursConst indName e
   | .forallE dom body => !occursConst indName dom && isStrictlyPositiveArg indName body
 
 /-- Check strict positivity of a constructor type for inductive `indName` (0 axioms). -/
@@ -57,6 +63,8 @@ def isStrictlyPositive (indName : Nat) : Expr → Bool
   | .app fn arg => isValidIndApp indName (.app fn arg)
   | .lam _ _ => false
   | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
   | .forallE dom body => isStrictlyPositiveArg indName dom && isStrictlyPositive indName body
 
 /-- Large-elimination guard: `Prop` inductives may only eliminate into `Type` when
