@@ -4,8 +4,8 @@ namespace Titanium.Codegen
 
 private abbrev R := Reg.named
 
--- Evaluation buffer dimensions (256 MB of i64 via calloc)
-def EBUF_WORDS : Nat := 33554432
+-- Evaluation buffer dimensions (512 MB of i64 via calloc)
+def EBUF_WORDS : Nat := 67108864
 
 -- Eval header slots in ebuf[0..15]
 def EH_AST_CNT : Nat := 0
@@ -20,11 +20,11 @@ def EH_MIN_COL : Nat := 8
 
 -- Sub-arenas in ebuf
 def E_AST_OFF : Nat := 100
-def E_AST_CAP : Nat := 1000000
-def E_VAL_OFF : Nat := 4100000
-def E_VAL_CAP : Nat := 4000000
-def E_ENV_OFF : Nat := 16200000
-def E_ENV_CAP : Nat := 4000000
+def E_AST_CAP : Nat := 2000000
+def E_VAL_OFF : Nat := 8200000
+def E_VAL_CAP : Nat := 8000000
+def E_ENV_OFF : Nat := 32400000
+def E_ENV_CAP : Nat := 8000000
 
 -- AST node kinds
 def EA_NAT : Nat := 1

@@ -912,8 +912,8 @@ def lowerOleanLoadConst : MLIRFunc :=
           , .constI64 (R "c32") 32
           , .constI64 (R "c40") 40
           , .constI64 (R "c48") 48
-          , .constI64 (R "c55") 55
           , .constI64 (R "c56") 56
+          , .constI64 (R "c82") 82
           , .constI64 (R "nf") 999999
           , .callI64 (R "ci_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "ci_raw"]
           , .cmpi64 (R "ok_ci") .ugt (R "ci_off") (R "c0")
@@ -954,9 +954,9 @@ def lowerOleanLoadConst : MLIRFunc :=
                   , .ifI64 (R "r_sy") (R "sym_ok")
                       [ .ops
                           (stLoadOLArr (R "cur_def") OFF_C_DEF (R "cid") 10 ++
-                           [ .cmpi64 (R "is_pre") .ult (R "cid") (R "c55")
-                           , .cmpi64 (R "is_eq55") .eq (R "cid") (R "c55")
-                           , .ori1 (R "is_pre_le") (R "is_pre") (R "is_eq55")
+                           [ .cmpi64 (R "is_pre") .ult (R "cid") (R "c82")
+                           , .cmpi64 (R "is_eq82") .eq (R "cid") (R "c82")
+                           , .ori1 (R "is_pre_le") (R "is_pre") (R "is_eq82")
                            , .cmpi64 (R "has_def") .ugt (R "cur_def") (R "c0")
                            , .andi1 (R "keep_pre") (R "is_pre_le") (R "has_def")
                            ])

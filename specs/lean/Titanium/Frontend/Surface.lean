@@ -193,7 +193,11 @@ def takeStrAux (fuel : Nat) (acc : List Nat) (bs : List Nat) : Option (List Nat 
       else takeStrAux fuel' (b :: acc) rest
 
 def classifyIdent (bs : List Nat) : Tok :=
-  if bytesEq bs [117, 110, 105, 118, 101, 114, 115, 101] then .kwUniverse
+  if bytesEq bs [226, 132, 130] then .ident [67, 111, 109, 112, 108, 101, 120] -- ℂ -> Complex
+  else if bytesEq bs [226, 132, 157] then .ident [82, 101, 97, 108] -- ℝ -> Real
+  else if bytesEq bs [226, 132, 164] then .ident [73, 110, 116] -- ℤ -> Int
+  else if bytesEq bs [226, 132, 154] then .ident [82, 97, 116] -- ℚ -> Rat
+  else if bytesEq bs [117, 110, 105, 118, 101, 114, 115, 101] then .kwUniverse
   else if bytesEq bs [97, 120, 105, 111, 109] then .kwAxiom
   else if bytesEq bs [100, 101, 102] then .kwDef
   else if bytesEq bs [116, 104, 101, 111, 114, 101, 109] then .kwTheorem
@@ -428,6 +432,8 @@ inductive SExpr where
   | ltE : SExpr → SExpr → SExpr
   | leE : SExpr → SExpr → SExpr
   | prodE : SExpr → SExpr → SExpr
+  | annE : SExpr → SExpr → SExpr
+  | negE : SExpr → SExpr
   | hole : SExpr
   | explicit : SExpr → SExpr
   | tacRfl : SExpr
@@ -1184,7 +1190,7 @@ mutual
                             | [] => none
                             | tr2 :: rem4 =>
                               if tokTag tr2 == 31 then
-                                some (.app (.lam [([120], some ty)] (.ident [120] [])) e, rem4)
+                                some (.annE e ty, rem4)
                               else none
                         else none
               else if k == 57 then
@@ -1223,7 +1229,7 @@ mutual
                     | none => none
               else if k == 67 then
                 match parseAtom fuel' rest with
-                | some (e, r1) => some (.app (.ident [78, 101, 103, 46, 110, 101, 103] []) e, r1)
+                | some (e, r1) => some (.negE e, r1)
                 | none => none
               else if k == 75 then
                 match parseAtom fuel' rest with
@@ -1940,6 +1946,28 @@ def parseOpenIdentList (fuel : Nat) (acc : List (List Nat)) (ts : List Tok) : Li
         else parseOpenIdentList fuel' (nm :: acc) rest
       | none => (acc.reverse, ts)
 
+def isTopDeclStartTok (t : Tok) : Bool :=
+  let k := tokTag t
+  k == 10 || k == 11 || k == 12 || k == 13 || k == 14 || k == 15 || k == 25 ||
+  k == 50 || k == 51 || k == 52 || k == 53 || k == 54 || k == 55 || k == 60 ||
+  k == 77 || k == 78 || k == 79 ||
+  (match tokIdent? t with
+   | some nm =>
+     bytesEq nm [110, 111, 110, 99, 111, 109, 112, 117, 116, 97, 98, 108, 101] ||
+     bytesEq nm [118, 97, 114, 105, 97, 98, 108, 101] ||
+     bytesEq nm [97, 116, 116, 114, 105, 98, 117, 116, 101] ||
+     bytesEq nm [114, 117, 110, 95, 99, 109, 100]
+   | none => false)
+
+def skipToNextDecl (fuel : Nat) (ts : List Tok) : List Tok :=
+  match fuel with
+  | 0 => ts
+  | fuel' + 1 =>
+    match ts with
+    | [] => []
+    | t :: r =>
+      if isTopDeclStartTok t then ts else skipToNextDecl fuel' r
+
 def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
   match ts with
   | [] => none
@@ -1972,6 +2000,10 @@ def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
       | fuel' + 1 => parseOneDecl fuel' rest
     else if k == 1 && (match tokIdent? t0 with | some nm => bytesEq nm [118, 97, 114, 105, 97, 98, 108, 101] | none => false) then
       some (.noopDecl, skipOptBinderList fuel rest)
+    else if k == 1 && (match tokIdent? t0 with
+      | some nm => bytesEq nm [97, 116, 116, 114, 105, 98, 117, 116, 101] || bytesEq nm [114, 117, 110, 95, 99, 109, 100]
+      | none => false) then
+      some (.noopDecl, skipToNextDecl fuel rest)
     else if k == 77 then
       match rest with
       | [] => none
@@ -2326,6 +2358,33 @@ def cidNatAddComm : Nat := 52
 def cidNatAddAssoc : Nat := 53
 def cidNatAddZero : Nat := 54
 def cidNatZeroAdd : Nat := 55
+def cidOfNat : Nat := 56
+def cidOfNatMk : Nat := 57
+def cidOfNatOfNat : Nat := 58
+def cidAdd : Nat := 59
+def cidAddMk : Nat := 60
+def cidAddAdd : Nat := 61
+def cidSub : Nat := 62
+def cidSubMk : Nat := 63
+def cidSubSub : Nat := 64
+def cidMul : Nat := 65
+def cidMulMk : Nat := 66
+def cidMulMul : Nat := 67
+def cidDiv : Nat := 68
+def cidDivMk : Nat := 69
+def cidDivDiv : Nat := 70
+def cidNeg : Nat := 71
+def cidNegMk : Nat := 72
+def cidNegNeg : Nat := 73
+def cidLT : Nat := 74
+def cidLTMk : Nat := 75
+def cidLTLt : Nat := 76
+def cidLE : Nat := 77
+def cidLEMk : Nat := 78
+def cidLELe : Nat := 79
+def cidCoe : Nat := 80
+def cidCoeMk : Nat := 81
+def cidCoeCoe : Nat := 82
 
 def kProp : Expr := .sort .zero
 def kType0 : Expr := .sort (.succ .zero)
@@ -2458,6 +2517,88 @@ def preludeEnv : Env :=
         type := .forallE kNat
           (kEq (.succ .zero) kNat (.app (.app (.const cidNatAdd []) (.const cidNatZero [])) (.bvar 0)) (.bvar 0)),
         deps := [cidNat, cidNatZero, cidNatAdd, cidEq] }
+    -- OfNat (56..58)
+    , { name := cidOfNat, levelParams := [100], type := .forallE tU (.forallE kNat tU), deps := [cidNat] }
+    , { name := cidOfNatMk, levelParams := [100],
+        type := .forallE tU (.forallE kNat (.forallE (.bvar 1) (.app (.app (.const cidOfNat [u0]) (.bvar 2)) (.bvar 1)))),
+        deps := [cidOfNat, cidNat] }
+    , { name := cidOfNatOfNat, levelParams := [100],
+        type := .forallE tU (.forallE kNat (.forallE (.app (.app (.const cidOfNat [u0]) (.bvar 1)) (.bvar 0)) (.bvar 2))),
+        value := some (.lam tU (.lam kNat (.lam (.app (.app (.const cidOfNat [u0]) (.bvar 1)) (.bvar 0)) (.proj cidOfNat 0 (.bvar 0))))),
+        deps := [cidOfNat, cidNat] }
+    -- Add (59..61)
+    , { name := cidAdd, levelParams := [100], type := .forallE tU tU, deps := [] }
+    , { name := cidAddMk, levelParams := [100],
+        type := .forallE tU (.forallE (.forallE (.bvar 0) (.forallE (.bvar 1) (.bvar 2))) (.app (.const cidAdd [u0]) (.bvar 1))),
+        deps := [cidAdd] }
+    , { name := cidAddAdd, levelParams := [100],
+        type := .forallE tU (.forallE (.app (.const cidAdd [u0]) (.bvar 0)) (.forallE (.bvar 1) (.forallE (.bvar 2) (.bvar 3)))),
+        value := some (.lam tU (.lam (.app (.const cidAdd [u0]) (.bvar 0)) (.proj cidAdd 0 (.bvar 0)))),
+        deps := [cidAdd] }
+    -- Sub (62..64)
+    , { name := cidSub, levelParams := [100], type := .forallE tU tU, deps := [] }
+    , { name := cidSubMk, levelParams := [100],
+        type := .forallE tU (.forallE (.forallE (.bvar 0) (.forallE (.bvar 1) (.bvar 2))) (.app (.const cidSub [u0]) (.bvar 1))),
+        deps := [cidSub] }
+    , { name := cidSubSub, levelParams := [100],
+        type := .forallE tU (.forallE (.app (.const cidSub [u0]) (.bvar 0)) (.forallE (.bvar 1) (.forallE (.bvar 2) (.bvar 3)))),
+        value := some (.lam tU (.lam (.app (.const cidSub [u0]) (.bvar 0)) (.proj cidSub 0 (.bvar 0)))),
+        deps := [cidSub] }
+    -- Mul (65..67)
+    , { name := cidMul, levelParams := [100], type := .forallE tU tU, deps := [] }
+    , { name := cidMulMk, levelParams := [100],
+        type := .forallE tU (.forallE (.forallE (.bvar 0) (.forallE (.bvar 1) (.bvar 2))) (.app (.const cidMul [u0]) (.bvar 1))),
+        deps := [cidMul] }
+    , { name := cidMulMul, levelParams := [100],
+        type := .forallE tU (.forallE (.app (.const cidMul [u0]) (.bvar 0)) (.forallE (.bvar 1) (.forallE (.bvar 2) (.bvar 3)))),
+        value := some (.lam tU (.lam (.app (.const cidMul [u0]) (.bvar 0)) (.proj cidMul 0 (.bvar 0)))),
+        deps := [cidMul] }
+    -- Div (68..70)
+    , { name := cidDiv, levelParams := [100], type := .forallE tU tU, deps := [] }
+    , { name := cidDivMk, levelParams := [100],
+        type := .forallE tU (.forallE (.forallE (.bvar 0) (.forallE (.bvar 1) (.bvar 2))) (.app (.const cidDiv [u0]) (.bvar 1))),
+        deps := [cidDiv] }
+    , { name := cidDivDiv, levelParams := [100],
+        type := .forallE tU (.forallE (.app (.const cidDiv [u0]) (.bvar 0)) (.forallE (.bvar 1) (.forallE (.bvar 2) (.bvar 3)))),
+        value := some (.lam tU (.lam (.app (.const cidDiv [u0]) (.bvar 0)) (.proj cidDiv 0 (.bvar 0)))),
+        deps := [cidDiv] }
+    -- Neg (71..73)
+    , { name := cidNeg, levelParams := [100], type := .forallE tU tU, deps := [] }
+    , { name := cidNegMk, levelParams := [100],
+        type := .forallE tU (.forallE (.forallE (.bvar 0) (.bvar 1)) (.app (.const cidNeg [u0]) (.bvar 1))),
+        deps := [cidNeg] }
+    , { name := cidNegNeg, levelParams := [100],
+        type := .forallE tU (.forallE (.app (.const cidNeg [u0]) (.bvar 0)) (.forallE (.bvar 1) (.bvar 2))),
+        value := some (.lam tU (.lam (.app (.const cidNeg [u0]) (.bvar 0)) (.proj cidNeg 0 (.bvar 0)))),
+        deps := [cidNeg] }
+    -- LT (74..76)
+    , { name := cidLT, levelParams := [100], type := .forallE tU tU, deps := [] }
+    , { name := cidLTMk, levelParams := [100],
+        type := .forallE tU (.forallE (.forallE (.bvar 0) (.forallE (.bvar 1) kProp)) (.app (.const cidLT [u0]) (.bvar 1))),
+        deps := [cidLT] }
+    , { name := cidLTLt, levelParams := [100],
+        type := .forallE tU (.forallE (.app (.const cidLT [u0]) (.bvar 0)) (.forallE (.bvar 1) (.forallE (.bvar 2) kProp))),
+        value := some (.lam tU (.lam (.app (.const cidLT [u0]) (.bvar 0)) (.proj cidLT 0 (.bvar 0)))),
+        deps := [cidLT] }
+    -- LE (77..79)
+    , { name := cidLE, levelParams := [100], type := .forallE tU tU, deps := [] }
+    , { name := cidLEMk, levelParams := [100],
+        type := .forallE tU (.forallE (.forallE (.bvar 0) (.forallE (.bvar 1) kProp)) (.app (.const cidLE [u0]) (.bvar 1))),
+        deps := [cidLE] }
+    , { name := cidLELe, levelParams := [100],
+        type := .forallE tU (.forallE (.app (.const cidLE [u0]) (.bvar 0)) (.forallE (.bvar 1) (.forallE (.bvar 2) kProp))),
+        value := some (.lam tU (.lam (.app (.const cidLE [u0]) (.bvar 0)) (.proj cidLE 0 (.bvar 0)))),
+        deps := [cidLE] }
+    -- Coe (80..82)
+    , { name := cidCoe, levelParams := [100, 101],
+        type := .forallE sU (.forallE sV (.sort (.max (.max (.succ .zero) u0) v0))), deps := [] }
+    , { name := cidCoeMk, levelParams := [100, 101],
+        type := .forallE sU (.forallE sV (.forallE (.forallE (.bvar 1) (.bvar 1)) (.app (.app (.const cidCoe [u0, v0]) (.bvar 2)) (.bvar 1)))),
+        deps := [cidCoe] }
+    , { name := cidCoeCoe, levelParams := [100, 101],
+        type := .forallE sU (.forallE sV (.forallE (.app (.app (.const cidCoe [u0, v0]) (.bvar 1)) (.bvar 0)) (.forallE (.bvar 2) (.bvar 2)))),
+        value := some (.lam sU (.lam sV (.lam (.app (.app (.const cidCoe [u0, v0]) (.bvar 1)) (.bvar 0)) (.proj cidCoe 0 (.bvar 0))))),
+        deps := [cidCoe] }
     , { name := cidRfl, levelParams := [100],
         type := .forallE sU (.forallE (.bvar 0) (kEq u0 (.bvar 1) (.bvar 0) (.bvar 0))),
         deps := [cidEq, cidEqRefl],
@@ -2541,6 +2682,24 @@ def preludeEnv : Env :=
         fieldTypes := [.bvar 1, .bvar 1], isPropStruct := true }
     , { structName := cidProd, ctorName := cidProdMk, levelParams := [100, 101], numParams := 2,
         fieldTypes := [.bvar 1, .bvar 1], isPropStruct := false }
+    , { structName := cidOfNat, ctorName := cidOfNatMk, levelParams := [100], numParams := 2,
+        fieldTypes := [.bvar 1], isPropStruct := false }
+    , { structName := cidAdd, ctorName := cidAddMk, levelParams := [100], numParams := 1,
+        fieldTypes := [.forallE (.bvar 0) (.forallE (.bvar 1) (.bvar 2))], isPropStruct := false }
+    , { structName := cidSub, ctorName := cidSubMk, levelParams := [100], numParams := 1,
+        fieldTypes := [.forallE (.bvar 0) (.forallE (.bvar 1) (.bvar 2))], isPropStruct := false }
+    , { structName := cidMul, ctorName := cidMulMk, levelParams := [100], numParams := 1,
+        fieldTypes := [.forallE (.bvar 0) (.forallE (.bvar 1) (.bvar 2))], isPropStruct := false }
+    , { structName := cidDiv, ctorName := cidDivMk, levelParams := [100], numParams := 1,
+        fieldTypes := [.forallE (.bvar 0) (.forallE (.bvar 1) (.bvar 2))], isPropStruct := false }
+    , { structName := cidNeg, ctorName := cidNegMk, levelParams := [100], numParams := 1,
+        fieldTypes := [.forallE (.bvar 0) (.bvar 1)], isPropStruct := false }
+    , { structName := cidLT, ctorName := cidLTMk, levelParams := [100], numParams := 1,
+        fieldTypes := [.forallE (.bvar 0) (.forallE (.bvar 1) kProp)], isPropStruct := false }
+    , { structName := cidLE, ctorName := cidLEMk, levelParams := [100], numParams := 1,
+        fieldTypes := [.forallE (.bvar 0) (.forallE (.bvar 1) kProp)], isPropStruct := false }
+    , { structName := cidCoe, ctorName := cidCoeMk, levelParams := [100, 101], numParams := 2,
+        fieldTypes := [.forallE (.bvar 1) (.bvar 1)], isPropStruct := false }
     ]
   { decls := decls, capacity := 1024, recs := recs, structs := structs,
     quotLiftName := some cidQuotLift, quotMkName := some cidQuotMk,
@@ -2573,7 +2732,18 @@ def preludeSyms : List SymEntry :=
   , ⟨bQuot, cidQuot, 1, []⟩, ⟨bQuotMk, cidQuotMk, 1, []⟩, ⟨bQuotLift, cidQuotLift, 2, []⟩, ⟨bQuotInd, cidQuotInd, 1, []⟩
   , ⟨bBool, cidBool, 0, []⟩, ⟨bBoolFalse, cidBoolFalse, 0, []⟩, ⟨bFalseShort, cidBoolFalse, 0, []⟩
   , ⟨bBoolTrue, cidBoolTrue, 0, []⟩, ⟨bTrueShort, cidBoolTrue, 0, []⟩, ⟨bBoolRec, cidBoolRec, 1, []⟩
-  , ⟨bNot, cidNot, 0, []⟩, ⟨bIff, cidIff, 0, []⟩, ⟨bExists, cidExists, 1, []⟩, ⟨bExistsIntro, cidExistsIntro, 1, []⟩ ]
+  , ⟨bNot, cidNot, 0, []⟩, ⟨bIff, cidIff, 0, []⟩, ⟨bExists, cidExists, 1, []⟩, ⟨bExistsIntro, cidExistsIntro, 1, []⟩
+  , ⟨[79, 102, 78, 97, 116], cidOfNat, 1, []⟩
+  , ⟨[79, 102, 78, 97, 116, 46, 109, 107], cidOfNatMk, 1, [0, 0, 0]⟩
+  , ⟨[79, 102, 78, 97, 116, 46, 111, 102, 78, 97, 116], cidOfNatOfNat, 1, [1, 0, 2]⟩
+  , ⟨[65, 100, 100], cidAdd, 1, []⟩, ⟨[65, 100, 100, 46, 109, 107], cidAddMk, 1, [0, 0]⟩, ⟨[65, 100, 100, 46, 97, 100, 100], cidAddAdd, 1, [1, 2]⟩
+  , ⟨[83, 117, 98], cidSub, 1, []⟩, ⟨[83, 117, 98, 46, 109, 107], cidSubMk, 1, [0, 0]⟩, ⟨[83, 117, 98, 46, 115, 117, 98], cidSubSub, 1, [1, 2]⟩
+  , ⟨[77, 117, 108], cidMul, 1, []⟩, ⟨[77, 117, 108, 46, 109, 107], cidMulMk, 1, [0, 0]⟩, ⟨[77, 117, 108, 46, 109, 117, 108], cidMulMul, 1, [1, 2]⟩
+  , ⟨[68, 105, 118], cidDiv, 1, []⟩, ⟨[68, 105, 118, 46, 109, 107], cidDivMk, 1, [0, 0]⟩, ⟨[68, 105, 118, 46, 100, 105, 118], cidDivDiv, 1, [1, 2]⟩
+  , ⟨[78, 101, 103], cidNeg, 1, []⟩, ⟨[78, 101, 103, 46, 109, 107], cidNegMk, 1, [0, 0]⟩, ⟨[78, 101, 103, 46, 110, 101, 103], cidNegNeg, 1, [1, 2]⟩
+  , ⟨[76, 84], cidLT, 1, []⟩, ⟨[76, 84, 46, 109, 107], cidLTMk, 1, [0, 0]⟩, ⟨[76, 84, 46, 108, 116], cidLTLt, 1, [1, 2]⟩
+  , ⟨[76, 69], cidLE, 1, []⟩, ⟨[76, 69, 46, 109, 107], cidLEMk, 1, [0, 0]⟩, ⟨[76, 69, 46, 108, 101], cidLELe, 1, [1, 2]⟩
+  , ⟨[67, 111, 101], cidCoe, 2, []⟩, ⟨[67, 111, 101, 46, 109, 107], cidCoeMk, 2, [0, 0, 0]⟩, ⟨[67, 111, 101, 46, 99, 111, 101], cidCoeCoe, 2, [1, 1, 2]⟩ ]
 
 structure ElabSt where
   env : Env
@@ -2757,7 +2927,7 @@ def sIdent? : SExpr → Option (List Nat × List SLevel)
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
   | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
   | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
-  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .hole | .explicit _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .annE _ _ | .negE _ | .hole | .explicit _
   | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _
   | .tacHave _ _ _ _ | .tacLet _ _ _ _ | .tacConstructor _ | .tacLeft _ | .tacRight _
   | .tacUse _ _ | .tacRefine _ _ | .tacTrivial | .tacContradiction | .tacCases _ _
@@ -2774,7 +2944,7 @@ def sNatLit? : SExpr → Option Nat
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
   | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
   | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
-  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .hole | .explicit _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .annE _ _ | .negE _ | .hole | .explicit _
   | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _
   | .tacHave _ _ _ _ | .tacLet _ _ _ _ | .tacConstructor _ | .tacLeft _ | .tacRight _
   | .tacUse _ _ | .tacRefine _ _ | .tacTrivial | .tacContradiction | .tacCases _ _
@@ -2791,7 +2961,7 @@ def sApp? : SExpr → Option (SExpr × SExpr)
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
   | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
   | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
-  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .hole | .explicit _
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .annE _ _ | .negE _ | .hole | .explicit _
   | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _
   | .tacHave _ _ _ _ | .tacLet _ _ _ _ | .tacConstructor _ | .tacLeft _ | .tacRight _
   | .tacUse _ _ | .tacRefine _ _ | .tacTrivial | .tacContradiction | .tacCases _ _
@@ -2808,7 +2978,7 @@ def sExplicit? : SExpr → Option SExpr
   | .pi _ _ _ | .arrow _ _ | .letE _ _ _ _ | .eq _ _ | .orE _ _ | .andE _ _
   | .addE _ _ | .secAdd _ | .ifE _ _ _ | .notE _ | .neE _ _ | .iffE _ _
   | .existsE _ _ _ | .anonCtor _ _ | .projE _ _ | .subE _ _ | .mulE _ _
-  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .hole
+  | .divE _ _ | .ltE _ _ | .leE _ _ | .prodE _ _ | .annE _ _ | .negE _ | .hole
   | .tacRfl | .tacExact _ | .tacAssumption | .tacIntro _ _ | .tacApply _ _
   | .tacHave _ _ _ _ | .tacLet _ _ _ _ | .tacConstructor _ | .tacLeft _ | .tacRight _
   | .tacUse _ _ | .tacRefine _ _ | .tacTrivial | .tacContradiction | .tacCases _ _
@@ -3478,7 +3648,38 @@ def elabExprM (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
     | .sort sl => (elabLevel us sl).map (fun l => (.sort l, mvs))
     | .type none => some (kType0, mvs)
     | .type (some sl) => (elabLevel us sl).map (fun l => (.sort (.succ l), mvs))
-    | .natLit n => some (.lit (.natVal n), mvs)
+    | .natLit n =>
+      match expOpt with
+      | none => some (.lit (.natVal n), mvs)
+      | some exp =>
+        let w := whnf 128 st.env (zonkExpr 32 mvs exp)
+        match headConstCid? w with
+        | some cid =>
+          if cid == cidNat || cid >= mvarBase then some (.lit (.natVal n), mvs)
+          else
+            match sortLevelOfType st.env ctx w with
+            | none => some (.lit (.natVal n), mvs)
+            | some su =>
+              match peelSucc? su with
+              | none => some (.lit (.natVal n), mvs)
+              | some u =>
+                let goalTy := Expr.app (.app (.const cidOfNat [u]) w) (.lit (.natVal n))
+                match synthInstance 16 st ctx mvs goalTy with
+                | some (inst, mvs1) =>
+                  some (.app (.app (.app (.const cidOfNatOfNat [u]) w) (.lit (.natVal n))) inst, mvs1)
+                | none => some (.lit (.natVal n), mvs)
+        | none =>
+          match sortLevelOfType st.env ctx w with
+          | none => some (.lit (.natVal n), mvs)
+          | some su =>
+            match peelSucc? su with
+            | none => some (.lit (.natVal n), mvs)
+            | some u =>
+              let goalTy := Expr.app (.app (.const cidOfNat [u]) w) (.lit (.natVal n))
+              match synthInstance 16 st ctx mvs goalTy with
+              | some (inst, mvs1) =>
+                some (.app (.app (.app (.const cidOfNatOfNat [u]) w) (.lit (.natVal n))) inst, mvs1)
+              | none => some (.lit (.natVal n), mvs)
     | .strLit s => some (.lit (.strVal s), mvs)
     | .hole =>
       let hty := match expOpt with | some t => t | none => kType0
@@ -3499,7 +3700,12 @@ def elabExprM (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
                 pure (.app (.app (.const cidRfl [u]) α) a, mvs)
               | none => none
             else if lvs.isEmpty && sym.numUnivs > 0 then
-              some (.const sym.cid (List.replicate sym.numUnivs .zero), mvs)
+              let defU :=
+                if sym.cid == cidCoe || sym.cid == cidCoeMk || sym.cid == cidCoeCoe then
+                  Level.succ .zero
+                else
+                  .zero
+              some (.const sym.cid (List.replicate sym.numUnivs defU), mvs)
             else do
               let klvs ← lvs.mapM (elabLevel us)
               if klvs.length != sym.numUnivs then none else some (.const sym.cid klvs, mvs)
@@ -3955,35 +4161,116 @@ def elabExprM (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
       let expNext := expOpt.map (Expr.lift 1 0)
       let (kb, mvs2) ← elabExprM fuel' st us (hnm :: locals) (rty :: ctx) expNext body mvs1
       pure (.letE rty kapp kb, mvs2)
-    | .addE a b =>
-      match sNatLit? b with
-      | some k => do
-        let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
-        pure (addNCons k ka, mvs1)
-      | none => do
-        let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
-        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
-        pure (.app (.app (.const cidNatAdd []) ka) kb, mvs2)
+    | .annE e sty => do
+      let (kty, mvs1) ← elabExprM fuel' st us locals ctx none sty mvs
+      let (ke, mvs2) ← elabExprM fuel' st us locals ctx (some kty) e mvs1
+      let eity ← inferExprType 32 st.env ctx mvs2 ke
+      match unifyExpr 64 st.env mvs2 eity kty with
+      | some mvs3 => pure (ke, mvs3)
+      | none =>
+        let ze := zonkExpr 32 mvs2 eity
+        let zt := zonkExpr 32 mvs2 kty
+        let su ← sortLevelOfType st.env ctx ze
+        let sv ← sortLevelOfType st.env ctx zt
+        let goalTy := Expr.app (.app (.const cidCoe [su, sv]) ze) zt
+        let (inst, mvs3) ← synthInstance 16 st ctx mvs2 goalTy
+        pure (.app (.app (.app (.app (.const cidCoeCoe [su, sv]) ze) zt) inst) ke, mvs3)
+    | .negE a => do
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx expOpt a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let w := whnf 128 st.env (zonkExpr 32 mvs1 ty)
+      let su ← sortLevelOfType st.env ctx w
+      let u ← peelSucc? su
+      let goalTy := Expr.app (.const cidNeg [u]) w
+      let (inst, mvs2) ← synthInstance 16 st ctx mvs1 goalTy
+      pure (.app (.app (.app (.const cidNegNeg [u]) w) inst) ka, mvs2)
+    | .addE a b => do
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx expOpt a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let w := whnf 128 st.env (zonkExpr 32 mvs1 ty)
+      if headConstCid? w == some cidNat then
+        match sNatLit? b with
+        | some k => pure (addNCons k ka, mvs1)
+        | none => do
+          let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+          pure (.app (.app (.const cidNatAdd []) ka) kb, mvs2)
+      else
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some w) b mvs1
+        let su ← sortLevelOfType st.env ctx w
+        let u ← peelSucc? su
+        let goalTy := Expr.app (.const cidAdd [u]) w
+        let (inst, mvs3) ← synthInstance 16 st ctx mvs2 goalTy
+        pure (.app (.app (.app (.app (.const cidAddAdd [u]) w) inst) ka) kb, mvs3)
     | .subE a b => do
-      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
-      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
-      pure (.app (.app (.const cidNatSub []) ka) kb, mvs2)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx expOpt a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let w := whnf 128 st.env (zonkExpr 32 mvs1 ty)
+      if headConstCid? w == some cidNat then
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+        pure (.app (.app (.const cidNatSub []) ka) kb, mvs2)
+      else
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some w) b mvs1
+        let su ← sortLevelOfType st.env ctx w
+        let u ← peelSucc? su
+        let goalTy := Expr.app (.const cidSub [u]) w
+        let (inst, mvs3) ← synthInstance 16 st ctx mvs2 goalTy
+        pure (.app (.app (.app (.app (.const cidSubSub [u]) w) inst) ka) kb, mvs3)
     | .mulE a b => do
-      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
-      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
-      pure (.app (.app (.const cidNatMul []) ka) kb, mvs2)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx expOpt a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let w := whnf 128 st.env (zonkExpr 32 mvs1 ty)
+      if headConstCid? w == some cidNat then
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+        pure (.app (.app (.const cidNatMul []) ka) kb, mvs2)
+      else
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some w) b mvs1
+        let su ← sortLevelOfType st.env ctx w
+        let u ← peelSucc? su
+        let goalTy := Expr.app (.const cidMul [u]) w
+        let (inst, mvs3) ← synthInstance 16 st ctx mvs2 goalTy
+        pure (.app (.app (.app (.app (.const cidMulMul [u]) w) inst) ka) kb, mvs3)
     | .divE a b => do
-      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
-      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
-      pure (.app (.app (.const cidNatDiv []) ka) kb, mvs2)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx expOpt a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let w := whnf 128 st.env (zonkExpr 32 mvs1 ty)
+      if headConstCid? w == some cidNat then
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+        pure (.app (.app (.const cidNatDiv []) ka) kb, mvs2)
+      else
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some w) b mvs1
+        let su ← sortLevelOfType st.env ctx w
+        let u ← peelSucc? su
+        let goalTy := Expr.app (.const cidDiv [u]) w
+        let (inst, mvs3) ← synthInstance 16 st ctx mvs2 goalTy
+        pure (.app (.app (.app (.app (.const cidDivDiv [u]) w) inst) ka) kb, mvs3)
     | .ltE a b => do
-      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
-      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
-      pure (.app (.app (.const cidNatLt []) ka) kb, mvs2)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx none a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let w := whnf 128 st.env (zonkExpr 32 mvs1 ty)
+      if headConstCid? w == some cidNat then
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+        pure (.app (.app (.const cidNatLt []) ka) kb, mvs2)
+      else
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some w) b mvs1
+        let su ← sortLevelOfType st.env ctx w
+        let u ← peelSucc? su
+        let goalTy := Expr.app (.const cidLT [u]) w
+        let (inst, mvs3) ← synthInstance 16 st ctx mvs2 goalTy
+        pure (.app (.app (.app (.app (.const cidLTLt [u]) w) inst) ka) kb, mvs3)
     | .leE a b => do
-      let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some kNat) a mvs
-      let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
-      pure (.app (.app (.const cidNatLe []) ka) kb, mvs2)
+      let (ka, mvs1) ← elabExprM fuel' st us locals ctx none a mvs
+      let ty ← inferExprType 32 st.env ctx mvs1 ka
+      let w := whnf 128 st.env (zonkExpr 32 mvs1 ty)
+      if headConstCid? w == some cidNat then
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some kNat) b mvs1
+        pure (.app (.app (.const cidNatLe []) ka) kb, mvs2)
+      else
+        let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some w) b mvs1
+        let su ← sortLevelOfType st.env ctx w
+        let u ← peelSucc? su
+        let goalTy := Expr.app (.const cidLE [u]) w
+        let (inst, mvs3) ← synthInstance 16 st ctx mvs2 goalTy
+        pure (.app (.app (.app (.app (.const cidLELe [u]) w) inst) ka) kb, mvs3)
     | .notE e => do
       let (ke, mvs1) ← elabExprM fuel' st us locals ctx (some kProp) e mvs
       pure (.app (.const cidNot []) ke, mvs1)
