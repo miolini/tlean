@@ -20,6 +20,8 @@ import Titanium.Frontend.Export
 import Titanium.Frontend.Surface
 import Titanium.Metatheory.ExportSoundness
 import Titanium.Metatheory.SurfaceSoundness
+import Titanium.Codegen.SelfHost
+import Titanium.Metatheory.SelfHostSoundness
 import Titanium.Codegen.MLIREmitter
 import Titanium.Codegen.Main
 

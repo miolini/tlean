@@ -978,3 +978,17 @@
 - **Verification**:
   - Verified `VERSION` contents match `1.0.0` in `README.md`, `CHANGELOG.md`, `SECURITY.md`, and `Lower.lean`.
 - **Commit scope**: `Add VERSION file (1.0.0)`.
+
+## 2026-12-16 - Task 83: Stage-2 Self-Hosting Formal Spec, Soundness Proofs & `SelfHostSafety` IronTLA Model
+
+- **What changed**:
+  - Created `specs/lean/Titanium/Codegen/SelfHost.lean` (0 axioms): constructive `SBinOp`/`SVal`/`SExpr` AST, deterministic fuel-bounded evaluator (`evalSExpr`), module import DAG cycle/topological-order checker (`hasImportCycle`, `topoOrderValid`), and byte-level project auditor (`auditSourceBytes`).
+  - Created `specs/lean/Titanium/Metatheory/SelfHostSoundness.lean`: 13 `[PROVED: Lean 4]` theorems covering `evalSExpr` determinism/zero-fuel/arithmetic/`let`/`match`/projection, import DAG cycle detection, and `auditSourceBytes` rejection of `sorry`, `unsafe`, Unicode em-dash, and `/Users/` host paths.
+  - Created `specs/tla/SelfHostSafety.{tla,cfg}` and `specs/tla/SelfHostSafety_Mutant.{tla,cfg}` modeling Stage 0 -> Stage 3 bootstrap fixed-point, audit gating, heap bounds, and monotone module loading.
+  - Wired `SelfHost` and `SelfHostSoundness` into `Titanium.lean` and `Audit.lean`, added `SelfHostSafety.tla` `Spec-SHA256` provenance to `Lower.lean`/`MLIREmitter.lean`/`Main.lean`, and added `SelfHostSafety` + mutant to `tests/run_diff_tests.sh` Gate 3.
+- **Verification**:
+  - `[PROVED: Lean 4]` `lake build` (`94` jobs, `0` warnings) + `Audit.lean`: `315 Kernel (0 axioms), 306 Frontend (0 axioms), 219 Metatheory, 482 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]` `IronTLA 0.18.0`: all 7 specs (`KernelEnvLifecycle` `4864`/`30017`/`17`, `ParallelTypeChecker` `33`/`74`/`10`, `InductiveKernelSafety` `60`/`131`/`10`, `ExprArenaSafety` `22522`/`41847`/`10`, `ExportCheckerSafety` `668`/`1834`/`7`, `NativeKernelSafety` `3888`/`15445`/`12`, `SelfHostSafety` `34`/`65`/`12`) + all 7 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]` Deterministic MLIR SHA-256 `4f31ecd86f8fe7a1b75ecfd923d088aa593087ac25cc1d992d2066161cc8d3bc`; `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, `clang -O2 -Werror` passed.
+  - `[DIFF-TESTED: Lean 4]` All Gate 7, 7b, and 7c differential tests passed.
+- **Commit scope**: `Task 83: Stage-2 self-hosting spec, soundness proofs, and SelfHostSafety TLA+ model`.
