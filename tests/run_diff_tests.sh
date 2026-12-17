@@ -745,9 +745,9 @@ for neg in tests/negative/*.lean; do
 done
 
 echo "=== Gate 7b: Native ./build/tlean drop-in Lean 4 CLI & .lean differential tests ==="
-run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "2.0.0" ]'
-run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "2.0.0" ]'
-run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-2.0.0"'
+run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "3.0.0" ]'
+run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "3.0.0" ]'
+run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-3.0.0"'
 run_expect_rc 0 bash -c './build/tlean --features | grep -q "stage2-self-hosted"'
 run_expect_rc 0 ./build/tlean tests/positive/kernel_typecheck.lean
 run_expect_rc 0 ./build/tlean tests/positive/inductive_and_prop_irrel.lean
@@ -784,10 +784,16 @@ rm -rf "$TMP_OL"
 if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean ]; then
   run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "\[tlean\] olean check: OK"'
   run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "\[tlean\] olean check: OK"'
+  if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/Dirichlet.olean ]; then
+    run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/Dirichlet.olean | grep -q "\[tlean\] olean check: OK"'
+  fi
+  if [ -f data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean/Batteries.olean ]; then
+    run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean/Batteries.olean | grep -q "\[tlean\] olean check: OK"'
+  fi
 fi
 run_expect_rc 1 bash -c './build/tlean --stdin < tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 2 bash -c './build/tlean tests/positive/nonexistent.lean >/dev/null'
-echo "[OK] Native ./build/tlean matched Lean 4 on 4 positive + 5 negative .lean files, --stdin, and drop-in flags (-V, --short-version, --features, -q, -D)."
+echo "[OK] Native ./build/tlean matched Lean 4 on 7 positive + 9 negative .lean files, --stdin, and drop-in flags (-V, --short-version, --features, -q, -D)."
 
 echo "=== Gate 7c: Native ./build/tlean --sha256 FIPS 180-4 differential tests ==="
 run_expect_rc 0 bash -c '[ "$(printf "" | ./build/tlean --sha256 -)" = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855" ]'
@@ -893,12 +899,19 @@ run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/kernel_typecheck.le
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/surface_parity.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/unicode_and_syntax.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/implicits_and_typeclasses.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/tactics_suite.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 -I tests/imports tests/imports/import_main.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_tactic_and_if.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_unicode_syntax.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_missing_instance.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_unify_mismatch.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_expanded_tactics.lean >/dev/null'
+run_expect_rc 0 ./build/tlean_stage2 --check-export tests/export/valid_rec_iota.export
+run_expect_rc 1 bash -c './build/tlean_stage2 --check-export tests/export/reject_rec_bad_ctor.export >/dev/null'
+if [ -f generated/tests/riemann_env_live.export ]; then
+  run_expect_rc 0 ./build/tlean_stage2 --check-export generated/tests/riemann_env_live.export
+fi
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_missing.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_cycle_a.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 --check-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "\[tlean\] olean check: OK"'

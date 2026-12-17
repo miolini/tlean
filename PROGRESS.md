@@ -1155,3 +1155,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 5c9b23b1e9164b2a69761c8a7b7cc50ae5977a64b0bb70c2a9ba700efbf23904`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `43` `tlean-emit` parity checks, `20` valid + `26` negative `.export` fixtures, live `MyBool.rec` triple-oracle parity, 30k-node/5k-const DAG stress test, live `Batteries.Logic` `.export` slice (`0` accept / `1` tampered), and `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity.
 - **Commit scope**: `Task 94: scale kernel arenas, add DAG type memoization, general #REC iota, and Riemann/Mathlib export verification`.
+
+
+## 2026-12-17 - Task 95: `v3.0.0` Release Polish, End-to-End `data/riemann_proof` & Stage-2 Parity, Lesson 19, and Clean-Room Audit
+
+- **What changed**:
+  - Bumped CLI version strings to `3.0.0` in `specs/lean/Titanium/Codegen/Lower.lean` (`str_version`, `str_short_version`, `str_features`, `str_help_1`).
+  - Expanded `tests/run_diff_tests.sh` Gate 7b (`Mathlib/NumberTheory/LSeries/Dirichlet.olean`, `Batteries.olean`, `3.0.0` version assertions) and Gate 8 (`tlean_stage2` on `tactics_suite.lean`, `bad_expanded_tactics.lean`, `valid_rec_iota.export`, `reject_rec_bad_ctor.export`, and `generated/tests/riemann_env_live.export`).
+  - Updated `README.md`, `CHANGELOG.md` (`[3.0.0]`), `SECURITY.md`, and appended `Lesson 19` (Step 9 retrospective on tag collisions, Frontend axiom hygiene, direct sparse-heap `rfl` proofs, and universe `imax`/`max` normalization) to `docs/LESSONS_LEARNED.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: Clean-room `lake build` + `Titanium.Audit` passed (`315` Kernel `0` axioms, `539` Frontend `0` axioms, `241` Metatheory, `807` Codegen lowering `0` axioms, `77` stdlib-boundary, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.20.1` passed all 9 TLA+ specs (`KernelEnvLifecycle` `4864`/`30017` depth `17`, `ParallelTypeChecker` `33`/`74` depth `10`, `InductiveKernelSafety` `60`/`131` depth `10`, `ExprArenaSafety` `22522`/`41847` depth `10`, `ExportCheckerSafety` `668`/`1834` depth `7`, `NativeKernelSafety` `14580`/`59293` depth `15`, `SelfHostSafety` `34`/`65` depth `12`, `OleanLoaderSafety` `22`/`43` depth `12`, `ElaboratorSafety` `1747`/`4612` depth `15`) + all 9 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 9770d999e6a593d7ca6611a388458401f5b867c5007ec6d3133bad93ecd9fb58`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: Clean-room `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` parity; staged `DESTDIR` `make install` smoke test (`--version` `3.0.0`, `--self-test`, `tactics_suite.lean`, `unicode_and_syntax.lean`, `implicits_and_typeclasses.lean`, `valid_rec_iota.export`, `riemann_env_live.export`, and `RiemannZeta.olean`) passed; `git ls-files '*.ll' '*.mlir'` empty.
+- **Commit scope**: `Task 95: release v3.0.0, expand Stage-2 and Riemann verification, append Lesson 19, and complete clean-room audit`.

@@ -114,3 +114,13 @@
 - **Mechanized Prevention**:
   - Registered `Bool.rec` (`cidBoolRec`, `levelParams := [100]`, explicit `RecRule`s) in `Surface.lean` and lowered `Bool.rec` iota-reduction into `KernelLower.lean` (`K_BOOL_REC_CID`/`K_BOOL_FALSE_CID`/`K_BOOL_TRUE_CID`), proved `surface_accepts_if_and_tactics` and `surface_rejects_bad_rfl_tactic` in `SurfaceSoundness.lean`, and locked `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity + live `Level.lean` mutation anti-quine testing into Gate 8 (`tests/run_diff_tests.sh`).
   - Preserved `exp` when `k0` is `by` (`56`) or `if` (`57`) in `lowerSurfParseApp`, made `;` optional in `apply`, bounded `apply` operand parsing to `parseAtom`, and enforced `tests/positive/surface_parity.lean` + `tests/negative/bad_tactic_and_if.lean` across Official Lean 4, `Frontend.checkLeanSource`, `./build/tlean`, and `./build/tlean_stage2`.
+
+
+## Lesson 19 (Tasks 90-94, v3.0.0): Tag Collisions, Frontend Axiom Hygiene, Direct Sparse-Heap Proofs, & Universe `imax`/`max` Normalization
+- **Symptom**: Closing Gaps 1-4 for `v3.0.0` exposed four distinct failures: (a) `letE` in `SurfaceLower.lean` used tag `7` (`natVal`) instead of `6` and `SCID_NOT` had `defKind = 0` instead of `2`; (b) `let rec` and multi-element wildcard patterns in `Export.lean` triggered `Classical.choice` in `Audit.lean`; (c) wrapping kernel `rfl` tests in `testFn` calling `tlean_k_init` + multiple `alloc_e` calls exceeded 1.6M `whnf` heartbeats in `CodegenKernelSoundness.lean`; and (d) `lowerKernelUNorm` did not distribute `max(succ a, succ b)` or delegate `imax(x, succ y)` to `is_max`, causing `imax(1, 1)` to stay `max(1, 1)` instead of `1` and rejecting live `MyBool.rec` `.export` checks.
+- **Root Cause**: Unverified tag/kind constants in `SurfaceLower.lean`, non-constructive Lean match compilation in `Export.lean`, `RegTrie.ofList`/`toList` overhead per `MLIRStmt` in `whnf` `rfl` proofs, and missing structural `u_eq_rec` + `succ` distribution in `lowerKernelUNorm`.
+- **Mechanized Prevention**:
+  - Locked `tactics_suite.lean` and `bad_expanded_tactics.lean` into `SurfaceSoundness.lean` and Gates 7b & 8 (`tests/run_diff_tests.sh`).
+  - Kept `Audit.lean`'s strict `0`-axiom gate on all `Titanium.Frontend.*` declarations (refactoring `parseRecRulesGo`/`recRulesCtorsOk` to nested constructor matches).
+  - Used `evalFuncStatefulMem` with sparse `initMem` in `CodegenKernelSoundness.lean` for fast (`<7s`) kernel `rfl` proofs.
+  - Fixed `lowerKernelUNorm` + 1-arg `#REC` fallback in `lowerKernelWhnf`, proved `eval_tlean_k_u_eq_imax_1_1`, and gated `valid_rec_iota.export`, `live_export_oracle.lean` (`MyBool.rec`), 30k-node DAG stress, and live `Batteries.Logic` `.export` slices in Gate 7 & Gate 8.

@@ -3,6 +3,21 @@
 All notable changes to TitaniumLEAN (**TLEAN**) are documented in this file.
 For detailed per-task verification logs, see [`PROGRESS.md`](PROGRESS.md).
 
+## [3.0.0] - 2026-12-17
+
+### Added & Verified
+- **Native `.olean` Validator & Module Imports (Task 90)**:
+  - Added `--check-olean <file.olean>` (`OleanLoaderSafety.tla`: `22` distinct states + mutant caught) and transitive `import` resolution (`-I <dir>`, cycle detection, `.olean` fallback).
+- **UTF-8 Unicode Math Lexer, Extended Syntax, & Parametric `.proj` Typing (Task 91)**:
+  - Added UTF-8 Unicode operators (`∀`, `∃`, `→`, `↦`, `↔`, `¬`, `∧`, `∨`, `≠`, `≤`, `≥`, `×`, `⟨`, `⟩`, `λ`, `·`, `ℕ`), `lemma`/`abbrev`/`open ... in`, `⟨a, b⟩`, `.1`/`.2`, and parametric `.proj` type inference.
+- **Implicit Arguments, MVar Unification, `_` Holes, `@f`, & Typeclasses (Task 92)**:
+  - Added `ElaboratorSafety.tla` (`1747` distinct states + mutant caught), `{x}`/`[x]`/`[T]` binders, `_`, `@f`, `(e : T)`, first-order unification (`unifyExpr`, occurs-check, `NoMVarEscapesToKernel`), and `class`/`instance` resolution.
+- **Expanded `by` Tactic Engine (Task 93)**:
+  - Added `have`, `let`, `constructor`, `left`/`right`, `use`/`exists`, `refine ?_`, `trivial`, `contradiction`, `cases`, `rw`/`←`, `simp`, `ext`, and multi-`intro`, plus `Not`, `Eq.{symm,subst}`, and `funext`.
+- **Mathlib-Scale Kernel Arenas, DAG Memoization, General `#REC` Iota, & Live Riemann/Mathlib Slices (Task 94)**:
+  - Scaled `KernelLower.lean` to `2M` expr/pool slots and `256K` const/level slots (`K_HEAP_WORDS = 27262976`), added `OFF_E_TY_CACHE` closed-expression DAG memoization (`NativeKernelSafety.tla`: `14580` distinct / `59293` total states, depth `15`), added general `#REC` registration & iota reduction (`@tlean_k_reg_rec`, `@tlean_k_reduce_rec`), and fixed `tlean_k_u_norm` (`max(succ, succ)` & `imax(x, succ y)`).
+  - Verified live `MyBool.rec` triple-oracle parity, 30k-node/5k-const $2^{35}$ DAG stress test, and live `data/riemann_proof` `Batteries.Logic` `.export` + Mathlib `.olean` checks.
+
 ## [2.0.0] - 2026-12-17
 
 ### Added & Verified
