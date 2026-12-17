@@ -1,5 +1,6 @@
 import Titanium.Codegen.SelfHost
 import Titanium.Codegen.SelfHostParseLower
+import Titanium.Codegen.SelfHostEvalLower
 
 namespace Titanium.Metatheory
 
@@ -81,6 +82,12 @@ theorem shHashBytes_deterministic_distinct :
 theorem selfHostParseLowerFuncs_contains_audit_project :
     let names := Titanium.Codegen.selfHostParseLowerFuncs.map (·.name)
     ("tlean_audit_project" ∈ names) ∧ ("tlean_sh_load_module" ∈ names) := by
+  decide
+
+/-- `selfHostEvalLowerFuncs` exports `tlean_self_host` and `tlean_run_lean_file`. -/
+theorem selfHostEvalLowerFuncs_contains_self_host :
+    let names := Titanium.Codegen.selfHostEvalLowerFuncs.map (·.name)
+    ("tlean_self_host" ∈ names) ∧ ("tlean_run_lean_file" ∈ names) := by
   decide
 
 end Titanium.Metatheory

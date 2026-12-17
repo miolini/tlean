@@ -4,9 +4,9 @@ namespace Titanium.Codegen
 
 private abbrev R := Reg.named
 
--- Shared self-hosting arena dimensions (32 MB heap + 32 MB string buffer)
+-- Shared self-hosting arena dimensions (32 MB heap + 64 MB string buffer)
 def SH_HEAP_WORDS : Nat := 4194304
-def SH_SBUF_BYTES : Nat := 33554432
+def SH_SBUF_BYTES : Nat := 67108864
 
 -- Header slots in heap[0..15]
 def SH_H_SBUF_LEN : Nat := 0
@@ -211,10 +211,10 @@ private def shIsWs (dst byteReg : Reg) (tid : Nat) : List MLIROp :=
   , .ori1 dst (Reg.tmp (tid + 8)) (Reg.tmp (tid + 9))
   ]
 
-/-- `@tlean_sh_hash_slice(%sbuf, %off, %len) -> i64` -/
-def lowerShHashSlice : MLIRFunc :=
-  { name := "tlean_sh_hash_slice"
-    params := [(R "sbuf", .ptr), (R "off", .i64), (R "len", .i64)]
+/-- `@tlean_sh_hash_slice_from(%sbuf, %off, %len, %h0) -> i64` -/
+def lowerShHashSliceFrom : MLIRFunc :=
+  { name := "tlean_sh_hash_slice_from"
+    params := [(R "sbuf", .ptr), (R "off", .i64), (R "len", .i64), (R "h0", .i64)]
     retTy := .i64
     ops := []
     retVal := R "res"
@@ -223,7 +223,6 @@ def lowerShHashSlice : MLIRFunc :=
           [ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
           , .constI64 (R "c131") 131
-          , .constI64 (R "h0") 5381
           ]
       , .whileStmts "hl" [R "c0", R "h0"]
           [R "i", R "h"]
@@ -240,6 +239,21 @@ def lowerShHashSlice : MLIRFunc :=
           ]
           [R "ni", R "nh"]
       , .ops [ .addi64 (R "res") (.proj "hl" 1) (R "c0") ]
+      ]
+  }
+
+/-- `@tlean_sh_hash_slice(%sbuf, %off, %len) -> i64` -/
+def lowerShHashSlice : MLIRFunc :=
+  { name := "tlean_sh_hash_slice"
+    params := [(R "sbuf", .ptr), (R "off", .i64), (R "len", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "res"
+    stmts :=
+      [ .ops
+          [ .constI64 (R "h0") 5381
+          , .callI64 (R "res") "tlean_sh_hash_slice_from" [R "sbuf", R "off", R "len", R "h0"]
+          ]
       ]
   }
 
@@ -905,7 +919,7 @@ def lowerShAuditBuf : MLIRFunc :=
                   (R "c0")
               -- Compute next state (ai, prev_id, abad)
               , .ops
-                  (shIsIdentCont (R "ab_ic") (R "ab") 290 ++
+                  (shIsIdentCont (R "ab_ic") (R "ab") 400 ++
                    [ .cmpi64 (R "ab_dot") .eq (R "ab") (R "c46")
                    , .ori1 (R "ab_id_dot") (R "ab_ic") (R "ab_dot")
                    , .selectI64 (R "nprev_step") (R "ab_id_dot") (R "c1") (R "c0")
@@ -1466,6 +1480,8 @@ def lowerShIndexModule : MLIRFunc :=
   let hStr := shHashBytes [115, 116, 114, 117, 99, 116, 117, 114, 101]
   let hDer := shHashBytes [100, 101, 114, 105, 118, 105, 110, 103]
   let hWhere := shHashBytes [119, 104, 101, 114, 101]
+  let hNs := shHashBytes [110, 97, 109, 101, 115, 112, 97, 99, 101]
+  let hEnd := shHashBytes [101, 110, 100]
   { name := "tlean_sh_index_module"
     params := [(R "heap", .ptr), (R "sbuf", .ptr), (R "mod_idx", .i64), (R "tstart", .i64), (R "tend", .i64)]
     retTy := .i64
@@ -1494,13 +1510,15 @@ def lowerShIndexModule : MLIRFunc :=
           , .constI64 (R "h_str") hStr
           , .constI64 (R "h_der") hDer
           , .constI64 (R "h_where") hWhere
+          , .constI64 (R "h_ns") hNs
+          , .constI64 (R "h_end") hEnd
           ]
-      -- Loop over tokens: (ti, cur_def, cur_ind_hash, cur_struct_idx)
-      , .whileStmts "ix" [R "tstart", R "neg1", R "c0", R "neg1"]
-          [R "ti", R "cdef", R "cind", R "cstr"]
+      -- Loop over tokens: (ti, cur_def, cur_ind_hash, cur_struct_idx, cur_ns_hash)
+      , .whileStmts "ix" [R "tstart", R "neg1", R "c0", R "neg1", R "c0"]
+          [R "ti", R "cdef", R "cind", R "cstr", R "cns"]
           [ .cmpi64 (R "go") .ult (R "ti") (R "tend") ]
           (R "go")
-          [R "bti", R "bcdef", R "bcind", R "bcstr"]
+          [R "bti", R "bcdef", R "bcind", R "bcstr", R "bcns"]
           [ .ops
               (shLoadArr (R "tk") SH_TOK_KIND (R "bti") 10 ++
                shLoadArr (R "tcol") SH_TOK_COL (R "bti") 20 ++
@@ -1582,8 +1600,19 @@ def lowerShIndexModule : MLIRFunc :=
                    ])
               , .ifI64 (R "new_cdef") (R "dok")
                   [ .ops
-                      (shStoreArr SH_DEF_HASH (R "dcnt") (R "dh") 60 ++
-                       shStoreArr SH_DEF_QHASH (R "dcnt") (R "dh") 70 ++
+                      ([ .cmpi64 (R "has_cns") .ugt (R "bcns") (R "c0")
+                       , .constI64 (R "c131d") 131
+                       , .constI64 (R "c46d") 46
+                       , .mulI64 (R "dqh0") (R "bcns") (R "c131d")
+                       , .addi64 (R "dqh1") (R "dqh0") (R "c46d")
+                       ] ++
+                       shLoadArr (R "doff") SH_TOK_OFF (R "name_ti") 54 ++
+                       shLoadArr (R "dlen") SH_TOK_LEN (R "name_ti") 57 ++
+                       [ .callI64 (R "dqh_ns") "tlean_sh_hash_slice_from" [R "sbuf", R "doff", R "dlen", R "dqh1"]
+                       , .selectI64 (R "dqh") (R "has_cns") (R "dqh_ns") (R "dh")
+                       ] ++
+                       shStoreArr SH_DEF_HASH (R "dcnt") (R "dh") 60 ++
+                       shStoreArr SH_DEF_QHASH (R "dcnt") (R "dqh") 70 ++
                        shStoreArr SH_DEF_MOD (R "dcnt") (R "mod_idx") 80 ++
                        shStoreArr SH_DEF_PRIV (R "dcnt") (R "priv64") 90 ++
                        shStoreArr SH_DEF_TSTART (R "dcnt") (R "name_ti") 100 ++
@@ -1627,11 +1656,72 @@ def lowerShIndexModule : MLIRFunc :=
                        shLoadH (R "ctcnt") SH_H_CTOR_CNT 160 ++
                        [ .cmpi64 (R "ct_ok") .ult (R "ctcnt") (R "ctor_cap") ])
                   , .ifI64 (R "ct_ap") (R "ct_ok")
-                      [ .ops
-                          ([ .addi64 (R "tag") (R "ctcnt") (R "c1") ] ++
+                      [ .whileStmts "ca" [R "bti2", R "c0", R "c0", R "c0", R "c1"]
+                          [R "cai", R "ca_ar", R "ca_pd", R "ca_ib", R "ca_go"]
+                          [ .cmpi64 (R "ca_lt") .ult (R "cai") (R "tend")
+                          , .cmpi64 (R "ca_g1") .eq (R "ca_go") (R "c1")
+                          , .andi1 (R "ca_run") (R "ca_lt") (R "ca_g1")
+                          ]
+                          (R "ca_run")
+                          [R "bcai", R "bca_ar", R "bca_pd", R "bca_ib", R "bcago"]
+                          [ .ops
+                              (shLoadArr (R "cak") SH_TOK_KIND (R "bcai") 1610 ++
+                               shLoadArr (R "cacol") SH_TOK_COL (R "bcai") 1620 ++
+                               [ .constI64 (R "tk_lp") SH_TK_LPAREN
+                               , .constI64 (R "tk_rp") SH_TK_RPAREN
+                               , .constI64 (R "tk_ar") SH_TK_ARROW
+                               , .cmpi64 (R "ca_col0") .eq (R "cacol") (R "c0")
+                               , .cmpi64 (R "ca_pipe") .eq (R "cak") (R "tk_pipe")
+                               , .cmpi64 (R "ca_le_col") .ult (R "cacol") (R "tcol")
+                               , .cmpi64 (R "ca_eq_col") .eq (R "cacol") (R "tcol")
+                               , .ori1 (R "ca_leq_col") (R "ca_le_col") (R "ca_eq_col")
+                               , .andi1 (R "ca_stop_p") (R "ca_pipe") (R "ca_leq_col")
+                               , .ori1 (R "ca_stop") (R "ca_col0") (R "ca_stop_p")
+                               , .cmpi64 (R "ca_lp") .eq (R "cak") (R "tk_lp")
+                               , .cmpi64 (R "ca_rp") .eq (R "cak") (R "tk_rp")
+                               , .cmpi64 (R "ca_col") .eq (R "cak") (R "tk_col")
+                               , .cmpi64 (R "ca_id") .eq (R "cak") (R "tk_id")
+                               , .cmpi64 (R "ca_arw") .eq (R "cak") (R "tk_ar")
+                               , .cmpi64 (R "pd0") .eq (R "bca_pd") (R "c0")
+                               , .cmpi64 (R "pd1") .eq (R "bca_pd") (R "c1")
+                               , .cmpi64 (R "ib1") .eq (R "bca_ib") (R "c1")
+                               , .andi1 (R "open_b") (R "ca_lp") (R "pd0")
+                               , .andi1 (R "close_b") (R "ca_rp") (R "pd1")
+                               , .andi1 (R "col_b") (R "ca_col") (R "pd1")
+                               , .andi1 (R "id_pd1") (R "ca_id") (R "pd1")
+                               , .andi1 (R "inc_id") (R "id_pd1") (R "ib1")
+                               , .andi1 (R "inc_arw") (R "ca_arw") (R "pd0")
+                               , .ori1 (R "inc_ar") (R "inc_id") (R "inc_arw")
+                               , .addi64 (R "ar1") (R "bca_ar") (R "c1")
+                               , .selectI64 (R "nar_a") (R "inc_ar") (R "ar1") (R "bca_ar")
+                               , .selectI64 (R "nar") (R "ca_stop") (R "bca_ar") (R "nar_a")
+                               , .addi64 (R "pd_inc") (R "bca_pd") (R "c1")
+                               , .subi64 (R "pd_dec") (R "bca_pd") (R "c1")
+                               , .cmpi64 (R "pd_gt0") .ugt (R "bca_pd") (R "c0")
+                               , .andi1 (R "do_dec") (R "ca_rp") (R "pd_gt0")
+                               , .selectI64 (R "npd0") (R "do_dec") (R "pd_dec") (R "bca_pd")
+                               , .selectI64 (R "npd") (R "ca_lp") (R "pd_inc") (R "npd0")
+                               , .selectI64 (R "nib0") (R "close_b") (R "c0") (R "bca_ib")
+                               , .selectI64 (R "nib1") (R "col_b") (R "c0") (R "nib0")
+                               , .selectI64 (R "nib") (R "open_b") (R "c1") (R "nib1")
+                               , .addi64 (R "ncai") (R "bcai") (R "c1")
+                               , .selectI64 (R "ngo") (R "ca_stop") (R "c0") (R "c1")
+                               ])
+                          ]
+                          [R "ncai", R "nar", R "npd", R "nib", R "ngo"]
+                      , .ops
+                          ([ .addi64 (R "tag") (R "ctcnt") (R "c1")
+                           , .constI64 (R "c131q") 131
+                           , .constI64 (R "c46q") 46
+                           , .mulI64 (R "qh0") (R "ncind") (R "c131q")
+                           , .addi64 (R "qh1") (R "qh0") (R "c46q")
+                           ] ++
+                           shLoadArr (R "coff") SH_TOK_OFF (R "bti1") 1630 ++
+                           shLoadArr (R "clen") SH_TOK_LEN (R "bti1") 1640 ++
+                           [ .callI64 (R "cqh") "tlean_sh_hash_slice_from" [R "sbuf", R "coff", R "clen", R "qh1"] ] ++
                            shStoreArr SH_CTOR_HASH (R "ctcnt") (R "ch") 170 ++
-                           shStoreArr SH_CTOR_QHASH (R "ctcnt") (R "ch") 180 ++
-                           shStoreArr SH_CTOR_ARITY (R "ctcnt") (R "c0") 190 ++
+                           shStoreArr SH_CTOR_QHASH (R "ctcnt") (R "cqh") 180 ++
+                           shStoreArr SH_CTOR_ARITY (R "ctcnt") (.proj "ca" 1) 190 ++
                            shStoreArr SH_CTOR_TAG (R "ctcnt") (R "tag") 200 ++
                            shStoreH SH_H_CTOR_CNT (R "tag") 210)
                       ]
@@ -1646,10 +1736,121 @@ def lowerShIndexModule : MLIRFunc :=
               (R "ct_done")
               []
               (R "c0")
+          -- Register structure start (`structure <Name> where`)
+          , .ops
+              [ .andi1 (R "reg_str") (R "start_str") (R "has_name")
+              , .selectI64 (R "str_rst") (R "col0_id") (R "neg1") (R "bcstr")
+              ]
+          , .ifI64 (R "ncstr") (R "reg_str")
+              [ .ops
+                  ([ .callI64 (R "sh") "tlean_sh_hash_tok" [R "heap", R "sbuf", R "name_ti"] ] ++
+                   shLoadH (R "scnt") SH_H_STRUCT_CNT 220 ++
+                   shLoadH (R "sfcnt") SH_H_SFIELD_CNT 225 ++
+                   [ .cmpi64 (R "sok") .ult (R "scnt") (R "struct_cap") ])
+              , .ifI64 (R "new_cstr") (R "sok")
+                  [ .ops
+                      (shStoreArr SH_STRUCT_HASH (R "scnt") (R "sh") 230 ++
+                       shStoreArr SH_STRUCT_FSTART (R "scnt") (R "sfcnt") 235 ++
+                       shStoreArr SH_STRUCT_FCOUNT (R "scnt") (R "c0") 240 ++
+                       [ .addi64 (R "scnt1") (R "scnt") (R "c1") ] ++
+                       shStoreH SH_H_STRUCT_CNT (R "scnt1") 245)
+                  ]
+                  (R "scnt")
+                  []
+                  (R "neg1")
+              ]
+              (R "new_cstr")
+              []
+              (R "str_rst")
+          -- Register structure field (`col == 2`, IDENT followed by COLON) while ncstr != -1
+          , .ops
+              [ .cmpi64 (R "no_str") .eq (R "ncstr") (R "neg1")
+              , .selectI64 (R "in_str64") (R "no_str") (R "c0") (R "c1")
+              , .cmpi64 (R "in_str") .eq (R "in_str64") (R "c1")
+              , .cmpi64 (R "col2") .eq (R "tcol") (R "c2")
+              , .andi1 (R "f_c0") (R "in_str") (R "is_id")
+              , .andi1 (R "f_c1") (R "f_c0") (R "col2")
+              , .andi1 (R "f_cand") (R "f_c1") (R "has1")
+              ]
+          , .ifI64 (R "sf_rc") (R "f_cand")
+              [ .ops
+                  (shLoadArr (R "fk1") SH_TOK_KIND (R "bti1") 250 ++
+                   [ .cmpi64 (R "fk_col") .eq (R "fk1") (R "tk_col") ])
+              , .ifI64 (R "sf_done") (R "fk_col")
+                  [ .ops
+                      ([ .callI64 (R "fh") "tlean_sh_hash_tok" [R "heap", R "sbuf", R "bti"] ] ++
+                       shLoadH (R "sfcnt2") SH_H_SFIELD_CNT 260 ++
+                       [ .cmpi64 (R "sfok") .ult (R "sfcnt2") (R "sf_cap") ])
+                  , .ifI64 (R "sf_ap") (R "sfok")
+                      -- Scan forward until next col <= 2 token (or tend) to find optional `:= <default>`
+                      [ .whileStmts "df" [R "bti2", R "c0", R "c0", R "c1"]
+                          [R "di", R "dts", R "dte", R "dgo"]
+                          [ .cmpi64 (R "dlt") .ult (R "di") (R "tend")
+                          , .cmpi64 (R "dg1") .eq (R "dgo") (R "c1")
+                          , .andi1 (R "dfgo") (R "dlt") (R "dg1")
+                          ]
+                          (R "dfgo")
+                          [R "bdi", R "bdts", R "bdte", R "bdgo"]
+                          [ .ops
+                              (shLoadArr (R "dk") SH_TOK_KIND (R "bdi") 270 ++
+                               shLoadArr (R "dcol") SH_TOK_COL (R "bdi") 275 ++
+                               [ .constI64 (R "c3d") 3
+                               , .cmpi64 (R "end_fld") .ult (R "dcol") (R "c3d")
+                               , .cmpi64 (R "is_asg") .eq (R "dk") (R "tk_asg")
+                               , .cmpi64 (R "no_dts") .eq (R "bdts") (R "c0")
+                               , .andi1 (R "set_dts") (R "is_asg") (R "no_dts")
+                               , .addi64 (R "bdi1") (R "bdi") (R "c1")
+                               , .selectI64 (R "ndts") (R "set_dts") (R "bdi1") (R "bdts")
+                               , .selectI64 (R "ndte") (R "end_fld") (R "bdi") (R "bdte")
+                               , .selectI64 (R "ndgo") (R "end_fld") (R "c0") (R "c1")
+                               ])
+                          ]
+                          [R "bdi1", R "ndts", R "ndte", R "ndgo"]
+                      , .ops
+                          ([ .addi64 (R "fin_dte") (.proj "df" 2) (R "c0")
+                           , .cmpi64 (R "has_dts") .ugt (.proj "df" 1) (R "c0")
+                           , .cmpi64 (R "dte0") .eq (R "fin_dte") (R "c0")
+                           , .andi1 (R "fix_dte") (R "has_dts") (R "dte0")
+                           , .selectI64 (R "dte_ok") (R "fix_dte") (R "tend") (R "fin_dte")
+                           ] ++
+                           shStoreArr SH_SFIELD_HASH (R "sfcnt2") (R "fh") 280 ++
+                           shStoreArr SH_SFIELD_DEF_TS (R "sfcnt2") (.proj "df" 1) 285 ++
+                           shStoreArr SH_SFIELD_DEF_TE (R "sfcnt2") (R "dte_ok") 290 ++
+                           [ .addi64 (R "sfcnt3") (R "sfcnt2") (R "c1") ] ++
+                           shStoreH SH_H_SFIELD_CNT (R "sfcnt3") 295 ++
+                           shLoadArr (R "cur_fc") SH_STRUCT_FCOUNT (R "ncstr") 300 ++
+                           [ .addi64 (R "cur_fc1") (R "cur_fc") (R "c1") ] ++
+                           shStoreArr SH_STRUCT_FCOUNT (R "ncstr") (R "cur_fc1") 305)
+                      ]
+                      (R "c0")
+                      []
+                      (R "c0")
+                  ]
+                  (R "sf_ap")
+                  []
+                  (R "c0")
+              ]
+              (R "sf_done")
+              []
+              (R "c0")
+          -- Update cur_ns_hash (`namespace <Name>` -> hash(Name), `end` -> 0)
+          , .ops
+              [ .cmpi64 (R "is_ns") .eq (R "th") (R "h_ns")
+              , .cmpi64 (R "is_end") .eq (R "th") (R "h_end")
+              , .andi1 (R "col0_ns") (R "col0_id") (R "is_ns")
+              , .andi1 (R "set_ns") (R "col0_ns") (R "has1")
+              , .andi1 (R "col0_end") (R "col0_id") (R "is_end")
+              , .selectI64 (R "ns_rst") (R "col0_end") (R "c0") (R "bcns")
+              ]
+          , .ifI64 (R "ncns") (R "set_ns")
+              [ .ops [ .callI64 (R "ns_h") "tlean_sh_hash_tok" [R "heap", R "sbuf", R "bti1"] ] ]
+              (R "ns_h")
+              []
+              (R "ns_rst")
           -- Advance
           , .ops [ .addi64 (R "nti") (R "bti") (R "c1") ]
           ]
-          [R "nti", R "ncdef", R "ncind", R "neg1"]
+          [R "nti", R "ncdef", R "ncind", R "ncstr", R "ncns"]
       ]
   }
 
@@ -2106,7 +2307,8 @@ def lowerAuditProject : MLIRFunc :=
   }
 
 def selfHostParseLowerFuncs : List MLIRFunc :=
-  [ lowerShHashSlice
+  [ lowerShHashSliceFrom
+  , lowerShHashSlice
   , lowerShHashTok
   , lowerShAppendTok
   , lowerShSkipString

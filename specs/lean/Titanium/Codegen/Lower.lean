@@ -6,6 +6,7 @@ import Titanium.Codegen.ExportLower
 import Titanium.Codegen.SurfaceParseLower
 import Titanium.Codegen.SHA256Lower
 import Titanium.Codegen.SelfHostParseLower
+import Titanium.Codegen.SelfHostEvalLower
 
 namespace Titanium.Codegen
 
@@ -2813,8 +2814,53 @@ def lowerMainCLI : MLIRFunc :=
           (R "c2")
       , .ifI64 (R "cli_other_res") (R "is_other_argc")
           [ .ifI64 (R "gt3_res") (R "is_gt3")
-              [ .ops [ .callI64 (R "gt3_lrc") "tlean_cli_check_lean_args" [R "argc64", R "argv"] ] ]
-              (R "gt3_lrc")
+              [ .ops
+                  [ .cmpi64 (R "is_a4") .eq (R "argc64") (R "c4")
+                  , .gepPtr (R "a4_p1") (R "argv") (R "c1")
+                  , .loadPtr (R "a4_arg1") (R "a4_p1")
+                  , .addrOf (R "p_sh_flag") "str_flag_self_host"
+                  , .callExtern (R "cmp_sh") "strcmp" [R "a4_arg1", R "p_sh_flag"] [.ptr, .ptr] .i32
+                  , .cmpi32 (R "is_sh_f") .eq (R "cmp_sh") (R "rc0")
+                  , .andi1 (R "is_sh") (R "is_a4") (R "is_sh_f")
+                  ]
+              , .ifI64 (R "sh_cli_rc") (R "is_sh")
+                  [ .ops
+                      [ .gepPtr (R "a4_p2") (R "argv") (R "c2")
+                      , .loadPtr (R "a4_arg2") (R "a4_p2")
+                      , .gepPtr (R "a4_p3") (R "argv") (R "c3")
+                      , .loadPtr (R "a4_arg3") (R "a4_p3")
+                      , .callI64 (R "sh_rc") "tlean_self_host" [R "a4_arg2", R "a4_arg3"]
+                      , .cmpi64 (R "sh_is0") .eq (R "sh_rc") (R "c0")
+                      , .cmpi64 (R "sh_is1") .eq (R "sh_rc") (R "c1")
+                      ]
+                  , .ifI64 (R "sh_diag") (R "sh_is0")
+                      [ .ops
+                          [ .addrOf (R "p_sh_ok") "str_sh_ok"
+                          , .callExtern (R "psho_rc") "puts" [R "p_sh_ok"] [.ptr] .i32
+                          ]
+                      ]
+                      (R "c0")
+                      [ .ifI64 (R "sh_err_diag") (R "sh_is1")
+                          [ .ops
+                              [ .addrOf (R "p_err_sh") "str_err_sh"
+                              , .callExtern (R "pesh_rc") "puts" [R "p_err_sh"] [.ptr] .i32
+                              ]
+                          ]
+                          (R "c1")
+                          [ .ops
+                              [ .addrOf (R "p_err_io_sh") "str_err_io"
+                              , .callExtern (R "peiosh_rc") "puts" [R "p_err_io_sh"] [.ptr] .i32
+                              ]
+                          ]
+                          (R "c2")
+                      ]
+                      (R "sh_err_diag")
+                  ]
+                  (R "sh_diag")
+                  [ .ops [ .callI64 (R "gt3_lrc") "tlean_cli_check_lean_args" [R "argc64", R "argv"] ] ]
+                  (R "gt3_lrc")
+              ]
+              (R "sh_cli_rc")
               [ .ops
                   [ .addrOf (R "p_uerro") "str_usage_err"
                   , .callExtern (R "puo_rc") "puts" [R "p_uerro"] [.ptr] .i32
@@ -3156,8 +3202,18 @@ def lowerMainCLI : MLIRFunc :=
                                       (R "aud_err_diag")
                                   ]
                                   (R "aud_diag")
-                                  [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
-                                  (R "a3_lean_rc")
+                                  [ .ops
+                                      [ .addrOf (R "p_run_flag") "str_flag_run"
+                                      , .callExtern (R "cmp_run") "strcmp" [R "a3_arg1", R "p_run_flag"] [.ptr, .ptr] .i32
+                                      , .cmpi32 (R "is_run") .eq (R "cmp_run") (R "rc0")
+                                      ]
+                                  , .ifI64 (R "a3_run_out") (R "is_run")
+                                      [ .ops [ .callI64 (R "run_rc") "tlean_run_lean_file" [R "a3_arg2"] ] ]
+                                      (R "run_rc")
+                                      [ .ops [ .callI64 (R "a3_lean_rc") "tlean_cli_check_lean_args" [R "c3", R "argv"] ] ]
+                                      (R "a3_lean_rc")
+                                  ]
+                                  (R "a3_run_out")
                               ]
                               (R "a3_aud_out")
                           ]
@@ -3229,6 +3285,8 @@ def buildKernelModule
       , { sym := "str_flag_internal_diff", text := "--internal-diff" }
       , { sym := "str_flag_sha256", text := "--sha256" }
       , { sym := "str_flag_audit_project", text := "--audit-project" }
+      , { sym := "str_flag_self_host", text := "--self-host" }
+      , { sym := "str_flag_run", text := "--run" }
       , { sym := "str_flag_stdin", text := "--stdin" }
       , { sym := "str_flag_q", text := "-q" }
       , { sym := "str_flag_quiet", text := "--quiet" }
@@ -3249,6 +3307,8 @@ def buildKernelModule
       , { sym := "str_selftest_fail", text := "[tlean] kernel self-test: FAIL" }
       , { sym := "str_audit_ok", text := "[tlean] project audit: OK" }
       , { sym := "str_err_audit", text := "[tlean] error: project audit rejected" }
+      , { sym := "str_sh_ok", text := "[tlean] stage-2 self-host emission: OK" }
+      , { sym := "str_err_sh", text := "[tlean] error: self-host emission failed" }
       , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --help | --version | -V | --features | --self-test | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|->" }
       , { sym := "str_err_lean", text := "[tlean] error: lean check rejected" }
       , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
@@ -3287,7 +3347,7 @@ def buildKernelModule
       , lowerExportStdinChecker
       , lowerCliCheckLeanArgs
       , lowerMainCLI
-      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs
   }
 
 end Titanium.Codegen

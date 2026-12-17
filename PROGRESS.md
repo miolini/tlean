@@ -1023,3 +1023,16 @@
 - **Verification**:
   - Verified Gate 0 (`git ls-files '*.ll' '*.mlir'` empty), Gate 0b (no Unicode em/en dashes in `README.md`), and Gate 0c (no user-home paths in `README.md`).
 - **Commit scope**: `Docs: simplify README.md to plain table-free style`.
+
+## 2026-12-17 - Task 85: Native Self-Hosting Lean 4 Evaluator, `--self-host`, & `--run`
+
+- **What changed**:
+  - Added `specs/lean/Titanium/Codegen/SelfHostEvalLower.lean` implementing the native Lean 4 AST/value/environment arena, layout-sensitive expression/pattern/definition parser (`EH_MIN_COL`), equational match & constructor/record/interpolated-string evaluator, `tlean_self_host`, and `tlean_run_lean_file`.
+  - Enhanced `specs/lean/Titanium/Codegen/SelfHostParseLower.lean` (`SH_CTOR_QHASH`, `SH_CTOR_ARITY`, `SH_STRUCT_*`/`SH_SFIELD_*`, `cur_ns` tracking, `SH_SBUF_BYTES = 64 MB`) and wired `--self-host <root> <out.mlir>` and `--run <file.lean>` into `specs/lean/Titanium/Codegen/Lower.lean`.
+  - Added `selfHostEvalLowerFuncs_contains_self_host` in `specs/lean/Titanium/Metatheory/SelfHostSoundness.lean`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed with 0 axioms on `selfHostEvalLowerFuncs` and `selfHostParseLowerFuncs`, zero warnings.
+  - `[MODEL-CHECKED: IronTLA]`: `SelfHostSafety.tla` passed (`65` total states, `34` distinct states > 1) and `SelfHostSafety_Mutant.tla` was caught.
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `opt -passes=verify`, and `clang -O2 -Werror` compiled `build/tlean` cleanly.
+  - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-7d) exited `0`; `./build/tlean --self-host . generated/stage2/tlean_kernel.mlir` produced bit-for-bit identical SHA-256 (`8534800cc6e0c7055ac01b7012ca2ed1076e1c133befac670c571737b429c731`) matching Stage 1 `generated/tlean_kernel.mlir`.
+- **Commit scope**: `Task 85: implement native --self-host and --run with Stage 1 == Stage 2 MLIR parity`.
