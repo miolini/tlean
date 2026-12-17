@@ -674,3 +674,14 @@
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded in `1m24s` (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 157 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
   - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `ExportCheckerSafety.cfg`): `694` generated, `260` distinct states (> 1), depth `7`, 0 errors (`81.152 ms` GPU); `ExportCheckerSafety_Mutant.cfg` caught (`100` generated, `18` distinct).
 - **Commit**: `feat(cli,codegen): add --help/-v/--self-test UX, 4096-slot export checker, and #QUOT`
+
+
+## 2026-12-17 - Task 61: Live Official Lean 4 Export Round-Trip Oracle, `#QUOT` & 4,096-Slot Stress Fixtures
+- **Changes**:
+  - Created `tests/positive/live_export_oracle.lean`: elaborates real Lean 4 declarations (`myPropId`, `myAxiomP`, `myAxiomF`, `myConstApp`, `myDepAx`, `myDepApp`, `myLet`) under `-DwarningAsError=true` and emits `lean4export` v0.1.0 text (`#QUOT`, `#NS`, `#NI`, `#US`, `#ES`, `#EV`, `#EC`, `#EA`, `#EL #BD`, `#EP #BD`, `#EZ`, `#AX`, `#DEF`).
+  - Created `tests/export/valid_quot.export`, `tests/export/reject_dup_quot.export`, and `tests/export/valid_large_300.export` (310+ IDs exercising the 4,096-slot checker), and updated `tests/export/reject_def_oob.export` to `#DEF 5000 2 1`.
+  - Updated `specs/lean/Titanium/Codegen/Main.lean` (`18` Lean-spec `Export.checkExportChars` parity checks) and `tests/run_diff_tests.sh` Gate 7 (CLI UX flags `--help`/`-h`/`--version`/`-v`/`--self-test`/`exit 2` errors, `8` valid + `13` negative `.export` fixtures + missing=`2`, and live Official Lean 4 export round-trip + tampered `#DEF` rejection).
+  - Appended Task 61 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]` `[MODEL-CHECKED: IronTLA]` `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 in `14s` (`Deterministic MLIR SHA-256: a9d02b421f1adaa436e55fd4a6a9418d32727996cab157100738570951256d56`, `13/13` `Spec-SHA256` headers verified, `18/18` Lean-spec parity checks, CLI UX `--help`/`-v`/`--self-test`/`exit 2`, `8` valid + `13` negative `.export` fixtures, live Official Lean `4.37.0-rc2` export round-trip `0` / tampered `1`, 4 positive / 4 negative Lean 4 tests).
+- **Commit**: `feat(tests): add live Lean 4 export round-trip oracle, 4096-slot stress test, and CLI UX checks`

@@ -216,7 +216,26 @@ if ! echo "$ver_out" | grep -q "TitaniumLEAN (tlean)"; then
   echo "ERROR: './build/tlean --version' unexpected output: $ver_out" >&2
   exit 1
 fi
-echo "[OK] ./build/tlean --version -> $ver_out"
+ver_short="$(./build/tlean -v)"
+if [ "$ver_short" != "$ver_out" ]; then
+  echo "ERROR: './build/tlean -v' mismatch: $ver_short" >&2
+  exit 1
+fi
+help_out="$(./build/tlean --help)"
+if ! echo "$help_out" | grep -q "Usage: tlean"; then
+  echo "ERROR: './build/tlean --help' unexpected output: $help_out" >&2
+  exit 1
+fi
+run_expect_rc 0 ./build/tlean -h >/dev/null
+st_out="$(./build/tlean --self-test)"
+if ! echo "$st_out" | grep -q "kernel self-test: OK"; then
+  echo "ERROR: './build/tlean --self-test' unexpected output: $st_out" >&2
+  exit 1
+fi
+run_expect_rc 2 ./build/tlean --unknown-flag >/dev/null
+run_expect_rc 2 ./build/tlean --check-export >/dev/null
+run_expect_rc 2 ./build/tlean --badflag foo >/dev/null
+echo "[OK] ./build/tlean CLI UX (--version/-v, --help/-h, --self-test, strict usage exit=2)"
 
 run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_sort0.tebc
 run_expect_rc 0 ./build/tlean --check-tebc generated/tests/arena_impred_prop.tebc
@@ -259,6 +278,8 @@ run_expect_rc 0 ./build/tlean --check-export tests/export/valid_prop_id.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_zeta_let.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_lean4_bi_ni.export
 run_expect_rc 0 ./build/tlean --check-export tests/export/valid_dep_pi_app.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_quot.export
+run_expect_rc 0 ./build/tlean --check-export tests/export/valid_large_300.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ill_typed_def.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_unbound_const.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_def_oob.export
@@ -271,8 +292,28 @@ run_expect_rc 1 ./build/tlean --check-export tests/export/reject_dangling_bvar.e
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ec_univ_args.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_bad_tag_pos.export
 run_expect_rc 1 ./build/tlean --check-export tests/export/reject_ver_extra_tok.export
+run_expect_rc 1 ./build/tlean --check-export tests/export/reject_dup_quot.export
 run_expect_rc 2 ./build/tlean --check-export tests/export/nonexistent.export
-echo "[OK] ./build/tlean --check-export <file> matched Lean 4 Export checker (6 valid, 12 adversarial negative, missing=2)."
+echo "[OK] ./build/tlean --check-export <file> matched Lean 4 Export checker (8 valid, 13 adversarial negative, missing=2)."
+
+lean -DwarningAsError=true tests/positive/live_export_oracle.lean > generated/tests/lean4_live_export.export
+run_expect_rc 0 ./build/tlean --check-export generated/tests/lean4_live_export.export
+python3 -c '
+src = open("generated/tests/lean4_live_export.export", encoding="utf-8").read().splitlines()
+out = []
+tampered = False
+for ln in src:
+  if not tampered and ln.startswith("#DEF "):
+    parts = ln.split()
+    out.append(f"#DEF {parts[1]} 1 2")
+    tampered = True
+  else:
+    out.append(ln)
+assert tampered
+open("generated/tests/lean4_live_export_tampered.export", "w", encoding="utf-8").write("\n".join(out) + "\n")
+'
+run_expect_rc 1 ./build/tlean --check-export generated/tests/lean4_live_export_tampered.export
+echo "[OK] Live Official Lean 4 export round-trip accepted (0) and tampered #DEF rejected (1)."
 
 for pos in tests/positive/*.lean; do
   lean -DwarningAsError=true "$pos"
