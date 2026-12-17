@@ -78,8 +78,8 @@ theorem checkExportChars_validBiAndNi :
       "0.1.0\n1 #NS 0 Nat\n2 #NI 1 0\n1 #ES 0\n2 #EP #BD 1 1 1\n3 #EV 0\n4 #EL #BD 1 1 3\n#DEF 2 2 4\n".toList).isOk = true :=
   rfl
 
-theorem parseExportChars_rejectEcUnivArgs :
-    (parseExportChars "0.1.0\n1 #ES 0\n#AX 1 1\n2 #EC 1 0\n".toList).isOk = false :=
+theorem checkExportChars_rejectEcUnivArityMismatch :
+    (checkExportChars 8 "0.1.0\n1 #ES 0\n#AX 1 1\n2 #EC 1 0\n#AX 2 2\n".toList).isOk = false :=
   rfl
 
 theorem parseExportChars_rejectInvalidBinderInfo :
@@ -96,6 +96,40 @@ theorem parseExportChars_rejectDupQuot :
 
 theorem parseExportChars_rejectEmpty :
     (parseExportChars "".toList).isOk = false :=
+  rfl
+
+set_option maxRecDepth 20000 in
+theorem checkExportChars_validUnivPoly :
+    (checkExportChars 8
+      "0.1.0\n1 #NS 0 u\n1 #UP 1\n1 #ES 1\n#AX 10 1 1\n2 #US 0\n3 #ES 2\n4 #EC 10 2\n#DEF 11 3 4\n".toList).isOk = true :=
+  rfl
+
+set_option maxRecDepth 20000 in
+theorem checkExportChars_validIndAndProj :
+    (checkExportChars 8
+      ("0.1.0\n1 #NS 0 MyPair\n2 #NS 0 mk\n1 #US 0\n1 #ES 0\n2 #ES 1\n" ++
+       "3 #EC 1\n4 #EP #BD 0 1 3\n5 #EP #BD 0 1 4\n" ++
+       "#IND 0 1 2 1 2 5\n6 #EC 1\n#AX 3 6\n7 #EC 3\n8 #EJ 1 0 7\n#DEF 4 1 8\n").toList).isOk = true :=
+  rfl
+
+set_option maxRecDepth 20000 in
+theorem checkExportChars_rejectNonPositiveInd :
+    (checkExportChars 8
+      ("0.1.0\n1 #ES 0\n2 #EC 1\n3 #EP #BD 0 2 1\n4 #EP #BD 0 3 2\n" ++
+       "#IND 0 1 1 1 2 4\n").toList).isOk = false :=
+  rfl
+
+set_option maxRecDepth 20000 in
+theorem checkExportChars_validNatLit :
+    (checkExportChars 8
+      "0.1.0\n1 #NS 0 Nat\n1 #US 0\n1 #ES 1\n#AX 1 1\n2 #EC 1\n3 #EN 42\n#DEF 2 2 3\n".toList).isOk = true :=
+  rfl
+
+set_option maxRecDepth 20000 in
+theorem checkExportChars_rejectProjOOB :
+    (checkExportChars 8
+      ("0.1.0\n1 #US 0\n1 #ES 0\n2 #ES 1\n3 #EC 1\n4 #EP #BD 0 1 3\n" ++
+       "#IND 0 1 2 1 2 4\n5 #EC 1\n#AX 3 5\n6 #EC 3\n7 #EJ 1 1 6\n#DEF 4 1 7\n").toList).isOk = false :=
   rfl
 
 end Titanium.Metatheory

@@ -803,3 +803,15 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: e60e70d2186f46ec92efa5b9c0b99d2121ce2bfadd9cad96e8fb7fed96e17200`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; all Gate 7 differential and live Official Lean 4 export round-trip tests passed.
 - **Commit**: `feat(kernel): add Expr.lit, Expr.proj, StructInfo, projection reduction, and structure eta`
+
+### Task 71: Full `lean4export` Feature Parity in `Frontend/Export.lean` (`#UP`, Polymorphic `#AX`/`#DEF`/`#EC`, `#IND`, `#EJ`, `#EN`)
+- **Date**: 2026-12-17
+- **Changes**:
+  - Extended [`specs/lean/Titanium/Frontend/Export.lean`](specs/lean/Titanium/Frontend/Export.lean) (0 axioms) with `ExportItem`, `#UP` universe parameters, universe-polymorphic `#AX`/`#DEF`/`#EC` (with `#EC` arity validation), `#IND` (strict positivity + `StructInfo` registration for 1-constructor structures), `#EJ` primitive projections, `#EN` `Nat` literals, and `Nat`/`String` `#NS` detection.
+  - Updated [`specs/lean/Titanium/Metatheory/ExportSoundness.lean`](specs/lean/Titanium/Metatheory/ExportSoundness.lean) (`checkExportChars_rejectEcUnivArityMismatch`) and proved `checkExportChars_validUnivPoly`, `checkExportChars_validIndAndProj`, `checkExportChars_rejectNonPositiveInd`, `checkExportChars_validNatLit`, and `checkExportChars_rejectProjOOB`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 20 Frontend (0 axioms), 174 Metatheory, 121 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `348`/`946` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: e60e70d2186f46ec92efa5b9c0b99d2121ce2bfadd9cad96e8fb7fed96e17200`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `26/26` `tlean-emit` parity checks and all Gate 7 differential tests passed.
+- **Commit**: `feat(export): add #UP, universe-polymorphic #AX/#DEF/#EC, #IND, #EJ, and #EN to Export.lean`

@@ -5,11 +5,20 @@ namespace Titanium.Frontend.Export
 
 open Titanium.Kernel
 
-/-- Parsed state of a `lean4export` file (levels, expressions, and kernel declarations). -/
+/-- Top-level exported environment item (declaration or inductive block). -/
+inductive ExportItem where
+  | decl : Decl → ExportItem
+  | ind : Nat → Decl → List (Nat × Expr) → ExportItem
+  deriving Repr
+
+/-- Parsed state of a `lean4export` file (levels, expressions, declarations, and items). -/
 structure ExportState where
   levels : List (Nat × Level) := [(0, .zero)]
   exprs : List (Nat × Expr) := []
   decls : List Decl := []
+  items : List ExportItem := []
+  natName : Option Nat := none
+  strName : Option Nat := none
   quotInit : Bool := false
   deriving Repr
 
@@ -148,6 +157,52 @@ private def lookupThree {α : Type} (xs : List (Nat × α)) (k1 k2 k3 : Nat) : O
     | none => none
     | some v3 => some (v1, v2, v3)
 
+private def parseNatList : List (List Char) → Option (List Nat)
+  | [] => some []
+  | t :: rest =>
+    match parseCharsNat t with
+    | none => none
+    | some n =>
+      match parseNatList rest with
+      | none => none
+      | some ns => some (n :: ns)
+
+private def lookupLevelList (levels : List (Nat × Level)) : List Nat → Option (List Level)
+  | [] => some []
+  | u :: rest =>
+    match natLookup levels u with
+    | none => none
+    | some l =>
+      match lookupLevelList levels rest with
+      | none => none
+      | some ls => some (l :: ls)
+
+private def findDeclByName : List Decl → Nat → Option Decl
+  | [], _ => none
+  | d :: rest, nid => if d.name == nid then some d else findDeclByName rest nid
+
+private def parseIndCtors (exprs : List (Nat × Expr)) (decls : List Decl)
+    (count : Nat) (toks : List (List Char)) (acc : List (Nat × Expr)) :
+    Except String (List (Nat × Expr) × List (List Char)) :=
+  match count with
+  | 0 => .ok (acc.reverse, toks)
+  | n + 1 =>
+    match toks with
+    | [] => .error "export: malformed #IND ctor list"
+    | tNid :: rest1 =>
+      match rest1 with
+      | [] => .error "export: malformed #IND ctor list"
+      | tTy :: rest =>
+        match parseTwoNats tNid tTy with
+        | none => .error "export: invalid integer in #IND ctor"
+        | some (cNid, cTyId) =>
+          if hasDeclName decls cNid || acc.any (fun p => p.1 == cNid) then
+            .error "export: duplicate ctor id in #IND"
+          else
+            match natLookup exprs cTyId with
+            | none => .error "export: unknown ctor type expr id in #IND"
+            | some cTy => parseIndCtors exprs decls n rest ((cNid, cTy) :: acc)
+
 private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (List Char)) :
     Except String ExportState :=
   match toks with
@@ -155,13 +210,17 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
   | t0 :: r1 =>
     if tokEq t0 ['#', 'A', 'X'] then
       match r1 with
+      | [] => .error "export: malformed #AX line"
       | tNid :: r2 =>
         match r2 with
+        | [] => .error "export: malformed #AX line"
         | tTy :: r3 =>
-          match r3 with
-          | [] =>
-            match parseTwoNats tNid tTy with
-            | some (nid, tyId) =>
+          match parseTwoNats tNid tTy with
+          | none => .error "export: invalid integer in #AX"
+          | some (nid, tyId) =>
+            match parseNatList r3 with
+            | none => .error "export: invalid integer in #AX"
+            | some uParams =>
               if hasDeclName st.decls nid then
                 .error "export: duplicate declaration id in #AX"
               else
@@ -169,37 +228,73 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
                 | none => .error "export: unknown type expr id in #AX"
                 | some tyE =>
                   let deps := dedupNatsGo [] (exprCollectDeps tyE)
-                  let d : Decl := { name := nid, levelParams := [], type := tyE, deps := deps, value := none }
-                  .ok { st with decls := st.decls ++ [d] }
-            | none => .error "export: invalid integer in #AX"
-          | _ :: _ => .error "export: malformed #AX line"
-        | [] => .error "export: malformed #AX line"
-      | [] => .error "export: malformed #AX line"
+                  let d : Decl := { name := nid, levelParams := uParams, type := tyE, deps := deps, value := none }
+                  .ok { st with decls := st.decls ++ [d], items := st.items ++ [.decl d] }
     else if tokEq t0 ['#', 'D', 'E', 'F'] then
       match r1 with
+      | [] => .error "export: malformed #DEF line"
       | tNid :: r2 =>
         match r2 with
+        | [] => .error "export: malformed #DEF line"
         | tTy :: r3 =>
           match r3 with
+          | [] => .error "export: malformed #DEF line"
           | tVal :: r4 =>
-            match r4 with
-            | [] =>
-              match parseThreeNats tNid tTy tVal with
-              | some (nid, tyId, valId) =>
+            match parseThreeNats tNid tTy tVal with
+            | none => .error "export: invalid integer in #DEF"
+            | some (nid, tyId, valId) =>
+              match parseNatList r4 with
+              | none => .error "export: invalid integer in #DEF"
+              | some uParams =>
                 if hasDeclName st.decls nid then
                   .error "export: duplicate declaration id in #DEF"
                 else
                   match lookupTwo st.exprs tyId valId with
                   | some (tyE, valE) =>
                     let deps := dedupNatsGo [] (exprCollectDeps tyE ++ exprCollectDeps valE)
-                    let d : Decl := { name := nid, levelParams := [], type := tyE, deps := deps, value := some valE }
-                    .ok { st with decls := st.decls ++ [d] }
+                    let d : Decl := { name := nid, levelParams := uParams, type := tyE, deps := deps, value := some valE }
+                    .ok { st with decls := st.decls ++ [d], items := st.items ++ [.decl d] }
                   | none => .error "export: unknown expr id in #DEF"
-              | none => .error "export: invalid integer in #DEF"
-            | _ :: _ => .error "export: malformed #DEF line"
-          | [] => .error "export: malformed #DEF line"
-        | [] => .error "export: malformed #DEF line"
-      | [] => .error "export: malformed #DEF line"
+    else if tokEq t0 ['#', 'I', 'N', 'D'] then
+      match r1 with
+      | [] => .error "export: malformed #IND line"
+      | tNp :: r2 =>
+        match r2 with
+        | [] => .error "export: malformed #IND line"
+        | tInd :: r3 =>
+          match r3 with
+          | [] => .error "export: malformed #IND line"
+          | tTy :: r4 =>
+            match r4 with
+            | [] => .error "export: malformed #IND line"
+            | tNc :: rRest =>
+              match parseThreeNats tNp tInd tTy with
+              | none => .error "export: invalid integer in #IND"
+              | some (numParams, indNid, tyId) =>
+                match parseCharsNat tNc with
+                | none => .error "export: invalid integer in #IND"
+                | some numCtors =>
+                  if hasDeclName st.decls indNid then
+                    .error "export: duplicate declaration id in #IND"
+                  else
+                    match natLookup st.exprs tyId with
+                    | none => .error "export: unknown type expr id in #IND"
+                    | some tyE =>
+                      match parseIndCtors st.exprs st.decls numCtors rRest [] with
+                      | .error msg => .error msg
+                      | .ok (ctors, remToks) =>
+                        match parseNatList remToks with
+                        | none => .error "export: invalid universe param in #IND"
+                        | some uParams =>
+                          let indDecl : Decl :=
+                            { name := indNid, levelParams := uParams, type := tyE
+                            , deps := dedupNatsGo [] (exprCollectDeps tyE), value := none }
+                          let ctorDecls := ctors.map (fun p =>
+                            { name := p.1, levelParams := uParams, type := p.2
+                            , deps := dedupNatsGo [] (exprCollectDeps p.2), value := none })
+                          .ok { st with
+                            decls := st.decls ++ (indDecl :: ctorDecls)
+                            items := st.items ++ [.ind numParams indDecl ctors] }
     else if tokEq t0 ['#', 'Q', 'U', 'O', 'T'] then
       match r1 with
       | [] =>
@@ -223,7 +318,27 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
         | [] => .error "export: bare integer line"
         | tag :: args =>
           if tokEq tag ['#', 'N', 'S'] then
-            .ok st
+            match args with
+            | [] => .ok st
+            | tPar :: r2 =>
+              match r2 with
+              | [] => .ok st
+              | tStr :: r3 =>
+                match r3 with
+                | _ :: _ => .ok st
+                | [] =>
+                  match parseCharsNat tPar with
+                  | some n =>
+                    if n == 0 then
+                      if tokEq tStr ['N', 'a', 't'] then
+                        .ok { st with natName := some objId }
+                      else if tokEq tStr ['S', 't', 'r', 'i', 'n', 'g'] then
+                        .ok { st with strName := some objId }
+                      else
+                        .ok st
+                    else
+                      .ok st
+                  | none => .ok st
           else if tokEq tag ['#', 'N', 'I'] then
             match args with
             | tPar :: r2 =>
@@ -237,6 +352,22 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
                 | _ :: _ => .error "export: malformed #NI line"
               | [] => .error "export: malformed #NI line"
             | [] => .error "export: malformed #NI line"
+          else if tokEq tag ['#', 'U', 'P'] then
+            if objId == 0 then
+              .error "export: cannot overwrite level 0"
+            else
+              match natLookup st.levels objId with
+              | some _ => .error "export: duplicate level id in #UP"
+              | none =>
+                match args with
+                | [] => .error "export: malformed #UP line"
+                | tNid :: r2 =>
+                  match r2 with
+                  | _ :: _ => .error "export: malformed #UP line"
+                  | [] =>
+                    match parseCharsNat tNid with
+                    | some nid => .ok { st with levels := (objId, .param nid) :: st.levels }
+                    | none => .error "export: invalid name id in #UP"
           else if tokEq tag ['#', 'U', 'S'] then
             if objId == 0 then
               .error "export: cannot overwrite level 0"
@@ -329,14 +460,53 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
                 | [] => .error "export: malformed #EV line"
               else if tokEq tag ['#', 'E', 'C'] then
                 match args with
-                | tNid :: r2 =>
-                  match r2 with
-                  | [] =>
-                    match parseCharsNat tNid with
-                    | some nid => .ok { st with exprs := (objId, .const nid []) :: st.exprs }
-                    | none => .error "export: invalid const id in #EC"
-                  | _ :: _ => .error "export: universe-polymorphic #EC not yet supported"
                 | [] => .error "export: malformed #EC line"
+                | tNid :: r2 =>
+                  match parseCharsNat tNid with
+                  | none => .error "export: invalid integer in #EC"
+                  | some nid =>
+                    match parseNatList r2 with
+                    | none => .error "export: invalid integer in #EC"
+                    | some uIds =>
+                      match lookupLevelList st.levels uIds with
+                      | some ls =>
+                        match findDeclByName st.decls nid with
+                        | some d =>
+                          if ls.length == d.levelParams.length then
+                            .ok { st with exprs := (objId, .const nid ls) :: st.exprs }
+                          else
+                            .error "export: universe level arity mismatch in #EC"
+                        | none => .ok { st with exprs := (objId, .const nid ls) :: st.exprs }
+                      | none => .error "export: unknown level id in #EC"
+              else if tokEq tag ['#', 'E', 'J'] then
+                match args with
+                | [] => .error "export: malformed #EJ line"
+                | tStruct :: r2 =>
+                  match r2 with
+                  | [] => .error "export: malformed #EJ line"
+                  | tIdx :: r3 =>
+                    match r3 with
+                    | [] => .error "export: malformed #EJ line"
+                    | tExpr :: r4 =>
+                      match r4 with
+                      | _ :: _ => .error "export: malformed #EJ line"
+                      | [] =>
+                        match parseThreeNats tStruct tIdx tExpr with
+                        | some (sNid, fIdx, eId) =>
+                          match natLookup st.exprs eId with
+                          | some e => .ok { st with exprs := (objId, .proj sNid fIdx e) :: st.exprs }
+                          | none => .error "export: unknown expr id in #EJ"
+                        | none => .error "export: invalid integer in #EJ"
+              else if tokEq tag ['#', 'E', 'N'] then
+                match args with
+                | [] => .error "export: malformed #EN line"
+                | tVal :: r2 =>
+                  match r2 with
+                  | _ :: _ => .error "export: malformed #EN line"
+                  | [] =>
+                    match parseCharsNat tVal with
+                    | some n => .ok { st with exprs := (objId, .lit (.natVal n)) :: st.exprs }
+                    | none => .error "export: invalid nat literal in #EN"
               else if tokEq tag ['#', 'E', 'A'] then
                 match args with
                 | tFn :: r2 =>
@@ -445,18 +615,104 @@ def parseExportChars (cs : List Char) : Except String ExportState :=
   let lines := splitLinesCharsGo [] [] cs
   parseLinesGo true {} lines
 
-private def checkDeclsSeq (fuel : Nat) (env : Env) : List Decl → Except String Env
-  | [] => .ok env
-  | d :: rest =>
-    match checkDecl fuel env d with
-    | .error msg => .error msg
-    | .ok env' => checkDeclsSeq fuel env' rest
+private def peelResultSort : Expr → Option Level
+  | .sort u => some u
+  | .forallE _ body => peelResultSort body
+  | .bvar _ => none
+  | .const _ _ => none
+  | .app _ _ => none
+  | .lam _ _ => none
+  | .letE _ _ _ => none
+  | .lit _ => none
+  | .proj _ _ _ => none
 
-/-- Parse `lean4export` chars and verify every declaration using the trusted kernel `checkDecl` (0 axioms). -/
+private def collectCtorFields : Expr → List Expr
+  | .forallE dom body => dom :: collectCtorFields body
+  | .bvar _ => []
+  | .sort _ => []
+  | .const _ _ => []
+  | .app _ _ => []
+  | .lam _ _ => []
+  | .letE _ _ _ => []
+  | .lit _ => []
+  | .proj _ _ _ => []
+
+private def peelStructFields (numParams : Nat) (e : Expr) : List Expr :=
+  match numParams with
+  | 0 => collectCtorFields e
+  | n + 1 =>
+    match e with
+    | .forallE _ body => peelStructFields n body
+    | .bvar _ => []
+    | .sort _ => []
+    | .const _ _ => []
+    | .app _ _ => []
+    | .lam _ _ => []
+    | .letE _ _ _ => []
+    | .lit _ => []
+    | .proj _ _ _ => []
+
+private def checkIndCtorsSeq (fuel : Nat) (env : Env) (indName : Nat) (uParams : List Nat) :
+    List (Nat × Expr) → Except String Env
+  | [] => .ok env
+  | (cNid, cTy) :: rest =>
+    if !isStrictlyPositive indName cTy then
+      .error "export: non-strictly-positive constructor in #IND"
+    else
+      let d : Decl :=
+        { name := cNid, levelParams := uParams, type := cTy
+        , deps := dedupNatsGo [] (exprCollectDeps cTy), value := none }
+      match checkDecl fuel env d with
+      | .error msg => .error msg
+      | .ok env' => checkIndCtorsSeq fuel env' indName uParams rest
+
+private def checkItemsSeq (fuel : Nat) (env : Env) : List ExportItem → Except String Env
+  | [] => .ok env
+  | item :: rest =>
+    match item with
+    | .decl d =>
+      match checkDecl fuel env d with
+      | .error msg => .error msg
+      | .ok env' => checkItemsSeq fuel env' rest
+    | .ind numParams indDecl ctors =>
+      match checkDecl fuel env indDecl with
+      | .error msg => .error msg
+      | .ok env1 =>
+        match checkIndCtorsSeq fuel env1 indDecl.name indDecl.levelParams ctors with
+        | .error msg => .error msg
+        | .ok env2 =>
+          match ctors with
+          | [] => checkItemsSeq fuel env2 rest
+          | p :: restCtors =>
+            match restCtors with
+            | _ :: _ => checkItemsSeq fuel env2 rest
+            | [] =>
+              let cNid := p.1
+              let cTy := p.2
+              let isPropInd :=
+                match peelResultSort indDecl.type with
+                | some u => Level.isZero (Level.normalize u)
+                | none => false
+              let flds := peelStructFields numParams cTy
+              let si : StructInfo :=
+                { structName := indDecl.name, ctorName := cNid
+                , levelParams := indDecl.levelParams, numParams := numParams
+                , fieldTypes := flds, isPropStruct := isPropInd }
+              match env2.addStructChecked si with
+              | .error msg => .error msg
+              | .ok env3 => checkItemsSeq fuel env3 rest
+
+/-- Parse `lean4export` chars and verify every declaration and inductive block using the trusted kernel (0 axioms). -/
 def checkExportChars (fuel : Nat) (cs : List Char) : Except String Env :=
   match parseExportChars cs with
   | .error msg => .error msg
-  | .ok st => checkDeclsSeq fuel { decls := [], capacity := st.decls.length + 1 } st.decls
+  | .ok st =>
+    let env0 : Env :=
+      { decls := []
+      , capacity := st.items.length * 4 + 16
+      , natTypeName := st.natName
+      , stringTypeName := st.strName }
+    checkItemsSeq fuel env0 st.items
 
 private def levelToNat : Level → Option Nat
   | .zero => some 0
