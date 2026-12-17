@@ -65,4 +65,24 @@ theorem surface_rejects_bad_rfl_tactic :
     checkLeanSource
       [116, 104, 101, 111, 114, 101, 109, 32, 98, 32, 58, 32, 48, 32, 61, 32, 49, 32, 58, 61, 32, 98, 121, 32, 114, 102, 108] = false := rfl
 
+/-- Multi-module `checkLeanProject` accepts `Main` importing `Lib` and using `Lib`'s `def`. -/
+theorem surface_project_accepts_import :
+    checkLeanProject
+      [ ([76, 105, 98], [100, 101, 102, 32, 120, 32, 58, 32, 78, 97, 116, 32, 58, 61, 32, 52, 50])
+      , ([77, 97, 105, 110], [105, 109, 112, 111, 114, 116, 32, 76, 105, 98, 10, 116, 104, 101, 111, 114, 101, 109, 32, 116, 32, 58, 32, 120, 32, 61, 32, 52, 50, 32, 58, 61, 32, 98, 121, 32, 114, 102, 108])
+      ] [77, 97, 105, 110] = true := rfl
+
+/-- Multi-module `checkLeanProject` rejects mutual import cycles `A` <-> `B`. -/
+theorem surface_project_rejects_cycle :
+    checkLeanProject
+      [ ([65], [105, 109, 112, 111, 114, 116, 32, 66])
+      , ([66], [105, 109, 112, 111, 114, 116, 32, 65])
+      ] [65] = false := rfl
+
+/-- Multi-module `checkLeanProject` rejects missing imported modules. -/
+theorem surface_project_rejects_missing_import :
+    checkLeanProject
+      [ ([77, 97, 105, 110], [105, 109, 112, 111, 114, 116, 32, 77, 105, 115, 115])
+      ] [77, 97, 105, 110] = false := rfl
+
 end Titanium.Metatheory

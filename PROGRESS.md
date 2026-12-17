@@ -1072,3 +1072,16 @@
   - `[MODEL-CHECKED: IronTLA]`: All 7 TLA+ specs (`KernelEnvLifecycle` 4864 distinct, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34) + 7 mutants passed.
   - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Clean-room `make verify` (Gates 0-8) exited `0` including `Stage 1 == Stage 2 == Stage 3` parity without `lean`/`lake` in `PATH`, and `DESTDIR=/tmp/tlean-stage make install` verified `/usr/local/bin/tlean --version` (`2.0.0`), `--self-test`, and `--features`.
 - **Commit scope**: `Task 88: release v2.0.0 self-hosted polish, docs, and clean-room verification`.
+
+## 2026-12-17 - Task 89: Multi-File `import` Resolution, `-I <dir>`, & Generic `--audit-project`
+
+- **What changed**:
+  - Extended `specs/lean/Titanium/Frontend/Surface.lean` with `kwImport` (`60`), `SDecl.importDecl`, and constructive `0`-axiom `checkLeanModules` / `checkLeanProject` (cycle detection + missing-import rejection + deduplication), and proved `surface_project_accepts_import`, `surface_project_rejects_cycle`, and `surface_project_rejects_missing_import` in `specs/lean/Titanium/Metatheory/SurfaceSoundness.lean`.
+  - Lowered multi-file `import` resolution and `-I <dir>` search-path registration in `specs/lean/Titanium/Codegen/SurfaceLower.lean`, `specs/lean/Titanium/Codegen/SurfaceParseLower.lean`, and `specs/lean/Titanium/Codegen/Lower.lean` (`@tlean_surf_import_mod`, `@tlean_surf_add_inc_dir`, `@tlean_surf_reg_parent_dir`, `@tlean_check_lean_stream_args`, `@tlean_check_lean_file_args`), including automatic entry-file parent-directory registration and cycle/dedup state tracking.
+  - Generalized `lowerAuditProject` in `specs/lean/Titanium/Codegen/SelfHostParseLower.lean` to fall back cleanly from `Titanium.lean` to standalone `.lean` files or `Main.lean` when auditing external projects.
+  - Added multi-file import fixtures under `tests/imports/` (`ImportLib.lean`, `import_main.lean`, `import_missing.lean`, `import_cycle_a.lean`, `import_cycle_b.lean`) and wired Gate 7b, Gate 7d, and Gate 8 assertions into `tests/run_diff_tests.sh`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed with 0 axioms on `checkLeanProject` and all Kernel/Frontend/non-boundary Codegen declarations.
+  - `[MODEL-CHECKED: IronTLA]`: All 7 TLA+ specs (`KernelEnvLifecycle` 4864 distinct, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34) + 7 mutants passed.
+  - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, including `Stage 1 == Stage 2 == Stage 3` parity without `lean`/`lake` in `PATH`, multi-file import acceptance/cycle/missing rejection on both `build/tlean` and `build/tlean_stage2`, and `--audit-project tests/imports/import_main.lean`.
+- **Commit scope**: `Task 89: add multi-file import resolution, -I search paths, and generic --audit-project`.

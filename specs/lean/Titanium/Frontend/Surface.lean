@@ -34,6 +34,7 @@ inductive Tok where
   | kwUniverse | kwAxiom | kwDef | kwTheorem | kwInductive | kwStructure | kwWhere
   | kwFun | kwLet | kwForall | kwProp | kwType | kwSort | kwMax | kwImax | kwCheck
   | kwNamespace | kwEnd | kwSection | kwOpen | kwPrivate | kwProtected | kwBy | kwIf | kwThen | kwElse
+  | kwImport
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
 
@@ -45,7 +46,7 @@ def tokTag : Tok → Nat
   | .kwType => 21 | .kwSort => 22 | .kwMax => 23 | .kwImax => 24 | .kwCheck => 25
   | .kwNamespace => 50 | .kwEnd => 51 | .kwSection => 52 | .kwOpen => 53
   | .kwPrivate => 54 | .kwProtected => 55 | .kwBy => 56
-  | .kwIf => 57 | .kwThen => 58 | .kwElse => 59
+  | .kwIf => 57 | .kwThen => 58 | .kwElse => 59 | .kwImport => 60
   | .lparen => 30 | .rparen => 31 | .lbrace => 32 | .rbrace => 33
   | .lbrack => 34 | .rbrack => 35 | .dotBrace => 36
   | .colon => 37 | .colonEq => 38 | .arrow => 39 | .fatArrow => 40
@@ -58,7 +59,7 @@ def tokIdent? : Tok → Option (List Nat)
   | .kwUniverse | .kwAxiom | .kwDef | .kwTheorem | .kwInductive | .kwStructure | .kwWhere
   | .kwFun | .kwLet | .kwForall | .kwProp | .kwType | .kwSort | .kwMax | .kwImax | .kwCheck
   | .kwNamespace | .kwEnd | .kwSection | .kwOpen | .kwPrivate | .kwProtected | .kwBy
-  | .kwIf | .kwThen | .kwElse
+  | .kwIf | .kwThen | .kwElse | .kwImport
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -68,7 +69,7 @@ def tokNat? : Tok → Option Nat
   | .kwUniverse | .kwAxiom | .kwDef | .kwTheorem | .kwInductive | .kwStructure | .kwWhere
   | .kwFun | .kwLet | .kwForall | .kwProp | .kwType | .kwSort | .kwMax | .kwImax | .kwCheck
   | .kwNamespace | .kwEnd | .kwSection | .kwOpen | .kwPrivate | .kwProtected | .kwBy
-  | .kwIf | .kwThen | .kwElse
+  | .kwIf | .kwThen | .kwElse | .kwImport
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -78,7 +79,7 @@ def tokStr? : Tok → Option (List Nat)
   | .kwUniverse | .kwAxiom | .kwDef | .kwTheorem | .kwInductive | .kwStructure | .kwWhere
   | .kwFun | .kwLet | .kwForall | .kwProp | .kwType | .kwSort | .kwMax | .kwImax | .kwCheck
   | .kwNamespace | .kwEnd | .kwSection | .kwOpen | .kwPrivate | .kwProtected | .kwBy
-  | .kwIf | .kwThen | .kwElse
+  | .kwIf | .kwThen | .kwElse | .kwImport
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
   | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot => none
 
@@ -186,6 +187,7 @@ def classifyIdent (bs : List Nat) : Tok :=
   else if bytesEq bs [105, 102] then .kwIf
   else if bytesEq bs [116, 104, 101, 110] then .kwThen
   else if bytesEq bs [101, 108, 115, 101] then .kwElse
+  else if bytesEq bs [105, 109, 112, 111, 114, 116] then .kwImport
   else .ident bs
 
 def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
@@ -327,6 +329,7 @@ inductive SDecl where
   | indDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr) → Option SExpr → List SCtor → SDecl
   | structDecl : List Nat → List (List Nat) → List (List (List Nat) × SExpr) → Option SExpr → List (List Nat × SExpr) → SDecl
   | checkDecl : SExpr → SDecl
+  | importDecl : List Nat → SDecl
   | noopDecl : SDecl
 
 def parseLevelAtom (fuel : Nat) (ts : List Tok) : Option (SLevel × List Tok) :=
@@ -1015,6 +1018,13 @@ def parseOneDecl (fuel : Nat) (ts : List Tok) : Option (SDecl × List Tok) :=
         match tokIdent? t1 with
         | some _ => some (.noopDecl, r0)
         | none => some (.noopDecl, rest)
+    else if k == 60 then
+      match rest with
+      | [] => none
+      | t1 :: r0 =>
+        match tokIdent? t1 with
+        | some modName => some (.importDecl modName, r0)
+        | none => none
     else if k == 10 then
       let (us, rem) := parseIdentList fuel [] rest
       if us.isEmpty then none else some (.universe us, rem)
@@ -2045,6 +2055,8 @@ def elabOneDeclAux (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
             .ok { stWithSelf with env := env', syms := csyms ++ stWithSelf.syms, nextCid := finalCid + 1 }
   | .structDecl _ _ _ _ _ =>
     .error "surface: structDecl handled in elabOneDecl"
+  | .importDecl _ =>
+    .error "surface: importDecl handled in elabOneDecl"
 
 def elabOneDecl (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
   match sd with
@@ -2059,6 +2071,7 @@ def elabOneDecl (st : ElabSt) (sd : SDecl) : Except String ElabSt :=
   | .defDecl _ _ _ _ _ _ => elabOneDeclAux st sd
   | .indDecl _ _ _ _ _ => elabOneDeclAux st sd
   | .checkDecl _ => elabOneDeclAux st sd
+  | .importDecl _ => .ok st
   | .noopDecl => .ok st
 
 /-- Elaborate and kernel-check a list of surface declarations (0 axioms). -/
@@ -2083,5 +2096,63 @@ def checkLeanSource (bs : List Nat) : Bool :=
   match checkLeanSourceDetailed bs with
   | .ok _ => true
   | .error _ => false
+
+def memBytesList (x : List Nat) : List (List Nat) → Bool
+  | [] => false
+  | y :: rest => bytesEq x y || memBytesList x rest
+
+def lookupFile (files : List (List Nat × List Nat)) (nm : List Nat) : Option (List Nat) :=
+  match files with
+  | [] => none
+  | (k, v) :: rest => if bytesEq nm k then some v else lookupFile rest nm
+
+def checkLeanDeclsWithImports (fuel : Nat) (files : List (List Nat × List Nat))
+    (visiting visited : List (List Nat)) (st : ElabSt)
+    (ds : List SDecl) : Option (ElabSt × List (List Nat)) :=
+  match fuel with
+  | 0 => none
+  | fuel' + 1 =>
+    match ds with
+    | [] => some (st, visited)
+    | d :: rest =>
+      match d with
+      | .importDecl modName =>
+        if memBytesList modName visiting then none
+        else if memBytesList modName visited then
+          checkLeanDeclsWithImports fuel' files visiting visited st rest
+        else
+          match lookupFile files modName with
+          | none => none
+          | some src =>
+            match tokenizeBytes src with
+            | none => none
+            | some ts =>
+              match parseTokens ts with
+              | none => none
+              | some subDs =>
+                match checkLeanDeclsWithImports fuel' files (modName :: visiting) visited st subDs with
+                | none => none
+                | some (st', visited') =>
+                  checkLeanDeclsWithImports fuel' files visiting (modName :: visited') st' rest
+      | .universe _ | .axiomDecl _ _ _ _ | .defDecl _ _ _ _ _ _ | .indDecl _ _ _ _ _
+      | .structDecl _ _ _ _ _ | .checkDecl _ | .noopDecl =>
+        match elabOneDecl st d with
+        | .error _ => none
+        | .ok st' => checkLeanDeclsWithImports fuel' files visiting visited st' rest
+
+/-- Multi-module `.lean` project checker with cycle & missing-import rejection (0 axioms). -/
+def checkLeanProject (files : List (List Nat × List Nat)) (entry : List Nat) : Bool :=
+  match lookupFile files entry with
+  | none => false
+  | some src =>
+    match tokenizeBytes src with
+    | none => false
+    | some ts =>
+      match parseTokens ts with
+      | none => false
+      | some ds =>
+        match checkLeanDeclsWithImports 32 files [entry] [] initElabSt ds with
+        | some _ => true
+        | none => false
 
 end Titanium.Frontend

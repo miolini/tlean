@@ -2588,6 +2588,7 @@ def lowerCliCheckLeanArgs : MLIRFunc :=
           , .constI64 (R "c2") 2
           , .constI64 (R "c45") 45
           , .constI64 (R "c68") 68
+          , .constI64 (R "c73") 73
           , .constI32 (R "rc0") 0
           , .addrOf (R "p_sin_flag") "str_flag_stdin"
           , .addrOf (R "p_q_flag") "str_flag_q"
@@ -2630,8 +2631,28 @@ def lowerCliCheckLeanArgs : MLIRFunc :=
               (R "is_D_v")
               []
               (R "c0")
+          , .ifI64 (R "is_I64") (R "is_dash0")
+              [ .ops
+                  [ .gepI8 (R "a1pi") (R "arg") (R "c1")
+                  , .loadI8Ptr (R "b1i_i8") (R "a1pi")
+                  , .extui8to64 (R "b1i") (R "b1i_i8")
+                  , .gepI8 (R "a2pi") (R "arg") (R "c2")
+                  , .loadI8Ptr (R "b2i_i8") (R "a2pi")
+                  , .extui8to64 (R "b2i") (R "b2i_i8")
+                  , .cmpi64 (R "is_I1") .eq (R "b1i") (R "c73")
+                  , .cmpi64 (R "is_I2") .eq (R "b2i") (R "c0")
+                  , .andi1 (R "is_If") (R "is_I1") (R "is_I2")
+                  , .selectI64 (R "is_I_v") (R "is_If") (R "c1") (R "c0")
+                  ]
+              ]
+              (R "is_I_v")
+              []
+              (R "c0")
           , .ops
               [ .cmpi64 (R "is_D") .eq (R "is_D64") (R "c1")
+              , .cmpi64 (R "is_I") .eq (R "is_I64") (R "c1")
+              , .addi64 (R "bi_p1") (R "bi") (R "c1")
+              , .cmpi64 (R "has_I_arg") .ult (R "bi_p1") (R "argc")
               , .ori1 (R "is_skip") (R "is_stats") (R "is_D")
               , .cmpi64 (R "sin_set") .eq (R "buse_sin") (R "c1")
               , .cmpi64 (R "f_set") .ugt (R "bfidx") (R "c0")
@@ -2648,9 +2669,14 @@ def lowerCliCheckLeanArgs : MLIRFunc :=
               , .selectI64 (R "bad_q") (R "is_q") (R "bbad") (R "bad_sk")
               , .selectI64 (R "fidx_q") (R "is_q") (R "bfidx") (R "fidx_sk")
               , .selectI64 (R "nuse_sin") (R "is_sin") (R "sin_val") (R "buse_sin")
-              , .selectI64 (R "nbad") (R "is_sin") (R "sin_bad") (R "bad_q")
+              , .selectI64 (R "bad_s") (R "is_sin") (R "sin_bad") (R "bad_q")
               , .selectI64 (R "nfidx") (R "is_sin") (R "bfidx") (R "fidx_q")
-              , .addi64 (R "ni") (R "bi") (R "c1")
+              , .selectI64 (R "I_bad") (R "has_I_arg") (R "bbad") (R "c1")
+              , .selectI64 (R "nbad") (R "is_I") (R "I_bad") (R "bad_s")
+              , .addi64 (R "ni1") (R "bi") (R "c1")
+              , .addi64 (R "ni2") (R "bi") (R "c2")
+              , .andi1 (R "adv2") (R "is_I") (R "has_I_arg")
+              , .selectI64 (R "ni") (R "adv2") (R "ni2") (R "ni1")
               ]
           ]
           [R "ni", R "nq", R "nuse_sin", R "nfidx", R "nbad"]
@@ -2672,12 +2698,16 @@ def lowerCliCheckLeanArgs : MLIRFunc :=
           ]
           (R "c2")
           [ .ifI64 (R "lrc") (R "end_sin")
-              [ .ops [ .callI64 (R "sin_rc") "tlean_check_lean_stdin" [] ] ]
+              [ .ops
+                  [ .nullPtr (R "np_s")
+                  , .callI64 (R "sin_rc") "tlean_check_lean_stream_args" [R "np_s", R "c1", R "np_s", R "argc", R "argv"]
+                  ]
+              ]
               (R "sin_rc")
               [ .ops
                   [ .gepPtr (R "fpp") (R "argv") (.proj "cliw" 3)
                   , .loadPtr (R "fptr") (R "fpp")
-                  , .callI64 (R "file_rc") "tlean_check_lean_file" [R "fptr"]
+                  , .callI64 (R "file_rc") "tlean_check_lean_file_args" [R "fptr", R "argc", R "argv"]
                   ]
               ]
               (R "file_rc")

@@ -2297,12 +2297,112 @@ def lowerAuditProject : MLIRFunc :=
                shStoreByte (R "b117") (R "sbuf") (R "c6") 34 ++
                shStoreByte (R "b109") (R "sbuf") (R "c7") 38 ++
                shStoreH SH_H_SBUF_LEN (R "c16") 42 ++
-               [ .callI64 (R "rc") "tlean_sh_load_module" [R "heap", R "sbuf", R "specs_dir", R "c0", R "c8", R "c1"]
-               , .callVoidExtern "free" [R "sbuf"] [.ptr]
-               , .callVoidExtern "free" [R "heap"] [.ptr]
+               [ .callI64 (R "rc0") "tlean_sh_load_module" [R "heap", R "sbuf", R "specs_dir", R "c0", R "c8", R "c1"]
+               , .cmpi64 (R "is_io") .eq (R "rc0") (R "c2")
                ])
+          , .ifI64 (R "rc_fin") (R "is_io")
+              [ .ops
+                  [ .constI64 (R "c1024") 1024
+                  , .constI64 (R "c46") 46
+                  , .constI64 (R "c97") 97
+                  , .constI64 (R "c101") 101
+                  , .constI64 (R "c108") 108
+                  , .constI64 (R "c110") 110
+                  ]
+              , .whileI64 "slenw" [R "c0"]
+                  [R "si"]
+                  [ .gepI8 (R "sp") (R "specs_dir") (R "si")
+                  , .loadI8Ptr (R "sb8") (R "sp")
+                  , .extui8to64 (R "sb") (R "sb8")
+                  , .cmpi64 (R "snz") .ugt (R "sb") (R "c0")
+                  , .cmpi64 (R "slt") .ult (R "si") (R "c1024")
+                  , .andi1 (R "sgo") (R "snz") (R "slt")
+                  ]
+                  (R "sgo")
+                  [R "bsi"]
+                  [ .addi64 (R "bsi1") (R "bsi") (R "c1") ]
+                  [R "bsi1"]
+              , .ops [ .cmpi64 (R "ge5") .ugt (.proj "slenw" 0) (R "c4") ]
+              , .ifI64 (R "is_lean_f") (R "ge5")
+                  [ .ops
+                      [ .subi64 (R "off5") (.proj "slenw" 0) (R "c5")
+                      , .subi64 (R "off4") (.proj "slenw" 0) (R "c4")
+                      , .subi64 (R "off3") (.proj "slenw" 0) (R "c3")
+                      , .subi64 (R "off2") (.proj "slenw" 0) (R "c2")
+                      , .subi64 (R "off1") (.proj "slenw" 0) (R "c1")
+                      , .gepI8 (R "p5") (R "specs_dir") (R "off5")
+                      , .loadI8Ptr (R "u5") (R "p5")
+                      , .extui8to64 (R "v5") (R "u5")
+                      , .gepI8 (R "p4") (R "specs_dir") (R "off4")
+                      , .loadI8Ptr (R "u4") (R "p4")
+                      , .extui8to64 (R "v4") (R "u4")
+                      , .gepI8 (R "p3") (R "specs_dir") (R "off3")
+                      , .loadI8Ptr (R "u3") (R "p3")
+                      , .extui8to64 (R "v3") (R "u3")
+                      , .gepI8 (R "p2") (R "specs_dir") (R "off2")
+                      , .loadI8Ptr (R "u2") (R "p2")
+                      , .extui8to64 (R "v2") (R "u2")
+                      , .gepI8 (R "p1") (R "specs_dir") (R "off1")
+                      , .loadI8Ptr (R "u1") (R "p1")
+                      , .extui8to64 (R "v1") (R "u1")
+                      , .cmpi64 (R "e5") .eq (R "v5") (R "c46")
+                      , .cmpi64 (R "e4") .eq (R "v4") (R "c108")
+                      , .cmpi64 (R "e3") .eq (R "v3") (R "c101")
+                      , .cmpi64 (R "e2") .eq (R "v2") (R "c97")
+                      , .cmpi64 (R "e1") .eq (R "v1") (R "c110")
+                      , .andi1 (R "e54") (R "e5") (R "e4")
+                      , .andi1 (R "e32") (R "e3") (R "e2")
+                      , .andi1 (R "e52") (R "e54") (R "e32")
+                      , .andi1 (R "e_all") (R "e52") (R "e1")
+                      , .selectI64 (R "lf") (R "e_all") (R "c1") (R "c0")
+                      ]
+                  ]
+                  (R "lf")
+                  []
+                  (R "c0")
+              , .ops [ .cmpi64 (R "chk_single") .eq (R "is_lean_f") (R "c1") ]
+              , .ifI64 (R "rc_alt") (R "chk_single")
+                  [ .ops
+                      [ .callI64 (R "rd_ok") "tlean_sh_read_file" [R "heap", R "sbuf", R "specs_dir"]
+                      , .cmpi64 (R "rd_1") .eq (R "rd_ok") (R "c0")
+                      ]
+                  , .ifI64 (R "rc_s") (R "rd_1")
+                      [ .ops
+                          (shLoadH (R "roff") SH_H_READ_OFF 46 ++
+                           shLoadH (R "rlen") SH_H_READ_LEN 50 ++
+                           [ .callI64 (R "aok") "tlean_sh_audit_buf" [R "sbuf", R "roff", R "rlen", R "c0"]
+                           , .cmpi64 (R "aok1") .eq (R "aok") (R "c0")
+                           , .selectI64 (R "arc") (R "aok1") (R "c0") (R "c1")
+                           ])
+                      ]
+                      (R "arc")
+                      []
+                      (R "c2")
+                  ]
+                  (R "rc_s")
+                  [ .ops
+                      ([ .constI64 (R "b77") 77
+                       , .constI64 (R "b97b") 97
+                       , .constI64 (R "b105b") 105
+                       , .constI64 (R "b110b") 110
+                       ] ++
+                       shStoreByte (R "b77") (R "sbuf") (R "c0") 54 ++
+                       shStoreByte (R "b97b") (R "sbuf") (R "c1") 58 ++
+                       shStoreByte (R "b105b") (R "sbuf") (R "c2") 62 ++
+                       shStoreByte (R "b110b") (R "sbuf") (R "c3") 66 ++
+                       [ .callI64 (R "rc_m") "tlean_sh_load_module" [R "heap", R "sbuf", R "specs_dir", R "c0", R "c4", R "c1"] ])
+                  ]
+                  (R "rc_m")
+              ]
+              (R "rc_alt")
+              []
+              (R "rc0")
+          , .ops
+              [ .callVoidExtern "free" [R "sbuf"] [.ptr]
+              , .callVoidExtern "free" [R "heap"] [.ptr]
+              ]
           ]
-          (R "rc")
+          (R "rc_fin")
       ]
   }
 

@@ -40,6 +40,12 @@ def S_NLOC : Nat := 405005
 def S_NEXT_CID : Nat := 405006
 def S_NEXT_UID : Nat := 405007
 def S_SAVED_NUNIV : Nat := 405008
+def S_STR_LEN : Nat := 405009
+def S_TOK_BASE : Nat := 405010
+def S_INC_CNT : Nat := 405011
+def S_INC_BLEN : Nat := 405012
+def S_IMP_CNT : Nat := 405013
+def S_IMP_DEPTH : Nat := 405014
 
 def S_TOK_CAP : Nat := 8192
 def OFF_S_TOK_KIND : Nat := 405100
@@ -551,6 +557,23 @@ def S_LX_BD : Nat := 405022
 def S_LX_VAL : Nat := 405023
 def S_LX_HASH : Nat := 405024
 def S_LX_ERR : Nat := 405025
+def S_LX_SOFF : Nat := 405026
+def S_LX_SLEN : Nat := 405027
+
+def S_STR_CAP : Nat := 16384
+def OFF_S_TOK_SOFF : Nat := 427000
+def OFF_S_TOK_SLEN : Nat := 435200
+def OFF_S_STR_BUF : Nat := 444000
+
+def S_INC_CAP : Nat := 16
+def S_INC_BCAP : Nat := 4096
+def OFF_S_INC_OFF : Nat := 461000
+def OFF_S_INC_LEN : Nat := 461020
+def OFF_S_INC_BUF : Nat := 461100
+
+def S_IMP_CAP : Nat := 64
+def OFF_S_IMP_HASH : Nat := 465200
+def OFF_S_IMP_STATE : Nat := 465270
 
 private def kwCheckOp (hReg : Reg) (bs : List Nat) (kind : Nat) (inReg outReg : Reg) (tid : Nat) : List MLIROp :=
   [ .constI64 (Reg.tmp tid) (surfHashBytes bs)
@@ -565,7 +588,7 @@ def lowerSurfClassify : MLIRFunc :=
   , params := [(R "h", .i64)]
   , retTy := .i64
   , ops := []
-  , retVal := R "k25"
+  , retVal := R "k26"
   , stmts :=
       [ .ops
           ([ .constI64 (R "k0") 1 ] ++
@@ -593,7 +616,36 @@ def lowerSurfClassify : MLIRFunc :=
            kwCheckOp (R "h") [98, 121] 56 (R "k21") (R "k22") 220 ++
            kwCheckOp (R "h") [105, 102] 57 (R "k22") (R "k23") 230 ++
            kwCheckOp (R "h") [116, 104, 101, 110] 58 (R "k23") (R "k24") 240 ++
-           kwCheckOp (R "h") [101, 108, 115, 101] 59 (R "k24") (R "k25") 250)
+           kwCheckOp (R "h") [101, 108, 115, 101] 59 (R "k24") (R "k25") 250 ++
+           kwCheckOp (R "h") [105, 109, 112, 111, 114, 116] 60 (R "k25") (R "k26") 260)
+      ]
+  }
+
+/-- `@tlean_surf_push_str_byte(%st, %b) -> i64` -/
+def lowerSurfPushStrByte : MLIRFunc :=
+  { name := "tlean_surf_push_str_byte"
+  , params := [(R "st", .ptr), (R "b", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "res"
+  , stmts :=
+      [ .ops
+          (stLoadSurf (R "sl") S_STR_LEN 10 ++
+           [ .constI64 (R "cap") S_STR_CAP
+           , .cmpi64 (R "ok") .ult (R "sl") (R "cap")
+           ])
+      , .ifI64 (R "res") (R "ok")
+          [ .ops
+              (stStoreSArr OFF_S_STR_BUF (R "sl") (R "b") 20 ++
+               [ .constI64 (R "c1") 1
+               , .addi64 (R "sl1") (R "sl") (R "c1")
+               ] ++
+               stStoreSurf S_STR_LEN (R "sl1") 30 ++
+               [ .constI64 (R "r1") 1 ])
+          ]
+          (R "r1")
+          [ .ops [ .constI64 (R "r0") 0 ] ]
+          (R "r0")
       ]
   }
 
@@ -614,16 +666,20 @@ def lowerSurfEmitTok : MLIRFunc :=
           [ .ops
               (stStoreSArr OFF_S_TOK_KIND (R "n") (R "kind") 20 ++
                stStoreSArr OFF_S_TOK_VAL (R "n") (R "val") 30 ++
+               stLoadSurf (R "lso") S_LX_SOFF 35 ++
+               stLoadSurf (R "lsl") S_LX_SLEN 40 ++
+               stStoreSArr OFF_S_TOK_SOFF (R "n") (R "lso") 45 ++
+               stStoreSArr OFF_S_TOK_SLEN (R "n") (R "lsl") 50 ++
                [ .constI64 (R "c1") 1
                , .addi64 (R "n1") (R "n") (R "c1")
                ] ++
-               stStoreSurf S_NTOKS (R "n1") 40 ++
+               stStoreSurf S_NTOKS (R "n1") 55 ++
                [ .constI64 (R "r1") 1 ])
           ]
           (R "r1")
           [ .ops
               ([ .constI64 (R "c1b") 1 ] ++
-               stStoreSurf S_LX_ERR (R "c1b") 50 ++
+               stStoreSurf S_LX_ERR (R "c1b") 60 ++
                [ .constI64 (R "r0") 0 ])
           ]
           (R "r0")
@@ -692,7 +748,8 @@ def lowerSurfLex : MLIRFunc :=
            , .constI64 (R "c131") 131
            , .constI64 (R "c5381") 5381
            ] ++
-           stStoreSurf S_NTOKS (R "c0") 10 ++
+           stLoadSurf (R "tbase") S_TOK_BASE 5 ++
+           stStoreSurf S_NTOKS (R "tbase") 10 ++
            stStoreSurf S_LX_POS (R "c0") 20 ++
            stStoreSurf S_LX_MODE (R "c0") 30 ++
            stStoreSurf S_LX_BD (R "c0") 40 ++
@@ -864,7 +921,11 @@ def lowerSurfLex : MLIRFunc :=
                               [ .ops
                                   ([ .mulI64 (R "h131") (R "bh") (R "c131")
                                    , .addi64 (R "nbh") (R "h131") (R "b")
+                                   , .callI64 (R "psb") "tlean_surf_push_str_byte" [R "st", R "b"]
                                    ] ++
+                                   stLoadSurf (R "old_sl") S_LX_SLEN 224 ++
+                                   [ .addi64 (R "new_sl") (R "old_sl") (R "c1") ] ++
+                                   stStoreSurf S_LX_SLEN (R "new_sl") 227 ++
                                    stStoreSurf S_LX_POS (R "bp1") 230 ++
                                    stStoreSurf S_LX_HASH (R "nbh") 240)
                               ]
@@ -935,6 +996,10 @@ def lowerSurfLex : MLIRFunc :=
                                                   ([ .mulI64 (R "h0") (R "c5381") (R "c131")
                                                    , .addi64 (R "nh0") (R "h0") (R "b")
                                                    ] ++
+                                                   stLoadSurf (R "sl0") S_STR_LEN 322 ++
+                                                   stStoreSurf S_LX_SOFF (R "sl0") 325 ++
+                                                   stStoreSurf S_LX_SLEN (R "c1") 328 ++
+                                                   [ .callI64 (R "psb0") "tlean_surf_push_str_byte" [R "st", R "b"] ] ++
                                                    stStoreSurf S_LX_POS (R "bp1") 330 ++
                                                    stStoreSurf S_LX_HASH (R "nh0") 340 ++
                                                    stStoreSurf S_LX_MODE (R "c4") 350)
@@ -1431,6 +1496,7 @@ def surfaceLexFuncs : List MLIRFunc :=
   , lowerSurfLookupUniv
   , lowerKInitPrelude
   , lowerSurfClassify
+  , lowerSurfPushStrByte
   , lowerSurfEmitTok
   , lowerSurfLex
   , lowerSurfPeekKindAt

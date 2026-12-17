@@ -444,6 +444,10 @@ run_expect_rc 1 bash -c './build/tlean tests/negative/bad_prop_large_elim.lean >
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_positivity_and_elim.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_universe_and_dup.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_tactic_and_if.lean >/dev/null'
+run_expect_rc 0 ./build/tlean tests/imports/import_main.lean
+run_expect_rc 0 ./build/tlean -I tests/imports tests/imports/import_main.lean
+run_expect_rc 1 bash -c './build/tlean tests/imports/import_missing.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean tests/imports/import_cycle_a.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean --stdin < tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 2 bash -c './build/tlean tests/positive/nonexistent.lean >/dev/null'
 echo "[OK] Native ./build/tlean matched Lean 4 on 4 positive + 5 negative .lean files, --stdin, and drop-in flags (-V, --short-version, --features, -q, -D)."
@@ -459,6 +463,7 @@ echo "[OK] Native ./build/tlean --sha256 matched FIPS 180-4 vectors and shasum -
 
 echo "=== Gate 7d: Native ./build/tlean --audit-project self-audit & negative mutation tests ==="
 run_expect_rc 0 bash -c './build/tlean --audit-project specs/lean | grep -q "\[tlean\] project audit: OK"'
+run_expect_rc 0 bash -c './build/tlean --audit-project tests/imports/import_main.lean | grep -q "\[tlean\] project audit: OK"'
 run_expect_rc 2 bash -c './build/tlean --audit-project tests/positive/nonexistent_dir >/dev/null'
 TMP_AUD=$(mktemp -d)
 trap 'rm -rf "$TMP_AUD"' EXIT
@@ -549,8 +554,11 @@ run_expect_rc 0 bash -c "[ \"\$(./build/tlean_stage2 --run \"$TMP_RUN\")\" = \"4
 rm -f "$TMP_RUN"
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/kernel_typecheck.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/surface_parity.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean_stage2 -I tests/imports tests/imports/import_main.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_tactic_and_if.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_missing.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_cycle_a.lean >/dev/null'
 echo "[OK] Stage 1 == Stage 2 == Stage 3 bit-for-bit parity (no lean/lake in PATH), anti-quine mutation check, and Stage 2 execution tests passed."
 
 echo "=== ALL SDD GATES PASSED ==="
