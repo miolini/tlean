@@ -900,3 +900,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 2aa1e870a2fc6c1bf49263121c0ab548c781600c6e9f13cf1e981fe23984ff23`), `14/14` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; all Gate 7 differential and triple-oracle checks passed.
 - **Commit**: `feat(codegen,tla): add modular heap-backed @tlean_k_* native kernel and NativeKernelSafety`
+
+
+### Task 78: Full Native `--check-export` (`ExportLower.lean`) & Expanded Parity Suite
+- **Date**: 2026-12-17
+- **Changes**:
+  - Created [`specs/lean/Titanium/Codegen/ExportLower.lean`](specs/lean/Titanium/Codegen/ExportLower.lean) (0 axioms) implementing `@tlean_exp_process_line`, `@tlean_check_export_full_stream`, `@tlean_check_export_full_file`, and `@tlean_check_export_full_stdin` backed directly by the 20 `@tlean_k_*` heap-allocated kernel functions (general `#NS`, `#NI`, `#QUOT`, `#UP`/`#US`/`#UM`/`#UIM`, `#ES`/`#EC`/`#EA`/`#EL`/`#EP`/`#EV`/`#EZ`/`#EJ`/`#EN`, `#AX`, `#DEF`, `#IND`).
+  - Wired `ExportLower.lean` into [`Lower.lean`](specs/lean/Titanium/Codegen/Lower.lean) so `--check-export <file|->` executes the general native kernel checker instead of bounded fixtures.
+  - Expanded [`tests/positive/live_export_oracle.lean`](tests/positive/live_export_oracle.lean) with 4 additional cases (`myCompose3`, `myPairType`, `MyOption`, `myBetaZeta`) and added 6 new `.export` fixtures (`valid_multi_binder_beta`, `valid_poly_option_ind`, `valid_proof_irrel_def`, `valid_multi_univ_uv`, `reject_nested_neg_ind`, `reject_bad_beta_def`), bringing [`Main.lean`](specs/lean/Titanium/Codegen/Main.lean) to 41 parity checks and [`tests/run_diff_tests.sh`](tests/run_diff_tests.sh) Gate 7 to 19 valid + 25 adversarial negative `.export` checks.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`76` jobs, `0` warnings); `Audit.lean` verified `315 Kernel (0 axioms), 20 Frontend (0 axioms), 197 Metatheory, 218 Codegen lowering (0 axioms), 70 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 6 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `668`/`1834` depth `7`; `NativeKernelSafety`: `3888`/`15445` depth `12`) + 6 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: fd6ac3c3a59a5422f836c6d6423b46500aa460efcddf53ca8dcfaef386b5aa29`), `14/14` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` exited `0`; `41/41` `.export` spec parity checks, `19` valid + `25` negative native `--check-export` checks, and triple-oracle live parity passed.
+- **Commit**: `feat(codegen): replace bounded --check-export with full native ExportLower checker`

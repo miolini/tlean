@@ -2,6 +2,7 @@ import Titanium.Kernel.Level
 import Titanium.Codegen.MLIR
 import Titanium.Codegen.SHA256
 import Titanium.Codegen.KernelLower
+import Titanium.Codegen.ExportLower
 
 namespace Titanium.Codegen
 
@@ -2832,9 +2833,9 @@ def lowerMainCLI : MLIRFunc :=
                       ]
                   , .ifI64 (R "a3_exp_out") (R "is_exp")
                       [ .ifI64 (R "exp_rc") (R "is_dash")
-                          [ .ops [ .callI64 (R "exp_sin_rc") "tlean_check_export_stdin" [] ] ]
+                          [ .ops [ .callI64 (R "exp_sin_rc") "tlean_check_export_full_stdin" [] ] ]
                           (R "exp_sin_rc")
-                          [ .ops [ .callI64 (R "exp_f_rc") "tlean_check_export_file" [R "a3_arg2"] ] ]
+                          [ .ops [ .callI64 (R "exp_f_rc") "tlean_check_export_full_file" [R "a3_arg2"] ] ]
                           (R "exp_f_rc")
                       , .ops
                           [ .cmpi64 (R "exp_is0") .eq (R "exp_rc") (R "c0")
@@ -3029,7 +3030,7 @@ def buildKernelModule
       , lowerExportFileChecker
       , lowerExportStdinChecker
       , lowerMainCLI
-      ] ++ kernelLowerFuncs
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs
   }
 
 end Titanium.Codegen

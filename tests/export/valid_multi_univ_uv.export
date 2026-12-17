@@ -1,0 +1,15 @@
+0.1.0
+1 #NS 0 u
+2 #NS 0 v
+3 #NS 0 polyMax
+4 #NS 0 polyImax
+1 #UP 1
+2 #UP 2
+3 #UM 1 2
+4 #UIM 1 2
+5 #US 3
+1 #ES 3
+2 #ES 4
+3 #ES 5
+#AX 3 1 1 2
+#DEF 4 3 1 1 2

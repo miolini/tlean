@@ -43,6 +43,20 @@ structure MyAndProp : Prop where
 axiom myPairVal : MyPair
 axiom myAndVal : MyAndProp
 
+-- v0.4.0: multi-binder (3+ binders), multi-universe {u, v}, parameterized inductive, beta+zeta reduction
+def myCompose3.{u, v, w} (α : Type u) (β : Type v) (γ : Type w) (g : β → γ) (f : α → β) (x : α) : γ :=
+  g (f x)
+
+def myPairType.{u, v} (α : Sort u) (β : Sort v) : Sort (imax (imax u v) v) :=
+  (α → β) → β
+
+inductive MyOption (α : Type) : Type
+  | none : MyOption α
+  | some : α → MyOption α
+
+def myBetaZeta : MyBool :=
+  (fun (x : MyBool) => let y : MyBool := x; y) MyBool.true
+
 -- Add genuine kernel Expr.proj and Expr.lit (.natVal 42) checked by Lean 4 kernel
 #eval show MetaM Unit from do
   Lean.addDecl (.defnDecl {
@@ -252,7 +266,8 @@ partial def emitExpr (e : Expr) : EmitM Nat := do
      `myAliasProp, `myAliasP, `myAliasFn, `myAliasId,
      `MyEmpty, `MyUnit, `MyBool, `MyPair, `MyAndProp,
      `myPairVal, `myPairFst, `myAndVal, `myAndLeft,
-     `Nat, `myNat42]
+     `Nat, `myNat42,
+     `myCompose3, `myPairType, `MyOption, `myBetaZeta]
   let (_, st) ← (do
     for nm in decls do
       if nm == `Nat then
