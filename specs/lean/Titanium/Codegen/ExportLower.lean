@@ -4,14 +4,14 @@ namespace Titanium.Codegen
 
 private abbrev R := Reg.named
 
-def EXP_U_CAP : Nat := 262144
+def EXP_U_CAP : Nat := 524288
 def EXP_CAP : Nat := 2097152
 def EXP_TOK_CAP : Nat := 4096
-def OFF_EXP_U_MAP : Nat := 22100000
-def OFF_EXP_U_DEF : Nat := 22362144
-def OFF_EXP_E_MAP : Nat := 22624288
-def OFF_EXP_E_DEF : Nat := 24721440
-def OFF_EXP_TOK : Nat := 26818592
+def OFF_EXP_U_MAP : Nat := 77700000
+def OFF_EXP_U_DEF : Nat := 78224288
+def OFF_EXP_E_MAP : Nat := 78748576
+def OFF_EXP_E_DEF : Nat := 80845728
+def OFF_EXP_TOK : Nat := 82942880
 
 private def stLoadArrE (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) baseOff

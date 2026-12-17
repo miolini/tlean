@@ -3458,6 +3458,7 @@ def buildKernelModule
       , { sym := "str_err_tkbc", text := "[tlean] error: tkbc kernel check rejected" }
       , { sym := "str_err_io", text := "[tlean] error: cannot open file" }
       , { sym := "str_rb", text := "rb" }
+      , { sym := "str_lean_path", text := "LEAN_PATH" }
       , { sym := "str_wb", text := "wb" }
       ]
     externs :=
@@ -3475,6 +3476,7 @@ def buildKernelModule
       , { name := "fseek", params := [.ptr, .i64, .i32], retTy := .i32 }
       , { name := "ftell", params := [.ptr], retTy := .i64 }
       , { name := "free", params := [.ptr], retTy := .void }
+      , { name := "getenv", params := [.ptr], retTy := .ptr }
       ]
     funcs :=
       [ lowerLevelMax

@@ -109,8 +109,8 @@ def lowerSurfCanStartAtom : MLIRFunc :=
       ]
   }
 
-def S_NO_IMPL : Nat := 22100030
-def OFF_S_IAP_SCRATCH : Nat := 22171000
+def S_NO_IMPL : Nat := 77700030
+def OFF_S_IAP_SCRATCH : Nat := 77771000
 
 /-- `@tlean_surf_mvar_alloc(%st, %ty, %is_inst) -> i64` -/
 def lowerSurfMVarAlloc : MLIRFunc :=
@@ -7942,33 +7942,19 @@ def lowerSurfImportMod : MLIRFunc :=
            , .constI64 (R "c1024") 1024
            , .constI64 (R "c65536") 65536
            , .constI64 (R "imp_cap") S_IMP_CAP
+           , .callI64 (R "ist_lu") "tlean_surf_imp_lookup" [R "st", R "mh"]
            ] ++
            stLoadSP (R "icnt") S_IMP_CNT 10 ++
            stLoadSP (R "dep") S_IMP_DEPTH 20)
-      , .whileI64 "fi" [R "c0", R "c0"]
-          [R "i", R "fst"]
-          [ .cmpi64 (R "lt") .ult (R "i") (R "icnt")
-          , .cmpi64 (R "st0") .eq (R "fst") (R "c0")
-          , .andi1 (R "go") (R "lt") (R "st0")
-          ]
-          (R "go")
-          [R "bi", R "bfst"]
-          (stLoadSPArr (R "ih") OFF_S_IMP_HASH (R "bi") 30 ++
-           stLoadSPArr (R "ist") OFF_S_IMP_STATE (R "bi") 40 ++
-           [ .cmpi64 (R "eq") .eq (R "ih") (R "mh")
-           , .selectI64 (R "nfst") (R "eq") (R "ist") (R "bfst")
-           , .addi64 (R "bi1") (R "bi") (R "c1")
-           ])
-          [R "bi1", R "nfst"]
       , .ops
-          [ .cmpi64 (R "is_done") .eq (.proj "fi" 1) (R "c2") ]
+          [ .cmpi64 (R "is_done") .eq (R "ist_lu") (R "c2") ]
       , .ifI64 (R "res") (R "is_done")
           []
           (R "c1")
           [ .ops
               [ .cmpi64 (R "dok") .ult (R "dep") (R "c32")
               , .cmpi64 (R "cok") .ult (R "icnt") (R "imp_cap")
-              , .cmpi64 (R "ncyc") .eq (.proj "fi" 1) (R "c0")
+              , .cmpi64 (R "ncyc") .eq (R "ist_lu") (R "c0")
               , .andi1 (R "g1") (R "dok") (R "cok")
               , .andi1 (R "can_load") (R "g1") (R "ncyc")
               ]
@@ -7976,7 +7962,9 @@ def lowerSurfImportMod : MLIRFunc :=
               [ .ops
                   (stStoreSPArr OFF_S_IMP_HASH (R "icnt") (R "mh") 50 ++
                    stStoreSPArr OFF_S_IMP_STATE (R "icnt") (R "c1") 60 ++
-                   [ .addi64 (R "icnt1") (R "icnt") (R "c1") ] ++
+                   [ .callI64 (R "ins_ok") "tlean_surf_imp_insert" [R "st", R "mh", R "icnt"]
+                   , .addi64 (R "icnt1") (R "icnt") (R "c1")
+                   ] ++
                    stStoreSP S_IMP_CNT (R "icnt1") 70 ++
                    [ .callExtern (R "pbuf") "calloc" [R "c1024", R "c1"] [.i64, .i64] .ptr ] ++
                    stLoadSP (R "ninc") S_INC_CNT 80 ++
@@ -8275,6 +8263,79 @@ def lowerSurfImportMod : MLIRFunc :=
       ]
   }
 
+/-- `@tlean_surf_add_lean_path(%st) -> i64` (splits `LEAN_PATH` on `:` and registers include dirs) -/
+def lowerSurfAddLeanPath : MLIRFunc :=
+  { name := "tlean_surf_add_lean_path"
+  , params := [(R "st", .ptr)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "c1"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c58") 58
+          , .constI64 (R "c4096") 4096
+          , .addrOf (R "p_lp") "str_lean_path"
+          , .callExtern (R "lp") "getenv" [R "p_lp"] [.ptr] .ptr
+          , .nullPtr (R "np")
+          , .ptrEq (R "lp_null") (R "lp") (R "np")
+          ]
+      , .ifI64 (R "r_lp") (R "lp_null")
+          [] (R "c0")
+          [ .ops [ .callExtern (R "seg") "calloc" [R "c4096", R "c1"] [.i64, .i64] .ptr ]
+          , .whileStmts "lpw" [R "c0", R "c0", R "c1"]
+              [R "pos", R "slen", R "go_c"]
+              [ .cmpi64 (R "plt") .ult (R "pos") (R "c4096")
+              , .cmpi64 (R "g1") .eq (R "go_c") (R "c1")
+              , .andi1 (R "go") (R "plt") (R "g1")
+              ]
+              (R "go")
+              [R "bpos", R "bslen", R "bgo"]
+              [ .ops
+                  [ .gepI8 (R "cp") (R "lp") (R "bpos")
+                  , .loadI8Ptr (R "ch8") (R "cp")
+                  , .extui8to64 (R "ch") (R "ch8")
+                  , .cmpi64 (R "is_end") .eq (R "ch") (R "c0")
+                  , .cmpi64 (R "is_col") .eq (R "ch") (R "c58")
+                  , .ori1 (R "is_sep") (R "is_end") (R "is_col")
+                  , .cmpi64 (R "has_seg") .ugt (R "bslen") (R "c0")
+                  , .andi1 (R "do_add") (R "is_sep") (R "has_seg")
+                  ]
+              , .ifI64 (R "nslen") (R "is_sep")
+                  [ .ifI64 (R "r_ad") (R "do_add")
+                      [ .ops
+                          [ .trunci64to8 (R "z8") (R "c0")
+                          , .gepI8 (R "zp") (R "seg") (R "bslen")
+                          , .storeI8Ptr (R "z8") (R "zp")
+                          , .callI64 (R "ad_rc") "tlean_surf_add_inc_cstr" [R "st", R "seg"]
+                          ]
+                      ] (R "c0")
+                      [] (R "c0")
+                  ] (R "c0")
+                  [ .ops
+                      [ .cmpi64 (R "fit") .ult (R "bslen") (R "c4096")
+                      , .addi64 (R "bslen1") (R "bslen") (R "c1")
+                      ]
+                  , .ifI64 (R "w_s") (R "fit")
+                      [ .ops
+                          [ .gepI8 (R "wp") (R "seg") (R "bslen")
+                          , .storeI8Ptr (R "ch8") (R "wp")
+                          ]
+                      ] (R "bslen1")
+                      [] (R "bslen")
+                  ] (R "w_s")
+              , .ops
+                  [ .addi64 (R "npos") (R "bpos") (R "c1")
+                  , .selectI64 (R "ngo") (R "is_end") (R "c0") (R "c1")
+                  ]
+              ]
+              [R "npos", R "nslen", R "ngo"]
+          , .ops [ .callVoidExtern "free" [R "seg"] [.ptr] ]
+          ] (R "c1")
+      ]
+  }
+
 /-- `@tlean_check_lean_stream_args(%fp, %use_stdin, %path_or_null, %argc, %argv) -> i64` (0=ok, 1=kernel/parse err, 2=I/O err) -/
 def lowerCheckLeanStreamArgs : MLIRFunc :=
   { name := "tlean_check_lean_stream_args"
@@ -8349,7 +8410,10 @@ def lowerCheckLeanStreamArgs : MLIRFunc :=
           , .ops [ .addi64 (R "nbai") (R "bai") (R "c1") ]
           ]
           [R "nbai"]
-      , .ops [ .cmpi64 (R "us1") .eq (R "use_stdin") (R "c1") ]
+      , .ops
+          [ .callI64 (R "lp_rc") "tlean_surf_add_lean_path" [R "st"]
+          , .cmpi64 (R "us1") .eq (R "use_stdin") (R "c1")
+          ]
       , .whileStmts "rd" [R "c0", R "c0"]
           [R "len", R "eof"]
           [ .cmpi64 (R "lt_b") .ult (R "len") (R "c65536")
@@ -8561,6 +8625,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfCheckDecl
   , lowerSurfAddIncDir
   , lowerSurfAddIncCstr
+  , lowerSurfAddLeanPath
   , lowerSurfRegParentDir
   , lowerSurfImportMod
   , lowerCheckLeanStreamArgs

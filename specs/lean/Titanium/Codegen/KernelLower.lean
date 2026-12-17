@@ -28,53 +28,53 @@ def K_BOOL_REC_CID : Nat := 17
 def K_BOOL_FALSE_CID : Nat := 18
 def K_BOOL_TRUE_CID : Nat := 19
 
-def U_CAP : Nat := 262144
+def U_CAP : Nat := 524288
 def OFF_U_TAG : Nat := 256
-def OFF_U_A : Nat := 262400
-def OFF_U_B : Nat := 524544
-def OFF_U_DEF : Nat := 786688
+def OFF_U_A : Nat := 524544
+def OFF_U_B : Nat := 1048832
+def OFF_U_DEF : Nat := 1573120
 
-def E_CAP : Nat := 2097152
-def OFF_E_TAG : Nat := 1048832
-def OFF_E_A : Nat := 3145984
-def OFF_E_B : Nat := 5243136
-def OFF_E_C : Nat := 7340288
-def OFF_E_DEF : Nat := 9437440
-def OFF_E_TY_CACHE : Nat := 11534592
+def E_CAP : Nat := 8388608
+def OFF_E_TAG : Nat := 2097408
+def OFF_E_A : Nat := 10486016
+def OFF_E_B : Nat := 18874624
+def OFF_E_C : Nat := 27263232
+def OFF_E_DEF : Nat := 35651840
+def OFF_E_TY_CACHE : Nat := 44040448
 
-def C_CAP : Nat := 262144
-def OFF_C_DEF : Nat := 13631744
-def OFF_C_TY : Nat := 13893888
-def OFF_C_VAL : Nat := 14156032
-def OFF_C_UPARAMS : Nat := 14418176
-def OFF_C_NPARAMS : Nat := 14680320
-def OFF_C_IND_NP : Nat := 14942464
-def OFF_C_CTORS : Nat := 15204608
-def OFF_C_STRUCT : Nat := 15466752
-def OFF_C_SFIELDS : Nat := 15728896
-def OFF_C_ISPROP : Nat := 15991040
-def OFF_C_NUMCTORS : Nat := 16253184
-def OFF_C_REC_NP : Nat := 16515328
-def OFF_C_REC_NMOT : Nat := 16777472
-def OFF_C_REC_NMIN : Nat := 17039616
-def OFF_C_REC_NIDX : Nat := 17301760
-def OFF_C_REC_RULES : Nat := 17563904
+def C_CAP : Nat := 524288
+def OFF_C_DEF : Nat := 52429056
+def OFF_C_TY : Nat := 52953344
+def OFF_C_VAL : Nat := 53477632
+def OFF_C_UPARAMS : Nat := 54001920
+def OFF_C_NPARAMS : Nat := 54526208
+def OFF_C_IND_NP : Nat := 55050496
+def OFF_C_CTORS : Nat := 55574784
+def OFF_C_STRUCT : Nat := 56099072
+def OFF_C_SFIELDS : Nat := 56623360
+def OFF_C_ISPROP : Nat := 57147648
+def OFF_C_NUMCTORS : Nat := 57671936
+def OFF_C_REC_NP : Nat := 58196224
+def OFF_C_REC_NMOT : Nat := 58720512
+def OFF_C_REC_NMIN : Nat := 59244800
+def OFF_C_REC_NIDX : Nat := 59769088
+def OFF_C_REC_RULES : Nat := 60293376
 
-def P_CAP : Nat := 2097152
-def OFF_P_VAL : Nat := 17826048
-def OFF_P_NEXT : Nat := 19923200
+def P_CAP : Nat := 8388608
+def OFF_P_VAL : Nat := 60817664
+def OFF_P_NEXT : Nat := 69206272
 
 def CTX_CAP : Nat := 1024
-def OFF_CTX_TY : Nat := 22020352
+def OFF_CTX_TY : Nat := 77594880
 
 def WORK_CAP : Nat := 16384
-def OFF_WORK_A : Nat := 22021376
-def OFF_WORK_B : Nat := 22037760
-def OFF_WORK_C : Nat := 22054144
-def OFF_WORK_D : Nat := 22070528
+def OFF_WORK_A : Nat := 77595904
+def OFF_WORK_B : Nat := 77612288
+def OFF_WORK_C : Nat := 77628672
+def OFF_WORK_D : Nat := 77645056
 
-def K_SCRATCH_BASE : Nat := 22100000
-def K_HEAP_WORDS : Nat := 27262976
+def K_SCRATCH_BASE : Nat := 77700000
+def K_HEAP_WORDS : Nat := 92000000
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off

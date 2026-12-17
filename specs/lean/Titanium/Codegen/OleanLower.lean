@@ -889,10 +889,10 @@ def lowerOleanExtractBinfo : MLIRFunc :=
       ]
   }
 
-/-- `@tlean_olean_load_const(%st, %buf, %base, %hdr_sz, %flen, %nm_raw, %ci_raw) -> i64` (`1` ok, `0` err) -/
+/-- `@tlean_olean_load_const(%st, %buf, %base, %hdr_sz, %flen, %nm_raw, %ci_raw, %decode_thm) -> i64` (`1` ok, `0` err) -/
 def lowerOleanLoadConst : MLIRFunc :=
   { name := "tlean_olean_load_const"
-  , params := [(R "st", .ptr), (R "buf", .ptr), (R "base", .i64), (R "hdr_sz", .i64), (R "flen", .i64), (R "nm_raw", .i64), (R "ci_raw", .i64)]
+  , params := [(R "st", .ptr), (R "buf", .ptr), (R "base", .i64), (R "hdr_sz", .i64), (R "flen", .i64), (R "nm_raw", .i64), (R "ci_raw", .i64), (R "decode_thm", .i64)]
   , retTy := .i64
   , ops := []
   , retVal := R "res"
@@ -912,8 +912,8 @@ def lowerOleanLoadConst : MLIRFunc :=
           , .constI64 (R "c32") 32
           , .constI64 (R "c40") 40
           , .constI64 (R "c48") 48
+          , .constI64 (R "c55") 55
           , .constI64 (R "c56") 56
-          , .constI64 (R "c43") 43
           , .constI64 (R "nf") 999999
           , .callI64 (R "ci_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "ci_raw"]
           , .cmpi64 (R "ok_ci") .ugt (R "ci_off") (R "c0")
@@ -954,9 +954,9 @@ def lowerOleanLoadConst : MLIRFunc :=
                   , .ifI64 (R "r_sy") (R "sym_ok")
                       [ .ops
                           (stLoadOLArr (R "cur_def") OFF_C_DEF (R "cid") 10 ++
-                           [ .cmpi64 (R "is_pre") .ult (R "cid") (R "c43")
-                           , .cmpi64 (R "is_eq43") .eq (R "cid") (R "c43")
-                           , .ori1 (R "is_pre_le") (R "is_pre") (R "is_eq43")
+                           [ .cmpi64 (R "is_pre") .ult (R "cid") (R "c55")
+                           , .cmpi64 (R "is_eq55") .eq (R "cid") (R "c55")
+                           , .ori1 (R "is_pre_le") (R "is_pre") (R "is_eq55")
                            , .cmpi64 (R "has_def") .ugt (R "cur_def") (R "c0")
                            , .andi1 (R "keep_pre") (R "is_pre_le") (R "has_def")
                            ])
@@ -970,6 +970,7 @@ def lowerOleanLoadConst : MLIRFunc :=
                                stStoreOLArr OFF_C_TY (R "cid") (R "ty") 30 ++
                                stStoreOLArr OFF_C_UPARAMS (R "cid") (R "upool") 40 ++
                                stStoreOLArr OFF_C_NPARAMS (R "cid") (R "nu") 50 ++
+                               stStoreOLArr OFF_S_C_NAME_HASH (R "cid") (R "nm_h") 55 ++
                                [ .cmpi64 (R "is_d1") .eq (R "ctag") (R "c1")
                                , .cmpi64 (R "is_d2") .eq (R "ctag") (R "c2")
                                , .ori1 (R "is_df") (R "is_d1") (R "is_d2")
@@ -979,14 +980,26 @@ def lowerOleanLoadConst : MLIRFunc :=
                                ])
                           , .ifI64 (R "r_df") (R "is_df")
                               [ .ops
-                                  ([ .addi64 (R "vo") (R "in_off") (R "c16")
-                                   , .callI64 (R "vraw") "tlean_olean_u64" [R "buf", R "vo"]
-                                   , .callI64 (R "val") "tlean_olean_decode_expr" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "vraw", R "c0"]
-                                   ] ++
-                                   stStoreOLArr OFF_C_VAL (R "cid") (R "val") 60 ++
-                                   stStoreOLArr OFF_C_DEF (R "cid") (R "c2") 70)
+                                  [ .cmpi64 (R "dth1") .eq (R "decode_thm") (R "c1")
+                                  , .ori1 (R "want_val") (R "is_d1") (R "dth1")
+                                  ]
+                              , .ifI64 (R "r_wv") (R "want_val")
+                                  [ .ops
+                                      ([ .addi64 (R "vo") (R "in_off") (R "c16")
+                                       , .callI64 (R "vraw") "tlean_olean_u64" [R "buf", R "vo"]
+                                       , .callI64 (R "val") "tlean_olean_decode_expr" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "vraw", R "c0"]
+                                       ] ++
+                                       stStoreOLArr OFF_C_VAL (R "cid") (R "val") 60 ++
+                                       stStoreOLArr OFF_C_DEF (R "cid") (R "c2") 70)
+                                  ]
+                                  (R "c1")
+                                  [ .ops
+                                      (stStoreOLArr OFF_C_VAL (R "cid") (R "c0") 65 ++
+                                       stStoreOLArr OFF_C_DEF (R "cid") (R "c1") 75)
+                                  ]
+                                  (R "c1")
                               ]
-                              (R "c1")
+                              (R "r_wv")
                               [ .ifI64 (R "r_ind") (R "is_ind")
                                   [ .ops
                                       ([ .addi64 (R "npo") (R "in_off") (R "c16")
@@ -1251,28 +1264,14 @@ def lowerOleanTryLoadImport : MLIRFunc :=
            , .constI64 (R "imp_cap") S_IMP_CAP
            , .callI64 (R "mh") "tlean_olean_hash_name" [R "buf", R "base", R "hdr_sz", R "flen", R "mod_raw", R "c0"]
            , .cmpi64 (R "mh_nz") .ugt (R "mh") (R "c0")
+           , .callI64 (R "ist_lu") "tlean_surf_imp_lookup" [R "st", R "mh"]
            ] ++
            stLoadOL (R "icnt") S_IMP_CNT 10 ++
            stLoadOL (R "dep") S_IMP_DEPTH 20)
-      , .whileI64 "ifi" [R "c0", R "c0"]
-          [R "i", R "fst"]
-          [ .cmpi64 (R "lt") .ult (R "i") (R "icnt")
-          , .cmpi64 (R "st0") .eq (R "fst") (R "c0")
-          , .andi1 (R "go") (R "lt") (R "st0")
-          ]
-          (R "go")
-          [R "bi", R "bfst"]
-          (stLoadOLArr (R "ih") OFF_S_IMP_HASH (R "bi") 30 ++
-           stLoadOLArr (R "ist") OFF_S_IMP_STATE (R "bi") 40 ++
-           [ .cmpi64 (R "eq") .eq (R "ih") (R "mh")
-           , .selectI64 (R "nfst") (R "eq") (R "ist") (R "bfst")
-           , .addi64 (R "bi1") (R "bi") (R "c1")
-           ])
-          [R "bi1", R "nfst"]
       , .ops
           [ .cmpi64 (R "dok") .ult (R "dep") (R "c32")
           , .cmpi64 (R "cok") .ult (R "icnt") (R "imp_cap")
-          , .cmpi64 (R "ncyc") .eq (.proj "ifi" 1) (R "c0")
+          , .cmpi64 (R "ncyc") .eq (R "ist_lu") (R "c0")
           , .andi1 (R "g1") (R "mh_nz") (R "dok")
           , .andi1 (R "g2") (R "cok") (R "ncyc")
           , .andi1 (R "can_try") (R "g1") (R "g2")
@@ -1281,7 +1280,9 @@ def lowerOleanTryLoadImport : MLIRFunc :=
           [ .ops
               (stStoreOLArr OFF_S_IMP_HASH (R "icnt") (R "mh") 50 ++
                stStoreOLArr OFF_S_IMP_STATE (R "icnt") (R "c1") 60 ++
-               [ .addi64 (R "icnt1") (R "icnt") (R "c1") ] ++
+               [ .callI64 (R "ins_ok") "tlean_surf_imp_insert" [R "st", R "mh", R "icnt"]
+               , .addi64 (R "icnt1") (R "icnt") (R "c1")
+               ] ++
                stStoreOL S_IMP_CNT (R "icnt1") 70 ++
                [ .callExtern (R "mbuf") "calloc" [R "c512", R "c1"] [.i64, .i64] .ptr
                , .callExtern (R "pbuf") "calloc" [R "c1024", R "c1"] [.i64, .i64] .ptr
@@ -1684,7 +1685,9 @@ def lowerOleanLoadBufIntoSurf : MLIRFunc :=
               (R "c1")
           , .ops
               (stLoadOL (R "old_gen") S_OL_GEN 10 ++
-               [ .addi64 (R "new_gen") (R "old_gen") (R "c1") ] ++
+               [ .addi64 (R "new_gen") (R "old_gen") (R "c1")
+               , .subi64 (R "dec_thm") (R "c1") (R "load_imports")
+               ] ++
                stStoreOL S_OL_GEN (R "new_gen") 20)
           , .whileI64 "regw" [R "c0", R "c1"]
               [R "i", R "ok"]
@@ -1699,7 +1702,7 @@ def lowerOleanLoadBufIntoSurf : MLIRFunc :=
               , .addi64 (R "ceo") (R "co_h") (R "i8")
               , .callI64 (R "nm_raw") "tlean_olean_u64" [R "buf", R "neo"]
               , .callI64 (R "ci_raw") "tlean_olean_u64" [R "buf", R "ceo"]
-              , .callI64 (R "lc_ok") "tlean_olean_load_const" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "nm_raw", R "ci_raw"]
+              , .callI64 (R "lc_ok") "tlean_olean_load_const" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "nm_raw", R "ci_raw", R "dec_thm"]
               , .addi64 (R "bi1") (R "bi") (R "c1")
               ]
               [R "bi1", R "lc_ok"]

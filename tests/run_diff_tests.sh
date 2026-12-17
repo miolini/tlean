@@ -829,6 +829,8 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
     run_expect_rc 0 bash -c "./build/tlean --verify-olean-kernel \"$p\" | grep -q '\[tlean\] olean kernel verify: OK'"
   done
   run_expect_rc 0 bash -c 'printf "import Mathlib.Init\n" | ./build/tlean -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
+  run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
+  run_expect_rc 0 bash -c 'printf "import Mathlib.NumberTheory.LSeries.RiemannZeta\n" | ./build/tlean -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
   if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/Dirichlet.olean ]; then
     run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/Dirichlet.olean | grep -q "\[tlean\] olean check: OK"'
   fi
@@ -986,6 +988,7 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/N
   run_expect_rc 0 bash -c './build/tlean_stage2 --verify-olean-kernel data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/RiemannZeta.olean | grep -q "\[tlean\] olean kernel verify: OK"'
   run_expect_rc 0 bash -c './build/tlean_stage2 --verify-olean-kernel data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/NumberTheory/LSeries/DirichletContinuation.olean | grep -q "\[tlean\] olean kernel verify: OK"'
   run_expect_rc 0 bash -c 'printf "import Mathlib.Init\n" | ./build/tlean_stage2 -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
+  run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean_stage2 --stdin <<< "import Mathlib.Init" >/dev/null'
 fi
 echo "[OK] Stage 1 == Stage 2 == Stage 3 bit-for-bit parity (no lean/lake in PATH), anti-quine mutation check, and Stage 2 execution tests passed."
 

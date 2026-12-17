@@ -1239,3 +1239,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Clean-room deterministic MLIR (`SHA-256: 70a4b49cdd846eabcee1a9f11c27014194e587360e76dd47c2af75b16c9d8958`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean, `git ls-files '*.ll' '*.mlir'` empty.
   - `[DIFF-TESTED: Lean 4]`: Clean-room `make verify` (Gates 0-8) exited `0` with `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity, and `make install DESTDIR=... PREFIX=/usr/local` installed `tlean` `4.0.0` passing `--self-test`.
 - **Commit scope**: `Task 100: release TitaniumLEAN v4.0.0 with clean-room verification and Lesson 20`.
+
+## 2026-12-17 - Task 101: Full-Mathlib `.olean` Scaling, `O(1)` Import Hash Table, Opaque-Theorem Fast Path, & `LEAN_PATH`
+
+- **What changed**:
+  - Extended `specs/tla/OleanLoaderSafety.{tla,cfg}` with `verifyMode`, `thmDecoded`, `impHTCount`, `LoadOpaqueThm`, `OpaqueThmSkipped`, and `ImportHTConsistent` (`[MODEL-CHECKED: IronTLA]`: `35208` total states, `1028` distinct states, depth `15`; mutant caught).
+  - Scaled heap and surface arenas across `KernelLower.lean`, `ExportLower.lean`, `SurfaceLower.lean`, and `SurfaceParseLower.lean` to `K_HEAP_WORDS = 92000000` (`512K` universes/consts/symbols, `8M` exprs/pools, `16K` imports, `256K` `.olean` memo, `4K` instances) and updated `tests/export/reject_def_oob.export` to `#DEF 600000 2 1`.
+  - Added `@tlean_surf_imp_{lookup,insert}` (`O(1)` open-addressing import hash table) in `SurfaceLower.lean`, `@tlean_surf_add_lean_path` (`getenv("LEAN_PATH")`) in `Lower.lean`/`SurfaceParseLower.lean`, and opaque-theorem fast path (`%decode_thm`), `c55` prelude protection, and `OFF_S_C_NAME_HASH` population in `OleanLower.lean`.
+  - Wired `LEAN_PATH` and live transitive `import Mathlib.NumberTheory.LSeries.RiemannZeta` into `tests/run_diff_tests.sh` Gates 7b & 8, and updated `docs/TRACEABILITY.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (`315` Kernel `0` axioms, `591` Frontend `0` axioms, `244` Metatheory, `863` Codegen lowering `0` axioms, `77` stdlib-boundary, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.20.6` passed all 9 TLA+ specs (`OleanLoaderSafety`: `35208` total states, `1028` distinct states, depth `15`) and caught all 9 mutants.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 7a7b36a34b9a9d0e542590ffa87e2bca055e653b8726b102935c060d6b9fed86`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: Live transitive `import Mathlib.NumberTheory.LSeries.RiemannZeta` (`1.26s` user / `1.59s` sys, `rc=0`), `import Mathlib.NumberTheory.LSeries.DirichletContinuation` (`2.46s` user / `2.12s` sys, `rc=0`), `LEAN_PATH` `import Mathlib.Init` (`1.561s`, `rc=0`), and full `make verify` (Gates 0-8, `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity) passed.
+- **Commit scope**: `Task 101: scale arenas for full Mathlib, add O(1) import HT, opaque-theorem fast path, and LEAN_PATH`.
