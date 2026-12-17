@@ -6,6 +6,45 @@ There is **zero** hand-written C, C++, Rust, Go, Python, or hand-written/hand-ed
 
 ---
 
+## Quick Start
+
+```bash
+# Build native Stage 1 binary (build/tlean) from Lean 4 + TLA+ specs via LLVM 23
+make build
+
+# Run Lean 4 proof & Audit.lean axiom check only
+make audit
+
+# Run full 8-step SDD verification suite (Gates 0, 0b, 0c, 1-7)
+make verify
+```
+
+### CLI Usage (`build/tlean`)
+
+```bash
+./build/tlean --help                  # Show usage and exit codes
+./build/tlean --version               # Print version (0.1.0)
+./build/tlean --self-test             # Run built-in kernel self-tests
+./build/tlean --check-export <file>   # Check lean4export stream (4,096 ID slots, #QUOT)
+./build/tlean --check-tebc <file>     # Check TEBC ExprArena bytecode
+./build/tlean --check-tkbc <file>     # Check TKBC kernel bytecode
+```
+
+Exit codes: `0` = valid/accepted, `1` = kernel check failed/rejected, `2` = invalid usage or missing file.
+
+---
+
+## Verified Status (`v0.1.0`)
+
+| Assurance Layer | Verified Result |
+| :--- | :--- |
+| `[PROVED: Lean 4]` | `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `276` Kernel (`0` axioms), `12` Frontend (`0` axioms), `157` Metatheory, `120` Codegen lowering (`0` axioms), `56` Codegen stdlib-boundary (allowlist only, `0` unsafe). |
+| `[MODEL-CHECKED: IronTLA]` | `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4,864` distinct, `ParallelTypeChecker`: `33`, `InductiveKernelSafety`: `60`, `ExprArenaSafety`: `22,522`, `ExportCheckerSafety`: `260`) + `5` negative mutants caught. |
+| `[VERIFIED-IR: LLVM 23]` | Deterministic `generated/tlean_kernel.mlir` with `13/13` `Spec-SHA256` provenance headers, verified by `mlir-opt --verify-diagnostics`, `mlir-translate`, `opt -passes=verify`, and `clang -O2 -Werror`. |
+| `[DIFF-TESTED: Lean 4]` | `18/18` `.export` spec-vs-native parity checks, `8` positive + `13` adversarial negative `.export` fixtures, live Official Lean 4 `v4.37.0-rc2` export round-trip oracle (`0` accept, `1` tampered `#DEF` reject), `18/18` `.tebc`, `6/6` `.tkbc`, and `4` positive + `4` negative `.lean` tests. |
+
+---
+
 ## Verification & Trust Model
 
 1. **Explicit, Shrinking TCB (Stage 0 -> Stage 1 -> Stage 2)**
@@ -56,14 +95,20 @@ flowchart LR
 
 ---
 
-## Phased Roadmap
+## Current Scope (`v0.1.0`) vs. Roadmap
+
+### Current Scope (`v0.1.0`)
+- **Stage 1 Native Kernel Checker (`build/tlean`)**: Operational native binary generated purely from Lean 4 + TLA+ specs via typed MLIR and LLVM 23. Supports `--check-export` (up to `4,096` ID slots, `#QUOT`, `#AX`, `#DEF`, `#US`/`#UM`/`#UIM`, `#ES`/`#EC`/`#EA`/`#EL`/`#EP`/`#EZ`/`#EV`), `--check-tebc`, `--check-tkbc`, `--self-test`, `--version`/`-v`, `--help`/`-h`, and strict exit-`2` argument validation.
+- **Not Yet Implemented (Future Roadmap)**: Full `.lean` surface parser, elaborator, tactic engine, `.olean` module loading, and Stage 2 bit-for-bit self-hosting.
+
+### Phased Roadmap
 
 - **Phase 0: Constitution, Trust Model & Toolchain**: Initialize repository, `.gitignore`, `AGENTS.md`, `README.md`, `docs/TRUST_MODEL.md`, and `PROGRESS.md`; verify Official Lean 4, IronTLA, and LLVM/MLIR 23.
 - **Phase 1: Kernel Core Specs**: Formalize Universe Levels, Expressions (De Bruijn), Lifting/Substitution, and Environment structures in Lean 4; model Environment/Memory state machines in TLA+ (IronTLA).
 - **Phase 2: Reduction Engine & Definitional Equality**: Formalize WHNF, $\beta/\delta/\zeta/\iota/\eta$ reduction, and Proof Irrelevance in Lean 4; model concurrency and task scheduling in TLA+.
 - **Phase 3: Type Checker, Inductives & Quotients**: Formalize bidirectional type checking, positivity/eliminator rules, quotient types, and kernel soundness proofs.
 - **Phase 4: Verified MLIR / LLVM IR Codegen & Differential Testing**: Implement the spec-driven MLIR/LLVM IR emitter in `specs/lean/Titanium/Codegen/`, compile via LLVM 23, and run positive + adversarial differential tests against Official Lean 4.
-- **Phase 5: Frontend, Drop-In Compatibility & Self-Hosting Bootstrap**: Specify parser, elaborator, module system, and full drop-in CLI/module compatibility with official Lean 4; achieve Stage 1 native execution and Stage 2 bit-for-bit self-hosting.
+- **Phase 5-7: Public CLI Hardening, Export Checker & Self-Hosting**: Achieve Stage 1 native execution (`tlean --check-export`, live Lean 4 export round-trip oracle, CI/Makefile/Apache-2.0 release), then extend toward full `.lean` frontend elaboration and Stage 2 bit-for-bit self-hosting.
 
 ---
 
@@ -83,4 +128,9 @@ flowchart LR
 - [`docs/TRACEABILITY.md`](docs/TRACEABILITY.md): Specification-to-IR traceability matrix.
 - [`docs/LESSONS_LEARNED.md`](docs/LESSONS_LEARNED.md): Append-only root-cause and mechanized-prevention log.
 - [`AGENTS.md`](AGENTS.md): Non-negotiable SDD Iron Laws, 8-step verification gate + Step 9 retrospective, and strict prohibitions.
+- [`CONTRIBUTING.md`](CONTRIBUTING.md): Contributor rules, PR checklist, and local verification commands.
+- [`SECURITY.md`](SECURITY.md): Security threat model and vulnerability reporting instructions.
+- [`CHANGELOG.md`](CHANGELOG.md): Release history and versioned feature summary.
+- [`LICENSE`](LICENSE): Apache License 2.0.
+- [`Makefile`](Makefile) & [`.github/workflows/ci.yml`](.github/workflows/ci.yml): Portable build/audit/verify targets and CI pipeline.
 - [`PROGRESS.md`](PROGRESS.md): Append-only log of completed tasks, verifications, and commits.

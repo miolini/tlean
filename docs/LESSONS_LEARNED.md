@@ -79,3 +79,10 @@
       - Extended `exinit` in `lowerExportFileChecker` to zero-initialize all 12 stack buffers, enforced `nt_eq2` on `#EC`, `nt_eq1` on `ver_ok`, `tag_pos` on all tags, and `any_allow_hash`-gated tag capture.
       - Added `verifyExportFixture` in `Main.lean` to cross-check `Export.checkExportChars` on all 16 unbounded semantic `tests/export/*.export` files during Gate 4, ensuring continuous Lean-spec vs native `--check-export` parity.
       - Replaced linear register association lists in `evalOpsStatefulWith`/`evalWhileLoopWith` with a 64-bucket `RegTrie` and in-place `memSet`, halving full `lake build` time (`2m49s` -> `1m21s`).
+
+14. **Phase 7 (Public Readiness, CLI Hardening, & Live Export Oracle)**:
+    - *Root Cause*: Prior to public release, `--check-export` was capped at 256 ID slots without `#QUOT` support, CLI flag handling lacked `--help`/`--version`/`--self-test` and strict exit-`2` error handling, export differential tests relied only on static hand-written fixtures rather than live `lean` output, and `Gate 0c` needed an explicit exemption for historical append-only `PROGRESS.md` entries.
+    - *Mechanized Prevention*:
+      - Expanded `lowerExportStepOpsWith` to 4,096 ID slots (`memref<4097xi64>`) with `#QUOT` support, added `lowerMainCLI` (`--help`/`-h`, `--version`/`-v`, `--self-test`, exit `2` on invalid arguments), and proved corresponding bounds/semantics in `ExportSoundness.lean` and `CodegenExportSoundness.lean`.
+      - Added `tests/positive/live_export_oracle.lean` to `tests/run_diff_tests.sh` to compile live Lean 4 `v4.37.0-rc2` declarations, emit `lean4export` output, verify native `tlean --check-export` acceptance (`0`), and verify tampered `#DEF` rejection (`1`).
+      - Added Gate 0c in `tests/run_diff_tests.sh` to reject hardcoded machine-specific home-directory paths in tracked files while preserving append-only `PROGRESS.md` history.

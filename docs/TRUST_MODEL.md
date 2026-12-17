@@ -22,8 +22,8 @@ To prevent silent unsoundness or hidden trust assumptions in `specs/lean/`:
 
 1. **Allowed Axioms in Metatheory Proofs (`specs/lean/Titanium/Metatheory/`, etc.)**:
    - **ONLY** `propext`, `Quot.sound`, and (only where non-constructive mathematics is unavoidable) `Classical.choice`.
-2. **Allowed Axioms in Executable Kernel Specs & Codegen (`specs/lean/Titanium/Kernel/`, `specs/lean/Titanium/Codegen/`)**:
-   - **Constructive only (0 axioms)**: `Titanium.Kernel.*` and all pure MLIR AST / lowering definitions in `Titanium.Codegen.*` **MUST** have zero axioms (**NO** `Classical.choice`, **NO** `noncomputable`).
+2. **Allowed Axioms in Executable Kernel Specs, Frontend & Codegen (`specs/lean/Titanium/Kernel/`, `Titanium/Frontend/`, `Titanium/Codegen/`)**:
+   - **Constructive only (0 axioms)**: `Titanium.Kernel.*`, `Titanium.Frontend.*`, and all pure MLIR AST / lowering definitions in `Titanium.Codegen.*` **MUST** have zero axioms (**NO** `Classical.choice`, **NO** `noncomputable`).
    - **Explicit Codegen Stdlib Boundary**: Only the explicit stdlib `String`/`IO`/evaluator boundary enumerated in `Audit.lean` (`codegenStdlibBoundary`: `sha256*`, `printModule`, `emitKernelMLIR`, `buildKernelModule`, `lookupFunc`, `evalOps*`, `evalFunc*`) may use `[propext, Quot.sound, Classical.choice]`.
 3. **Strictly Forbidden Anywhere in `specs/lean/`**:
    - `sorry`, `admit`, `sorryAx`
@@ -79,7 +79,7 @@ A bug in the frontend **MUST NEVER** allow an ill-typed or unsound proof term to
 
 As a drop-in replacement for Official Lean 4 (`v4.37.0-rc2`), TLEAN must match Official Lean 4's kernel acceptance/rejection semantics and CLI compatibility across **two** mandatory corpora under `tests/`:
 
-1. **Positive Corpus**: Valid Lean 4 kernel exports and programs that must be accepted with identical types and reductions as Official Lean 4.
+1. **Positive Corpus**: Valid Lean 4 kernel exports and programs that must be accepted with identical types and reductions as Official Lean 4, including the live Official Lean 4 `v4.37.0-rc2` export round-trip oracle (`tests/positive/live_export_oracle.lean`) verifying native `tlean --check-export` acceptance (`0`) and tampered `#DEF` rejection (`1`).
 2. **Adversarial Negative Corpus**: Deliberately malformed or unsound inputs that **MUST** be rejected by TitaniumLEAN's kernel, including:
    - Invalid or cyclic universe levels
    - Non-strictly-positive inductive definitions
@@ -103,7 +103,7 @@ All `.mlir` and `.ll` files under `generated/` **MUST** be **100% auto-generated
 
 ## 8. Independent Community Audit Checklist
 
-Any third party can independently audit TitaniumLEAN from a clean checkout:
+Any third party can independently audit TitaniumLEAN from a clean checkout (or run `make audit` and `make verify` as turnkey commands):
 
 0. **Verify Zero Hand-Written / Committed IR**:
    ```bash
@@ -128,4 +128,4 @@ Any third party can independently audit TitaniumLEAN from a clean checkout:
    ${LLVM_BIN:-/opt/homebrew/opt/llvm/bin}/opt -passes=verify generated/<module>.ll -o /dev/null
    ```
 5. **Run Positive & Adversarial Differential Tests**:
-   Execute `tests/` against Official Lean 4 (`v4.37.0-rc2`) and verify 100% agreement on both accepted and rejected cases.
+   Execute `make verify` (or `tests/run_diff_tests.sh`) against Official Lean 4 (`v4.37.0-rc2`) and verify 100% agreement on accepted cases, adversarial negative rejections, and the live Official Lean 4 export round-trip oracle (`tests/positive/live_export_oracle.lean`).

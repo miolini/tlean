@@ -699,3 +699,17 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: a9d02b421f1adaa436e55fd4a6a9418d32727996cab157100738570951256d56`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` (`bash tests/run_diff_tests.sh`) exited `0`; Gate 0, 0b, 0c, and all Gate 7 differential suites passed.
 - **Commit**: `feat(ci,build): add Apache-2.0 LICENSE, Makefile, GitHub Actions CI, and Gate 0c`
+
+### Task 63: Public Release Documentation Overhaul
+- **Date**: 2026-12-17
+- **Changes**:
+  - Updated [`README.md`](README.md) with Quick Start (`make build`/`audit`/`verify` and `./build/tlean` CLI usage), Verified Status (`v0.1.0`) table with exact Assurance Taxonomy tags, honest Current Scope (`v0.1.0`) vs. Roadmap, and links to community/release files.
+  - Updated [`docs/TRUST_MODEL.md`](docs/TRUST_MODEL.md) to codify `Titanium.Frontend.*` 0-axiom enforcement, the live Official Lean 4 `v4.37.0-rc2` export round-trip oracle (`tests/positive/live_export_oracle.lean`), and `make audit` / `make verify` audit commands.
+  - Updated [`docs/TRACEABILITY.md`](docs/TRACEABILITY.md) with CLI UX flags, 4,096-slot `--check-export`, `#QUOT`, `12` Frontend (`0` axioms), `18` parity checks, `8` positive / `13` negative fixtures, `live_export_oracle.lean`, and `ExportCheckerSafety` (`260` distinct / `694` generated / depth `7`).
+  - Added [`CONTRIBUTING.md`](CONTRIBUTING.md), [`SECURITY.md`](SECURITY.md), [`CHANGELOG.md`](CHANGELOG.md), and appended Lesson 14 to [`docs/LESSONS_LEARNED.md`](docs/LESSONS_LEARNED.md).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` (`68` jobs, `0` warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 157 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 0.18.0` passed all 5 specs (`KernelEnvLifecycle`: `4864`/`30017` depth `17`; `ParallelTypeChecker`: `33`/`74` depth `10`; `InductiveKernelSafety`: `60`/`131` depth `10`; `ExprArenaSafety`: `22522`/`41847` depth `10`; `ExportCheckerSafety`: `260`/`694` depth `7`) + 5 mutants caught.
+  - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: a9d02b421f1adaa436e55fd4a6a9418d32727996cab157100738570951256d56`), `13/13` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` (`bash tests/run_diff_tests.sh`) exited `0`; Gate 0, 0b, 0c, and all Gate 7 differential suites passed.
+- **Commit**: `docs: prepare public release documentation (README, TRUST_MODEL, TRACEABILITY, CONTRIBUTING, SECURITY, CHANGELOG, Lesson 14)`
