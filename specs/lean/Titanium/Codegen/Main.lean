@@ -158,9 +158,11 @@ def main (args : List String) : IO UInt32 := do
   verifyLeanFixture "tests/positive/kernel_typecheck.lean" 0
   verifyLeanFixture "tests/positive/inductive_and_prop_irrel.lean" 0
   verifyLeanFixture "tests/positive/level_and_env.lean" 0
+  verifyLeanFixture "tests/positive/surface_parity.lean" 0
   verifyLeanFixture "tests/negative/ill_typed_app.lean" 1
   verifyLeanFixture "tests/negative/bad_prop_large_elim.lean" 1
   verifyLeanFixture "tests/negative/bad_positivity_and_elim.lean" 1
   verifyLeanFixture "tests/negative/bad_universe_and_dup.lean" 1
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 41 .export + 7 .lean parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  verifyLeanFixture "tests/negative/bad_tactic_and_if.lean" 1
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 41 .export + 9 .lean parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0

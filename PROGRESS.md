@@ -1047,3 +1047,17 @@
   - `[MODEL-CHECKED: IronTLA]`: All 7 TLA+ specs (`KernelEnvLifecycle` 4864 distinct, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34) + 7 mutants passed.
   - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`.
 - **Commit scope**: `Task 86: add make stage2 and Gate 8 Stage 1==2==3 bootstrap & anti-quine verification`.
+
+## 2026-12-17 - Task 87: Public Lean 4 Surface Parity (`namespace`/`section`/`open`/`Bool`/`if`/`by` Tactics)
+
+- **What changed**:
+  - Extended `specs/lean/Titanium/Frontend/Surface.lean`, `specs/lean/Titanium/Codegen/SurfaceLower.lean`, `specs/lean/Titanium/Codegen/SurfaceParseLower.lean`, and `specs/lean/Titanium/Codegen/KernelLower.lean` with:
+    - `namespace`, `end`, `section`, `open`, `private`, and `protected` declaration handling;
+    - `Bool` (`true`, `false`, `Bool.rec` with constructive `RecInfo` rules and native `tlean_k_whnf` `Bool.rec` iota-reduction) plus `if <cond> then <t> else <e>`;
+    - `by` tactic mode supporting `rfl`, `exact`, `assumption`, `intro`, and `apply` (including newline-separated multi-step tactic blocks).
+  - Added `tests/positive/surface_parity.lean` and `tests/negative/bad_tactic_and_if.lean`, wired them into `specs/lean/Titanium/Codegen/Main.lean` (9 `.lean` parity checks) and `tests/run_diff_tests.sh` (Gate 7, Gate 7b, and Gate 8 on `build/tlean_stage2`), and proved `surface_accepts_if_and_tactics` and `surface_rejects_bad_rfl_tactic` in `specs/lean/Titanium/Metatheory/SurfaceSoundness.lean`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `lake build` + `Titanium.Audit` passed (315 Kernel 0 axioms, 335 Frontend 0 axioms, 224 Metatheory, 698 Codegen lowering 0 axioms, 77 Codegen stdlib-boundary allowlist only, 0 unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: All 7 TLA+ specs (`KernelEnvLifecycle` 4864 distinct, `ParallelTypeChecker` 33, `InductiveKernelSafety` 60, `ExprArenaSafety` 22522, `ExportCheckerSafety` 668, `NativeKernelSafety` 3888, `SelfHostSafety` 34) + 7 mutants passed.
+  - `[VERIFIED-IR: LLVM 23]` & `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0`, confirming `Stage 1 == Stage 2 == Stage 3` parity and 3-oracle agreement (Official Lean 4 `4.37.0-rc2`, `Frontend.checkLeanSource`, `./build/tlean`, `./build/tlean_stage2`) on `surface_parity.lean` (0) and `bad_tactic_and_if.lean` (1).
+- **Commit scope**: `Task 87: add namespace/open/Bool/if/by-tactic surface parity across Lean spec and native codegen`.

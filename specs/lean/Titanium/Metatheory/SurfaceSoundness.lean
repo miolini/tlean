@@ -55,4 +55,14 @@ theorem surface_rejects_prop_large_elim :
     checkLeanSource
       [116, 104, 101, 111, 114, 101, 109, 32, 98, 97, 100, 32, 40, 104, 32, 58, 32, 84, 114, 117, 101, 32, 92, 47, 32, 70, 97, 108, 115, 101, 41, 32, 58, 32, 78, 97, 116, 32, 58, 61, 32, 79, 114, 46, 101, 108, 105, 109, 32, 104, 32, 40, 102, 117, 110, 32, 95, 32, 61, 62, 32, 49, 41, 32, 40, 102, 117, 110, 32, 95, 32, 61, 62, 32, 48, 41] = false := rfl
 
+/-- `if true then 1 else 2 = 1` proved via `by rfl` is accepted by `checkLeanSource`. -/
+theorem surface_accepts_if_and_tactics :
+    checkLeanSource
+      [116, 104, 101, 111, 114, 101, 109, 32, 116, 32, 58, 32, 40, 105, 102, 32, 116, 114, 117, 101, 32, 116, 104, 101, 110, 32, 49, 32, 101, 108, 115, 101, 32, 50, 41, 32, 61, 32, 49, 32, 58, 61, 32, 98, 121, 32, 114, 102, 108] = true := rfl
+
+/-- `theorem b : 0 = 1 := by rfl` is rejected by `checkLeanSource`. -/
+theorem surface_rejects_bad_rfl_tactic :
+    checkLeanSource
+      [116, 104, 101, 111, 114, 101, 109, 32, 98, 32, 58, 32, 48, 32, 61, 32, 49, 32, 58, 61, 32, 98, 121, 32, 114, 102, 108] = false := rfl
+
 end Titanium.Metatheory

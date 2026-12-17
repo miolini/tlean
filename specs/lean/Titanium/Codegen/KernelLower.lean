@@ -24,6 +24,9 @@ def K_NAT_SUCC_CID : Nat := 13
 def K_NAT_ADD_CID : Nat := 14
 def K_CTX_LEN : Nat := 15
 def K_WORK_SP : Nat := 16
+def K_BOOL_REC_CID : Nat := 17
+def K_BOOL_FALSE_CID : Nat := 18
+def K_BOOL_TRUE_CID : Nat := 19
 
 def U_CAP : Nat := 16384
 def OFF_U_TAG : Nat := 100
@@ -1149,7 +1152,45 @@ def lowerKernelWhnf : MLIRFunc :=
                                           (R "na_no")
                                       ]
                                       (R "r_na2")
-                                      [ .ops [ .callI64 (R "ano") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                      ([ .ops
+                                          (stLoadConst (R "brec_cid") K_BOOL_REC_CID 980 ++
+                                           [ .cmpi64 (R "brec_nz") .ugt (R "brec_cid") (R "c0")
+                                           , .cmpi64 (R "br_tg2") .eq (R "fn3_tg") (R "c2")
+                                           , .cmpi64 (R "br_eq") .eq (R "fn3_a") (R "brec_cid")
+                                           , .andi1 (R "br_1") (R "fn_is_app") (R "fna_app")
+                                           , .andi1 (R "br_2") (R "fn2_app") (R "brec_nz")
+                                           , .andi1 (R "br_3") (R "br_tg2") (R "br_eq")
+                                           , .andi1 (R "br_12") (R "br_1") (R "br_2")
+                                           , .andi1 (R "is_brec") (R "br_12") (R "br_3")
+                                           ])
+                                       , .ifI64 (R "ano") (R "is_brec")
+                                           [ .ops
+                                               ([ .callI64 (R "bcw") "tlean_k_whnf" [R "st", R "b", R "f1"] ] ++
+                                                stLoadArr (R "bc_tg") OFF_E_TAG (R "bcw") 990 ++
+                                                stLoadArr (R "bc_a") OFF_E_A (R "bcw") 1000 ++
+                                                stLoadConst (R "bf_cid") K_BOOL_FALSE_CID 1010 ++
+                                                stLoadConst (R "bt_cid") K_BOOL_TRUE_CID 1020 ++
+                                                [ .cmpi64 (R "bc_is_c") .eq (R "bc_tg") (R "c2")
+                                                , .cmpi64 (R "bc_eq_f") .eq (R "bc_a") (R "bf_cid")
+                                                , .cmpi64 (R "bc_eq_t") .eq (R "bc_a") (R "bt_cid")
+                                                , .andi1 (R "is_bf") (R "bc_is_c") (R "bc_eq_f")
+                                                , .andi1 (R "is_bt") (R "bc_is_c") (R "bc_eq_t")
+                                                ])
+                                           , .ifI64 (R "r_bf") (R "is_bf")
+                                               [ .ops [ .callI64 (R "bf_res") "tlean_k_whnf" [R "st", R "fna_b", R "f1"] ] ]
+                                               (R "bf_res")
+                                               [ .ifI64 (R "r_bt") (R "is_bt")
+                                                   [ .ops [ .callI64 (R "bt_res") "tlean_k_whnf" [R "st", R "fnb", R "f1"] ] ]
+                                                   (R "bt_res")
+                                                   [ .ops [ .callI64 (R "br_no") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                                   (R "br_no")
+                                               ]
+                                               (R "r_bt")
+                                           ]
+                                           (R "r_bf")
+                                           [ .ops [ .callI64 (R "ano_no") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                           (R "ano_no")
+                                       ])
                                       (R "ano")
                                   ]
                                   (R "r_nadd")

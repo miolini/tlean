@@ -95,6 +95,10 @@ def SCID_QUOT : Nat := 24
 def SCID_QUOT_MK : Nat := 25
 def SCID_QUOT_LIFT : Nat := 26
 def SCID_QUOT_IND : Nat := 27
+def SCID_BOOL : Nat := 28
+def SCID_BOOL_FALSE : Nat := 29
+def SCID_BOOL_TRUE : Nat := 30
+def SCID_BOOL_REC : Nat := 31
 
 -- Helper to emit prelude symbol + constant registration ops
 private def regConstOps (cid : Nat) (defKind : Nat) (tyReg : Reg) (valReg : Reg)
@@ -508,7 +512,36 @@ def lowerKInitPrelude : MLIRFunc :=
            regSymCall [99, 111, 110, 103, 114, 65, 114, 103] SCID_CONGR_ARG 2 3020 ++
            regSymCall [81, 117, 111, 116] SCID_QUOT 1 3030 ++
            regSymCall [81, 117, 111, 116, 46, 109, 107] SCID_QUOT_MK 1 3040 ++
-           regSymCall [81, 117, 111, 116, 46, 108, 105, 102, 116] SCID_QUOT_LIFT 2 3050)
+           regSymCall [81, 117, 111, 116, 46, 108, 105, 102, 116] SCID_QUOT_LIFT 2 3050 ++
+           [ .constI64 (R "cBool") SCID_BOOL
+           , .constI64 (R "cBF") SCID_BOOL_FALSE
+           , .constI64 (R "cBT") SCID_BOOL_TRUE
+           , .constI64 (R "cBRec") SCID_BOOL_REC
+           , .callI64 (R "eBool") "tlean_k_alloc_e" [R "st", R "c2", R "cBool", R "c0", R "c0"]
+           , .callI64 (R "eBF") "tlean_k_alloc_e" [R "st", R "c2", R "cBF", R "c0", R "c0"]
+           , .callI64 (R "eBT") "tlean_k_alloc_e" [R "st", R "c2", R "cBT", R "c0", R "c0"]
+           , .callI64 (R "bMot") "tlean_k_alloc_e" [R "st", R "c5", R "eBool", R "esU", R "c0"]
+           , .callI64 (R "mF") "tlean_k_alloc_e" [R "st", R "c3", R "eb0", R "eBF", R "c0"]
+           , .callI64 (R "mT") "tlean_k_alloc_e" [R "st", R "c3", R "eb1", R "eBT", R "c0"]
+           , .callI64 (R "mX") "tlean_k_alloc_e" [R "st", R "c3", R "eb3", R "eb0", R "c0"]
+           , .callI64 (R "bP3") "tlean_k_alloc_e" [R "st", R "c5", R "eBool", R "mX", R "c0"]
+           , .callI64 (R "bP2") "tlean_k_alloc_e" [R "st", R "c5", R "mT", R "bP3", R "c0"]
+           , .callI64 (R "bP1") "tlean_k_alloc_e" [R "st", R "c5", R "mF", R "bP2", R "c0"]
+           , .callI64 (R "tyBRec") "tlean_k_alloc_e" [R "st", R "c5", R "bMot", R "bP1", R "c0"]
+           ] ++
+           stStoreSArr K_BOOL_REC_CID (R "c0") (R "cBRec") 3060 ++
+           stStoreSArr K_BOOL_FALSE_CID (R "c0") (R "cBF") 3070 ++
+           stStoreSArr K_BOOL_TRUE_CID (R "c0") (R "cBT") 3080 ++
+           regConstOps SCID_BOOL 3 (R "eType0") (R "c0") (R "c0") 0 0 2 3100 ++
+           regConstOps SCID_BOOL_FALSE 4 (R "eBool") (R "c0") (R "c0") 0 0 0 3200 ++
+           regConstOps SCID_BOOL_TRUE 4 (R "eBool") (R "c0") (R "c0") 0 0 0 3300 ++
+           regConstOps SCID_BOOL_REC 1 (R "tyBRec") (R "c0") (R "up1") 1 0 0 3400 ++
+           regSymCall [66, 111, 111, 108] SCID_BOOL 0 3500 ++
+           regSymCall [66, 111, 111, 108, 46, 102, 97, 108, 115, 101] SCID_BOOL_FALSE 0 3510 ++
+           regSymCall [102, 97, 108, 115, 101] SCID_BOOL_FALSE 0 3520 ++
+           regSymCall [66, 111, 111, 108, 46, 116, 114, 117, 101] SCID_BOOL_TRUE 0 3530 ++
+           regSymCall [116, 114, 117, 101] SCID_BOOL_TRUE 0 3540 ++
+           regSymCall [66, 111, 111, 108, 46, 114, 101, 99] SCID_BOOL_REC 1 3550)
       ]
   }
 
@@ -532,7 +565,7 @@ def lowerSurfClassify : MLIRFunc :=
   , params := [(R "h", .i64)]
   , retTy := .i64
   , ops := []
-  , retVal := R "k15"
+  , retVal := R "k25"
   , stmts :=
       [ .ops
           ([ .constI64 (R "k0") 1 ] ++
@@ -550,7 +583,17 @@ def lowerSurfClassify : MLIRFunc :=
            kwCheckOp (R "h") [84, 121, 112, 101] 21 (R "k11") (R "k12") 120 ++
            kwCheckOp (R "h") [83, 111, 114, 116] 22 (R "k12") (R "k13") 130 ++
            kwCheckOp (R "h") [109, 97, 120] 23 (R "k13") (R "k14") 140 ++
-           kwCheckOp (R "h") [105, 109, 97, 120] 24 (R "k14") (R "k15") 150)
+           kwCheckOp (R "h") [105, 109, 97, 120] 24 (R "k14") (R "k15") 150 ++
+           kwCheckOp (R "h") [110, 97, 109, 101, 115, 112, 97, 99, 101] 50 (R "k15") (R "k16") 160 ++
+           kwCheckOp (R "h") [101, 110, 100] 51 (R "k16") (R "k17") 170 ++
+           kwCheckOp (R "h") [115, 101, 99, 116, 105, 111, 110] 52 (R "k17") (R "k18") 180 ++
+           kwCheckOp (R "h") [111, 112, 101, 110] 53 (R "k18") (R "k19") 190 ++
+           kwCheckOp (R "h") [112, 114, 105, 118, 97, 116, 101] 54 (R "k19") (R "k20") 200 ++
+           kwCheckOp (R "h") [112, 114, 111, 116, 101, 99, 116, 101, 100] 55 (R "k20") (R "k21") 210 ++
+           kwCheckOp (R "h") [98, 121] 56 (R "k21") (R "k22") 220 ++
+           kwCheckOp (R "h") [105, 102] 57 (R "k22") (R "k23") 230 ++
+           kwCheckOp (R "h") [116, 104, 101, 110] 58 (R "k23") (R "k24") 240 ++
+           kwCheckOp (R "h") [101, 108, 115, 101] 59 (R "k24") (R "k25") 250)
       ]
   }
 
