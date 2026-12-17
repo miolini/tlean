@@ -26,10 +26,10 @@ theorem eval_lowerExprArenaChecker_empty_eof :
   rfl
 
 set_option maxRecDepth 20000 in
-/-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on unknown opcode `[7, 0, 0, 0]` (`1`). -/
+/-- Lowered `lowerExprArenaChecker` matches `ExprArena.runArenaBytes` on unknown opcode `[9, 0, 0, 0]` (`1`). -/
 theorem eval_lowerExprArenaChecker_rejectBadOpcode :
-    evalFuncStateful 2 arenaFnEnv lowerExprArenaChecker [] (toArenaStdin [7, 0, 0, 0]) =
-      Int.ofNat (runArenaBytes [7, 0, 0, 0]) :=
+    evalFuncStateful 2 arenaFnEnv lowerExprArenaChecker [] (toArenaStdin [9, 0, 0, 0]) =
+      Int.ofNat (runArenaBytes [9, 0, 0, 0]) :=
   rfl
 
 theorem evalOpsStateful_andi64_neg_one :
@@ -59,6 +59,7 @@ private def arenaInitRegs (nid csp curSc nextSc nconst : Nat) : List (Reg × Int
   , (Reg.named "c6", 6)
   , (Reg.named "c7", 7)
   , (Reg.named "c8", 8)
+  , (Reg.named "c9", 9)
   , (Reg.named "c16", 16)
   , (Reg.named "c64", 64)
   , (Reg.named "c255", 255)
@@ -251,6 +252,52 @@ theorem eval_lowerExprArenaStep_rejectHigherOrderMismatch :
     let st := evalOpsStateful 2 2 arenaFnEnv lowerExprArenaStepOps
       ⟨arenaInitRegs 6 0 0 1 1, mem0, [1, 3, 3, 5]⟩
     listGetInt (memGet st.mem (Reg.named "n_val")) 6 = 0 :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1000000 in
+/-- Single-step theorem on `lowerExprArenaStepOps`: `checkHasType` (`op = 8`) accepts `(λ (p : Prop) => p) : (Prop -> Prop)`. -/
+theorem eval_lowerExprArenaStep_checkHasType_ok :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "n_tag", [(0, 0), (1, 5), (2, 1), (3, 4), (256, 0)])
+      , (Reg.named "n_a", [(0, 0), (1, 0), (2, 0), (3, 0), (256, 0)])
+      , (Reg.named "n_b", [(0, 0), (1, 0), (2, 0), (3, 2), (256, 0)])
+      , (Reg.named "n_val", [(0, 1), (1, 1), (2, 1), (3, 1), (256, 0)])
+      , (Reg.named "n_sc", [(0, 0), (1, 0), (2, 1), (3, 0), (256, 0)])
+      , (Reg.named "t_tag", [(0, 0), (1, 0), (2, 0), (3, 2), (256, 0)])
+      , (Reg.named "t_a", [(0, 1), (1, 0), (2, 0), (3, 0), (256, 0)])
+      , (Reg.named "t_b", [(0, 0), (1, 0), (2, 0), (3, 0), (256, 0)])
+      , (Reg.named "t_c", [(0, 0), (1, 0), (2, 0), (3, 0), (256, 0)])
+      , (Reg.named "w_tag", [(0, 0), (1, 5), (2, 1), (3, 4), (256, 0)])
+      , (Reg.named "w_a", [(0, 0), (1, 0), (2, 0), (3, 0), (256, 0)])
+      ] ++ arenaInitMem
+    let st := evalOpsStateful 2 2 arenaFnEnv lowerExprArenaStepOps
+      ⟨arenaInitRegs 4 0 0 1 0, mem0, [8, 1, 3, 0]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (0, 0) :=
+  rfl
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1000000 in
+/-- Single-step theorem on `lowerExprArenaStepOps`: `checkHasType` (`op = 8`) rejects `(λ (p : Prop) => Type 0) : (Prop -> Prop)`. -/
+theorem eval_lowerExprArenaStep_checkHasType_reject :
+    let mem0 : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "n_tag", [(0, 0), (1, 0), (2, 5), (3, 0), (4, 4), (256, 0)])
+      , (Reg.named "n_a", [(0, 0), (1, 1), (2, 0), (3, 1), (4, 0), (256, 0)])
+      , (Reg.named "n_b", [(0, 0), (1, 0), (2, 0), (3, 0), (4, 3), (256, 0)])
+      , (Reg.named "n_val", [(0, 1), (1, 1), (2, 1), (3, 1), (4, 1), (256, 0)])
+      , (Reg.named "n_sc", [(0, 0), (1, 0), (2, 0), (3, 1), (4, 0), (256, 0)])
+      , (Reg.named "t_tag", [(0, 0), (1, 0), (2, 0), (3, 0), (4, 2), (256, 0)])
+      , (Reg.named "t_a", [(0, 1), (1, 2), (2, 0), (3, 2), (4, 0), (256, 0)])
+      , (Reg.named "t_b", [(0, 0), (1, 0), (2, 0), (3, 0), (4, 0), (256, 0)])
+      , (Reg.named "t_c", [(0, 0), (1, 0), (2, 0), (3, 0), (4, 1), (256, 0)])
+      , (Reg.named "w_tag", [(0, 0), (1, 0), (2, 5), (3, 0), (4, 4), (256, 0)])
+      , (Reg.named "w_a", [(0, 0), (1, 1), (2, 0), (3, 1), (4, 0), (256, 0)])
+      ] ++ arenaInitMem
+    let st := evalOpsStateful 2 2 arenaFnEnv lowerExprArenaStepOps
+      ⟨arenaInitRegs 5 0 0 1 0, mem0, [8, 2, 4, 0]⟩
+    (regGetInt st.regs (Reg.named "err_next"),
+     regGetInt st.regs (Reg.named "done_next")) = (1, 1) :=
   rfl
 
 end Titanium.Metatheory

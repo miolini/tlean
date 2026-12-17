@@ -583,3 +583,16 @@
 - **Verification**:
   - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 140 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
 - **Commit**: `refactor(metatheory): split CodegenSoundness into Core/Bytecode, Arena, and Export soundness modules`
+
+
+## 2026-12-17 - Task 54: Lower `op = 8: checkHasType` & Harden `lowerExportFileChecker` (`#EV`/`#EL`/`#EZ`, Write-Once, OOB)
+- **Changes**:
+  - Updated `specs/lean/Titanium/Codegen/Lower.lean`:
+    - Lowered `ExprArena` `op = 8` (`checkHasType`) sharing `emitDomMatchesOps` and requiring closed `tyNode` (`tyKind == 0`) and `valNode`.
+    - Fixed `#DEF` OOB stack write (`t0_lt` conjoined into `def_ok`, all table writes clamped to `rt0`/`256`), enforced write-once `u_def`/`e_def` immutability (protecting level `0`), restricted `.` version headers strictly to line 0, failed closed on unexpected ASCII bytes (outside `#NS` strings), and saturated `cur_num` at `256` against 64-bit wraparound.
+    - Extended `lowerExportStepOpsWith` / `lowerExportFileChecker` with `e_tc` buffer and native `#EV 0`, `#EL`, `#EZ`, dependent `#EP`, `LamPi` `#EA`, and `LamPi`-against-`ForallE` `#DEF` checking.
+  - Added `eval_lowerExprArenaStep_checkHasType_{ok,reject}` in `CodegenArenaSoundness.lean` and `eval_lowerExportStep_{rejectDefOOB,rejectOverwriteExpr,rejectDotBypass,acceptLamDef}` in `CodegenExportSoundness.lean`.
+  - Appended Task 54 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 11 Frontend (0 axioms), 146 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- **Commit**: `fix(codegen): lower checkHasType, fix #DEF OOB & mutable overwrite, and add #EV/#EL/#EZ checking`
