@@ -659,3 +659,18 @@
   - `[MODEL-CHECKED: IronTLA]`: `KernelEnvLifecycle` (`4864` distinct, `30017` generated, depth `17`), `ParallelTypeChecker` (`33` distinct, `74` generated, depth `10`), `InductiveKernelSafety` (`60` distinct, `131` generated, depth `10`), `ExprArenaSafety` (`22522` distinct, `41847` generated, depth `10`), `ExportCheckerSafety` (`130` distinct, `315` generated, depth `6`) + 5 mutants caught (`IronTLA 0.18.0`).
   - `[VERIFIED-IR: LLVM 23]` `[DIFF-TESTED: Lean 4]`: `IRONTLA=... bash tests/run_diff_tests.sh` exited 0 in `33s` (`Deterministic MLIR SHA-256: 5792e76265a06dff47be6bd1293ee1f278e98425926c50c3c21955f43fbdff7d`, `13/13` `Spec-SHA256` headers verified, `16/16` Lean-spec `Export.checkExportChars` parity checks passed, `18/18` `.tebc`, `3` `Frontend.Export -> TEBC`, `6/6` `.tkbc`, `6` valid + `12` negative `.export` fixtures + missing=`2`, Official Lean `4.37.0-rc2` 3 positive / 4 negative tests).
 - **Commit**: `feat(tests): add #NI/#B* export fixtures, Lean-spec parity check, and Phase 6d docs`
+
+
+## 2026-12-17 - Task 60: Public CLI UX, 4,096-Slot `--check-export` Scaling, & `#QUOT` Support
+- **Changes**:
+  - Updated `specs/lean/Titanium/Frontend/Export.lean` (0 axioms): added `quotInit` tracking and `#QUOT` parsing/duplicate rejection.
+  - Updated `specs/lean/Titanium/Codegen/Lower.lean`:
+    - Scaled `lowerExportStepOpsWith` and `lowerExportFileChecker` from 256 to 4,096 slots (`memref<4097xi64>`, saturation/bounds `< 4096`, `exinit` loop `0..4095`, sink `4096`).
+    - Added `#QUOT` (`c579060`, `quot_init`, `do_quot`, `quot_init_next`) to `lowerExportStepOpsWith` / `lowerExportFileChecker`.
+    - Added public CLI UX to `lowerMainCLI` and `buildKernelModule`: `--help`/`-h`, `--version`/`-v`, `--self-test`, legacy `"imax0"`/`"imax32"` differential sentinels, and strict usage errors (`exit 2`).
+  - Updated `ExportSoundness.lean`, `CodegenExportSoundness.lean` (`eval_lowerExportStep_{acceptQuot,rejectDupQuot}`, `t0 = 5000` in `rejectDefOOB`), and `specs/tla/ExportCheckerSafety.tla` (`quotInit`, `InitQuot`).
+  - Appended Task 60 entry to `PROGRESS.md`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `cd specs/lean && lake build` succeeded in `1m24s` (68 jobs, zero warnings); `Audit.lean` verified `276 Kernel (0 axioms), 12 Frontend (0 axioms), 157 Metatheory, 120 Codegen lowering (0 axioms), 56 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+  - `[MODEL-CHECKED: IronTLA]` (`IronTLA 0.18.0`, `ExportCheckerSafety.cfg`): `694` generated, `260` distinct states (> 1), depth `7`, 0 errors (`81.152 ms` GPU); `ExportCheckerSafety_Mutant.cfg` caught (`100` generated, `18` distinct).
+- **Commit**: `feat(cli,codegen): add --help/-v/--self-test UX, 4096-slot export checker, and #QUOT`

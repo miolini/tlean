@@ -86,4 +86,12 @@ theorem parseExportChars_rejectInvalidBinderInfo :
     (parseExportChars "0.1.0\n1 #ES 0\n2 #EP foo 1 1 1\n".toList).isOk = false :=
   rfl
 
+theorem parseExportChars_validQuot :
+    (parseExportChars "0.1.0\n#QUOT\n1 #ES 0\n#AX 1 1\n".toList).isOk = true :=
+  rfl
+
+theorem parseExportChars_rejectDupQuot :
+    (parseExportChars "0.1.0\n#QUOT\n#QUOT\n".toList).isOk = false :=
+  rfl
+
 end Titanium.Metatheory

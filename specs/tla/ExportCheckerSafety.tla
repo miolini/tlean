@@ -7,9 +7,10 @@ VARIABLES
   uDef, uVal,
   eDef, eKind, eTyKind, eTyVal,
   cDef, cTy, cOrigKind,
+  quotInit,
   hasErr
 
-vars == <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, cDef, cTy, cOrigKind, hasErr>>
+vars == <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
 
 UIds == 0 .. MaxU
 EIds == 1 .. MaxE
@@ -26,6 +27,7 @@ Init ==
   /\ cDef = [c \in CIds |-> FALSE]
   /\ cTy = [c \in CIds |-> 0]
   /\ cOrigKind = [c \in CIds |-> "none"]
+  /\ quotInit = FALSE
   /\ hasErr = FALSE
 
 DefineUnivSucc(id, u) ==
@@ -34,7 +36,7 @@ DefineUnivSucc(id, u) ==
   /\ u \in UIds /\ uDef[u] /\ uVal[u] < MaxLvl
   /\ uDef' = [uDef EXCEPT ![id] = TRUE]
   /\ uVal' = [uVal EXCEPT ![id] = uVal[u] + 1]
-  /\ UNCHANGED <<eDef, eKind, eTyKind, eTyVal, cDef, cTy, cOrigKind, hasErr>>
+  /\ UNCHANGED <<eDef, eKind, eTyKind, eTyVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
 
 DefineExprSort(id, u) ==
   /\ ~hasErr
@@ -44,7 +46,7 @@ DefineExprSort(id, u) ==
   /\ eKind' = [eKind EXCEPT ![id] = "sort"]
   /\ eTyKind' = [eTyKind EXCEPT ![id] = "sort"]
   /\ eTyVal' = [eTyVal EXCEPT ![id] = uVal[u] + 1]
-  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, hasErr>>
+  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
 
 DefineExprBVar(id) ==
   /\ ~hasErr
@@ -53,7 +55,7 @@ DefineExprBVar(id) ==
   /\ eKind' = [eKind EXCEPT ![id] = "bvar0"]
   /\ eTyKind' = [eTyKind EXCEPT ![id] = "open"]
   /\ eTyVal' = [eTyVal EXCEPT ![id] = 0]
-  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, hasErr>>
+  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
 
 DefineExprLam(id, dom, body) ==
   /\ ~hasErr
@@ -64,7 +66,7 @@ DefineExprLam(id, dom, body) ==
   /\ eKind' = [eKind EXCEPT ![id] = "lam"]
   /\ eTyKind' = [eTyKind EXCEPT ![id] = "lampi"]
   /\ eTyVal' = [eTyVal EXCEPT ![id] = dom]
-  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, hasErr>>
+  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
 
 DefineExprConst(id, cid) ==
   /\ ~hasErr
@@ -74,7 +76,7 @@ DefineExprConst(id, cid) ==
   /\ eKind' = [eKind EXCEPT ![id] = "const"]
   /\ eTyKind' = [eTyKind EXCEPT ![id] = "ref"]
   /\ eTyVal' = [eTyVal EXCEPT ![id] = cTy[cid]]
-  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, hasErr>>
+  /\ UNCHANGED <<uDef, uVal, cDef, cTy, cOrigKind, quotInit, hasErr>>
 
 CommitAx(cid, ty) ==
   /\ ~hasErr
@@ -83,7 +85,7 @@ CommitAx(cid, ty) ==
   /\ cDef' = [cDef EXCEPT ![cid] = TRUE]
   /\ cTy' = [cTy EXCEPT ![cid] = ty]
   /\ cOrigKind' = [cOrigKind EXCEPT ![cid] = eKind[ty]]
-  /\ UNCHANGED <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, hasErr>>
+  /\ UNCHANGED <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, quotInit, hasErr>>
 
 CommitDef(cid, ty, val) ==
   /\ ~hasErr
@@ -93,12 +95,18 @@ CommitDef(cid, ty, val) ==
   /\ cDef' = [cDef EXCEPT ![cid] = TRUE]
   /\ cTy' = [cTy EXCEPT ![cid] = ty]
   /\ cOrigKind' = [cOrigKind EXCEPT ![cid] = eKind[ty]]
-  /\ UNCHANGED <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, hasErr>>
+  /\ UNCHANGED <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, quotInit, hasErr>>
+
+InitQuot ==
+  /\ ~hasErr
+  /\ ~quotInit
+  /\ quotInit' = TRUE
+  /\ UNCHANGED <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, cDef, cTy, cOrigKind, hasErr>>
 
 FailError ==
   /\ ~hasErr
   /\ hasErr' = TRUE
-  /\ UNCHANGED <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, cDef, cTy, cOrigKind>>
+  /\ UNCHANGED <<uDef, uVal, eDef, eKind, eTyKind, eTyVal, cDef, cTy, cOrigKind, quotInit>>
 
 Stutter ==
   UNCHANGED vars
@@ -111,6 +119,7 @@ Next ==
   \/ \E id \in EIds, cid \in CIds : DefineExprConst(id, cid)
   \/ \E cid \in CIds, ty \in EIds : CommitAx(cid, ty)
   \/ \E cid \in CIds, ty \in EIds, val \in EIds : CommitDef(cid, ty, val)
+  \/ InitQuot
   \/ FailError
   \/ Stutter
 
@@ -122,6 +131,7 @@ TypeOK ==
   /\ eTyKind \in [EIds -> {"none", "sort", "open", "lampi", "ref"}]
   /\ cDef \in [CIds -> BOOLEAN]
   /\ cOrigKind \in [CIds -> {"none", "sort", "bvar0", "lam", "const"}]
+  /\ quotInit \in BOOLEAN
   /\ hasErr \in BOOLEAN
 
 LevelZeroDefined ==

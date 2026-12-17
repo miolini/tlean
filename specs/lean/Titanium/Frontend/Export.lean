@@ -10,6 +10,7 @@ structure ExportState where
   levels : List (Nat × Level) := [(0, .zero)]
   exprs : List (Nat × Expr) := []
   decls : List Decl := []
+  quotInit : Bool := false
   deriving Repr
 
 private def charsEq (xs ys : List Char) : Bool :=
@@ -197,6 +198,14 @@ private def parseTokens (isFirstLine : Bool) (st : ExportState) (toks : List (Li
           | [] => .error "export: malformed #DEF line"
         | [] => .error "export: malformed #DEF line"
       | [] => .error "export: malformed #DEF line"
+    else if tokEq t0 ['#', 'Q', 'U', 'O', 'T'] then
+      match r1 with
+      | [] =>
+        if st.quotInit then
+          .error "export: duplicate #QUOT"
+        else
+          .ok { st with quotInit := true }
+      | _ :: _ => .error "export: malformed #QUOT line"
     else
       match parseCharsNat t0 with
       | none =>
