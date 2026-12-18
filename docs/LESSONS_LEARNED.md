@@ -143,3 +143,19 @@
   - Added `tlean_surf_zonk` + `OFF_E_TAG == 2` / `OFF_E_A` mvar range checks in `lowerSurfParseAtom`, `lowerSurfParseAdd`, and `lowerSurfParseEq`, gated by `implicits_and_typeclasses.lean`, `mathlib_polymorphic_riemann.lean`, and `bad_polymorphic_ops.lean` in Gates 7b & 8 (`tests/run_diff_tests.sh`).
   - Defaulted omitted `Coe` universe levels to `Level.succ .zero` (`Type 0`) in both `Surface.lean` and `SurfaceParseLower.lean`.
   - Scaled `SH_SBUF_BYTES` (128 MB) and `EBUF_WORDS` (`67108864`, doubling `E_AST_CAP`/`E_VAL_CAP`/`E_ENV_CAP`) in `SelfHostParseLower.lean`/`SelfHostEvalLower.lean`, enforced by Gate 8 (`Stage 1 == Stage 2 == Stage 3`).
+
+## Lesson 22 (2026-12-18) - Mathlib Elaboration, Structure Fields, DAG Sharing, and Deferred Synthesis (Tasks 106-107b)
+
+- **Root causes caught on live Mathlib (`data/riemann_proof/src/Statements.lean`)**:
+  1. Synthetic metavariable CIDs collided with expanded `C_CAP = 524288` (`S_MVAR_BASE` fixed to `900000`).
+  2. Transitive `.olean` import depth cap truncated deep Mathlib DAGs (`S_IMP_MAX_DEPTH = 256`), and `U`/`E`/`P` arenas needed scaling (`4M`/`32M`/`32M`) with `1M`-slot DAG memoization.
+  3. `OFF_S_SUBGOAL_MV` and `OFF_S_SUBGOAL_TY` overlapped, and `S_MVAR_CAP = 64` overflowed on multi-operator statements (`S_MVAR_CAP = 1024`).
+  4. Builtin `OFF_C_SFIELDS` stored raw integer `1` instead of pool lists, and `.olean`-imported structures/classes set `OFF_C_STRUCT = 1` without populating `OFF_C_SFIELDS`/`OFF_C_ISPROP` from `ConstructorVal`/`InductiveVal`.
+  5. Local `structure`/`class` declarations did not register `OFF_S_SYM_BINFO`/`OFF_S_SYM_NARGS` for the type constructor itself (breaking implicit instance arguments on local classes such as `MyNeZero`).
+  6. `tlean_k_e_{lift,inst,subst_u}` unconditionally copied unchanged subtrees, causing an 18M-node `Expr` blowup on shared Mathlib instance DAGs; `tlean_k_is_def_eq` lacked a structural fast path, `NatLit` vs `Nat.zero`/`Nat.succ` equivalence, and memoization.
+  7. Eager instance resolution inside `forall`/`->` binder lists (`fab_bt_ri`/`pib_bt_ri`) and eager `OfNat`/`One` synthesis on types containing unsolved metavariables locked incompatible Mathlib diamond paths (e.g. `CommMonoidWithZero Complex` vs `Complex.instField`) before the body could unify them.
+  8. `tlean_surf_sort_level` called `tlean_k_infer_type` (which rejects metavariables) instead of `tlean_surf_infer_m`, falsely setting `S_ERR = 1` on `DirichletCharacter Complex ?m N`.
+- **Mechanized prevention**:
+  - `[PROVED: Lean 4]` heap-disjointness and range proofs in `specs/lean/Titanium/Metatheory/CodegenSoundness.lean` (`mvar_cid_disjoint`, `mvar_range_below_sentinel`, `heap_subgoal_disjoint`, `heap_inst_head_before_mvar`, `heap_mvar_*`, `heap_deq_*`).
+  - `[DIFF-TESTED: Lean 4]` positive/negative fixtures `tests/positive/riemann_statements_elab.lean` and `tests/negative/bad_riemann_statements_elab.lean` in `tests/run_diff_tests.sh`.
+  - `[DIFF-TESTED: Lean 4]` live Mathlib check confirming all 4 statements of `data/riemann_proof/src/Statements.lean` (`RiemannZetaZerosOnLine`, `DirichletLNonvanishingRightOfHalf`, `DirichletLZerosOnLine`, `PrimitiveDirichletLZerosOnLine`) pass together (`ALL_4_TOGETHER_RC=0`).

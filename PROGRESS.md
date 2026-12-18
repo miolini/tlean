@@ -1386,3 +1386,15 @@
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib: `DC_VS_FIELD_RC=0`, `S3_IMP_CHI_RC=0`, `STMT3_MIN_RC=0`, `DC_NE1_RC=0`, `STMT2_RC=0`, `ALL_4_TOGETHER_RC=0` (all 4 statements of `data/riemann_proof/src/Statements.lean` passed together in 28s with `Mathlib.NumberTheory.LSeries.RiemannZeta` + `DirichletContinuation`).
   - Remaining: `data/riemann_proof/src/Statements.lean` via umbrella `import Mathlib` still returns `1` (needs umbrella import check), and Task 108/109 (`Formalism/Statement.lean` syntax + `0.1.6` patch release).
 - **Commit scope**: `fix: postpone binder instance resolution and use infer_m in sort_level`.
+
+## 2026-12-18 - Task 109: Patch Release 0.1.6, Lesson 22 Retrospective, and Clean Verification
+
+- **What changed**:
+  - Synchronized patch-only version bump `0.1.5` -> `0.1.6` (Law 8) across `specs/lean/lakefile.toml`, `specs/lean/Titanium/Codegen/Lower.lean`, and `tests/run_diff_tests.sh`.
+  - Appended Lesson 22 to `docs/LESSONS_LEARNED.md` covering Tasks 106-107b root causes and mechanized prevention gates.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `268` Metatheory, `906` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.7` passed all specs + anti-vacuity + mutants.
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`), and staged `DESTDIR` `make install` smoke test printed `0.1.6` (`INSTALL_SMOKE_OK`).
+- **Commit scope**: `release: bump patch version to 0.1.6 and record Lesson 22`.
