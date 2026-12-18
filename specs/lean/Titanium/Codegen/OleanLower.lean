@@ -383,6 +383,7 @@ def lowerOleanDecodeLevel : MLIRFunc :=
           , .constI64 (R "c8") 8
           , .constI64 (R "c16") 16
           , .constI64 (R "c64") 64
+          , .constI64 (R "mmask") S_OL_MEMO_MASK
           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
           , .cmpi64 (R "is_z") .eq (R "raw") (R "c1")
           , .addi64 (R "d1") (R "depth") (R "c1")
@@ -396,51 +397,73 @@ def lowerOleanDecodeLevel : MLIRFunc :=
                   ]
               , .ifI64 (R "r_nz") (R "nz")
                   [ .ops
-                      [ .addi64 (R "t_off") (R "off") (R "c7")
-                      , .gepI8 (R "tp") (R "buf") (R "t_off")
-                      , .loadI8Ptr (R "t8") (R "tp")
-                      , .extui8to64 (R "tag") (R "t8")
-                      , .addi64 (R "f0_o") (R "off") (R "c8")
-                      , .addi64 (R "f1_o") (R "off") (R "c16")
-                      , .callI64 (R "f0") "tlean_olean_u64" [R "buf", R "f0_o"]
-                      , .cmpi64 (R "is_s") .eq (R "tag") (R "c1")
-                      , .cmpi64 (R "is_m") .eq (R "tag") (R "c2")
-                      , .cmpi64 (R "is_im") .eq (R "tag") (R "c3")
-                      , .cmpi64 (R "is_pm") .eq (R "tag") (R "c4")
-                      ]
-                  , .ifI64 (R "r_s") (R "is_s")
+                      ([ .shrui64 (R "w_off") (R "off") (R "c3")
+                       , .andi64 (R "slot") (R "w_off") (R "mmask")
+                       ] ++
+                       stLoadOL (R "cur_gen") S_OL_GEN 10 ++
+                       stLoadOLArr (R "m_gen") OFF_S_OL_MEMO_GEN (R "slot") 20 ++
+                       stLoadOLArr (R "m_k") OFF_S_OL_MEMO_K (R "slot") 30 ++
+                       stLoadOLArr (R "m_v") OFF_S_OL_MEMO_V (R "slot") 40 ++
+                       [ .cmpi64 (R "g_eq") .eq (R "m_gen") (R "cur_gen")
+                       , .cmpi64 (R "k_eq") .eq (R "m_k") (R "off")
+                       , .cmpi64 (R "v_nz") .ugt (R "m_v") (R "c0")
+                       , .andi1 (R "gk") (R "g_eq") (R "k_eq")
+                       , .andi1 (R "memo_hit") (R "gk") (R "v_nz")
+                       ])
+                  , .ifI64 (R "r_mh") (R "memo_hit")
+                      [] (R "m_v")
                       [ .ops
-                          [ .callI64 (R "u0") "tlean_olean_decode_level" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "f0", R "d1"]
-                          , .callI64 (R "us") "tlean_k_alloc_u" [R "st", R "c1", R "u0", R "c0"]
+                          [ .addi64 (R "t_off") (R "off") (R "c7")
+                          , .gepI8 (R "tp") (R "buf") (R "t_off")
+                          , .loadI8Ptr (R "t8") (R "tp")
+                          , .extui8to64 (R "tag") (R "t8")
+                          , .addi64 (R "f0_o") (R "off") (R "c8")
+                          , .addi64 (R "f1_o") (R "off") (R "c16")
+                          , .callI64 (R "f0") "tlean_olean_u64" [R "buf", R "f0_o"]
+                          , .cmpi64 (R "is_s") .eq (R "tag") (R "c1")
+                          , .cmpi64 (R "is_m") .eq (R "tag") (R "c2")
+                          , .cmpi64 (R "is_im") .eq (R "tag") (R "c3")
+                          , .cmpi64 (R "is_pm") .eq (R "tag") (R "c4")
                           ]
-                      ]
-                      (R "us")
-                      [ .ops [ .ori1 (R "is_bin") (R "is_m") (R "is_im") ]
-                      , .ifI64 (R "r_b") (R "is_bin")
+                      , .ifI64 (R "r_s") (R "is_s")
                           [ .ops
-                              [ .callI64 (R "f1") "tlean_olean_u64" [R "buf", R "f1_o"]
-                              , .callI64 (R "ua") "tlean_olean_decode_level" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "f0", R "d1"]
-                              , .callI64 (R "ub") "tlean_olean_decode_level" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "f1", R "d1"]
-                              , .selectI64 (R "utg") (R "is_m") (R "c2") (R "c3")
-                              , .callI64 (R "ubin") "tlean_k_alloc_u" [R "st", R "utg", R "ua", R "ub"]
+                              [ .callI64 (R "u0") "tlean_olean_decode_level" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "f0", R "d1"]
+                              , .callI64 (R "us") "tlean_k_alloc_u" [R "st", R "c1", R "u0", R "c0"]
                               ]
                           ]
-                          (R "ubin")
-                          [ .ifI64 (R "r_pm") (R "is_pm")
+                          (R "us")
+                          [ .ops [ .ori1 (R "is_bin") (R "is_m") (R "is_im") ]
+                          , .ifI64 (R "r_b") (R "is_bin")
                               [ .ops
-                                  [ .callI64 (R "nh") "tlean_olean_hash_name" [R "buf", R "base", R "hdr_sz", R "flen", R "f0", R "c0"]
-                                  , .callI64 (R "upm") "tlean_k_alloc_u" [R "st", R "c4", R "nh", R "c0"]
+                                  [ .callI64 (R "f1") "tlean_olean_u64" [R "buf", R "f1_o"]
+                                  , .callI64 (R "ua") "tlean_olean_decode_level" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "f0", R "d1"]
+                                  , .callI64 (R "ub") "tlean_olean_decode_level" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "f1", R "d1"]
+                                  , .selectI64 (R "utg") (R "is_m") (R "c2") (R "c3")
+                                  , .callI64 (R "ubin") "tlean_k_alloc_u" [R "st", R "utg", R "ua", R "ub"]
                                   ]
                               ]
-                              (R "upm")
-                              []
-                              (R "c0")
+                              (R "ubin")
+                              [ .ifI64 (R "r_pm") (R "is_pm")
+                                  [ .ops
+                                      [ .callI64 (R "nh") "tlean_olean_hash_name" [R "buf", R "base", R "hdr_sz", R "flen", R "f0", R "c0"]
+                                      , .callI64 (R "upm") "tlean_k_alloc_u" [R "st", R "c4", R "nh", R "c0"]
+                                      ]
+                                  ]
+                                  (R "upm")
+                                  []
+                                  (R "c0")
+                              ]
+                              (R "r_pm")
                           ]
-                          (R "r_pm")
+                          (R "r_b")
+                      , .ops
+                          (stStoreOLArr OFF_S_OL_MEMO_GEN (R "slot") (R "cur_gen") 50 ++
+                           stStoreOLArr OFF_S_OL_MEMO_K (R "slot") (R "off") 60 ++
+                           stStoreOLArr OFF_S_OL_MEMO_V (R "slot") (R "r_s") 70)
                       ]
-                      (R "r_b")
+                      (R "r_s")
                   ]
-                  (R "r_s")
+                  (R "r_mh")
                   []
                   (R "c0")
               ]
@@ -463,10 +486,12 @@ def lowerOleanDecodeLevelList : MLIRFunc :=
       [ .ops
           [ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
+          , .constI64 (R "c3") 3
           , .constI64 (R "c7") 7
           , .constI64 (R "c8") 8
           , .constI64 (R "c16") 16
           , .constI64 (R "c64") 64
+          , .constI64 (R "mmask") S_OL_MEMO_MASK
           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
           , .cmpi64 (R "is_nil") .eq (R "raw") (R "c1")
           , .addi64 (R "d1") (R "depth") (R "c1")
@@ -480,28 +505,50 @@ def lowerOleanDecodeLevelList : MLIRFunc :=
                   ]
               , .ifI64 (R "r_nz") (R "nz")
                   [ .ops
-                      [ .addi64 (R "t_off") (R "off") (R "c7")
-                      , .gepI8 (R "tp") (R "buf") (R "t_off")
-                      , .loadI8Ptr (R "t8") (R "tp")
-                      , .extui8to64 (R "tag") (R "t8")
-                      , .cmpi64 (R "is_cons") .eq (R "tag") (R "c1")
-                      ]
-                  , .ifI64 (R "r_c") (R "is_cons")
+                      ([ .shrui64 (R "w_off") (R "off") (R "c3")
+                       , .andi64 (R "slot") (R "w_off") (R "mmask")
+                       ] ++
+                       stLoadOL (R "cur_gen") S_OL_GEN 10 ++
+                       stLoadOLArr (R "m_gen") OFF_S_OL_MEMO_GEN (R "slot") 20 ++
+                       stLoadOLArr (R "m_k") OFF_S_OL_MEMO_K (R "slot") 30 ++
+                       stLoadOLArr (R "m_v") OFF_S_OL_MEMO_V (R "slot") 40 ++
+                       [ .cmpi64 (R "g_eq") .eq (R "m_gen") (R "cur_gen")
+                       , .cmpi64 (R "k_eq") .eq (R "m_k") (R "off")
+                       , .cmpi64 (R "v_nz") .ugt (R "m_v") (R "c0")
+                       , .andi1 (R "gk") (R "g_eq") (R "k_eq")
+                       , .andi1 (R "memo_hit") (R "gk") (R "v_nz")
+                       ])
+                  , .ifI64 (R "r_mh") (R "memo_hit")
+                      [] (R "m_v")
                       [ .ops
-                          [ .addi64 (R "hd_o") (R "off") (R "c8")
-                          , .addi64 (R "tl_o") (R "off") (R "c16")
-                          , .callI64 (R "hd_raw") "tlean_olean_u64" [R "buf", R "hd_o"]
-                          , .callI64 (R "tl_raw") "tlean_olean_u64" [R "buf", R "tl_o"]
-                          , .callI64 (R "u") "tlean_olean_decode_level" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "hd_raw", R "c0"]
-                          , .callI64 (R "tl") "tlean_olean_decode_level_list" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "tl_raw", R "d1"]
-                          , .callI64 (R "pl") "tlean_k_pool_cons" [R "st", R "u", R "tl"]
+                          [ .addi64 (R "t_off") (R "off") (R "c7")
+                          , .gepI8 (R "tp") (R "buf") (R "t_off")
+                          , .loadI8Ptr (R "t8") (R "tp")
+                          , .extui8to64 (R "tag") (R "t8")
+                          , .cmpi64 (R "is_cons") .eq (R "tag") (R "c1")
                           ]
+                      , .ifI64 (R "r_c") (R "is_cons")
+                          [ .ops
+                              [ .addi64 (R "hd_o") (R "off") (R "c8")
+                              , .addi64 (R "tl_o") (R "off") (R "c16")
+                              , .callI64 (R "hd_raw") "tlean_olean_u64" [R "buf", R "hd_o"]
+                              , .callI64 (R "tl_raw") "tlean_olean_u64" [R "buf", R "tl_o"]
+                              , .callI64 (R "u") "tlean_olean_decode_level" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "hd_raw", R "c0"]
+                              , .callI64 (R "tl") "tlean_olean_decode_level_list" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "tl_raw", R "d1"]
+                              , .callI64 (R "pl") "tlean_k_pool_cons" [R "st", R "u", R "tl"]
+                              ]
+                          ]
+                          (R "pl")
+                          []
+                          (R "c0")
+                      , .ops
+                          (stStoreOLArr OFF_S_OL_MEMO_GEN (R "slot") (R "cur_gen") 50 ++
+                           stStoreOLArr OFF_S_OL_MEMO_K (R "slot") (R "off") 60 ++
+                           stStoreOLArr OFF_S_OL_MEMO_V (R "slot") (R "r_c") 70)
                       ]
-                      (R "pl")
-                      []
-                      (R "c0")
+                      (R "r_c")
                   ]
-                  (R "r_c")
+                  (R "r_mh")
                   []
                   (R "c0")
               ]
@@ -1009,10 +1056,13 @@ def lowerOleanLoadConst : MLIRFunc :=
                                        , .shrui64 (R "np_v") (R "np_r") (R "c1")
                                        , .callI64 (R "cts_p") "tlean_olean_decode_name_list" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "cts_r", R "c0"]
                                        , .callI64 (R "ncts") "tlean_olean_list_len" [R "st", R "cts_p"]
+                                       , .cmpi64 (R "is_st1") .eq (R "ncts") (R "c1")
+                                       , .selectI64 (R "st_flag") (R "is_st1") (R "c1") (R "c0")
                                        ] ++
                                        stStoreOLArr OFF_C_IND_NP (R "cid") (R "np_v") 80 ++
                                        stStoreOLArr OFF_C_CTORS (R "cid") (R "cts_p") 90 ++
                                        stStoreOLArr OFF_C_NUMCTORS (R "cid") (R "ncts") 100 ++
+                                       stStoreOLArr OFF_C_STRUCT (R "cid") (R "st_flag") 105 ++
                                        stStoreOLArr OFF_C_DEF (R "cid") (R "c3") 110)
                                   ]
                                   (R "c1")
@@ -1262,6 +1312,7 @@ def lowerOleanTryLoadImport : MLIRFunc :=
            , .constI64 (R "c512") 512
            , .constI64 (R "c1024") 1024
            , .constI64 (R "imp_cap") S_IMP_CAP
+           , .constI64 (R "imp_max_dep") S_IMP_MAX_DEPTH
            , .callI64 (R "mh") "tlean_olean_hash_name" [R "buf", R "base", R "hdr_sz", R "flen", R "mod_raw", R "c0"]
            , .cmpi64 (R "mh_nz") .ugt (R "mh") (R "c0")
            , .callI64 (R "ist_lu") "tlean_surf_imp_lookup" [R "st", R "mh"]
@@ -1269,7 +1320,7 @@ def lowerOleanTryLoadImport : MLIRFunc :=
            stLoadOL (R "icnt") S_IMP_CNT 10 ++
            stLoadOL (R "dep") S_IMP_DEPTH 20)
       , .ops
-          [ .cmpi64 (R "dok") .ult (R "dep") (R "c32")
+          [ .cmpi64 (R "dok") .ult (R "dep") (R "imp_max_dep")
           , .cmpi64 (R "cok") .ult (R "icnt") (R "imp_cap")
           , .cmpi64 (R "ncyc") .eq (R "ist_lu") (R "c0")
           , .andi1 (R "g1") (R "mh_nz") (R "dok")

@@ -30,7 +30,7 @@ private def stStoreSArr (baseOff : Nat) (idx : Reg) (val : Reg) (tid : Nat) : Li
   , .storeI64Ptr val (Reg.tmp (tid + 2))
   ]
 
--- Scratch region layout inside %st (77700000..84500000, within K_HEAP_WORDS = 92000000)
+-- Scratch region layout inside %st (77700000..84500000, within K_HEAP_WORDS = 376000000)
 def S_NTOKS : Nat := 77700000
 def S_POS : Nat := 77700001
 def S_ERR : Nat := 77700002
@@ -46,6 +46,7 @@ def S_INC_CNT : Nat := 77700011
 def S_INC_BLEN : Nat := 77700012
 def S_IMP_CNT : Nat := 77700013
 def S_IMP_DEPTH : Nat := 77700014
+def S_IMP_MAX_DEPTH : Nat := 256
 def S_OL_GEN : Nat := 77700015
 
 def S_TOK_CAP : Nat := 8192
@@ -60,11 +61,11 @@ def S_SYM_HT_CAP : Nat := 1048576
 def S_SYM_HT_MASK : Nat := 1048575
 def OFF_S_SYM_HT : Nat := 79800000
 
-def S_OL_MEMO_CAP : Nat := 262144
-def S_OL_MEMO_MASK : Nat := 262143
-def OFF_S_OL_MEMO_K : Nat := 83400000
-def OFF_S_OL_MEMO_V : Nat := 83700000
-def OFF_S_OL_MEMO_GEN : Nat := 84000000
+def S_OL_MEMO_CAP : Nat := 1048576
+def S_OL_MEMO_MASK : Nat := 1048575
+def OFF_S_OL_MEMO_K : Nat := 372000000
+def OFF_S_OL_MEMO_V : Nat := 373048576
+def OFF_S_OL_MEMO_GEN : Nat := 374097152
 
 def S_UNIV_CAP : Nat := 256
 def OFF_S_UNIV_HASH : Nat := 77719650
@@ -379,7 +380,7 @@ def OFF_S_INST_HEAD : Nat := 84405000
 def OFF_S_INST_BINFO : Nat := 84410000
 def OFF_S_INST_NARGS : Nat := 84415000
 def OFF_S_INST_NUNIV : Nat := 84420000
-def S_MVAR_BASE : Nat := 8000
+def S_MVAR_BASE : Nat := 900000
 def S_MVAR_CAP : Nat := 64
 def S_NMVAR : Nat := 77700029
 def OFF_S_MVAR_VAL : Nat := 77769000

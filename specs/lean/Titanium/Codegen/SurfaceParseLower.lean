@@ -2225,11 +2225,20 @@ def lowerSurfParseAtom : MLIRFunc :=
                   , .ops
                       (stLoadSPArr (R "hdt") OFF_E_TAG (.proj "pjhd" 0) 280 ++
                        stLoadSPArr (R "hdc") OFF_E_A (.proj "pjhd" 0) 285 ++
-                       stLoadSPArr (R "hdst") OFF_C_STRUCT (R "hdc") 290 ++
-                       [ .cmpi64 (R "hd_c") .eq (R "hdt") (R "c2")
-                       , .cmpi64 (R "hd_s") .eq (R "hdst") (R "c1")
-                       , .andi1 (R "pj_ok") (R "hd_c") (R "hd_s")
+                       [ .constI64 (R "ccap_pj") C_CAP
+                       , .cmpi64 (R "hd_c") .eq (R "hdt") (R "c2")
+                       , .cmpi64 (R "hdc_in") .ult (R "hdc") (R "ccap_pj")
+                       , .andi1 (R "hdc_ok") (R "hd_c") (R "hdc_in")
                        ])
+                  , .ifI64 (R "hdst") (R "hdc_ok")
+                      [ .ops (stLoadSPArr (R "hdst_l") OFF_C_STRUCT (R "hdc") 290) ]
+                      (R "hdst_l")
+                      []
+                      (R "c0")
+                  , .ops
+                      [ .cmpi64 (R "hd_s") .eq (R "hdst") (R "c1")
+                      , .andi1 (R "pj_ok") (R "hd_c") (R "hd_s")
+                      ]
                   , .ifI64 (R "np_pjn") (R "pj_ok")
                       [ .ops [ .callI64 (R "e_pj") "tlean_k_alloc_e" [R "st", R "c9", R "hdc", R "pidx", R "bcur_pj"] ] ]
                       (R "e_pj")
@@ -8268,6 +8277,7 @@ def lowerSurfImportMod : MLIRFunc :=
            , .constI64 (R "c1024") 1024
            , .constI64 (R "c65536") 65536
            , .constI64 (R "imp_cap") S_IMP_CAP
+           , .constI64 (R "imp_max_dep") S_IMP_MAX_DEPTH
            , .callI64 (R "ist_lu") "tlean_surf_imp_lookup" [R "st", R "mh"]
            ] ++
            stLoadSP (R "icnt") S_IMP_CNT 10 ++
@@ -8278,7 +8288,7 @@ def lowerSurfImportMod : MLIRFunc :=
           []
           (R "c1")
           [ .ops
-              [ .cmpi64 (R "dok") .ult (R "dep") (R "c32")
+              [ .cmpi64 (R "dok") .ult (R "dep") (R "imp_max_dep")
               , .cmpi64 (R "cok") .ult (R "icnt") (R "imp_cap")
               , .cmpi64 (R "ncyc") .eq (R "ist_lu") (R "c0")
               , .andi1 (R "g1") (R "dok") (R "cok")
@@ -8808,9 +8818,12 @@ def lowerCheckLeanStreamArgs : MLIRFunc :=
               [R "nderr"]
           , .ops
               (stLoadSP (R "se_f") S_ERR 60 ++
+               stLoadSP (R "ke_f") K_ERR 65 ++
                [ .cmpi64 (R "se0") .eq (R "se_f") (R "c0")
                , .cmpi64 (R "de0") .eq ((.proj "dc" 0)) (R "c0")
-               , .andi1 (R "okf") (R "se0") (R "de0")
+               , .cmpi64 (R "ke0") .eq (R "ke_f") (R "c0")
+               , .andi1 (R "okf0") (R "se0") (R "de0")
+               , .andi1 (R "okf") (R "okf0") (R "ke0")
                , .selectI64 (R "rcf") (R "okf") (R "c0") (R "c1")
                ])
           ]

@@ -1,5 +1,6 @@
 import Titanium.Codegen.Lower
 import Titanium.Kernel.Bytecode
+import Titanium.Frontend.Surface
 
 namespace Titanium.Metatheory
 
@@ -544,5 +545,36 @@ theorem evalFuncStateful_call_mutates_heap :
   rfl
 
 end HeapAndNestedCFProofs
+
+section OleanAndMVarSafetyProofs
+
+/-- Metavariable synthetic CIDs (`S_MVAR_BASE`) are strictly disjoint from kernel constant IDs (`0 .. C_CAP - 1`). -/
+theorem mvar_cid_disjoint : C_CAP < S_MVAR_BASE := by decide
+
+/-- Metavariable CID range remains strictly below the parser failure sentinel (`999999`). -/
+theorem mvar_range_below_sentinel : S_MVAR_BASE + S_MVAR_CAP < 999999 := by decide
+
+/-- Lowered `S_MVAR_BASE` matches the formal `Frontend.mvarBase` specification. -/
+theorem mvar_base_matches_spec : S_MVAR_BASE = Titanium.Frontend.mvarBase := rfl
+
+/-- Transitive `.olean` import depth limit accommodates deep Mathlib DAGs (>= 256). -/
+theorem imp_max_depth_deep_dag : 256 <= S_IMP_MAX_DEPTH := by decide
+
+/-- Expanded kernel `U` arena starts strictly after the surface instance table. -/
+theorem heap_inst_before_u : OFF_S_INST_NUNIV + S_INST_CAP < OFF_U_TAG := by decide
+
+/-- Expanded kernel `U` arena does not overlap `E`. -/
+theorem heap_u_before_e : OFF_U_DEF + U_CAP <= OFF_E_TAG := by decide
+
+/-- Expanded kernel `E` arena does not overlap `P`. -/
+theorem heap_e_before_p : OFF_E_TY_CACHE + E_CAP <= OFF_P_VAL := by decide
+
+/-- Expanded kernel `P` arena does not overlap `.olean` DAG memoization. -/
+theorem heap_p_before_ol_memo : OFF_P_NEXT + P_CAP <= OFF_S_OL_MEMO_K := by decide
+
+/-- `.olean` DAG memoization fits within `K_HEAP_WORDS`. -/
+theorem heap_ol_memo_within_cap : OFF_S_OL_MEMO_GEN + S_OL_MEMO_CAP <= K_HEAP_WORDS := by decide
+
+end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
