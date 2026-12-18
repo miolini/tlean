@@ -30,7 +30,7 @@ private def stStoreSArr (baseOff : Nat) (idx : Reg) (val : Reg) (tid : Nat) : Li
   , .storeI64Ptr val (Reg.tmp (tid + 2))
   ]
 
--- Scratch region layout inside %st (77700000..84500000, within K_HEAP_WORDS = 376000000)
+-- Scratch region layout inside %st (77700000..84500000, within K_HEAP_WORDS = 377000000)
 def S_NTOKS : Nat := 77700000
 def S_POS : Nat := 77700001
 def S_ERR : Nat := 77700002
@@ -373,27 +373,31 @@ def lowerSurfLookupUniv : MLIRFunc :=
 def OFF_S_SYM_BINFO : Nat := 81000000
 def OFF_S_SYM_NARGS : Nat := 81600000
 def OFF_S_CLASS_CTOR : Nat := 82800000
-def S_INST_CAP : Nat := 4096
+def S_INST_CAP : Nat := 65536
 def S_NINST : Nat := 77700028
-def OFF_S_INST_CID : Nat := 84400000
-def OFF_S_INST_HEAD : Nat := 84405000
-def OFF_S_INST_BINFO : Nat := 84410000
-def OFF_S_INST_NARGS : Nat := 84415000
-def OFF_S_INST_NUNIV : Nat := 84420000
+def OFF_S_INST_CID : Nat := 375200000
+def OFF_S_INST_HEAD : Nat := 375265536
+def OFF_S_INST_BINFO : Nat := 375331072
+def OFF_S_INST_NARGS : Nat := 375396608
+def OFF_S_INST_NUNIV : Nat := 375462144
+def OFF_S_INST_NEXT : Nat := 375527680
+def OFF_S_INST_HAS_SG : Nat := 375593216
+def OFF_S_INST_HEAD_FIRST : Nat := 375700000
 def S_MVAR_BASE : Nat := 900000
-def S_MVAR_CAP : Nat := 64
+def S_MVAR_CAP : Nat := 1024
 def S_NMVAR : Nat := 77700029
-def OFF_S_MVAR_VAL : Nat := 77769000
-def OFF_S_MVAR_TY : Nat := 77769100
-def OFF_S_MVAR_INST : Nat := 77769200
-def OFF_S_MVAR_SAVE : Nat := 77769300
+def S_INST_STEPS : Nat := 77700030
+def OFF_S_MVAR_VAL : Nat := 376300000
+def OFF_S_MVAR_TY : Nat := 376302000
+def OFF_S_MVAR_INST : Nat := 376304000
+def OFF_S_MVAR_SAVE : Nat := 376306000
 def OFF_S_BIND_BI : Nat := 77770000
 def OFF_S_FIELD_HASH : Nat := 77770100
 def OFF_S_FIELD_TY : Nat := 77770200
 def OFF_S_FIELD_SOFF : Nat := 77770300
 def OFF_S_FIELD_SLEN : Nat := 77770400
 def OFF_S_SUBGOAL_MV : Nat := 77770500
-def OFF_S_SUBGOAL_TY : Nat := 77770600
+def OFF_S_SUBGOAL_TY : Nat := 77770700
 
 /-- `@tlean_k_init_prelude(%st) -> i64` -/
 def lowerKInitPrelude : MLIRFunc :=
@@ -1184,6 +1188,11 @@ def lowerKInitPrelude : MLIRFunc :=
            , .constI64 (R "cCo_m") SCID_COE_MK, .constI64 (R "cCo_p") SCID_COE_COE
            , .constI64 (R "cBi9") 9, .constI64 (R "cBi33") 33, .constI64 (R "cBi37") 37
            , .constI64 (R "cNa3") 3
+           , .callI64 (R "fp_on") "tlean_k_pool_cons" [R "st", R "eb1", R "c0"]
+           , .callI64 (R "fp_bm") "tlean_k_pool_cons" [R "st", R "bm_f", R "c0"]
+           , .callI64 (R "fp_nm") "tlean_k_pool_cons" [R "st", R "nm_f", R "c0"]
+           , .callI64 (R "fp_cm") "tlean_k_pool_cons" [R "st", R "cm_f", R "c0"]
+           , .callI64 (R "fp_co") "tlean_k_pool_cons" [R "st", R "co_fn", R "c0"]
            ] ++
            stStoreSArr OFF_S_CLASS_CTOR (R "cOfNat") (R "cON_m") 9150 ++
            stStoreSArr OFF_S_CLASS_CTOR (R "cAdd") (R "cAd_m") 9160 ++
@@ -1195,23 +1204,23 @@ def lowerKInitPrelude : MLIRFunc :=
            stStoreSArr OFF_S_CLASS_CTOR (R "cLE") (R "cLE_m") 9220 ++
            stStoreSArr OFF_S_CLASS_CTOR (R "cCoe") (R "cCo_m") 9230 ++
            stStoreSArr OFF_C_STRUCT (R "cOfNat") (R "c1") 9240 ++
-           stStoreSArr OFF_C_SFIELDS (R "cOfNat") (R "c1") 9250 ++
+           stStoreSArr OFF_C_SFIELDS (R "cOfNat") (R "fp_on") 9250 ++
            stStoreSArr OFF_C_STRUCT (R "cAdd") (R "c1") 9260 ++
-           stStoreSArr OFF_C_SFIELDS (R "cAdd") (R "c1") 9270 ++
+           stStoreSArr OFF_C_SFIELDS (R "cAdd") (R "fp_bm") 9270 ++
            stStoreSArr OFF_C_STRUCT (R "cSub") (R "c1") 9280 ++
-           stStoreSArr OFF_C_SFIELDS (R "cSub") (R "c1") 9290 ++
+           stStoreSArr OFF_C_SFIELDS (R "cSub") (R "fp_bm") 9290 ++
            stStoreSArr OFF_C_STRUCT (R "cMul") (R "c1") 9300 ++
-           stStoreSArr OFF_C_SFIELDS (R "cMul") (R "c1") 9310 ++
+           stStoreSArr OFF_C_SFIELDS (R "cMul") (R "fp_bm") 9310 ++
            stStoreSArr OFF_C_STRUCT (R "cDiv") (R "c1") 9320 ++
-           stStoreSArr OFF_C_SFIELDS (R "cDiv") (R "c1") 9330 ++
+           stStoreSArr OFF_C_SFIELDS (R "cDiv") (R "fp_bm") 9330 ++
            stStoreSArr OFF_C_STRUCT (R "cNeg") (R "c1") 9340 ++
-           stStoreSArr OFF_C_SFIELDS (R "cNeg") (R "c1") 9350 ++
+           stStoreSArr OFF_C_SFIELDS (R "cNeg") (R "fp_nm") 9350 ++
            stStoreSArr OFF_C_STRUCT (R "cLT") (R "c1") 9360 ++
-           stStoreSArr OFF_C_SFIELDS (R "cLT") (R "c1") 9370 ++
+           stStoreSArr OFF_C_SFIELDS (R "cLT") (R "fp_cm") 9370 ++
            stStoreSArr OFF_C_STRUCT (R "cLE") (R "c1") 9380 ++
-           stStoreSArr OFF_C_SFIELDS (R "cLE") (R "c1") 9390 ++
+           stStoreSArr OFF_C_SFIELDS (R "cLE") (R "fp_cm") 9390 ++
            stStoreSArr OFF_C_STRUCT (R "cCoe") (R "c1") 9400 ++
-           stStoreSArr OFF_C_SFIELDS (R "cCoe") (R "c1") 9410 ++
+           stStoreSArr OFF_C_SFIELDS (R "cCoe") (R "fp_co") 9410 ++
            stStoreSArr OFF_S_SYM_BINFO (R "cON_p") (R "cBi33") 9420 ++
            stStoreSArr OFF_S_SYM_NARGS (R "cON_p") (R "cNa3") 9430 ++
            stStoreSArr OFF_S_SYM_BINFO (R "cAd_p") (R "cBi9") 9440 ++
@@ -2476,8 +2485,71 @@ def lowerSurfImpInsert : MLIRFunc :=
       ]
   }
 
+/-- `@tlean_surf_reg_inst(%st, %icid, %hcid, %ibinfo, %inargs, %inuniv) -> i64` (`1` ok, `0` full/OOB) -/
+def lowerSurfRegInst : MLIRFunc :=
+  { name := "tlean_surf_reg_inst"
+  , params := [(R "st", .ptr), (R "icid", .i64), (R "hcid", .i64), (R "ibinfo", .i64), (R "inargs", .i64), (R "inuniv", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "res"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "c2") 2
+           , .constI64 (R "c3") 3
+           , .constI64 (R "c32") 32
+           , .constI64 (R "icap") S_INST_CAP
+           , .constI64 (R "ccap") C_CAP
+           ] ++
+           stLoadSurf (R "ni") S_NINST 10 ++
+           [ .cmpi64 (R "ilt") .ult (R "ni") (R "icap")
+           , .cmpi64 (R "hclt") .ult (R "hcid") (R "ccap")
+           , .andi1 (R "ok") (R "ilt") (R "hclt")
+           ])
+      , .ifI64 (R "res") (R "ok")
+          [ .ops
+              [ .cmpi64 (R "na_lt32") .ult (R "inargs") (R "c32")
+              , .selectI64 (R "lim") (R "na_lt32") (R "inargs") (R "c32")
+              ]
+          , .whileI64 "sgw" [R "c0", R "c0"]
+              [R "si", R "has_sg"]
+              [ .cmpi64 (R "slt") .ult (R "si") (R "lim")
+              , .cmpi64 (R "hsg0") .eq (R "has_sg") (R "c0")
+              , .andi1 (R "sgo") (R "slt") (R "hsg0")
+              ]
+              (R "sgo")
+              [R "bsi", R "bhsg"]
+              [ .shli64 (R "sh2") (R "bsi") (R "c1")
+              , .shrui64 (R "bsh") (R "ibinfo") (R "sh2")
+              , .andi64 (R "biv") (R "bsh") (R "c3")
+              , .cmpi64 (R "is_ins") .eq (R "biv") (R "c2")
+              , .selectI64 (R "nhsg") (R "is_ins") (R "c1") (R "bhsg")
+              , .addi64 (R "bsi1") (R "bsi") (R "c1")
+              ]
+              [R "bsi1", R "nhsg"]
+          , .ops
+              (stLoadSArr (R "prev") OFF_S_INST_HEAD_FIRST (R "hcid") 20 ++
+               stStoreSArr OFF_S_INST_CID (R "ni") (R "icid") 30 ++
+               stStoreSArr OFF_S_INST_HEAD (R "ni") (R "hcid") 40 ++
+               stStoreSArr OFF_S_INST_BINFO (R "ni") (R "ibinfo") 50 ++
+               stStoreSArr OFF_S_INST_NARGS (R "ni") (R "inargs") 60 ++
+               stStoreSArr OFF_S_INST_NUNIV (R "ni") (R "inuniv") 70 ++
+               stStoreSArr OFF_S_INST_NEXT (R "ni") (R "prev") 80 ++
+               stStoreSArr OFF_S_INST_HAS_SG (R "ni") (.proj "sgw" 1) 90 ++
+               [ .addi64 (R "ni1") (R "ni") (R "c1") ] ++
+               stStoreSArr OFF_S_INST_HEAD_FIRST (R "hcid") (R "ni1") 100 ++
+               stStoreSurf S_NINST (R "ni1") 110)
+          ]
+          (R "c1")
+          []
+          (R "c0")
+      ]
+  }
+
 def surfaceLexFuncs : List MLIRFunc :=
   [ lowerSurfRegSym
+  , lowerSurfRegInst
   , lowerSurfLookupSym
   , lowerSurfImpLookup
   , lowerSurfImpInsert

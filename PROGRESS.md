@@ -1354,3 +1354,20 @@
   - Verified `README.md` and the appended `PROGRESS.md` entry contain zero Unicode dashes (`U+2013`/`U+2014`) and zero machine-specific host paths.
   - Doc-only commit; no code/spec changes staged.
 - **Commit scope**: `docs: add CI status badge to README.md`.
+
+## 2026-12-18 - Task 107: Live Mathlib Instance/Projection Elaboration, Sharing, and isDefEq Memoization
+
+- **What changed**:
+  - `specs/lean/Titanium/Codegen/SurfaceLower.lean`: Fixed `OFF_S_SUBGOAL_TY` overlap (`77770700`), expanded `S_INST_CAP = 65536` with per-class linked list (`OFF_S_INST_HEAD_FIRST`) and `tlean_surf_reg_inst`, scaled `S_MVAR_CAP = 1024` (`376300000..376306000`), and replaced raw integer `1` with proper 1-element field-type pool lists in builtin `OFF_C_SFIELDS` (`OfNat`, `Add`, `Sub`, `Mul`, `Div`, `Neg`, `LT`, `LE`, `Coe`).
+  - `specs/lean/Titanium/Codegen/OleanLower.lean`: Added `tlean_olean_load_instances` for `Lean.Meta.instanceExtension`, and populated `OFF_C_ISPROP` (from `InductiveVal`) and `OFF_C_SFIELDS` (from `ConstructorVal` when `cidx == 0`) for imported `.olean` structures and classes.
+  - `specs/lean/Titanium/Codegen/KernelLower.lean`: Added `K_NO_TY_CACHE` gating on `OFF_E_TY_CACHE`, structural fast path in `tlean_k_is_def_eq`, `NatLit` vs `Nat.zero`/`Nat.succ` definitional equality with `f64` WHNF fuel, pointer-identity sharing in `tlean_k_e_{lift,inst,subst_u}`, and a `262144`-slot `(e1, e2, clen)` `isDefEq` memoization cache (`OFF_DEQ_*`, `K_HEAP_WORDS = 378100000`) with `K_ERR == 0` guard.
+  - `specs/lean/Titanium/Codegen/SurfaceParseLower.lean`: Added 2-pass per-class `tlean_surf_synth_inst` with arena and `K_ERR` rollback and `4096` step budget, scoped `tlean_surf_resolve_insts_from` before `pop_locs`, `[T]` anonymous instance binders, symmetric expected-type propagation in `<`/`<=`/`>`/`>=`/`=`/`!=`, `Sort`-aware `keep_nat`, `structure`/`class` field projections, and `OFF_S_SYM_BINFO`/`OFF_S_SYM_NARGS` registration for local `structure`/`class` type constructors.
+  - `specs/lean/Titanium/Metatheory/CodegenSoundness.lean`: Added `[PROVED: Lean 4]` heap-disjointness theorems for `OFF_S_INST_*`, `OFF_S_MVAR_*`, and `OFF_DEQ_*`.
+  - `tests/positive/riemann_statements_elab.lean`, `tests/negative/bad_riemann_statements_elab.lean`, `tests/run_diff_tests.sh`: Added positive and adversarial negative differential tests mirroring `Statements.lean` elaboration patterns.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `268` Metatheory, `906` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.7` passed all specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` distinct / `30017` generated / depth `17`; `ParallelTypeChecker`: `33` / `74` / depth `10`; `InductiveKernelSafety`: `60` / `131` / depth `10`; `ExprArenaSafety`: `22522` / `41847` / depth `10`; `ExportCheckerSafety`: `668` / `1834` / depth `7`; `NativeKernelSafety`: `14580` / `59293` / depth `15`; `SelfHostSafety`: `34` / `61` / depth `12`; `OleanLoaderSafety`: `1028` distinct / depth `15`).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean.
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity). Live Mathlib checks: `RiemannZetaZerosOnLine` (`stmt1=0`), `dc_prim=0`, `dc_ne1=0`, `complex_all_rc=0`, `a3_nos=0`, `s3_imp_nz=0`, `stmt3_exp=0`, and local `MyNeZero` class binfo (`rc=0`).
+  - Open follow-up (Task 107b): `s3_imp_chi` and `data/riemann_proof/src/Statements.lean` still reject (`rc=1`) when unifying synthesized `CommMonoidWithZero Complex` in `(chi : DirichletCharacter Complex N)` against `DirichletCharacter.LFunction`'s `Complex.instField`-derived path.
+- **Commit scope**: `feat: add olean struct fields, sharing, and isDefEq memoization for Mathlib`.

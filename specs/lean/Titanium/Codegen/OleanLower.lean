@@ -1058,17 +1058,89 @@ def lowerOleanLoadConst : MLIRFunc :=
                                        , .callI64 (R "ncts") "tlean_olean_list_len" [R "st", R "cts_p"]
                                        , .cmpi64 (R "is_st1") .eq (R "ncts") (R "c1")
                                        , .selectI64 (R "st_flag") (R "is_st1") (R "c1") (R "c0")
+                                       , .constI64 (R "c64_oi") 64
                                        ] ++
                                        stStoreOLArr OFF_C_IND_NP (R "cid") (R "np_v") 80 ++
                                        stStoreOLArr OFF_C_CTORS (R "cid") (R "cts_p") 90 ++
                                        stStoreOLArr OFF_C_NUMCTORS (R "cid") (R "ncts") 100 ++
                                        stStoreOLArr OFF_C_STRUCT (R "cid") (R "st_flag") 105 ++
                                        stStoreOLArr OFF_C_DEF (R "cid") (R "c3") 110)
+                                  , .whileI64 "oip" [R "ty", R "c0"]
+                                      [R "oipe", R "oipi"]
+                                      (stLoadOLArr (R "oip_tg") OFF_E_TAG (R "oipe") 200 ++
+                                       [ .cmpi64 (R "oip_pi") .eq (R "oip_tg") (R "c5")
+                                       , .cmpi64 (R "oip_lt") .ult (R "oipi") (R "c64_oi")
+                                       , .andi1 (R "oip_go") (R "oip_pi") (R "oip_lt")
+                                       ])
+                                      (R "oip_go")
+                                      [R "boipe", R "boipi"]
+                                      (stLoadOLArr (R "oip_cod") OFF_E_B (R "boipe") 210 ++
+                                       [ .addi64 (R "boipi1") (R "boipi") (R "c1") ])
+                                      [R "oip_cod", R "boipi1"]
+                                  , .ops
+                                      (stLoadOLArr (R "oip_rtg") OFF_E_TAG (.proj "oip" 0) 220 ++
+                                       stLoadOLArr (R "oip_ru") OFF_E_A (.proj "oip" 0) 230 ++
+                                       [ .cmpi64 (R "oip_srt") .eq (R "oip_rtg") (R "c1")
+                                       , .callI64 (R "oip_uz") "tlean_k_u_is_zero" [R "st", R "oip_ru", R "c32"]
+                                       , .cmpi64 (R "oip_uz1") .eq (R "oip_uz") (R "c1")
+                                       , .andi1 (R "oip_prp") (R "oip_srt") (R "oip_uz1")
+                                       , .selectI64 (R "oip_isp") (R "oip_prp") (R "c1") (R "c0")
+                                       ] ++
+                                       stStoreOLArr OFF_C_ISPROP (R "cid") (R "oip_isp") 240)
                                   ]
                                   (R "c1")
                                   [ .ifI64 (R "r_ct") (R "is_ctor")
-                                      [ .ops (stStoreOLArr OFF_C_DEF (R "cid") (R "c4") 120) ]
-                                      (R "c1")
+                                      [ .ops
+                                          (stStoreOLArr OFF_C_DEF (R "cid") (R "c4") 120 ++
+                                           [ .addi64 (R "ind_o") (R "in_off") (R "c16")
+                                           , .addi64 (R "cidx_o") (R "in_off") (R "c24")
+                                           , .addi64 (R "cnp_o") (R "in_off") (R "c32")
+                                           , .callI64 (R "ind_raw") "tlean_olean_u64" [R "buf", R "ind_o"]
+                                           , .callI64 (R "cidx_r") "tlean_olean_u64" [R "buf", R "cidx_o"]
+                                           , .callI64 (R "cnp_r") "tlean_olean_u64" [R "buf", R "cnp_o"]
+                                           , .shrui64 (R "cidx_v") (R "cidx_r") (R "c1")
+                                           , .shrui64 (R "cnp_v") (R "cnp_r") (R "c1")
+                                           , .callI64 (R "ind_h") "tlean_olean_hash_name" [R "buf", R "base", R "hdr_sz", R "flen", R "ind_raw", R "c0"]
+                                           , .callI64 (R "ind_cid") "tlean_olean_intern_cid" [R "st", R "ind_h"]
+                                           , .constI64 (R "ccap_oc") C_CAP
+                                           , .constI64 (R "c64_oc") 64
+                                           , .cmpi64 (R "oc_c0") .eq (R "cidx_v") (R "c0")
+                                           , .cmpi64 (R "oc_gt0") .ugt (R "ind_cid") (R "c0")
+                                           , .cmpi64 (R "oc_ltc") .ult (R "ind_cid") (R "ccap_oc")
+                                           , .andi1 (R "oc_ok1") (R "oc_c0") (R "oc_gt0")
+                                           , .andi1 (R "oc_ok") (R "oc_ok1") (R "oc_ltc")
+                                           ])
+                                      , .ifI64 (R "r_oc") (R "oc_ok")
+                                          [ .whileI64 "ocsf" [R "ty", R "c0"]
+                                              [R "ocfe", R "ocfi"]
+                                              (stLoadOLArr (R "ocf_tg") OFF_E_TAG (R "ocfe") 250 ++
+                                               [ .cmpi64 (R "ocf_pi") .eq (R "ocf_tg") (R "c5")
+                                               , .cmpi64 (R "ocf_lt") .ult (R "ocfi") (R "c64_oc")
+                                               , .andi1 (R "ocf_go") (R "ocf_pi") (R "ocf_lt")
+                                               ])
+                                              (R "ocf_go")
+                                              [R "bocfe", R "bocfi"]
+                                              (stLoadOLArr (R "ocf_dom") OFF_E_A (R "bocfe") 260 ++
+                                               stLoadOLArr (R "ocf_cod") OFF_E_B (R "bocfe") 270 ++
+                                               stStoreOLArr OFF_WORK_C (R "bocfi") (R "ocf_dom") 280 ++
+                                               [ .addi64 (R "bocfi1") (R "bocfi") (R "c1") ])
+                                              [R "ocf_cod", R "bocfi1"]
+                                          , .whileI64 "ocsb" [(.proj "ocsf" 1), R "c0"]
+                                              [R "ocsi", R "ocsp"]
+                                              [ .cmpi64 (R "ocs_gt") .ugt (R "ocsi") (R "cnp_v") ]
+                                              (R "ocs_gt")
+                                              [R "bocsi", R "bocsp"]
+                                              ([ .subi64 (R "bocsi1") (R "bocsi") (R "c1") ] ++
+                                               stLoadOLArr (R "oc_fdom") OFF_WORK_C (R "bocsi1") 290 ++
+                                               [ .callI64 (R "nocsp") "tlean_k_pool_cons" [R "st", R "oc_fdom", R "bocsp"] ])
+                                              [R "bocsi1", R "nocsp"]
+                                          , .ops (stStoreOLArr OFF_C_SFIELDS (R "ind_cid") (.proj "ocsb" 1) 300)
+                                          ]
+                                          (R "c1")
+                                          []
+                                          (R "c1")
+                                      ]
+                                      (R "r_oc")
                                       [ .ifI64 (R "r_rc") (R "is_rec")
                                           [ .ops
                                               ([ .addi64 (R "rnp_o") (R "in_off") (R "c24")
@@ -1757,8 +1829,17 @@ def lowerOleanLoadBufIntoSurf : MLIRFunc :=
               , .addi64 (R "bi1") (R "bi") (R "c1")
               ]
               [R "bi1", R "lc_ok"]
+          , .ops
+              [ .cmpi64 (R "ok_reg1") .eq (.proj "regw" 1) (R "c1")
+              , .andi1 (R "do_inst") (R "do_imp") (R "ok_reg1")
+              ]
+          , .ifI64 (R "r_inst") (R "do_inst")
+              [ .ops [ .callI64 (R "li_rc") "tlean_olean_load_instances" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "root_off"] ] ]
+              (.proj "regw" 1)
+              []
+              (.proj "regw" 1)
           ]
-          (.proj "regw" 1)
+          (R "r_inst")
           []
           (R "c0")
       ]
@@ -2259,6 +2340,198 @@ def lowerVerifyOleanKernelFile : MLIRFunc :=
       ]
   }
 
+/-- `@tlean_olean_load_instances(%st, %buf, %base, %hdr_sz, %flen, %root_off) -> i64` (`1` ok) -/
+def lowerOleanLoadInstances : MLIRFunc :=
+  { name := "tlean_olean_load_instances"
+  , params := [(R "st", .ptr), (R "buf", .ptr), (R "base", .i64), (R "hdr_sz", .i64), (R "flen", .i64), (R "root_off", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "c1"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c7") 7
+          , .constI64 (R "c8") 8
+          , .constI64 (R "c16") 16
+          , .constI64 (R "c24") 24
+          , .constI64 (R "c32") 32
+          , .constI64 (R "c40") 40
+          , .constI64 (R "c64") 64
+          , .constI64 (R "nf") 999999
+          , .constI64 (R "ccap") C_CAP
+          , .constI64 (R "h_inst_ext") (surfHashBytes [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 105, 110, 115, 116, 97, 110, 99, 101, 69, 120, 116, 101, 110, 115, 105, 111, 110])
+          , .addi64 (R "ent_ro") (R "root_off") (R "c40")
+          , .callI64 (R "ent_raw") "tlean_olean_u64" [R "buf", R "ent_ro"]
+          , .callI64 (R "ent_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "ent_raw"]
+          , .cmpi64 (R "ent_ok") .ugt (R "ent_off") (R "c0")
+          ]
+      , .ifI64 (R "r_ent") (R "ent_ok")
+          [ .ops
+              [ .addi64 (R "esz_o") (R "ent_off") (R "c8")
+              , .callI64 (R "ent_sz") "tlean_olean_u64" [R "buf", R "esz_o"]
+              , .addi64 (R "ent_h") (R "ent_off") (R "c24")
+              ]
+          , .whileStmts "ew" [R "c0"]
+              [R "ei"]
+              [ .cmpi64 (R "elt") .ult (R "ei") (R "ent_sz") ]
+              (R "elt")
+              [R "bei"]
+              [ .ops
+                  [ .mulI64 (R "ei8") (R "bei") (R "c8")
+                  , .addi64 (R "eo") (R "ent_h") (R "ei8")
+                  , .callI64 (R "pair_raw") "tlean_olean_u64" [R "buf", R "eo"]
+                  , .callI64 (R "pair_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "pair_raw"]
+                  , .cmpi64 (R "pok") .ugt (R "pair_off") (R "c0")
+                  ]
+              , .ifI64 (R "r_pair") (R "pok")
+                  [ .ops
+                      [ .addi64 (R "nm_o") (R "pair_off") (R "c8")
+                      , .callI64 (R "enm_raw") "tlean_olean_u64" [R "buf", R "nm_o"]
+                      , .callI64 (R "enm_h") "tlean_olean_hash_name" [R "buf", R "base", R "hdr_sz", R "flen", R "enm_raw", R "c0"]
+                      , .cmpi64 (R "is_ie") .eq (R "enm_h") (R "h_inst_ext")
+                      ]
+                  , .ifI64 (R "r_ie") (R "is_ie")
+                      [ .ops
+                          [ .addi64 (R "arr_o") (R "pair_off") (R "c16")
+                          , .callI64 (R "arr_raw") "tlean_olean_u64" [R "buf", R "arr_o"]
+                          , .callI64 (R "arr_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "arr_raw"]
+                          , .cmpi64 (R "aok") .ugt (R "arr_off") (R "c0")
+                          ]
+                      , .ifI64 (R "r_arr") (R "aok")
+                          [ .ops
+                              [ .addi64 (R "asz_o") (R "arr_off") (R "c8")
+                              , .callI64 (R "arr_sz") "tlean_olean_u64" [R "buf", R "asz_o"]
+                              , .addi64 (R "arr_h") (R "arr_off") (R "c24")
+                              ]
+                          , .whileStmts "jw" [R "c0"]
+                              [R "ej"]
+                              [ .cmpi64 (R "jlt") .ult (R "ej") (R "arr_sz") ]
+                              (R "jlt")
+                              [R "bej"]
+                              [ .ops
+                                  [ .mulI64 (R "ej8") (R "bej") (R "c8")
+                                  , .addi64 (R "jo") (R "arr_h") (R "ej8")
+                                  , .callI64 (R "e_raw") "tlean_olean_u64" [R "buf", R "jo"]
+                                  , .callI64 (R "e_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "e_raw"]
+                                  , .cmpi64 (R "eok") .ugt (R "e_off") (R "c0")
+                                  ]
+                              , .ifI64 (R "r_e") (R "eok")
+                                  [ .ops
+                                      [ .addi64 (R "et_o") (R "e_off") (R "c7")
+                                      , .gepI8 (R "etp") (R "buf") (R "et_o")
+                                      , .loadI8Ptr (R "et8") (R "etp")
+                                      , .extui8to64 (R "etag") (R "et8")
+                                      , .cmpi64 (R "is_glob") .eq (R "etag") (R "c0")
+                                      ]
+                                  , .ifI64 (R "r_gl") (R "is_glob")
+                                      [ .ops
+                                          [ .addi64 (R "in_o") (R "e_off") (R "c8")
+                                          , .callI64 (R "in_raw") "tlean_olean_u64" [R "buf", R "in_o"]
+                                          , .callI64 (R "in_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "in_raw"]
+                                          , .cmpi64 (R "in_ok") .ugt (R "in_off") (R "c0")
+                                          ]
+                                      , .ifI64 (R "r_in") (R "in_ok")
+                                          [ .ops
+                                              [ .addi64 (R "opt_o") (R "in_off") (R "c32")
+                                              , .callI64 (R "opt_raw") "tlean_olean_u64" [R "buf", R "opt_o"]
+                                              , .callI64 (R "opt_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "opt_raw"]
+                                              , .cmpi64 (R "opt_ok") .ugt (R "opt_off") (R "c0")
+                                              ]
+                                          , .ifI64 (R "r_opt") (R "opt_ok")
+                                              [ .ops
+                                                  [ .addi64 (R "ot_o") (R "opt_off") (R "c7")
+                                                  , .gepI8 (R "otp") (R "buf") (R "ot_o")
+                                                  , .loadI8Ptr (R "ot8") (R "otp")
+                                                  , .extui8to64 (R "otag") (R "ot8")
+                                                  , .cmpi64 (R "is_some") .eq (R "otag") (R "c1")
+                                                  ]
+                                              , .ifI64 (R "r_sm") (R "is_some")
+                                                  [ .ops
+                                                      [ .addi64 (R "inm_o") (R "opt_off") (R "c8")
+                                                      , .callI64 (R "inm_raw") "tlean_olean_u64" [R "buf", R "inm_o"]
+                                                      , .callI64 (R "ih") "tlean_olean_hash_name" [R "buf", R "base", R "hdr_sz", R "flen", R "inm_raw", R "c0"]
+                                                      , .callI64 (R "isi") "tlean_surf_lookup_sym" [R "st", R "ih"]
+                                                      , .cmpi64 (R "isi_ok") .ult (R "isi") (R "nf")
+                                                      ]
+                                                  , .ifI64 (R "r_isi") (R "isi_ok")
+                                                      [ .ops
+                                                          (stLoadOLArr (R "icid") OFF_S_SYM_CID (R "isi") 10 ++
+                                                           stLoadOLArr (R "inu") OFF_S_SYM_NUNIV (R "isi") 20 ++
+                                                           [ .cmpi64 (R "ic_ok") .ult (R "icid") (R "ccap") ])
+                                                      , .ifI64 (R "r_ic") (R "ic_ok")
+                                                          [ .ops
+                                                              (stLoadOLArr (R "ibi") OFF_S_SYM_BINFO (R "icid") 30 ++
+                                                               stLoadOLArr (R "ina") OFF_S_SYM_NARGS (R "icid") 40 ++
+                                                               stLoadOLArr (R "ity") OFF_C_TY (R "icid") 50)
+                                                          , .whileI64 "sfa" [R "ity", R "c0"]
+                                                              [R "fe", R "fc"]
+                                                              (stLoadOLArr (R "ftg") OFF_E_TAG (R "fe") 60 ++
+                                                               [ .cmpi64 (R "f_pi") .eq (R "ftg") (R "c5")
+                                                               , .cmpi64 (R "f_lt") .ult (R "fc") (R "c64")
+                                                               , .andi1 (R "f_go") (R "f_pi") (R "f_lt")
+                                                               ])
+                                                              (R "f_go")
+                                                              [R "bfe", R "bfc"]
+                                                              (stLoadOLArr (R "fbod") OFF_E_B (R "bfe") 70 ++
+                                                               [ .addi64 (R "bfc1") (R "bfc") (R "c1") ])
+                                                              [R "fbod", R "bfc1"]
+                                                          , .whileI64 "sha" [(.proj "sfa" 0), R "c0"]
+                                                              [R "ae", R "ac"]
+                                                              (stLoadOLArr (R "atg") OFF_E_TAG (R "ae") 80 ++
+                                                               [ .cmpi64 (R "a_ap") .eq (R "atg") (R "c3")
+                                                               , .cmpi64 (R "a_lt") .ult (R "ac") (R "c64")
+                                                               , .andi1 (R "a_go") (R "a_ap") (R "a_lt")
+                                                               ])
+                                                              (R "a_go")
+                                                              [R "bae", R "bac"]
+                                                              (stLoadOLArr (R "bfn") OFF_E_A (R "bae") 90 ++
+                                                               [ .addi64 (R "bac1") (R "bac") (R "c1") ])
+                                                              [R "bfn", R "bac1"]
+                                                          , .ops
+                                                              (stLoadOLArr (R "htg") OFF_E_TAG (.proj "sha" 0) 100 ++
+                                                               stLoadOLArr (R "hcid") OFF_E_A (.proj "sha" 0) 110 ++
+                                                               [ .cmpi64 (R "hc_tg") .eq (R "htg") (R "c2")
+                                                               , .cmpi64 (R "hc_lt") .ult (R "hcid") (R "ccap")
+                                                               , .andi1 (R "reg_ok") (R "hc_tg") (R "hc_lt")
+                                                               ])
+                                                          , .ifI64 (R "r_rg") (R "reg_ok")
+                                                              [ .ops [ .callI64 (R "rg_rc") "tlean_surf_reg_inst" [R "st", R "icid", R "hcid", R "ibi", R "ina", R "inu"] ] ]
+                                                              (R "c1") [] (R "c1")
+                                                          ]
+                                                          (R "c1") [] (R "c1")
+                                                      ]
+                                                      (R "c1") [] (R "c1")
+                                                  ]
+                                                  (R "c1") [] (R "c1")
+                                              ]
+                                              (R "c1") [] (R "c1")
+                                          ]
+                                          (R "c1") [] (R "c1")
+                                      ]
+                                      (R "c1") [] (R "c1")
+                                  ]
+                                  (R "c1") [] (R "c1")
+                              , .ops [ .addi64 (R "bej1") (R "bej") (R "c1") ]
+                              ]
+                              [R "bej1"]
+                          ]
+                          (R "c1") [] (R "c1")
+                      ]
+                      (R "c1") [] (R "c1")
+                  ]
+                  (R "c1") [] (R "c1")
+              , .ops [ .addi64 (R "bei1") (R "bei") (R "c1") ]
+              ]
+              [R "bei1"]
+          ]
+          (R "c1") [] (R "c1")
+      ]
+  }
+
 def oleanLowerFuncs : List MLIRFunc :=
   [ lowerOleanU64
   , lowerOleanU32
@@ -2275,6 +2548,7 @@ def oleanLowerFuncs : List MLIRFunc :=
   , lowerOleanNameToPath
   , lowerOleanTryLoadImport
   , lowerOleanValidateBuf
+  , lowerOleanLoadInstances
   , lowerOleanLoadBufIntoSurf
   , lowerOleanFileSize
   , lowerCheckOleanFile

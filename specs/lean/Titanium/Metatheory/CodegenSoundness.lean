@@ -560,8 +560,8 @@ theorem mvar_base_matches_spec : S_MVAR_BASE = Titanium.Frontend.mvarBase := rfl
 /-- Transitive `.olean` import depth limit accommodates deep Mathlib DAGs (>= 256). -/
 theorem imp_max_depth_deep_dag : 256 <= S_IMP_MAX_DEPTH := by decide
 
-/-- Expanded kernel `U` arena starts strictly after the surface instance table. -/
-theorem heap_inst_before_u : OFF_S_INST_NUNIV + S_INST_CAP < OFF_U_TAG := by decide
+/-- Import hash table ends strictly before expanded kernel `U` arena. -/
+theorem heap_imp_before_u : OFF_S_IMP_HT + S_IMP_HT_CAP < OFF_U_TAG := by decide
 
 /-- Expanded kernel `U` arena does not overlap `E`. -/
 theorem heap_u_before_e : OFF_U_DEF + U_CAP <= OFF_E_TAG := by decide
@@ -572,8 +572,33 @@ theorem heap_e_before_p : OFF_E_TY_CACHE + E_CAP <= OFF_P_VAL := by decide
 /-- Expanded kernel `P` arena does not overlap `.olean` DAG memoization. -/
 theorem heap_p_before_ol_memo : OFF_P_NEXT + P_CAP <= OFF_S_OL_MEMO_K := by decide
 
-/-- `.olean` DAG memoization fits within `K_HEAP_WORDS`. -/
-theorem heap_ol_memo_within_cap : OFF_S_OL_MEMO_GEN + S_OL_MEMO_CAP <= K_HEAP_WORDS := by decide
+/-- Subgoal metavariable and type arrays are disjoint (`128` words). -/
+theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + 128 <= OFF_S_SUBGOAL_TY := by decide
+
+/-- `.olean` DAG memoization does not overlap the expanded instance table. -/
+theorem heap_ol_memo_before_inst : OFF_S_OL_MEMO_GEN + S_OL_MEMO_CAP <= OFF_S_INST_CID := by decide
+
+/-- Instance metadata arrays end strictly before `OFF_S_INST_HEAD_FIRST`. -/
+theorem heap_inst_before_head_first : OFF_S_INST_HAS_SG + S_INST_CAP <= OFF_S_INST_HEAD_FIRST := by decide
+
+/-- Per-class instance head array fits within `K_HEAP_WORDS`. -/
+theorem heap_inst_head_within_cap : OFF_S_INST_HEAD_FIRST + C_CAP <= K_HEAP_WORDS := by decide
+
+/-- Per-class instance head array ends strictly before metavariable arrays. -/
+theorem heap_inst_head_before_mvar : OFF_S_INST_HEAD_FIRST + C_CAP <= OFF_S_MVAR_VAL := by decide
+
+/-- Metavariable value, type, instance-flag, and save arrays are pairwise disjoint and fit in `K_HEAP_WORDS`. -/
+theorem heap_mvar_val_before_ty : OFF_S_MVAR_VAL + S_MVAR_CAP <= OFF_S_MVAR_TY := by decide
+theorem heap_mvar_ty_before_inst : OFF_S_MVAR_TY + S_MVAR_CAP <= OFF_S_MVAR_INST := by decide
+theorem heap_mvar_inst_before_save : OFF_S_MVAR_INST + S_MVAR_CAP <= OFF_S_MVAR_SAVE := by decide
+theorem heap_mvar_save_within_cap : OFF_S_MVAR_SAVE + 8 * S_MVAR_CAP <= K_HEAP_WORDS := by decide
+
+/-- `isDefEq` memoization arrays are pairwise disjoint after mvar save and fit within `K_HEAP_WORDS`. -/
+theorem heap_mvar_save_before_deq : OFF_S_MVAR_SAVE + 8 * S_MVAR_CAP <= OFF_DEQ_E1 := by decide
+theorem heap_deq_e1_before_e2 : OFF_DEQ_E1 + DEQ_CAP <= OFF_DEQ_E2 := by decide
+theorem heap_deq_e2_before_clen : OFF_DEQ_E2 + DEQ_CAP <= OFF_DEQ_CLEN := by decide
+theorem heap_deq_clen_before_res : OFF_DEQ_CLEN + DEQ_CAP <= OFF_DEQ_RES := by decide
+theorem heap_deq_res_within_cap : OFF_DEQ_RES + DEQ_CAP <= K_HEAP_WORDS := by decide
 
 end OleanAndMVarSafetyProofs
 
