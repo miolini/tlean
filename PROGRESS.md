@@ -1335,3 +1335,13 @@
   - Verified `README.md` contains zero Unicode dashes (`U+2013`/`U+2014`) and zero machine-specific host paths.
   - Doc-only commit; no code/spec changes staged.
 - **Commit scope**: `docs: simplify README.md to plain-English overview`.
+
+## 2026-12-18 - Enable GitHub Sponsors Button for miolini
+
+- **What changed**:
+  - Added `.github/FUNDING.yml` (`github: miolini`) to enable the native GitHub repository Sponsor button.
+  - Added a GitHub Sponsors badge button linking to `https://github.com/sponsors/miolini` at the top of `README.md`.
+- **Verification**:
+  - Parsed `.github/FUNDING.yml` as valid YAML and verified `.github/FUNDING.yml`, `README.md`, and the appended `PROGRESS.md` entry contain zero Unicode dashes (`U+2013`/`U+2014`) and zero machine-specific host paths.
+  - Metadata/doc-only commit; no code/spec changes staged.
+- **Commit scope**: `docs: enable GitHub Sponsors button for miolini`.

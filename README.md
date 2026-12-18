@@ -1,5 +1,7 @@
 # TitaniumLEAN
 
+[![Sponsor miolini on GitHub](https://img.shields.io/badge/Sponsor-miolini-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/miolini)
+
 TitaniumLEAN (short name: tlean) is a new version of the Lean 4 theorem prover that is being built to serve as a drop-in replacement for official Lean.
 
 Most programming languages and proof checkers are written by hand in languages like C, C++, or Rust. TitaniumLEAN takes a different approach. None of its working program code is written by hand. Instead, the team writes precise, formal rules describing how Lean should work, checks those rules with automated math and safety tools, and generates the runnable program directly from those rules.
