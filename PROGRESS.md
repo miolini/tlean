@@ -1371,3 +1371,18 @@
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity). Live Mathlib checks: `RiemannZetaZerosOnLine` (`stmt1=0`), `dc_prim=0`, `dc_ne1=0`, `complex_all_rc=0`, `a3_nos=0`, `s3_imp_nz=0`, `stmt3_exp=0`, and local `MyNeZero` class binfo (`rc=0`).
   - Open follow-up (Task 107b): `s3_imp_chi` and `data/riemann_proof/src/Statements.lean` still reject (`rc=1`) when unifying synthesized `CommMonoidWithZero Complex` in `(chi : DirichletCharacter Complex N)` against `DirichletCharacter.LFunction`'s `Complex.instField`-derived path.
 - **Commit scope**: `feat: add olean struct fields, sharing, and isDefEq memoization for Mathlib`.
+
+## 2026-12-18 - Task 107b: Postponed Binder-Type Resolution and MVar-Aware Sort Level (All 4 Statements Pass)
+
+- **What changed**:
+  - `specs/lean/Titanium/Codegen/SurfaceParseLower.lean`:
+    - Removed eager `fab_bt_ri` / `pib_bt_ri` calls inside `forall`/`->` binder lists (keeping `fa_ri`/`pi_ri` before `pop_locs`) so binder instance metavariables (`DirichletCharacter Complex ?m N`) unify directly with the body (`DirichletCharacter.LFunction`'s `Complex.instField`-derived instance).
+    - Added `tlean_surf_has_mvar` guard before eager `OfNat` synthesis in `lowerSurfParseAtom`, deferring `One.one` / `OfNat.ofNat` instance metavariables when the expected type contains unsolved metavariables, plus a deferred fallback when all eager syntheses fail.
+    - Fixed `tlean_surf_sort_level` (`SurfaceParseLower.lean:46`) to call `tlean_surf_infer_m` instead of `tlean_k_infer_type` so types containing unsolved metavariables do not falsely set `S_ERR = 1`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `268` Metatheory, `906` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.7` passed all specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` / `30017` / depth `17`; `ParallelTypeChecker`: `33` / `74` / depth `10`; `InductiveKernelSafety`: `60` / `131` / depth `10`; `ExprArenaSafety`: `22522` / `41847` / depth `10`; `ExportCheckerSafety`: `668` / `1834` / depth `7`; `NativeKernelSafety`: `14580` / `59293` / depth `15`; `SelfHostSafety`: `34` / `61` / depth `12`; `OleanLoaderSafety`: `1028` / depth `15`).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `f283f8bda16c91d7d5013af181519e286df434bb67308899f3a9a4b3c91a9e63`).
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib: `DC_VS_FIELD_RC=0`, `S3_IMP_CHI_RC=0`, `STMT3_MIN_RC=0`, `DC_NE1_RC=0`, `STMT2_RC=0`, `ALL_4_TOGETHER_RC=0` (all 4 statements of `data/riemann_proof/src/Statements.lean` passed together in 28s with `Mathlib.NumberTheory.LSeries.RiemannZeta` + `DirichletContinuation`).
+  - Remaining: `data/riemann_proof/src/Statements.lean` via umbrella `import Mathlib` still returns `1` (needs umbrella import check), and Task 108/109 (`Formalism/Statement.lean` syntax + `0.1.6` patch release).
+- **Commit scope**: `fix: postpone binder instance resolution and use infer_m in sort_level`.
