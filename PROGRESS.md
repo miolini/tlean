@@ -1345,3 +1345,12 @@
   - Parsed `.github/FUNDING.yml` as valid YAML and verified `.github/FUNDING.yml`, `README.md`, and the appended `PROGRESS.md` entry contain zero Unicode dashes (`U+2013`/`U+2014`) and zero machine-specific host paths.
   - Metadata/doc-only commit; no code/spec changes staged.
 - **Commit scope**: `docs: enable GitHub Sponsors button for miolini`.
+
+## 2026-12-18 - Add CI Status Badge to README.md
+
+- **What changed**:
+  - Added the GitHub Actions status badge for `.github/workflows/ci.yml` (`TitaniumLEAN SDD Verification`, branch `main`) next to the Sponsors badge at the top of `README.md`.
+- **Verification**:
+  - Verified `README.md` and the appended `PROGRESS.md` entry contain zero Unicode dashes (`U+2013`/`U+2014`) and zero machine-specific host paths.
+  - Doc-only commit; no code/spec changes staged.
+- **Commit scope**: `docs: add CI status badge to README.md`.

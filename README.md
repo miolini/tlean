@@ -1,6 +1,6 @@
 # TitaniumLEAN
 
-[![Sponsor miolini on GitHub](https://img.shields.io/badge/Sponsor-miolini-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/miolini)
+[![TitaniumLEAN SDD Verification](https://github.com/miolini/tlean/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/miolini/tlean/actions/workflows/ci.yml) [![Sponsor miolini on GitHub](https://img.shields.io/badge/Sponsor-miolini-ea4aaa?logo=githubsponsors&logoColor=white)](https://github.com/sponsors/miolini)
 
 TitaniumLEAN (short name: tlean) is a new version of the Lean 4 theorem prover that is being built to serve as a drop-in replacement for official Lean.
 
