@@ -1315,3 +1315,13 @@
   - `[VERIFIED-IR: LLVM 23]`: Deterministic MLIR (`SHA-256: 8c1cce5b77605129dc803d03654a274e61e43f178aeb40ee36b93b4a05384c46`), `18/18` `Spec-SHA256` headers verified, `mlir-opt`/`mlir-translate`/`opt -passes=verify`/`clang -O2 -Werror` clean, `git ls-files '*.ll' '*.mlir'` empty.
   - `[DIFF-TESTED: Lean 4]`: Full `make verify` (Gates 0-8) exited `0` with `Stage 1 == Stage 2 == Stage 3` bit-for-bit parity and live 9-symbol Mathlib `RiemannZeta`/`DirichletContinuation`/`DirichletCharacter.Basic` `#check` passing (`rc=0`).
 - **Commit scope**: `Task 106: fix MVar/CID collision, deep olean import DAG, U/E/P scaling, and level memoization`.
+
+## 2026-12-18 - Fix GitHub Actions CI IronTLA Build for Linux x86_64
+
+- **What changed**:
+  - Updated `.github/workflows/ci.yml` (`Build IronTLA from source`) to pass `LLVM_BIN=/usr/lib/llvm-23/bin`, detected `LD_LLD`, and `TARGET=x86_64-linux` when building IronTLA on `ubuntu-24.04` (fixing the prior `/opt/homebrew/opt/llvm/bin/llvm-link: No such file or directory` / `arm64-darwin` default failure across runs `49995251465`..`50378698729`).
+  - Symlinked `/tmp/irontla/build/irontla-x86_64-linux` to `/tmp/irontla/build/irontla` and added a `/tmp/irontla/build/irontla -version` smoke check before adding `/tmp/irontla/build` to `GITHUB_PATH`.
+- **Verification**:
+  - Parsed `.github/workflows/ci.yml` with Ruby YAML (`5` steps), confirmed zero Unicode dashes (`U+2013`/`U+2014`) and zero `/Users/` or `/home/` paths, and confirmed `irontla -version` exits `0`.
+  - GitHub Actions push run pending verification.
+- **Commit scope**: `Fix GitHub Actions CI IronTLA Linux x86_64 build`.

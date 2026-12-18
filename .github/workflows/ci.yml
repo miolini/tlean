@@ -30,7 +30,13 @@ jobs:
       - name: Build IronTLA from source
         run: |
           git clone --depth 1 https://github.com/miolini/irontla.git /tmp/irontla
-          cd /tmp/irontla && make
+          LD_LLD=/usr/lib/llvm-23/bin/ld.lld
+          if [ ! -x "$LD_LLD" ]; then
+            LD_LLD="$(command -v ld.lld-23 || command -v ld.lld)"
+          fi
+          cd /tmp/irontla && LLVM_BIN=/usr/lib/llvm-23/bin LD_LLD="$LD_LLD" make TARGET=x86_64-linux
+          ln -sf /tmp/irontla/build/irontla-x86_64-linux /tmp/irontla/build/irontla
+          /tmp/irontla/build/irontla -version
           echo "/tmp/irontla/build" >> "$GITHUB_PATH"
 
       - name: Run full 8-step SDD verification gates
