@@ -1325,3 +1325,13 @@
   - Parsed `.github/workflows/ci.yml` with Ruby YAML (`5` steps), confirmed zero Unicode dashes (`U+2013`/`U+2014`) and zero `/Users/` or `/home/` paths, and confirmed `irontla -version` exits `0`.
   - GitHub Actions push run pending verification.
 - **Commit scope**: `Fix GitHub Actions CI IronTLA Linux x86_64 build`.
+
+## 2026-12-18 - Simplify README.md to Plain English
+
+- **What changed**:
+  - Rewrote `README.md` into a plain-English overview with no code blocks, CLI flag lists, version numbers, or implementation jargon.
+  - Aligned current status and in-progress sections with `PROGRESS.md` through Task 106 (core checking, file/library support, self-hosting, and ongoing Mathlib testing).
+- **Verification**:
+  - Verified `README.md` contains zero Unicode dashes (`U+2013`/`U+2014`) and zero machine-specific host paths.
+  - Doc-only commit; no code/spec changes staged.
+- **Commit scope**: `docs: simplify README.md to plain-English overview`.

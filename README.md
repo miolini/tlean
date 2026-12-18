@@ -1,61 +1,38 @@
-# TitaniumLEAN (tlean)
+# TitaniumLEAN
 
-A drop-in replacement for Lean 4 (`lean`) where all code is generated from formal specs.
+TitaniumLEAN (short name: tlean) is a new version of the Lean 4 theorem prover that is being built to serve as a drop-in replacement for official Lean.
 
-There is no hand-written C, Rust, Python, or LLVM IR in this repo. Instead, the language rules live in Lean 4 files (`specs/lean/`) and the runtime state machines live in TLA+ (`specs/tla/`). Everything compiles straight from those specs into LLVM IR and a native `tlean` binary.
+Most programming languages and proof checkers are written by hand in languages like C, C++, or Rust. TitaniumLEAN takes a different approach. None of its working program code is written by hand. Instead, the team writes precise, formal rules describing how Lean should work, checks those rules with automated math and safety tools, and generates the runnable program directly from those rules.
 
-## Getting started
+## Why it is built this way
 
-```bash
-make build    # build ./build/tlean
-make stage2   # self-host Stage 2 ./build/tlean_stage2 without official Lean
-make verify   # run the full test and check suite (Gates 0-8)
-```
-
-Basic commands:
-
-```bash
-./build/tlean file.lean                                # type-check a Lean file
-./build/tlean --run file.lean                          # evaluate #eval definitions in a Lean file
-./build/tlean --stdin < file.lean                      # read from stdin
-./build/tlean --self-host . generated/stage2/tlean_kernel.mlir  # emit MLIR without official Lean
-./build/tlean --check-export file.export               # check a lean4export file
-./build/tlean --check-olean file.olean                 # validate a Lean 4 .olean artifact
-./build/tlean --inspect-olean file.olean               # inspect .olean header, imports, and constants
-./build/tlean --verify-olean-kernel file.olean         # verify .olean constants in the kernel
-./build/tlean --audit-project specs/lean               # check project specs against repo rules
-./build/tlean --self-test                              # run built-in checks
-./build/tlean --help
-```
-
-Exit codes: `0` means ok, `1` means the check failed, `2` means bad flags or a missing file.
+Lean is used to prove mathematical theorems and verify critical software. People who rely on those proofs need to trust that the checker itself does not have hidden bugs or shortcuts. By keeping the rules small, clear, and checked by machine, TitaniumLEAN aims to be easier for anyone in the community to inspect and trust.
 
 ## How it works
 
-1. The type checker, parser, and code generator are written as Lean 4 specs in `specs/lean/` and checked with `lake build`.
-2. Concurrency, memory layout, and bootstrap safety are checked in `specs/tla/` using [IronTLA](https://github.com/miolini/irontla).
-3. The spec emitter outputs MLIR, which LLVM 23 verifies and compiles into `build/tlean`. Generated IR is never committed to git.
-4. Tests in `tests/` compare `tlean` directly against Official Lean 4 (`v4.37.0-rc2`) on both valid and broken inputs.
+The language rules, parser, type checker, and code generator are written as formal specifications and checked automatically using official Lean. The rules for how the program manages memory, runs work safely, and rebuilds itself are also checked exhaustively using IronTLA.
 
-## What works today
+From those checked rules, the project automatically generates the low-level code needed to build the final program. That generated code is never edited by hand and is not stored in the repository, so anyone with the tools can rebuild the exact same program from the specifications. Every change is also tested against official Lean on both valid examples and deliberately broken ones to confirm they agree.
 
-- Core Lean 4 kernel checking (universes, expressions, reduction, inductives, quotients, parametric projections, general `#REC` iota reduction, and closed-expr DAG type memoization across 2M expr / 256K const arenas)
-- Checking `lean4export` files (`--check-export`) and `.olean` v2/v4 compacted-region artifacts (`--check-olean`, `--inspect-olean`, `--verify-olean-kernel`), including exact-size `malloc` I/O, transitive `ModuleData.imports`, `O(1)` symbol hash table + DAG memoization, and live Mathlib/Batteries `.olean` slices (`RiemannZeta.olean`, `DirichletContinuation.olean`, `DirichletCharacter/Basic.olean`, `Complex/Basic.olean`, `Mathlib.olean`, `Mathlib.Init`)
-- Direct `.lean` file checking and `#eval` execution (`--run`), including `import` resolution (`-I`, `.olean` fallback), UTF-8 Unicode math syntax (`∀`, `∃`, `→`, `↔`, `¬`, `∧`, `∨`, `≠`, `≤`, `≥`, `×`, `⟨a, b⟩`, `.1`/`.2`), bare `∀` binders, `¬∃`/`¬∀` prefix chaining, unary `-`, `show ... from ...`, dotted field/method projection, `open scoped`, `variable (...)`, `noncomputable section`, implicit `{x}`/`[Inst]` arguments with unification and `class`/`instance` resolution, `namespace`/`section`/`open`/`private`/`protected`, `Bool` + `if ... then ... else ...`, and Mathlib-grade `by` tactics (`rfl`, `exact`, `assumption`, `intro`, `apply`, `have`, `let`, `constructor`, `left`/`right`, `use`/`exists`, `refine`, `trivial`, `contradiction`, `cases`, `rw`/`←`, `simp`, `ext`, `obtain`, `rcases`, `unfold`, `show`, `rw/simp at h`, `by_cases`, `by_contra`, `push_neg`, `subst`, `congr`, `specialize`, `clear`, `exfalso`, `norm_num`, `omega`, `linarith`, `ring`)
-- Full Stage-2 / Stage-3 self-hosting (`--self-host`, `make stage2`, bit-for-bit `Stage 1 == Stage 2 == Stage 3` MLIR parity with `lean` and `lake` stripped from `PATH`)
-- Built-in project auditor (`--audit-project`) and FIPS 180-4 SHA-256 (`--sha256`)
+## What it can do today
 
-Wider Lean 4 stdlib and tactic coverage continues to grow while keeping 0 axioms in the kernel, frontend, and pure codegen specs.
+TitaniumLEAN can already check core Lean proofs, read saved Lean library and export files, and check and run standalone Lean files directly. It handles common math notation, definitions, structures, type classes, namespaces, imports, and many everyday proof steps.
 
-## What you need
+Once built, TitaniumLEAN can also regenerate its own build output without needing official Lean installed, producing the exact same result across repeated rebuilds. It also includes a built-in checker that verifies the project specifications follow the repository rules.
 
-- Official Lean 4 (`v4.37.0-rc2`)
-- [IronTLA](https://github.com/miolini/irontla) (`irontla`)
-- LLVM / MLIR 23 (`mlir-opt`, `mlir-translate`, `opt`, `clang`)
+Testing against real Mathlib libraries is actively underway. TitaniumLEAN can already load large parts of Mathlib, look up core definitions from analysis and number theory, and accept simple statements drawn from them.
 
-## More info
+## What is still in progress
 
-- [AGENTS.md](AGENTS.md) - project rules and build gates
-- [docs/TRUST_MODEL.md](docs/TRUST_MODEL.md) - trust boundary and audit details
-- [docs/TRACEABILITY.md](docs/TRACEABILITY.md) - spec-to-IR map
-- [CHANGELOG.md](CHANGELOG.md), [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [PROGRESS.md](PROGRESS.md), [LICENSE](LICENSE)
+TitaniumLEAN is not yet a full replacement for official Lean on every large real-world project. Broader support for the full Lean standard library, more advanced proof tactics, and full checking of complex Mathlib theorems and proofs are still being built and tested. Performance and memory use on very large imported libraries are also being improved.
+
+## Getting started and learning more
+
+To build, rebuild, or test TitaniumLEAN on your own machine, you need official Lean, IronTLA, and LLVM installed. Full build instructions and project rules are kept in the repository documentation:
+
+- [AGENTS.md](AGENTS.md) explains the project rules and required checks.
+- [docs/TRUST_MODEL.md](docs/TRUST_MODEL.md) explains what is proved, what is tested, and how to audit the project.
+- [docs/TRACEABILITY.md](docs/TRACEABILITY.md) links the specifications to the generated program.
+- [docs/LESSONS_LEARNED.md](docs/LESSONS_LEARNED.md) records past mistakes and the checks added to prevent them.
+- [PROGRESS.md](PROGRESS.md) keeps a chronological log of completed work.
+- [CONTRIBUTING.md](CONTRIBUTING.md), [CHANGELOG.md](CHANGELOG.md), [SECURITY.md](SECURITY.md), and [LICENSE](LICENSE) cover contributing, changes, security, and licensing.
