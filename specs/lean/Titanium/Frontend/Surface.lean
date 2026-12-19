@@ -40,7 +40,7 @@ inductive Tok where
   | kwClass | kwInstance | kwFrom
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
-  | larrow
+  | larrow | caretOp
 
 def tokTag : Tok → Nat
   | .ident _ => 1 | .natLit _ => 2 | .strLit _ => 3
@@ -61,7 +61,7 @@ def tokTag : Tok → Nat
   | .colon => 37 | .colonEq => 38 | .arrow => 39 | .fatArrow => 40
   | .eq => 41 | .plus => 42 | .orOp => 43 | .andOp => 44
   | .semi => 45 | .comma => 46 | .pipe => 47 | .dot => 48 | .cdot => 49
-  | .larrow => 80
+  | .larrow => 80 | .caretOp => 82
 
 def tokIdent? : Tok → Option (List Nat)
   | .ident nm => some nm
@@ -74,7 +74,7 @@ def tokIdent? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp => none
 
 def tokNat? : Tok → Option Nat
   | .natLit n => some n
@@ -87,7 +87,7 @@ def tokNat? : Tok → Option Nat
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp => none
 
 def tokStr? : Tok → Option (List Nat)
   | .strLit s => some s
@@ -100,7 +100,7 @@ def tokStr? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp => none
 
 def isSpace (b : Nat) : Bool :=
   b == 32 || b == 9 || b == 10 || b == 13
@@ -292,6 +292,7 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
       else if b == 93 then tokLoop fuel' (.rbrack :: acc) rest
       else if b == 43 then tokLoop fuel' (.plus :: acc) rest
       else if b == 42 then tokLoop fuel' (.star :: acc) rest
+      else if b == 94 then tokLoop fuel' (.caretOp :: acc) rest
       else if b == 126 then tokLoop fuel' (.notOp :: acc) rest
       else if b == 64 then tokLoop fuel' (.atOp :: acc) rest
       else if b == 33 then

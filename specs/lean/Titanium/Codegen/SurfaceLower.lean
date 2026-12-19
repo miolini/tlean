@@ -1466,6 +1466,7 @@ def lowerSurfLex : MLIRFunc :=
            , .constI64 (R "c91") 91
            , .constI64 (R "c92") 92
            , .constI64 (R "c93") 93
+           , .constI64 (R "c94") 94
            , .constI64 (R "c95") 95
            , .constI64 (R "c96") 96
            , .constI64 (R "c99") 99
@@ -1941,6 +1942,8 @@ def lowerSurfLex : MLIRFunc :=
                                                                   , .cmpi64 (R "p_tl") .eq (R "b") (R "c126")
                                                                   , .cmpi64 (R "p_st") .eq (R "b") (R "c42")
                                                                   , .cmpi64 (R "p_at") .eq (R "b") (R "c64")
+                                                                  , .cmpi64 (R "p_ca") .eq (R "b") (R "c94")
+                                                                  , .constI64 (R "c82t") 82
                                                                   , .selectI64 (R "tk1a") (R "p_lp") (R "c30") (R "c0")
                                                                   , .selectI64 (R "tk1b") (R "p_rp") (R "c31") (R "tk1a")
                                                                   , .selectI64 (R "tk1c") (R "p_lb") (R "c32") (R "tk1b")
@@ -1961,7 +1964,8 @@ def lowerSurfLex : MLIRFunc :=
                                                                   , .selectI64 (R "tk1r") (R "is_lt0") (R "c70t") (R "tk1q")
                                                                   , .selectI64 (R "tk1s") (R "is_gt0") (R "c71t") (R "tk1r")
                                                                   , .selectI64 (R "tk1t") (R "p_at") (R "c75t") (R "tk1s")
-                                                                  , .selectI64 (R "tk2or1") (R "is_two") (R "tk2i") (R "tk1t")
+                                                                  , .selectI64 (R "tk1u") (R "p_ca") (R "c82t") (R "tk1t")
+                                                                  , .selectI64 (R "tk2or1") (R "is_two") (R "tk2i") (R "tk1u")
                                                                   , .selectI64 (R "tkf") (R "is_iff3") (R "c64") (R "tk2or1")
                                                                   , .addi64 (R "bp3_a") (R "bp") (R "c3")
                                                                   , .selectI64 (R "np2or1") (R "is_two") (R "bp2") (R "bp1")
@@ -2672,8 +2676,61 @@ def lowerSurfLookupSymOpen : MLIRFunc :=
               (.proj "opw" 1)
               []
               (R "nf")
+          , .ops [ .cmpi64 (R "rop_miss") .eq (R "r_op") (R "nf") ]
+          , .ifI64 (R "r_op2") (R "rop_miss")
+              [ .ops [ .callI64 (R "lam_si") "tlean_surf_lookup_scoped_lam" [R "st", R "h"] ] ]
+              (R "lam_si")
+              []
+              (R "r_op")
           ]
-          (R "r_op")
+          (R "r_op2")
+      ]
+  }
+
+/-- Scoped notation helper inside `tlean_surf_lookup_sym_open`: resolves `Λ` to
+    `ArithmeticFunction.vonMangoldt` only when `ArithmeticFunction` is open. -/
+def lowerSurfLookupScopedLam : MLIRFunc :=
+  { name := "tlean_surf_lookup_scoped_lam"
+  , params := [(R "st", .ptr), (R "h", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "res"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "nf") 9999999
+           , .constI64 (R "h_caplam") (surfHashBytes [206, 155])
+           , .constI64 (R "h_af_dot") (surfHashBytes [65, 114, 105, 116, 104, 109, 101, 116, 105, 99, 70, 117, 110, 99, 116, 105, 111, 110, 46])
+           , .constI64 (R "h_vm") (surfHashBytes [65, 114, 105, 116, 104, 109, 101, 116, 105, 99, 70, 117, 110, 99, 116, 105, 111, 110, 46, 118, 111, 110, 77, 97, 110, 103, 111, 108, 100, 116])
+           , .cmpi64 (R "is_lam") .eq (R "h") (R "h_caplam")
+           ] ++
+           stLoadSurf (R "nop") S_NOPEN 10)
+      , .ifI64 (R "res") (R "is_lam")
+          [ .whileI64 "afw" [R "c0", R "c0"]
+              [R "i", R "has_af"]
+              [ .cmpi64 (R "ilt") .ult (R "i") (R "nop")
+              , .cmpi64 (R "h0") .eq (R "has_af") (R "c0")
+              , .andi1 (R "go") (R "ilt") (R "h0")
+              ]
+              (R "go")
+              [R "bi", R "bh"]
+              (stLoadSArr (R "dh") OFF_S_OPEN_DOT_H (R "bi") 20 ++
+               [ .cmpi64 (R "eq_af") .eq (R "dh") (R "h_af_dot")
+               , .selectI64 (R "nh") (R "eq_af") (R "c1") (R "bh")
+               , .addi64 (R "bi1") (R "bi") (R "c1")
+               ])
+              [R "bi1", R "nh"]
+          , .ops [ .cmpi64 (R "found_af") .eq (.proj "afw" 1) (R "c1") ]
+          , .ifI64 (R "r_vm") (R "found_af")
+              [ .ops [ .callI64 (R "vm_si") "tlean_surf_lookup_sym" [R "st", R "h_vm"] ] ]
+              (R "vm_si")
+              []
+              (R "nf")
+          ]
+          (R "r_vm")
+          []
+          (R "nf")
       ]
   }
 
@@ -2682,6 +2739,7 @@ def surfaceLexFuncs : List MLIRFunc :=
   , lowerSurfRegInst
   , lowerSurfLookupSym
   , lowerSurfPushOpen
+  , lowerSurfLookupScopedLam
   , lowerSurfLookupSymOpen
   , lowerSurfImpLookup
   , lowerSurfImpInsert

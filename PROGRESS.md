@@ -1428,3 +1428,17 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `ac81b1834ad78c1e30b3fc84a4b7d1e9155c6a7c2f7532606695e4ab0bf02cd5`).
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib: `OPEN_LFUNC_LIVE=0` (`open Complex DirichletCharacter` -> `LFunction χ s = 0 → s.re = 1 / 2`) and `ZMOD_CHI4_REAL=0` (`ZMod.χ₄ = ZMod.χ₄`).
 - **Commit scope**: `feat: add open/open...in namespace stack and dotted UTF-8 identifiers`.
+
+## 2026-12-19 - Task 112: Power Operator (^ / HPow), Scoped Lambda, and Generalized Anonymous Constructors
+
+- **What changed**:
+  - Added `.caretOp` (`^`, token tag `82`) in `Frontend/Surface.lean` and `lowerSurfLex` (`SurfaceLower.lean`), plus `@tlean_surf_synth_hpow` (`HPow`/`HPow.hPow` synthesis with `Nat.pow` fallback) and right-associative `@tlean_surf_parse_pow` placed between `parse_app` and `parse_add` (`SurfaceParseLower.lean`) so `-C * x ^ σ₀` parses as `(-C) * (x ^ σ₀)`.
+  - Added `@tlean_surf_lookup_scoped_lam` in `SurfaceLower.lean` resolving `Λ` to `ArithmeticFunction.vonMangoldt` only when `ArithmeticFunction` is active on the `open` stack.
+  - Extracted `@tlean_surf_parse_anon_body` in `SurfaceParseLower.lean` supporting arbitrary right-nested `⟨a, b, c, ...⟩` tuples (`And`/`Prod`/`Exists`), `⟨a, ⟨b, c⟩⟩`, `⟨a, p⟩`, and single-constructor `.olean` structures/classes via `OFF_C_STRUCT` + `OFF_C_CTORS` (e.g., `Fact.mk`).
+  - Added `tests/positive/pow_and_anon_ctor.lean`, `tests/negative/bad_anon_ctor.lean`, and standalone `^` and scoped `Λ` positive/negative checks in `tests/run_diff_tests.sh`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `274` Metatheory, `917` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.7` passed all 9 specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` / `30017` d=`17`; `ParallelTypeChecker`: `33` / `74` d=`10`; `InductiveKernelSafety`: `60` / `131` d=`10`; `ExprArenaSafety`: `22522` / `41847` d=`10`; `ExportCheckerSafety`: `668` / `1834` d=`7`; `NativeKernelSafety`: `14580` / `59293` d=`15`; `SelfHostSafety`: `34` / `61` d=`12`; `OleanLoaderSafety`: `1028` d=`15`; `ElaboratorSafety`: `5241` distinct states).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `1860a29ebdb47e446ddf485d689fd397bb1197261c46e39c41c6fc6b0ed381da`).
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib: `RPOW_LIVE=0` (`∀ (x y : ℝ), x ^ y = x ^ y`), `FACT7_H=0`, `FP7_DEF=0`, `VM_CHECK=0`. Remaining gaps isolated for Task 113: `VM_APP=1` (`CoeFun`/`DFunLike.coe` coercion), `FACT7_MK_NN=1` (`norm_num` for `Nat.Prime`), `ANON_STRUCT_LOCAL=1` (`OFF_S_CLASS_CTOR` fallback), plus `∑ ... ∈ ...` and `⌊...⌋₊`.
+- **Commit scope**: `feat: add HPow caret operator, scoped Lambda, and generalized anon ctors`.
