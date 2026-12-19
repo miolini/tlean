@@ -641,6 +641,15 @@ theorem heap_tok_str_within_cap :
     OFF_S_TOK_SLEN + S_TOK_CAP <= OFF_S_STR_BUF ∧
     OFF_S_STR_BUF + S_STR_CAP <= K_HEAP_WORDS := by decide
 
+/-- `eSubstU` cache arrays are pairwise disjoint after `OFF_S_STR_BUF` and fit within `K_HEAP_WORDS`. -/
+theorem heap_su_cache_within_cap :
+    OFF_S_STR_BUF + S_STR_CAP <= OFF_SU_E ∧
+    OFF_SU_E + SU_CAP <= OFF_SU_UP ∧
+    OFF_SU_UP + SU_CAP <= OFF_SU_LV ∧
+    OFF_SU_LV + SU_CAP <= OFF_SU_GEN ∧
+    OFF_SU_GEN + SU_CAP <= OFF_SU_RES ∧
+    OFF_SU_RES + SU_CAP <= K_HEAP_WORDS := by decide
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
