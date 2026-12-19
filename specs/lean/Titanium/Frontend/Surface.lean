@@ -2990,7 +2990,7 @@ def sExplicit? : SExpr → Option SExpr
   | .tacClear _ _ | .tacExfalso _ | .tacDecision => none
 
 -- Metavariables, unification, zonking, and typeclass synthesis (0 axioms).
-def mvarBase : Nat := 900000
+def mvarBase : Nat := 3000000
 
 structure MVarEntry where
   val : Option Expr
@@ -3042,10 +3042,10 @@ def hasMVar (fuel : Nat) (mvs : MVarState) (targetMid : Nat) (e : Expr) : Bool :
       if c >= mvarBase then
         let mid := c - mvarBase
         match mvarGet mvs mid with
-        | none => targetMid == 999999 || mid == targetMid
+        | none => targetMid == 9999999 || mid == targetMid
         | some entry =>
           match entry.val with
-          | none => targetMid == 999999 || mid == targetMid
+          | none => targetMid == 9999999 || mid == targetMid
           | some v => hasMVar fuel' mvs targetMid v
       else false
     | .app f a => hasMVar fuel' mvs targetMid f || hasMVar fuel' mvs targetMid a
@@ -4729,7 +4729,7 @@ def elabExpr (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
   let (ke, mvs1) ← elabExprM fuel st us locals ctx expOpt se []
   let mvs2 ← resolvePendingInstsLoop 0 (mvs1.length + 1) st ctx mvs1
   let kz := zonkExpr 64 mvs2 ke
-  if hasMVar 64 mvs2 999999 kz then none else some kz
+  if hasMVar 64 mvs2 9999999 kz then none else some kz
 
 def allocUnivsLoop (uid : Nat) (acc : List (List Nat × Nat)) : List (List Nat) → List (List Nat × Nat) × Nat
   | [] => (acc.reverse, uid)

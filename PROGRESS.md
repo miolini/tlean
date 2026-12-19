@@ -1398,3 +1398,18 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean.
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`), and staged `DESTDIR` `make install` smoke test printed `0.1.6` (`INSTALL_SMOKE_OK`).
 - **Commit scope**: `release: bump patch version to 0.1.6 and record Lesson 22`.
+
+## 2026-12-19 - Task 110: Expand Heap Arenas for Umbrella Mathlib and Fix S_INST_STEPS/S_NO_IMPL Alias
+
+- **What changed**:
+  - Diagnosed why `data/riemann_proof/src/Statements.lean` passed with targeted imports (`36s`) but failed with umbrella `import Mathlib`: `DUMMY_C=0`, `T2_NEG=0`, `T4_NE=0` (earlier in `Mathlib.lean`, line 3842) passed while `T3_DC=1` (line 5760) and `T1_RZ=1` (line 5812) failed because `C_CAP = S_SYM_CAP = 524288` filled during umbrella import, and `S_INST_STEPS` (`SurfaceLower.lean`) and `S_NO_IMPL` (`SurfaceParseLower.lean`) aliased scratch slot `77700030`.
+  - Expanded demand-paged heap arenas (`K_HEAP_WORDS = 666000000`): `C_CAP = 2097152` (`OFF_C_*` at `40M..73.6M`), `E_CAP = 67108864`, `P_CAP = 67108864`, `S_SYM_CAP = 2097152`, `S_SYM_HT_CAP = 4194304`, `S_IMP_CAP = 32768`, `S_IMP_HT_CAP = 65536`, `S_INST_CAP = 262144`, `S_MVAR_BASE = 3000000`, and updated parser/lookup failure sentinel `999999` -> `9999999` across `Surface.lean`, `SurfaceLower.lean`, `OleanLower.lean`, and `SurfaceParseLower.lean`.
+  - Moved `S_NO_IMPL` to scratch slot `77700031` (disjoint from `S_INST_STEPS = 77700030`).
+  - Added `[PROVED: Lean 4]` disjointness theorems in `CodegenSoundness.lean` (`heap_c_before_ctx`, `sym_cap_covers_c_cap`, `scratch_inst_no_impl_disjoint`, `heap_p_before_sym`, `heap_sym_before_imp`, `heap_imp_before_ol_memo`) and updated `mvar_range_below_sentinel` to `< 9999999`.
+  - Updated `tests/export/reject_def_oob.export` from `#DEF 600000 2 1` to `#DEF 2200000 2 1` to remain strictly above `C_CAP = 2097152`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `272` Metatheory, `906` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.7` passed all 9 specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` / `30017` d=`17`; `ParallelTypeChecker`: `33` / `74` d=`10`; `InductiveKernelSafety`: `60` / `131` d=`10`; `ExprArenaSafety`: `22522` / `41847` d=`10`; `ExportCheckerSafety`: `668` / `1834` d=`7`; `NativeKernelSafety`: `14580` / `59293` d=`15`; `SelfHostSafety`: `34` / `61` d=`12`; `OleanLoaderSafety`: `1028` d=`15`; `ElaboratorSafety`: `5241` distinct states).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `11ae5082c638421dbec30640b9087a18584cffd2b8573a2525f9373be0a1db95`).
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib: `./build/tlean data/riemann_proof/src/Statements.lean` passed verbatim with umbrella `import Mathlib` (`STATEMENTS_VERBATIM_RC=0`, `1:42.05` total over NFS).
+- **Commit scope**: `fix: expand heap arenas for umbrella Mathlib and decouple S_NO_IMPL slot`.

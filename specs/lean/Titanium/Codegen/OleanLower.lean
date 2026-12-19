@@ -340,7 +340,7 @@ def lowerOleanInternCid : MLIRFunc :=
       [ .ops
           [ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
-          , .constI64 (R "nf") 999999
+          , .constI64 (R "nf") 9999999
           , .constI64 (R "ccap") C_CAP
           , .callI64 (R "si") "tlean_surf_lookup_sym" [R "st", R "nm_h"]
           , .cmpi64 (R "found") .ult (R "si") (R "nf")
@@ -961,7 +961,7 @@ def lowerOleanLoadConst : MLIRFunc :=
           , .constI64 (R "c48") 48
           , .constI64 (R "c56") 56
           , .constI64 (R "c82") 82
-          , .constI64 (R "nf") 999999
+          , .constI64 (R "nf") 9999999
           , .callI64 (R "ci_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "ci_raw"]
           , .cmpi64 (R "ok_ci") .ugt (R "ci_off") (R "c0")
           ]
@@ -2361,7 +2361,7 @@ def lowerOleanLoadInstances : MLIRFunc :=
           , .constI64 (R "c32") 32
           , .constI64 (R "c40") 40
           , .constI64 (R "c64") 64
-          , .constI64 (R "nf") 999999
+          , .constI64 (R "nf") 9999999
           , .constI64 (R "ccap") C_CAP
           , .constI64 (R "h_inst_ext") (surfHashBytes [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 105, 110, 115, 116, 97, 110, 99, 101, 69, 120, 116, 101, 110, 115, 105, 111, 110])
           , .addi64 (R "ent_ro") (R "root_off") (R "c40")

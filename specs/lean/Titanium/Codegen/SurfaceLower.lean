@@ -30,7 +30,7 @@ private def stStoreSArr (baseOff : Nat) (idx : Reg) (val : Reg) (tid : Nat) : Li
   , .storeI64Ptr val (Reg.tmp (tid + 2))
   ]
 
--- Scratch region layout inside %st (77700000..84500000, within K_HEAP_WORDS = 377000000)
+-- Scratch region layout inside %st (77700000..77780000, expanded arenas at 635M..665M within K_HEAP_WORDS = 666000000)
 def S_NTOKS : Nat := 77700000
 def S_POS : Nat := 77700001
 def S_ERR : Nat := 77700002
@@ -53,19 +53,19 @@ def S_TOK_CAP : Nat := 8192
 def OFF_S_TOK_KIND : Nat := 77700100
 def OFF_S_TOK_VAL : Nat := 77708300
 
-def S_SYM_CAP : Nat := 524288
-def OFF_S_SYM_HASH : Nat := 78000000
-def OFF_S_SYM_CID : Nat := 78600000
-def OFF_S_SYM_NUNIV : Nat := 79200000
-def S_SYM_HT_CAP : Nat := 1048576
-def S_SYM_HT_MASK : Nat := 1048575
-def OFF_S_SYM_HT : Nat := 79800000
+def S_SYM_CAP : Nat := 2097152
+def OFF_S_SYM_HASH : Nat := 635000000
+def OFF_S_SYM_CID : Nat := 637100000
+def OFF_S_SYM_NUNIV : Nat := 639200000
+def S_SYM_HT_CAP : Nat := 4194304
+def S_SYM_HT_MASK : Nat := 4194303
+def OFF_S_SYM_HT : Nat := 641300000
 
 def S_OL_MEMO_CAP : Nat := 1048576
 def S_OL_MEMO_MASK : Nat := 1048575
-def OFF_S_OL_MEMO_K : Nat := 372000000
-def OFF_S_OL_MEMO_V : Nat := 373048576
-def OFF_S_OL_MEMO_GEN : Nat := 374097152
+def OFF_S_OL_MEMO_K : Nat := 655000000
+def OFF_S_OL_MEMO_V : Nat := 656048576
+def OFF_S_OL_MEMO_GEN : Nat := 657097152
 
 def S_UNIV_CAP : Nat := 256
 def OFF_S_UNIV_HASH : Nat := 77719650
@@ -79,7 +79,7 @@ def OFF_S_BIND_HASH : Nat := 77720720
 def OFF_S_BIND_TY : Nat := 77720800
 def OFF_S_CTOR_TY : Nat := 77720900
 def OFF_S_TMP_U : Nat := 77721000
-def OFF_S_C_NAME_HASH : Nat := 82200000
+def OFF_S_C_NAME_HASH : Nat := 649700000
 
 /-- Constructive 64-bit polynomial hash matching runtime `mulI64 131 + b` (0 axioms). -/
 def surfHashBytes (bs : List Nat) : Nat :=
@@ -273,7 +273,7 @@ def lowerSurfLookupSym : MLIRFunc :=
       [ .ops
           [ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
-          , .constI64 (R "nf") 999999
+          , .constI64 (R "nf") 9999999
           , .constI64 (R "ht_mask") S_SYM_HT_MASK
           , .constI64 (R "ht_cap") S_SYM_HT_CAP
           ]
@@ -319,7 +319,7 @@ def lowerSurfLookupLoc : MLIRFunc :=
           (stLoadSurf (R "n") S_NLOC 10 ++
            [ .constI64 (R "c0") 0
            , .constI64 (R "c1") 1
-           , .constI64 (R "nf") 999999
+           , .constI64 (R "nf") 9999999
            ])
       , .whileI64 "ll" [R "n", R "nf"]
           [R "i", R "ans"]
@@ -370,27 +370,27 @@ def lowerSurfLookupUniv : MLIRFunc :=
       ]
   }
 
-def OFF_S_SYM_BINFO : Nat := 81000000
-def OFF_S_SYM_NARGS : Nat := 81600000
-def OFF_S_CLASS_CTOR : Nat := 82800000
-def S_INST_CAP : Nat := 65536
+def OFF_S_SYM_BINFO : Nat := 645500000
+def OFF_S_SYM_NARGS : Nat := 647600000
+def OFF_S_CLASS_CTOR : Nat := 651800000
+def S_INST_CAP : Nat := 262144
 def S_NINST : Nat := 77700028
-def OFF_S_INST_CID : Nat := 375200000
-def OFF_S_INST_HEAD : Nat := 375265536
-def OFF_S_INST_BINFO : Nat := 375331072
-def OFF_S_INST_NARGS : Nat := 375396608
-def OFF_S_INST_NUNIV : Nat := 375462144
-def OFF_S_INST_NEXT : Nat := 375527680
-def OFF_S_INST_HAS_SG : Nat := 375593216
-def OFF_S_INST_HEAD_FIRST : Nat := 375700000
-def S_MVAR_BASE : Nat := 900000
+def OFF_S_INST_CID : Nat := 659000000
+def OFF_S_INST_HEAD : Nat := 659262144
+def OFF_S_INST_BINFO : Nat := 659524288
+def OFF_S_INST_NARGS : Nat := 659786432
+def OFF_S_INST_NUNIV : Nat := 660048576
+def OFF_S_INST_NEXT : Nat := 660310720
+def OFF_S_INST_HAS_SG : Nat := 660572864
+def OFF_S_INST_HEAD_FIRST : Nat := 661000000
+def S_MVAR_BASE : Nat := 3000000
 def S_MVAR_CAP : Nat := 1024
 def S_NMVAR : Nat := 77700029
 def S_INST_STEPS : Nat := 77700030
-def OFF_S_MVAR_VAL : Nat := 376300000
-def OFF_S_MVAR_TY : Nat := 376302000
-def OFF_S_MVAR_INST : Nat := 376304000
-def OFF_S_MVAR_SAVE : Nat := 376306000
+def OFF_S_MVAR_VAL : Nat := 664000000
+def OFF_S_MVAR_TY : Nat := 664002000
+def OFF_S_MVAR_INST : Nat := 664004000
+def OFF_S_MVAR_SAVE : Nat := 664006000
 def OFF_S_BIND_BI : Nat := 77770000
 def OFF_S_FIELD_HASH : Nat := 77770100
 def OFF_S_FIELD_TY : Nat := 77770200
@@ -1262,12 +1262,12 @@ def OFF_S_INC_OFF : Nat := 77756000
 def OFF_S_INC_LEN : Nat := 77756040
 def OFF_S_INC_BUF : Nat := 77756100
 
-def S_IMP_CAP : Nat := 16384
-def S_IMP_HT_CAP : Nat := 32768
-def S_IMP_HT_MASK : Nat := 32767
-def OFF_S_IMP_HASH : Nat := 84300000
-def OFF_S_IMP_STATE : Nat := 84320000
-def OFF_S_IMP_HT : Nat := 84340000
+def S_IMP_CAP : Nat := 32768
+def S_IMP_HT_CAP : Nat := 65536
+def S_IMP_HT_MASK : Nat := 65535
+def OFF_S_IMP_HASH : Nat := 654000000
+def OFF_S_IMP_STATE : Nat := 654040000
+def OFF_S_IMP_HT : Nat := 654080000
 
 private def kwCheckOp (hReg : Reg) (bs : List Nat) (kind : Nat) (inReg outReg : Reg) (tid : Nat) : List MLIROp :=
   [ .constI64 (Reg.tmp tid) (surfHashBytes bs)
@@ -2178,7 +2178,7 @@ def lowerSurfIsBinder : MLIRFunc :=
       ]
   }
 
-/-- `@tlean_surf_parse_level_atom(%st) -> i64` (level ID or 999999) -/
+/-- `@tlean_surf_parse_level_atom(%st) -> i64` (level ID or 9999999) -/
 def lowerSurfParseLevelAtom : MLIRFunc :=
   { name := "tlean_surf_parse_level_atom"
   , params := [(R "st", .ptr)]
@@ -2197,7 +2197,7 @@ def lowerSurfParseLevelAtom : MLIRFunc :=
           , .constI64 (R "c30") 30
           , .constI64 (R "c31") 31
           , .constI64 (R "c42") 42
-          , .constI64 (R "nf") 999999
+          , .constI64 (R "nf") 9999999
           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
           , .callI64 (R "v0") "tlean_surf_peek_val_at" [R "st", R "c0"]
           , .cmpi64 (R "is_nat") .eq (R "k0") (R "c2")

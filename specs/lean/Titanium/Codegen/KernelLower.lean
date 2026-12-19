@@ -5,7 +5,7 @@ namespace Titanium.Codegen
 private abbrev R := Reg.named
 
 /-!
-## Heap Layout Constants (`calloc(27262976, 8)` = ~208 MB virtual, demand-paged)
+## Heap Layout Constants (`calloc(666000000, 8)` = ~5.3 GB virtual, demand-paged)
 -/
 def K_ERR : Nat := 0
 def K_UNEXT : Nat := 1
@@ -30,40 +30,40 @@ def K_BOOL_TRUE_CID : Nat := 19
 def K_NO_TY_CACHE : Nat := 20
 
 def U_CAP : Nat := 4194304
-def OFF_U_TAG : Nat := 85000000
-def OFF_U_A : Nat := 89194304
-def OFF_U_B : Nat := 93388608
-def OFF_U_DEF : Nat := 97582912
+def OFF_U_TAG : Nat := 78000000
+def OFF_U_A : Nat := 82200000
+def OFF_U_B : Nat := 86400000
+def OFF_U_DEF : Nat := 90600000
 
-def E_CAP : Nat := 33554432
-def OFF_E_TAG : Nat := 102000000
-def OFF_E_A : Nat := 135554432
-def OFF_E_B : Nat := 169108864
-def OFF_E_C : Nat := 202663296
-def OFF_E_DEF : Nat := 236217728
-def OFF_E_TY_CACHE : Nat := 269772160
+def E_CAP : Nat := 67108864
+def OFF_E_TAG : Nat := 96000000
+def OFF_E_A : Nat := 163108864
+def OFF_E_B : Nat := 230217728
+def OFF_E_C : Nat := 297326592
+def OFF_E_DEF : Nat := 364435456
+def OFF_E_TY_CACHE : Nat := 431544320
 
-def C_CAP : Nat := 524288
-def OFF_C_DEF : Nat := 52429056
-def OFF_C_TY : Nat := 52953344
-def OFF_C_VAL : Nat := 53477632
-def OFF_C_UPARAMS : Nat := 54001920
-def OFF_C_NPARAMS : Nat := 54526208
-def OFF_C_IND_NP : Nat := 55050496
-def OFF_C_CTORS : Nat := 55574784
-def OFF_C_STRUCT : Nat := 56099072
-def OFF_C_SFIELDS : Nat := 56623360
-def OFF_C_ISPROP : Nat := 57147648
-def OFF_C_NUMCTORS : Nat := 57671936
-def OFF_C_REC_NP : Nat := 58196224
-def OFF_C_REC_NMOT : Nat := 58720512
-def OFF_C_REC_NMIN : Nat := 59244800
-def OFF_C_REC_NIDX : Nat := 59769088
-def OFF_C_REC_RULES : Nat := 60293376
+def C_CAP : Nat := 2097152
+def OFF_C_DEF : Nat := 40000000
+def OFF_C_TY : Nat := 42100000
+def OFF_C_VAL : Nat := 44200000
+def OFF_C_UPARAMS : Nat := 46300000
+def OFF_C_NPARAMS : Nat := 48400000
+def OFF_C_IND_NP : Nat := 50500000
+def OFF_C_CTORS : Nat := 52600000
+def OFF_C_STRUCT : Nat := 54700000
+def OFF_C_SFIELDS : Nat := 56800000
+def OFF_C_ISPROP : Nat := 58900000
+def OFF_C_NUMCTORS : Nat := 61000000
+def OFF_C_REC_NP : Nat := 63100000
+def OFF_C_REC_NMOT : Nat := 65200000
+def OFF_C_REC_NMIN : Nat := 67300000
+def OFF_C_REC_NIDX : Nat := 69400000
+def OFF_C_REC_RULES : Nat := 71500000
 
-def P_CAP : Nat := 33554432
-def OFF_P_VAL : Nat := 304000000
-def OFF_P_NEXT : Nat := 337554432
+def P_CAP : Nat := 67108864
+def OFF_P_VAL : Nat := 500000000
+def OFF_P_NEXT : Nat := 567108864
 
 def CTX_CAP : Nat := 1024
 def OFF_CTX_TY : Nat := 77594880
@@ -78,12 +78,12 @@ def K_SCRATCH_BASE : Nat := 77700000
 
 def DEQ_CAP : Nat := 262144
 def DEQ_MASK : Nat := 262143
-def OFF_DEQ_E1 : Nat := 377000000
-def OFF_DEQ_E2 : Nat := 377262144
-def OFF_DEQ_CLEN : Nat := 377524288
-def OFF_DEQ_RES : Nat := 377786432
+def OFF_DEQ_E1 : Nat := 664100000
+def OFF_DEQ_E2 : Nat := 664362144
+def OFF_DEQ_CLEN : Nat := 664624288
+def OFF_DEQ_RES : Nat := 664886432
 
-def K_HEAP_WORDS : Nat := 378100000
+def K_HEAP_WORDS : Nat := 666000000
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off

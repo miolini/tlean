@@ -110,7 +110,7 @@ def lowerSurfCanStartAtom : MLIRFunc :=
       ]
   }
 
-def S_NO_IMPL : Nat := 77700030
+def S_NO_IMPL : Nat := 77700031
 def OFF_S_IAP_SCRATCH : Nat := 77771000
 
 /-- `@tlean_surf_mvar_alloc(%st, %ty, %is_inst) -> i64` -/
@@ -196,7 +196,7 @@ def lowerSurfMVarDeref : MLIRFunc :=
       ]
   }
 
-/-- `@tlean_surf_has_mvar(%st, %e, %tid, %fuel) -> i64` (`tid == 999999` checks any unassigned mvar) -/
+/-- `@tlean_surf_has_mvar(%st, %e, %tid, %fuel) -> i64` (`tid == 9999999` checks any unassigned mvar) -/
 def lowerSurfHasMVar : MLIRFunc :=
   { name := "tlean_surf_has_mvar"
   , params := [(R "st", .ptr), (R "e", .i64), (R "tid", .i64), (R "fuel", .i64)]
@@ -214,7 +214,7 @@ def lowerSurfHasMVar : MLIRFunc :=
           , .constI64 (R "c6") 6
           , .constI64 (R "c9") 9
           , .constI64 (R "f16") 16
-          , .constI64 (R "any_id") 999999
+          , .constI64 (R "any_id") 9999999
           , .constI64 (R "base") S_MVAR_BASE
           , .constI64 (R "bend") (S_MVAR_BASE + S_MVAR_CAP)
           , .cmpi64 (R "f_ok") .ugt (R "fuel") (R "c0")
@@ -1151,7 +1151,7 @@ def lowerSurfDotProj : MLIRFunc :=
           , .constI64 (R "c64") 64
           , .constI64 (R "c2048") S_SYM_CAP
           , .constI64 (R "ccap") C_CAP
-          , .constI64 (R "nf") 999999
+          , .constI64 (R "nf") 9999999
           , .callI64 (R "bt") "tlean_surf_infer_m" [R "st", R "e_base", R "c32"]
           ]
       , .whileI64 "dphd0" [R "bt", R "c0"]
@@ -1430,7 +1430,7 @@ def lowerSurfResolveDotted : MLIRFunc :=
            , .constI64 (R "c131") 131
            , .constI64 (R "c1024") 1024
            , .constI64 (R "c5381") 5381
-           , .constI64 (R "nf") 999999
+           , .constI64 (R "nf") 9999999
            ] ++
            stLoadSPArr (R "soff") OFF_S_TOK_SOFF (R "tidx") 10 ++
            stLoadSPArr (R "slen") OFF_S_TOK_SLEN (R "tidx") 20)
@@ -1651,7 +1651,7 @@ def lowerSurfParseAtom : MLIRFunc :=
           , .constI64 (R "c81") 81
           , .constI64 (R "f32") 32
           , .constI64 (R "f128") 128
-          , .constI64 (R "nf") 999999
+          , .constI64 (R "nf") 9999999
           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
           , .addi64 (R "d1") (R "depth") (R "c1")
           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
@@ -3075,7 +3075,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                   -- Implicit/instance app chain vs Normal app chain
                                   [ .ops
                                       ([ .constI64 (R "c2048p") S_SYM_CAP
-                                       , .constI64 (R "nfp") 999999
+                                       , .constI64 (R "nfp") 9999999
                                        , .callI64 (R "lidx_p") "tlean_surf_lookup_loc" [R "st", R "v0"]
                                        , .callI64 (R "si_p") "tlean_surf_lookup_sym" [R "st", R "v0"]
                                        , .cmpi64 (R "noloc_p") .eq (R "lidx_p") (R "nfp")
@@ -5151,7 +5151,7 @@ def lowerSurfTacRwAtLoop : MLIRFunc :=
           [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c3") 3
           , .constI64 (R "c4") 4, .constI64 (R "c6") 6, .constI64 (R "c35") 35, .constI64 (R "c46") 46
           , .constI64 (R "c80") 80, .constI64 (R "c64") 64, .constI64 (R "f32") 32, .constI64 (R "f64") 64
-          , .constI64 (R "f128") 128, .constI64 (R "nf") 999999
+          , .constI64 (R "f128") 128, .constI64 (R "nf") 9999999
           , .constI64 (R "ceq") SCID_EQ, .constI64 (R "ceqs") SCID_EQ_SYMM, .constI64 (R "cequ") SCID_EQ_SUBST
           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
           , .addi64 (R "d1") (R "depth") (R "c1")
@@ -5361,7 +5361,7 @@ def lowerSurfTacCases : MLIRFunc :=
           , .constI64 (R "c4") 4, .constI64 (R "c6") 6, .constI64 (R "c9") 9
           , .constI64 (R "c16") 16, .constI64 (R "c40") 40, .constI64 (R "c47") 47
           , .constI64 (R "f32") 32
-          , .constI64 (R "f128") 128, .constI64 (R "nf") 999999
+          , .constI64 (R "f128") 128, .constI64 (R "nf") 9999999
           , .constI64 (R "h_with") hWith, .constI64 (R "h_inl") hInl, .constI64 (R "h_inr") hInr
           , .constI64 (R "h_intro") hIntro, .constI64 (R "h_false") hFalse, .constI64 (R "h_true") hTrue
           , .constI64 (R "cand") SCID_AND, .constI64 (R "cor") SCID_OR, .constI64 (R "corel") SCID_OR_ELIM
@@ -5619,7 +5619,7 @@ def lowerSurfTacObtain : MLIRFunc :=
           , .constI64 (R "c4") 4, .constI64 (R "c38") 38, .constI64 (R "c46") 46, .constI64 (R "c47") 47
           , .constI64 (R "c65") 65, .constI64 (R "c66") 66, .constI64 (R "c64") 64
           , .constI64 (R "f32") 32
-          , .constI64 (R "f128") 128, .constI64 (R "nf") 999999
+          , .constI64 (R "f128") 128, .constI64 (R "nf") 9999999
           , .constI64 (R "h_with") hWith, .constI64 (R "cor") SCID_OR, .constI64 (R "corel") SCID_OR_ELIM
           , .addi64 (R "d1") (R "depth") (R "c1")
           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
@@ -5759,7 +5759,7 @@ def lowerSurfTacUnfold : MLIRFunc :=
   , stmts :=
       [ .ops
           [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c6") 6
-          , .constI64 (R "c64") 64, .constI64 (R "f32") 32, .constI64 (R "f64") 64, .constI64 (R "nf") 999999
+          , .constI64 (R "c64") 64, .constI64 (R "f32") 32, .constI64 (R "f64") 64, .constI64 (R "nf") 9999999
           , .constI64 (R "h_at") hAt
           , .addi64 (R "d1") (R "depth") (R "c1")
           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
@@ -5979,7 +5979,7 @@ def lowerSurfTacPushNeg : MLIRFunc :=
       [ .ops
           ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c3") 3
            , .constI64 (R "c4") 4, .constI64 (R "c6") 6, .constI64 (R "c64") 64, .constI64 (R "f32") 32
-           , .constI64 (R "f128") 128, .constI64 (R "nf") 999999
+           , .constI64 (R "f128") 128, .constI64 (R "nf") 9999999
            , .constI64 (R "h_at") hAt, .constI64 (R "cnot") SCID_NOT, .constI64 (R "cbc") SCID_CLASSICAL_BY_CONTRA
            , .addi64 (R "d1") (R "depth") (R "c1")
            , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
@@ -6090,7 +6090,7 @@ def lowerSurfTacCongrSubst : MLIRFunc :=
           ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c3") 3
            , .constI64 (R "c4") 4, .constI64 (R "c5") 5, .constI64 (R "c6") 6, .constI64 (R "c64") 64
            , .constI64 (R "f32") 32
-          , .constI64 (R "f64") 64, .constI64 (R "f128") 128, .constI64 (R "nf") 999999
+          , .constI64 (R "f64") 64, .constI64 (R "f128") 128, .constI64 (R "nf") 9999999
            , .constI64 (R "ceq") SCID_EQ, .constI64 (R "ceqs") SCID_EQ_SYMM, .constI64 (R "cequ") SCID_EQ_SUBST
            , .constI64 (R "ccga") SCID_CONGR_ARG, .constI64 (R "ccg") SCID_CONGR
            , .constI64 (R "cfal") SCID_FALSE, .constI64 (R "cfe") SCID_FALSE_ELIM
@@ -7314,7 +7314,7 @@ def lowerSurfCheckInst : MLIRFunc :=
            , .constI64 (R "c46") 46
            , .constI64 (R "c64") 64
            , .constI64 (R "c2048") S_SYM_CAP
-           , .constI64 (R "any_id") 999999
+           , .constI64 (R "any_id") 9999999
            , .constI64 (R "f32") 32
            , .callI64 (R "bm_in") "tlean_surf_bump" [R "st"]
            , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
@@ -7751,7 +7751,7 @@ def lowerSurfCheckDecl : MLIRFunc :=
            , .constI64 (R "c78") 78
            , .constI64 (R "c79") 79
            , .constI64 (R "c2048") S_SYM_CAP
-           , .constI64 (R "nf") 999999
+           , .constI64 (R "nf") 9999999
            , .constI64 (R "f32") 32
            ] ++
            stStoreSP S_NMVAR (R "c0") 5 ++

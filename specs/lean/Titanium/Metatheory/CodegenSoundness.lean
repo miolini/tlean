@@ -548,11 +548,22 @@ end HeapAndNestedCFProofs
 
 section OleanAndMVarSafetyProofs
 
+/-- Constant table fits strictly before `OFF_CTX_TY`. -/
+theorem heap_c_before_ctx : OFF_C_REC_RULES + C_CAP <= OFF_CTX_TY := by decide
+
+/-- Symbol table capacity covers all kernel constant IDs. -/
+theorem sym_cap_covers_c_cap : C_CAP <= S_SYM_CAP := by decide
+
+/-- Scratch slots `S_NINST`, `S_NMVAR`, `S_INST_STEPS`, `S_NO_IMPL` are distinct. -/
+theorem scratch_inst_no_impl_disjoint :
+    S_NINST ≠ S_NMVAR ∧ S_NINST ≠ S_INST_STEPS ∧ S_NINST ≠ S_NO_IMPL ∧
+    S_NMVAR ≠ S_INST_STEPS ∧ S_NMVAR ≠ S_NO_IMPL ∧ S_INST_STEPS ≠ S_NO_IMPL := by decide
+
 /-- Metavariable synthetic CIDs (`S_MVAR_BASE`) are strictly disjoint from kernel constant IDs (`0 .. C_CAP - 1`). -/
 theorem mvar_cid_disjoint : C_CAP < S_MVAR_BASE := by decide
 
-/-- Metavariable CID range remains strictly below the parser failure sentinel (`999999`). -/
-theorem mvar_range_below_sentinel : S_MVAR_BASE + S_MVAR_CAP < 999999 := by decide
+/-- Metavariable CID range remains strictly below the parser failure sentinel (`9999999`). -/
+theorem mvar_range_below_sentinel : S_MVAR_BASE + S_MVAR_CAP < 9999999 := by decide
 
 /-- Lowered `S_MVAR_BASE` matches the formal `Frontend.mvarBase` specification. -/
 theorem mvar_base_matches_spec : S_MVAR_BASE = Titanium.Frontend.mvarBase := rfl
@@ -560,17 +571,31 @@ theorem mvar_base_matches_spec : S_MVAR_BASE = Titanium.Frontend.mvarBase := rfl
 /-- Transitive `.olean` import depth limit accommodates deep Mathlib DAGs (>= 256). -/
 theorem imp_max_depth_deep_dag : 256 <= S_IMP_MAX_DEPTH := by decide
 
-/-- Import hash table ends strictly before expanded kernel `U` arena. -/
-theorem heap_imp_before_u : OFF_S_IMP_HT + S_IMP_HT_CAP < OFF_U_TAG := by decide
-
 /-- Expanded kernel `U` arena does not overlap `E`. -/
 theorem heap_u_before_e : OFF_U_DEF + U_CAP <= OFF_E_TAG := by decide
 
 /-- Expanded kernel `E` arena does not overlap `P`. -/
 theorem heap_e_before_p : OFF_E_TY_CACHE + E_CAP <= OFF_P_VAL := by decide
 
-/-- Expanded kernel `P` arena does not overlap `.olean` DAG memoization. -/
-theorem heap_p_before_ol_memo : OFF_P_NEXT + P_CAP <= OFF_S_OL_MEMO_K := by decide
+/-- Expanded kernel `P` arena does not overlap symbol tables. -/
+theorem heap_p_before_sym : OFF_P_NEXT + P_CAP <= OFF_S_SYM_HASH := by decide
+
+/-- Symbol tables and hash table are pairwise disjoint and precede import tables. -/
+theorem heap_sym_before_imp :
+    OFF_S_SYM_HASH + S_SYM_CAP <= OFF_S_SYM_CID ∧
+    OFF_S_SYM_CID + S_SYM_CAP <= OFF_S_SYM_NUNIV ∧
+    OFF_S_SYM_NUNIV + S_SYM_CAP <= OFF_S_SYM_HT ∧
+    OFF_S_SYM_HT + S_SYM_HT_CAP <= OFF_S_SYM_BINFO ∧
+    OFF_S_SYM_BINFO + S_SYM_CAP <= OFF_S_SYM_NARGS ∧
+    OFF_S_SYM_NARGS + S_SYM_CAP <= OFF_S_C_NAME_HASH ∧
+    OFF_S_C_NAME_HASH + C_CAP <= OFF_S_CLASS_CTOR ∧
+    OFF_S_CLASS_CTOR + C_CAP <= OFF_S_IMP_HASH := by decide
+
+/-- Import table arrays end strictly before `.olean` DAG memoization. -/
+theorem heap_imp_before_ol_memo :
+    OFF_S_IMP_HASH + S_IMP_CAP <= OFF_S_IMP_STATE ∧
+    OFF_S_IMP_STATE + S_IMP_CAP <= OFF_S_IMP_HT ∧
+    OFF_S_IMP_HT + S_IMP_HT_CAP <= OFF_S_OL_MEMO_K := by decide
 
 /-- Subgoal metavariable and type arrays are disjoint (`128` words). -/
 theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + 128 <= OFF_S_SUBGOAL_TY := by decide
