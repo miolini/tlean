@@ -1244,7 +1244,21 @@ def lowerKInitPrelude : MLIRFunc :=
            stStoreSArr OFF_S_SYM_BINFO (R "cLE_p") (R "cBi9") 9560 ++
            stStoreSArr OFF_S_SYM_NARGS (R "cLE_p") (R "cNa2") 9570 ++
            stStoreSArr OFF_S_SYM_BINFO (R "cCo_p") (R "cBi37") 9580 ++
-           stStoreSArr OFF_S_SYM_NARGS (R "cCo_p") (R "cNa3") 9590)
+           stStoreSArr OFF_S_SYM_NARGS (R "cCo_p") (R "cNa3") 9590 ++
+           [ .constI64 (R "cOr_np") SCID_OR
+           , .constI64 (R "cEx_np") SCID_EXISTS
+           ] ++
+           stStoreSArr OFF_C_IND_NP (R "cOr_np") (R "c2") 9600 ++
+           stStoreSArr OFF_C_IND_NP (R "cEx_np") (R "c2") 9610 ++
+           stStoreSArr OFF_C_IND_NP (R "cOfNat") (R "c2") 9620 ++
+           stStoreSArr OFF_C_IND_NP (R "cAdd") (R "c1") 9630 ++
+           stStoreSArr OFF_C_IND_NP (R "cSub") (R "c1") 9640 ++
+           stStoreSArr OFF_C_IND_NP (R "cMul") (R "c1") 9650 ++
+           stStoreSArr OFF_C_IND_NP (R "cDiv") (R "c1") 9660 ++
+           stStoreSArr OFF_C_IND_NP (R "cNeg") (R "c1") 9670 ++
+           stStoreSArr OFF_C_IND_NP (R "cLT") (R "c1") 9680 ++
+           stStoreSArr OFF_C_IND_NP (R "cLE") (R "c1") 9690 ++
+           stStoreSArr OFF_C_IND_NP (R "cCoe") (R "c2") 9700)
       ]
   }
 

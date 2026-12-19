@@ -673,6 +673,7 @@ def lowerSurfInferM : MLIRFunc :=
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
           , .constI64 (R "c5") 5
           , .constI64 (R "f16") 16
           , .constI64 (R "f32") 32
@@ -699,6 +700,7 @@ def lowerSurfInferM : MLIRFunc :=
                , .andi1 (R "rng1") (R "is_c") (R "ge_ok")
                , .andi1 (R "is_mv") (R "rng1") (R "lt_e")
                , .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
+               , .cmpi64 (R "is_lam") .eq (R "tg") (R "c4")
                , .cmpi64 (R "is_bv") .eq (R "tg") (R "c0")
                ])
           , .ifI64 (R "r_bv") (R "is_bv")
@@ -749,8 +751,29 @@ def lowerSurfInferM : MLIRFunc :=
                       (R "c0")
                   ]
                   (R "ra_res")
-                  [ .ops [ .callI64 (R "kty") "tlean_k_infer_type" [R "st", R "d", R "f32"] ] ]
-                  (R "kty")
+                  [ .ifI64 (R "r_lam") (R "is_lam")
+                      [ .ops
+                          (stLoadSP (R "sv_nl") S_NLOC 70 ++
+                           [ .callI64 (R "pl_lm") "tlean_surf_push_loc" [R "st", R "c0", R "a"]
+                           , .callI64 (R "bty") "tlean_surf_infer_m" [R "st", R "b", R "f1"]
+                           , .callI64 (R "pp_lm") "tlean_surf_pop_locs" [R "st", R "sv_nl"]
+                           , .cmpi64 (R "bty_ok") .ugt (R "bty") (R "c0")
+                           ])
+                      , .ifI64 (R "r_lam_ty") (R "bty_ok")
+                          [ .ops [ .callI64 (R "pi_lm") "tlean_k_alloc_e" [R "st", R "c5", R "a", R "bty", R "c0"] ] ]
+                          (R "pi_lm")
+                          [] (R "c0")
+                      ]
+                      (R "r_lam_ty")
+                      [ .ops
+                          [ .callI64 (R "sc_im") "tlean_surf_sync_ctx" [R "st"]
+                          , .callI64 (R "dz") "tlean_surf_zonk" [R "st", R "d", R "f32"]
+                          , .callI64 (R "kty") "tlean_k_infer_type" [R "st", R "dz", R "f32"]
+                          ]
+                      ]
+                      (R "kty")
+                  ]
+                  (R "r_lam")
               ]
               (R "r_app")
               ]
@@ -1286,6 +1309,7 @@ def lowerSurfInstUpool : MLIRFunc :=
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
           , .constI64 (R "c5") 5
           , .constI64 (R "c16") 16
           , .constI64 (R "c64") 64
@@ -1517,6 +1541,7 @@ def lowerSurfArg0RawCid : MLIRFunc :=
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
           , .constI64 (R "c5") 5
           , .constI64 (R "c32") 32
           , .constI64 (R "c64") 64
@@ -1598,6 +1623,7 @@ def lowerSurfArg0Cid : MLIRFunc :=
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
           , .constI64 (R "c5") 5
           , .constI64 (R "c16") 16
           , .constI64 (R "c32") 32
@@ -2310,6 +2336,7 @@ def lowerSurfDotProj : MLIRFunc :=
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
           , .constI64 (R "c5") 5
           , .constI64 (R "c32") 32
           , .constI64 (R "c64") 64
@@ -3393,10 +3420,13 @@ def lowerSurfParseSum : MLIRFunc :=
           (R "mv_el")
       , .ops
           (stLoadSP (R "sv_nloc") S_NLOC 30 ++
+           stLoadSP (R "mv_b") S_NMVAR 35 ++
            [ .callI64 (R "pl") "tlean_surf_push_loc" [R "st", R "id_h", R "elem_ty"]
            , .callI64 (R "body") "tlean_surf_parse_expr" [R "st", R "exp", R "d1"]
+           , .callI64 (R "ri_b") "tlean_surf_resolve_insts_from" [R "st", R "mv_b", R "c0"]
+           , .callI64 (R "bodyz") "tlean_surf_zonk" [R "st", R "body", R "f32"]
            , .callI64 (R "pp") "tlean_surf_pop_locs" [R "st", R "sv_nloc"]
-           , .callI64 (R "lam") "tlean_k_alloc_e" [R "st", R "c4", R "elem_ty", R "body", R "c0"]
+           , .callI64 (R "lam") "tlean_k_alloc_e" [R "st", R "c4", R "elem_ty", R "bodyz", R "c0"]
            , .constI64 (R "h_fsum") (surfHashBytes [70, 105, 110, 115, 101, 116, 46, 115, 117, 109])
            , .callI64 (R "si") "tlean_surf_lookup_sym" [R "st", R "h_fsum"]
            , .cmpi64 (R "ok") .ult (R "si") (R "nf")
@@ -4596,6 +4626,7 @@ def lowerSurfParseApp : MLIRFunc :=
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
           , .constI64 (R "c5") 5
           , .constI64 (R "c64") 64
           , .constI64 (R "f32") 32
