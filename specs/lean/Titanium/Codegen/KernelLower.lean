@@ -1159,6 +1159,7 @@ def lowerKernelWhnf : MLIRFunc :=
           , .constI64 (R "c7") 7
           , .constI64 (R "c9") 9
           , .constI64 (R "f32") 32
+          , .constI64 (R "f512") 512
           , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
           , .ori1 (R "ret_e") (R "f0") (R "ez")
@@ -1180,7 +1181,7 @@ def lowerKernelWhnf : MLIRFunc :=
                ])
           , .ifI64 (R "r_let") (R "is_let")
               [ .ops
-                  [ .callI64 (R "zbody") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "f32"]
+                  [ .callI64 (R "zbody") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "f512"]
                   , .callI64 (R "zres") "tlean_k_whnf" [R "st", R "zbody", R "f1"]
                   ]
               ]
@@ -1198,7 +1199,7 @@ def lowerKernelWhnf : MLIRFunc :=
                            [ .cmpi64 (R "is_defn") .eq (R "cd") (R "c2") ])
                       , .ifI64 (R "r_def") (R "is_defn")
                           [ .ops
-                              [ .constI64 (R "f64_su") 64
+                              [ .constI64 (R "f64_su") 512
                               , .callI64 (R "dsub") "tlean_k_e_subst_u" [R "st", R "cval", R "cup", R "b", R "f64_su"]
                               , .callI64 (R "dres") "tlean_k_whnf" [R "st", R "dsub", R "f1"]
                               ]
@@ -1223,7 +1224,7 @@ def lowerKernelWhnf : MLIRFunc :=
                            ])
                       , .ifI64 (R "r_beta") (R "fn_is_lam")
                           [ .ops
-                              [ .callI64 (R "bbody") "tlean_k_e_inst" [R "st", R "fnb", R "b", R "c0", R "f32"]
+                              [ .callI64 (R "bbody") "tlean_k_e_inst" [R "st", R "fnb", R "b", R "c0", R "f512"]
                               , .callI64 (R "bres") "tlean_k_whnf" [R "st", R "bbody", R "f1"]
                               ]
                           ]
@@ -1511,6 +1512,8 @@ def lowerKernelIsDefEq : MLIRFunc :=
           , .constI64 (R "c9") 9
           , .constI64 (R "f32") 32
           , .constI64 (R "f64") 64
+          , .constI64 (R "f128") 128
+          , .constI64 (R "f512") 512
           , .cmpi64 (R "same") .eq (R "e1") (R "e2")
           ]
       , .ifI64 (R "res") (R "same")
@@ -1664,8 +1667,8 @@ def lowerKernelIsDefEq : MLIRFunc :=
                   []
                   (R "c1")
                   [ .ops
-                      [ .callI64 (R "w1") "tlean_k_whnf" [R "st", R "e1", R "f64"]
-                      , .callI64 (R "w2") "tlean_k_whnf" [R "st", R "e2", R "f64"]
+                      [ .callI64 (R "w1") "tlean_k_whnf" [R "st", R "e1", R "f128"]
+                      , .callI64 (R "w2") "tlean_k_whnf" [R "st", R "e2", R "f128"]
                       , .cmpi64 (R "wsame") .eq (R "w1") (R "w2")
                       ]
                   , .ifI64 (R "r_ws") (R "wsame")
@@ -1680,9 +1683,20 @@ def lowerKernelIsDefEq : MLIRFunc :=
                        stLoadArr (R "a2") OFF_E_A (R "w2") 60 ++
                        stLoadArr (R "b2") OFF_E_B (R "w2") 70 ++
                        stLoadArr (R "c2f") OFF_E_C (R "w2") 80 ++
-                       [ .cmpi64 (R "teq") .eq (R "t1") (R "t2") ])
+                       [ .cmpi64 (R "teq") .eq (R "t1") (R "t2")
+                       , .cmpi64 (R "w1_same") .eq (R "w1") (R "e1")
+                       , .cmpi64 (R "w2_same") .eq (R "w2") (R "e2")
+                       , .andi1 (R "w_unch") (R "w1_same") (R "w2_same")
+                       , .cmpi64 (R "t1_is_lam") .eq (R "t1") (R "c4")
+                       , .cmpi64 (R "t1_is_pi") .eq (R "t1") (R "c5")
+                       , .ori1 (R "t1_is_bnd") (R "t1_is_lam") (R "t1_is_pi")
+                       , .selectI64 (R "skip_i0") (R "w_unch") (R "c1") (R "c0")
+                       , .selectI64 (R "skip_i") (R "t1_is_bnd") (R "c0") (R "skip_i0")
+                       , .cmpi64 (R "not_skip") .eq (R "skip_i") (R "c0")
+                       ])
                   , .ifI64 (R "r_str") (R "teq")
-                      [ .ops
+                      [ .ifI64 (R "r_str_in") (R "not_skip")
+                          [ .ops
                           [ .cmpi64 (R "is_bv") .eq (R "t1") (R "c0")
                           , .cmpi64 (R "is_sort") .eq (R "t1") (R "c1")
                           , .cmpi64 (R "is_const") .eq (R "t1") (R "c2")
@@ -1819,6 +1833,10 @@ def lowerKernelIsDefEq : MLIRFunc :=
                           (R "r_srt")
                       ]
                       (R "r_at")
+                          []
+                          (R "c0")
+                      ]
+                      (R "r_str_in")
                       [ .ops
                           [ .cmpi64 (R "w1_lam") .eq (R "t1") (R "c4")
                           , .cmpi64 (R "w2_lam") .eq (R "t2") (R "c4")
@@ -1835,7 +1853,7 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                [ .cmpi64 (R "cok3") .ult (R "clen3") (R "ctxcap3") ])
                           , .ifI64 (R "r_eta2") (R "cok3")
                               [ .ops
-                                  ([ .callI64 (R "oth_l") "tlean_k_e_lift" [R "st", R "oth", R "c0", R "c1", R "f32"]
+                                  ([ .callI64 (R "oth_l") "tlean_k_e_lift" [R "st", R "oth", R "c0", R "c1", R "f512"]
                                    , .callI64 (R "bv0") "tlean_k_alloc_e" [R "st", R "c0", R "c0", R "c0", R "c0"]
                                    , .callI64 (R "oth_app") "tlean_k_alloc_e" [R "st", R "c3", R "oth_l", R "bv0", R "c0"]
                                    ] ++
@@ -1915,7 +1933,7 @@ def lowerKernelIsDefEq : MLIRFunc :=
                       , .ifI64 (R "r_pir") (R "tys_ok")
                           [ .ops
                               ([ .callI64 (R "s1") "tlean_k_infer_type" [R "st", R "ty1", R "f1"]
-                               , .callI64 (R "s1w") "tlean_k_whnf" [R "st", R "s1", R "f32"]
+                               , .callI64 (R "s1w") "tlean_k_whnf" [R "st", R "s1", R "f64"]
                                ] ++
                                stLoadArr (R "s1tg") OFF_E_TAG (R "s1w") 250 ++
                                stLoadArr (R "s1a") OFF_E_A (R "s1w") 260 ++
@@ -1988,6 +2006,8 @@ def lowerKernelInferType : MLIRFunc :=
           , .constI64 (R "c8") 8
           , .constI64 (R "c9") 9
           , .constI64 (R "f32") 32
+          , .constI64 (R "f128_k") 128
+          , .constI64 (R "f512_k") 512
           , .constI64 (R "ecap") E_CAP
           , .cmpi64 (R "has_f") .ugt (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .ugt (R "e") (R "c0")
@@ -2038,7 +2058,7 @@ def lowerKernelInferType : MLIRFunc :=
                        , .addi64 (R "sh") (R "a") (R "c1")
                        ] ++
                        stLoadArr (R "bty") OFF_CTX_TY (R "cidx") 60 ++
-                       [ .callI64 (R "bty_l") "tlean_k_e_lift" [R "st", R "bty", R "c0", R "sh", R "f32"] ])
+                       [ .callI64 (R "bty_l") "tlean_k_e_lift" [R "st", R "bty", R "c0", R "sh", R "f512_k"] ])
                   ]
                   (R "bty_l")
                   []
@@ -2070,7 +2090,7 @@ def lowerKernelInferType : MLIRFunc :=
                                ])
                           , .ifI64 (R "r_cst2") (R "cok")
                               [ .ops
-                                  [ .constI64 (R "f64_su") 64
+                                  [ .constI64 (R "f64_su") 512
                                   , .callI64 (R "csub") "tlean_k_e_subst_u" [R "st", R "cty", R "cup", R "b", R "f64_su"]
                                   ]
                               ]
@@ -2093,7 +2113,7 @@ def lowerKernelInferType : MLIRFunc :=
                               ]
                           , .ifI64 (R "r_app2") (R "tfa")
                               [ .ops
-                                  ([ .callI64 (R "tfw") "tlean_k_whnf" [R "st", R "tf", R "f32"] ] ++
+                                  ([ .callI64 (R "tfw") "tlean_k_whnf" [R "st", R "tf", R "f128_k"] ] ++
                                    stLoadArr (R "ftg") OFF_E_TAG (R "tfw") 110 ++
                                    stLoadArr (R "fdom") OFF_E_A (R "tfw") 120 ++
                                    stLoadArr (R "fcod") OFF_E_B (R "tfw") 130 ++
@@ -2104,7 +2124,7 @@ def lowerKernelInferType : MLIRFunc :=
                                       , .cmpi64 (R "deq1") .eq (R "deq") (R "c1")
                                       ]
                                   , .ifI64 (R "r_app4") (R "deq1")
-                                      [ .ops [ .callI64 (R "ret_pi") "tlean_k_e_inst" [R "st", R "fcod", R "b", R "c0", R "f32"] ] ]
+                                      [ .ops [ .callI64 (R "ret_pi") "tlean_k_e_inst" [R "st", R "fcod", R "b", R "c0", R "f512_k"] ] ]
                                       (R "ret_pi")
                                       []
                                       (R "c0")
@@ -2121,7 +2141,7 @@ def lowerKernelInferType : MLIRFunc :=
                           [ .ifI64 (R "r_lam") (R "is_lam")
                               [ .ops
                                   ([ .callI64 (R "tdom") "tlean_k_infer_type" [R "st", R "a", R "f1"]
-                                   , .callI64 (R "tdomw") "tlean_k_whnf" [R "st", R "tdom", R "f32"]
+                                   , .callI64 (R "tdomw") "tlean_k_whnf" [R "st", R "tdom", R "f128_k"]
                                    ] ++
                                    stLoadArr (R "tdtg") OFF_E_TAG (R "tdomw") 140 ++
                                    stLoadConst (R "clen2") K_CTX_LEN 150 ++
@@ -2154,7 +2174,7 @@ def lowerKernelInferType : MLIRFunc :=
                               [ .ifI64 (R "r_pi") (R "is_pi")
                                   [ .ops
                                       ([ .callI64 (R "pdom") "tlean_k_infer_type" [R "st", R "a", R "f1"]
-                                       , .callI64 (R "pdomw") "tlean_k_whnf" [R "st", R "pdom", R "f32"]
+                                       , .callI64 (R "pdomw") "tlean_k_whnf" [R "st", R "pdom", R "f128_k"]
                                        ] ++
                                        stLoadArr (R "pdtg") OFF_E_TAG (R "pdomw") 190 ++
                                        stLoadArr (R "u1") OFF_E_A (R "pdomw") 200 ++
@@ -2173,7 +2193,7 @@ def lowerKernelInferType : MLIRFunc :=
                                            stStoreConst K_CTX_LEN (R "clen3p") 230 ++
                                            [ .callI64 (R "pbod") "tlean_k_infer_type" [R "st", R "b", R "f1"] ] ++
                                            stStoreConst K_CTX_LEN (R "clen3") 240 ++
-                                           [ .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f32"] ] ++
+                                           [ .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f128_k"] ] ++
                                            stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 250 ++
                                            stLoadArr (R "u2") OFF_E_A (R "pbodw") 260 ++
                                            [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")
@@ -2198,7 +2218,7 @@ def lowerKernelInferType : MLIRFunc :=
                                   [ .ifI64 (R "r_let") (R "is_let")
                                       [ .ops
                                           ([ .callI64 (R "lty") "tlean_k_infer_type" [R "st", R "a", R "f1"]
-                                           , .callI64 (R "ltyw") "tlean_k_whnf" [R "st", R "lty", R "f32"]
+                                           , .callI64 (R "ltyw") "tlean_k_whnf" [R "st", R "lty", R "f128_k"]
                                            ] ++
                                            stLoadArr (R "lttg") OFF_E_TAG (R "ltyw") 270 ++
                                            [ .callI64 (R "lv") "tlean_k_infer_type" [R "st", R "b", R "f1"]
@@ -2213,7 +2233,7 @@ def lowerKernelInferType : MLIRFunc :=
                                            ])
                                       , .ifI64 (R "r_let2") (R "zok")
                                           [ .ops
-                                              [ .callI64 (R "zbod") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "f32"]
+                                              [ .callI64 (R "zbod") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "f512_k"]
                                               , .callI64 (R "ret_let") "tlean_k_infer_type" [R "st", R "zbod", R "f1"]
                                               ]
                                           ]
@@ -2247,7 +2267,7 @@ def lowerKernelInferType : MLIRFunc :=
                                               [ .ifI64 (R "r_proj") (R "is_proj")
                                                   [ .ops
                                                       ([ .callI64 (R "ts") "tlean_k_infer_type" [R "st", R "c", R "f1"]
-                                                       , .callI64 (R "tsw") "tlean_k_whnf" [R "st", R "ts", R "f32"]
+                                                       , .callI64 (R "tsw") "tlean_k_whnf" [R "st", R "ts", R "f128_k"]
                                                        , .constI64 (R "c16p") 16
                                                        ])
                                                   , .whileI64 "pspw" [R "tsw", R "c0"]
@@ -2296,7 +2316,7 @@ def lowerKernelInferType : MLIRFunc :=
                                                            ])
                                                       , .ifI64 (R "r_pj2") (R "pj_ok")
                                                       [ .ops
-                                                          [ .constI64 (R "f64_su") 64
+                                                          [ .constI64 (R "f64_su") 512
                                                           , .callI64 (R "fty_sub") "tlean_k_e_subst_u" [R "st", R "fty", R "uparms", R "hd_lvls", R "f64_su"]
                                                           ]
                                                       , .whileI64 "pinst" [(.proj "pspw" 1), R "fty_sub"]
@@ -2307,7 +2327,7 @@ def lowerKernelInferType : MLIRFunc :=
                                                           ([ .subi64 (R "k_idx") (R "bpi") (R "c1") ] ++
                                                            stLoadArr (R "parg") OFF_WORK_A (R "k_idx") 360 ++
                                                            [ .addi64 (R "inst_idx") (R "b") (R "k_idx")
-                                                           , .callI64 (R "npfty") "tlean_k_e_inst" [R "st", R "bpfty", R "parg", R "inst_idx", R "f32"]
+                                                           , .callI64 (R "npfty") "tlean_k_e_inst" [R "st", R "bpfty", R "parg", R "inst_idx", R "f512_k"]
                                                            ])
                                                           [R "k_idx", R "npfty"]
                                                       , .whileI64 "pjinst" [R "c0", (.proj "pinst" 1)]
@@ -2318,7 +2338,7 @@ def lowerKernelInferType : MLIRFunc :=
                                                           [ .subi64 (R "bm1") (R "b") (R "c1")
                                                           , .subi64 (R "pj_iidx") (R "bm1") (R "bpj")
                                                           , .callI64 (R "pje") "tlean_k_alloc_e" [R "st", R "c9", R "a", R "bpj", R "c"]
-                                                          , .callI64 (R "npjfty") "tlean_k_e_inst" [R "st", R "bpjfty", R "pje", R "pj_iidx", R "f32"]
+                                                          , .callI64 (R "npjfty") "tlean_k_e_inst" [R "st", R "bpjfty", R "pje", R "pj_iidx", R "f512_k"]
                                                           , .addi64 (R "bpj1") (R "bpj") (R "c1")
                                                           ]
                                                           [R "bpj1", R "npjfty"]
@@ -2330,7 +2350,7 @@ def lowerKernelInferType : MLIRFunc :=
                                                           (.proj "pjinst" 1)
                                                           [ .ops
                                                               ([ .callI64 (R "ftys") "tlean_k_infer_type" [R "st", (.proj "pjinst" 1), R "f1"]
-                                                               , .callI64 (R "ftysw") "tlean_k_whnf" [R "st", R "ftys", R "f32"]
+                                                               , .callI64 (R "ftysw") "tlean_k_whnf" [R "st", R "ftys", R "f128_k"]
                                                                ] ++
                                                                stLoadArr (R "fstg") OFF_E_TAG (R "ftysw") 370 ++
                                                                stLoadArr (R "fsu") OFF_E_A (R "ftysw") 375 ++
@@ -2698,7 +2718,7 @@ def lowerKernelReduceRec : MLIRFunc :=
     retTy := .i64
     ops := []
     stmts :=
-      [ .ops [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c3") 3, .constI64 (R "c5") 5, .constI64 (R "c128") 128, .constI64 (R "f64") 64 ]
+      [ .ops [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c3") 3, .constI64 (R "c5") 5, .constI64 (R "c128") 128, .constI64 (R "f64") 64, .constI64 (R "f512_rr") 512 ]
       , .whileI64 "sp" [R "e", R "c0"]
           [R "cur", R "cnt"]
           (stLoadArr (R "tg") OFF_E_TAG (R "cur") 10 ++
@@ -2797,7 +2817,7 @@ def lowerKernelReduceRec : MLIRFunc :=
                       [R "rnxt", R "nrhs", R "nnf"]
                   , .ops [ .cmpi64 (R "hit_rl") .ugt (.proj "rl" 1) (R "c0") ]
                   , .ifI64 (R "r_hit") (R "hit_rl")
-                      [ .ops [ .callI64 (R "rhs0") "tlean_k_e_subst_u" [R "st", (.proj "rl" 1), R "upar", R "hdlvls", R "f64"] ]
+                      [ .ops [ .callI64 (R "rhs0") "tlean_k_e_subst_u" [R "st", (.proj "rl" 1), R "upar", R "hdlvls", R "f512_rr"] ]
                       , .whileI64 "ap1" [R "c0", R "rhs0"]
                           [R "i1", R "acc1"]
                           [ .cmpi64 (R "lt1") .ult (R "i1") (R "pfx_cnt") ]
