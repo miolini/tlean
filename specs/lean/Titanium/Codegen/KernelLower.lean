@@ -83,7 +83,7 @@ def OFF_DEQ_E2 : Nat := 664362144
 def OFF_DEQ_CLEN : Nat := 664624288
 def OFF_DEQ_RES : Nat := 664886432
 
-def K_HEAP_WORDS : Nat := 666000000
+def K_HEAP_WORDS : Nat := 668000000
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off

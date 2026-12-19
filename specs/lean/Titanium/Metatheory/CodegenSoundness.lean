@@ -625,6 +625,22 @@ theorem heap_deq_e2_before_clen : OFF_DEQ_E2 + DEQ_CAP <= OFF_DEQ_CLEN := by dec
 theorem heap_deq_clen_before_res : OFF_DEQ_CLEN + DEQ_CAP <= OFF_DEQ_RES := by decide
 theorem heap_deq_res_within_cap : OFF_DEQ_RES + DEQ_CAP <= K_HEAP_WORDS := by decide
 
+/-- Open-namespace scratch slots and array do not overlap neighboring tables. -/
+theorem scratch_open_disjoint :
+    S_NO_IMPL ≠ S_NOPEN ∧ S_NOPEN ≠ S_OPEN_IN_ACTIVE ∧
+    S_OPEN_IN_ACTIVE ≠ S_OPEN_IN_SAVED ∧
+    OFF_S_SUBGOAL_TY + 128 <= OFF_S_OPEN_DOT_H ∧
+    OFF_S_OPEN_DOT_H + S_OPEN_CAP <= OFF_S_IAP_SCRATCH := by decide
+
+/-- Expanded token and string buffers are pairwise disjoint after `DEQ` and fit within `K_HEAP_WORDS`. -/
+theorem heap_tok_str_within_cap :
+    OFF_DEQ_RES + DEQ_CAP <= OFF_S_TOK_KIND ∧
+    OFF_S_TOK_KIND + S_TOK_CAP <= OFF_S_TOK_VAL ∧
+    OFF_S_TOK_VAL + S_TOK_CAP <= OFF_S_TOK_SOFF ∧
+    OFF_S_TOK_SOFF + S_TOK_CAP <= OFF_S_TOK_SLEN ∧
+    OFF_S_TOK_SLEN + S_TOK_CAP <= OFF_S_STR_BUF ∧
+    OFF_S_STR_BUF + S_STR_CAP <= K_HEAP_WORDS := by decide
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

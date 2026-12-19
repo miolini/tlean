@@ -30,7 +30,7 @@ private def stStoreSArr (baseOff : Nat) (idx : Reg) (val : Reg) (tid : Nat) : Li
   , .storeI64Ptr val (Reg.tmp (tid + 2))
   ]
 
--- Scratch region layout inside %st (77700000..77780000, expanded arenas at 635M..665M within K_HEAP_WORDS = 666000000)
+-- Scratch region layout inside %st (77700000..77780000, expanded arenas at 635M..667M within K_HEAP_WORDS = 668000000)
 def S_NTOKS : Nat := 77700000
 def S_POS : Nat := 77700001
 def S_ERR : Nat := 77700002
@@ -49,9 +49,9 @@ def S_IMP_DEPTH : Nat := 77700014
 def S_IMP_MAX_DEPTH : Nat := 256
 def S_OL_GEN : Nat := 77700015
 
-def S_TOK_CAP : Nat := 8192
-def OFF_S_TOK_KIND : Nat := 77700100
-def OFF_S_TOK_VAL : Nat := 77708300
+def S_TOK_CAP : Nat := 131072
+def OFF_S_TOK_KIND : Nat := 665200000
+def OFF_S_TOK_VAL : Nat := 665331072
 
 def S_SYM_CAP : Nat := 2097152
 def OFF_S_SYM_HASH : Nat := 635000000
@@ -387,6 +387,11 @@ def S_MVAR_BASE : Nat := 3000000
 def S_MVAR_CAP : Nat := 1024
 def S_NMVAR : Nat := 77700029
 def S_INST_STEPS : Nat := 77700030
+def S_NOPEN : Nat := 77700032
+def S_OPEN_IN_ACTIVE : Nat := 77700033
+def S_OPEN_IN_SAVED : Nat := 77700034
+def S_OPEN_CAP : Nat := 64
+def OFF_S_OPEN_DOT_H : Nat := 77770900
 def OFF_S_MVAR_VAL : Nat := 664000000
 def OFF_S_MVAR_TY : Nat := 664002000
 def OFF_S_MVAR_INST : Nat := 664004000
@@ -1251,10 +1256,10 @@ def S_LX_ERR : Nat := 77700025
 def S_LX_SOFF : Nat := 77700026
 def S_LX_SLEN : Nat := 77700027
 
-def S_STR_CAP : Nat := 16384
-def OFF_S_TOK_SOFF : Nat := 77722000
-def OFF_S_TOK_SLEN : Nat := 77730200
-def OFF_S_STR_BUF : Nat := 77739000
+def S_STR_CAP : Nat := 1048576
+def OFF_S_TOK_SOFF : Nat := 665462144
+def OFF_S_TOK_SLEN : Nat := 665593216
+def OFF_S_STR_BUF : Nat := 665724288
 
 def S_INC_CAP : Nat := 32
 def S_INC_BCAP : Nat := 8192
@@ -1533,7 +1538,7 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "is_ap") .eq (R "b") (R "c39")
                , .ori1 (R "a3") (R "is_ist") (R "is_dig")
                , .ori1 (R "is_ico") (R "a3") (R "is_ap")
-               -- Next char identStart (for dotted ident `False.elim`)
+               -- Next char identStart (for dotted ident `False.elim`, `ZMod.χ₄`, `GaloisCohomology₂`)
                , .cmpi64 (R "nu1") .ugt (R "b1") (R "c64")
                , .cmpi64 (R "nu2") .ult (R "b1") (R "c91")
                , .andi1 (R "nis_up") (R "nu1") (R "nu2")
@@ -1541,8 +1546,10 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "nl2") .ult (R "b1") (R "c123")
                , .andi1 (R "nis_lo") (R "nl1") (R "nl2")
                , .cmpi64 (R "nis_us") .eq (R "b1") (R "c95")
+               , .cmpi64 (R "nis_hi0") .ugt (R "b1") (R "c127")
                , .ori1 (R "na1") (R "nis_up") (R "nis_lo")
-               , .ori1 (R "b1_ist") (R "na1") (R "nis_us")
+               , .ori1 (R "na2") (R "na1") (R "nis_us")
+               , .ori1 (R "b1_ist_raw") (R "na2") (R "nis_hi0")
                -- Special UTF-8 prefixes
                , .constI64 (R "c226") 226
                , .constI64 (R "c206") 206
@@ -1580,6 +1587,13 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "b1_183") .eq (R "b1") (R "c183")
                , .cmpi64 (R "b1_151") .eq (R "b1") (R "c151")
                , .cmpi64 (R "b1_187") .eq (R "b1") (R "c187")
+               , .cmpi64 (R "b1_226") .eq (R "b1") (R "c226")
+               , .cmpi64 (R "b1_206") .eq (R "b1") (R "c206")
+               , .cmpi64 (R "b2_134") .eq (R "b2") (R "c134")
+               , .cmpi64 (R "b2_136") .eq (R "b2") (R "c136")
+               , .cmpi64 (R "b2_137") .eq (R "b2") (R "c137")
+               , .cmpi64 (R "b2_159") .eq (R "b2") (R "c159")
+               , .cmpi64 (R "b2_187") .eq (R "b2") (R "c187")
                , .cmpi64 (R "b2_128") .eq (R "b2") (R "c128u")
                , .cmpi64 (R "b2_131") .eq (R "b2") (R "c131u")
                , .cmpi64 (R "b2_144") .eq (R "b2") (R "c144")
@@ -1629,6 +1643,16 @@ def lowerSurfLex : MLIRFunc :=
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_len2") (R "u_2a") (R "u_2b")
                , .ori1 (R "is_spec_utf8") (R "u_len3") (R "u_len2")
+               -- Exclude special UTF-8 operators/lambda right after `.`
+               , .ori1 (R "nb2_op0") (R "b2_136") (R "b2_134")
+               , .ori1 (R "nb2_op1") (R "b2_137") (R "b2_159")
+               , .ori1 (R "nb2_op") (R "nb2_op0") (R "nb2_op1")
+               , .andi1 (R "n_b226_op") (R "b1_226") (R "nb2_op")
+               , .andi1 (R "n_b206_lam") (R "b1_206") (R "b2_187")
+               , .ori1 (R "n_utf_op") (R "n_b226_op") (R "n_b206_lam")
+               , .selectI64 (R "n_utf_ok64") (R "n_utf_op") (R "c0") (R "c1")
+               , .cmpi64 (R "n_utf_ok") .eq (R "n_utf_ok64") (R "c1")
+               , .andi1 (R "b1_ist") (R "b1_ist_raw") (R "n_utf_ok")
                -- Modes
                , .cmpi64 (R "m1") .eq (R "bm") (R "c1")
                , .cmpi64 (R "m2") .eq (R "bm") (R "c2")
@@ -2547,10 +2571,118 @@ def lowerSurfRegInst : MLIRFunc :=
       ]
   }
 
+/-- `@tlean_surf_push_open(%st, %h) -> i64` (records `h * 131 + 46` skipping `scoped`/`variable`) -/
+def lowerSurfPushOpen : MLIRFunc :=
+  { name := "tlean_surf_push_open"
+  , params := [(R "st", .ptr), (R "h", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "c1"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "c46") 46
+           , .constI64 (R "c131") 131
+           , .constI64 (R "cap") S_OPEN_CAP
+           , .constI64 (R "h_scoped") (surfHashBytes [115, 99, 111, 112, 101, 100])
+           , .constI64 (R "h_var") (surfHashBytes [118, 97, 114, 105, 97, 98, 108, 101])
+           , .cmpi64 (R "is_sc") .eq (R "h") (R "h_scoped")
+           , .cmpi64 (R "is_vr") .eq (R "h") (R "h_var")
+           , .ori1 (R "skip") (R "is_sc") (R "is_vr")
+           , .selectI64 (R "nskip64") (R "skip") (R "c0") (R "c1")
+           , .cmpi64 (R "nskip") .eq (R "nskip64") (R "c1")
+           ] ++
+           stLoadSurf (R "n") S_NOPEN 10 ++
+           [ .cmpi64 (R "lt_cap") .ult (R "n") (R "cap")
+           , .andi1 (R "do_push") (R "nskip") (R "lt_cap")
+           ])
+      , .ifI64 (R "r_p") (R "do_push")
+          [ .ops
+              ([ .mulI64 (R "h131") (R "h") (R "c131")
+               , .addi64 (R "dot_h") (R "h131") (R "c46")
+               , .addi64 (R "n1") (R "n") (R "c1")
+               ] ++
+               stStoreSArr OFF_S_OPEN_DOT_H (R "n") (R "dot_h") 20 ++
+               stStoreSurf S_NOPEN (R "n1") 30)
+          ]
+          (R "c1")
+          []
+          (R "c0")
+      ]
+  }
+
+/-- `@tlean_surf_lookup_sym_open(%st, %h, %soff, %slen) -> i64` -/
+def lowerSurfLookupSymOpen : MLIRFunc :=
+  { name := "tlean_surf_lookup_sym_open"
+  , params := [(R "st", .ptr), (R "h", .i64), (R "soff", .i64), (R "slen", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "res"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "c131") 131
+           , .constI64 (R "nf") 9999999
+           , .callI64 (R "si0") "tlean_surf_lookup_sym" [R "st", R "h"]
+           , .cmpi64 (R "hit0") .ult (R "si0") (R "nf")
+           ] ++
+           stLoadSurf (R "nop") S_NOPEN 10)
+      , .ifI64 (R "res") (R "hit0")
+          []
+          (R "si0")
+          [ .ops
+              [ .cmpi64 (R "has_op") .ugt (R "nop") (R "c0")
+              , .cmpi64 (R "has_sl") .ugt (R "slen") (R "c0")
+              , .andi1 (R "try_op") (R "has_op") (R "has_sl")
+              ]
+          , .ifI64 (R "r_op") (R "try_op")
+              [ .whileStmts "opw" [R "nop", R "nf"]
+                  [R "oi", R "ans"]
+                  [ .cmpi64 (R "ogt") .ugt (R "oi") (R "c0")
+                  , .cmpi64 (R "onf") .eq (R "ans") (R "nf")
+                  , .andi1 (R "ogo") (R "ogt") (R "onf")
+                  ]
+                  (R "ogo")
+                  [R "boi", R "bans"]
+                  [ .ops
+                      ([ .subi64 (R "boi1") (R "boi") (R "c1") ] ++
+                       stLoadSArr (R "dh") OFF_S_OPEN_DOT_H (R "boi1") 20)
+                  , .whileI64 "ohw" [R "c0", R "dh"]
+                      [R "j", R "acc"]
+                      [ .cmpi64 (R "jlt") .ult (R "j") (R "slen") ]
+                      (R "jlt")
+                      [R "bj", R "bacc"]
+                      ([ .addi64 (R "sidx") (R "soff") (R "bj") ] ++
+                       stLoadSArr (R "ch") OFF_S_STR_BUF (R "sidx") 30 ++
+                       [ .mulI64 (R "a131") (R "bacc") (R "c131")
+                       , .addi64 (R "nacc") (R "a131") (R "ch")
+                       , .addi64 (R "bj1") (R "bj") (R "c1")
+                       ])
+                      [R "bj1", R "nacc"]
+                  , .ops
+                      [ .callI64 (R "cand") "tlean_surf_lookup_sym" [R "st", (.proj "ohw" 1)]
+                      , .cmpi64 (R "chit") .ult (R "cand") (R "nf")
+                      , .selectI64 (R "nans") (R "chit") (R "cand") (R "bans")
+                      ]
+                  ]
+                  [R "boi1", R "nans"]
+              ]
+              (.proj "opw" 1)
+              []
+              (R "nf")
+          ]
+          (R "r_op")
+      ]
+  }
+
 def surfaceLexFuncs : List MLIRFunc :=
   [ lowerSurfRegSym
   , lowerSurfRegInst
   , lowerSurfLookupSym
+  , lowerSurfPushOpen
+  , lowerSurfLookupSymOpen
   , lowerSurfImpLookup
   , lowerSurfImpInsert
   , lowerSurfLookupLoc

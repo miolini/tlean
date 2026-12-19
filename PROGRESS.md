@@ -1413,3 +1413,18 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `11ae5082c638421dbec30640b9087a18584cffd2b8573a2525f9373be0a1db95`).
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib: `./build/tlean data/riemann_proof/src/Statements.lean` passed verbatim with umbrella `import Mathlib` (`STATEMENTS_VERBATIM_RC=0`, `1:42.05` total over NFS).
 - **Commit scope**: `fix: expand heap arenas for umbrella Mathlib and decouple S_NO_IMPL slot`.
+
+## 2026-12-19 - Task 111: Active open / open...in Namespace Stack, Dotted UTF-8 Idents, and Import Hygiene
+
+- **What changed**:
+  - Added active `open` namespace stack (`S_NOPEN`, `S_OPEN_IN_ACTIVE`, `S_OPEN_IN_SAVED`, `S_OPEN_CAP = 64`, `OFF_S_OPEN_DOT_H = 77770900`), `@tlean_surf_push_open` (skipping `scoped`/`variable`), and `@tlean_surf_lookup_sym_open` in `SurfaceLower.lean`, wired into `lowerSurfResolveDotted`, `lowerSurfParseAtom`, `lowerSurfParseApp`, and `lowerSurfCheckDecl` (`SurfaceParseLower.lean`) so `open A B` and scoped/nested `open A in` resolve unqualified names via associative rolling hash concatenation `h(ns) * 131 + '.'`.
+  - Fixed `b1_ist` in `lowerSurfLex` (`SurfaceLower.lean`) to keep dotted UTF-8 identifiers joined (such as `ZMod.χ₄` and `GaloisCohomology₂`) while excluding special UTF-8 operators and `λ` after `.`.
+  - Expanded `S_TOK_CAP` (`8192` -> `131072`) and `S_STR_CAP` (`16384` -> `1048576`) into `665.2M..666.8M` (`K_HEAP_WORDS = 668000000`), and saved/restored `S_STR_LEN`, `S_NOPEN`, `S_OPEN_IN_ACTIVE`, `S_OPEN_IN_SAVED` across recursive `.lean` imports in `tlean_surf_import_mod`.
+  - Added `[PROVED: Lean 4]` disjointness theorems `scratch_open_disjoint` and `heap_tok_str_within_cap` in `CodegenSoundness.lean`.
+  - Added differential tests `tests/positive/open_namespace_parity.lean` and `tests/negative/bad_open_in_scope.lean`, wired into `tests/run_diff_tests.sh` (Stage 1, Official Lean 4, and Stage 2).
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `622` Frontend `0` axioms, `274` Metatheory, `913` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.7` passed all 9 specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` / `30017` d=`17`; `ParallelTypeChecker`: `33` / `74` d=`10`; `InductiveKernelSafety`: `60` / `131` d=`10`; `ExprArenaSafety`: `22522` / `41847` d=`10`; `ExportCheckerSafety`: `668` / `1834` d=`7`; `NativeKernelSafety`: `14580` / `59293` d=`15`; `SelfHostSafety`: `34` / `61` d=`12`; `OleanLoaderSafety`: `1028` d=`15`; `ElaboratorSafety`: `5241` distinct states).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `ac81b1834ad78c1e30b3fc84a4b7d1e9155c6a7c2f7532606695e4ab0bf02cd5`).
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib: `OPEN_LFUNC_LIVE=0` (`open Complex DirichletCharacter` -> `LFunction χ s = 0 → s.re = 1 / 2`) and `ZMOD_CHI4_REAL=0` (`ZMod.χ₄ = ZMod.χ₄`).
+- **Commit scope**: `feat: add open/open...in namespace stack and dotted UTF-8 identifiers`.

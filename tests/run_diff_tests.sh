@@ -763,6 +763,8 @@ run_expect_rc 0 ./build/tlean tests/positive/mathlib_polymorphic_riemann.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/mathlib_polymorphic_riemann.lean >/dev/null'
 run_expect_rc 0 ./build/tlean tests/positive/riemann_statements_elab.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/riemann_statements_elab.lean >/dev/null'
+run_expect_rc 0 ./build/tlean tests/positive/open_namespace_parity.lean
+run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/open_namespace_parity.lean >/dev/null'
 run_expect_rc 0 bash -c 'printf "axiom Complex : Type\naxiom Real : Type\naxiom Int : Type\naxiom Rat : Type\naxiom z0 : ℂ\naxiom r0 : ℝ\naxiom i0 : ℤ\naxiom q0 : ℚ\nrun_cmd pure ()\nattribute [simp] z0\ndef ok : Nat := 0\n" | ./build/tlean --stdin >/dev/null'
 run_expect_rc 0 ./build/tlean tests/positive/riemann_proof_kernel_check.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/riemann_proof_kernel_check.lean >/dev/null'
@@ -786,6 +788,8 @@ run_expect_rc 1 bash -c './build/tlean tests/negative/bad_polymorphic_ops.lean >
 run_expect_rc 1 bash -c 'lean tests/negative/bad_polymorphic_ops.lean >/dev/null 2>&1'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_riemann_statements_elab.lean >/dev/null'
 run_expect_rc 1 bash -c 'lean tests/negative/bad_riemann_statements_elab.lean >/dev/null 2>&1'
+run_expect_rc 1 bash -c './build/tlean tests/negative/bad_open_in_scope.lean >/dev/null'
+run_expect_rc 1 bash -c 'lean tests/negative/bad_open_in_scope.lean >/dev/null 2>&1'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_riemann_proof.lean >/dev/null'
 run_expect_rc 1 bash -c 'lean tests/negative/bad_riemann_proof.lean >/dev/null 2>&1'
 run_expect_rc 1 bash -c 'printf "theorem bad_rw (a b : Nat) (h : a = b) (p : Nat → Prop) (hp : p b) : p a := by rw [h] at hp; exact hp\n" | ./build/tlean --stdin >/dev/null 2>&1'
@@ -970,6 +974,7 @@ run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/tactics_suite.lean 
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/mathlib_tactics_suite.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/mathlib_polymorphic_riemann.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/riemann_statements_elab.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/open_namespace_parity.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/riemann_proof_kernel_check.lean >/dev/null'
 run_expect_rc 0 bash -c 'printf "theorem t1 (p : Prop) (h : ¬p → False) : p := by by_contra hp; exact h hp\ntheorem t2 (p : Prop) (h : p) : ¬¬p := by push_neg; exact h\ntheorem t3 (p : Prop) (h : ¬¬p) : p := by push_neg at h; exact h\ntheorem t4 : 2 + 2 = 4 := by norm_num\ntheorem t5 (a b : Nat) : a + b = b + a := by ring\ntheorem t6 (a b c : Nat) (h1 : a ≤ b) (h2 : b ≤ c) : a ≤ c := by linarith\n" | ./build/tlean_stage2 --stdin >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 -I tests/imports tests/imports/import_main.lean >/dev/null'
@@ -982,6 +987,7 @@ run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_expanded_tactic
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_mathlib_tactics.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_polymorphic_ops.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_riemann_statements_elab.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_open_in_scope.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_riemann_proof.lean >/dev/null'
 run_expect_rc 0 ./build/tlean_stage2 --check-export tests/export/valid_rec_iota.export
 run_expect_rc 1 bash -c './build/tlean_stage2 --check-export tests/export/reject_rec_bad_ctor.export >/dev/null'
