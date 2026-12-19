@@ -1564,6 +1564,11 @@ def lowerSurfLex : MLIRFunc :=
                , .constI64 (R "c137") 137
                , .constI64 (R "c136") 136
                , .constI64 (R "c134") 134
+               , .constI64 (R "c140") 140
+               , .constI64 (R "c130u") 130
+               , .constI64 (R "c138u") 138
+               , .constI64 (R "c139u") 139
+               , .constI64 (R "c145u") 145
                , .constI64 (R "c128u") 128
                , .constI64 (R "c131u") 131
                , .constI64 (R "c144") 144
@@ -1582,6 +1587,8 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "b_194") .eq (R "b") (R "c194")
                , .cmpi64 (R "b1_136") .eq (R "b1") (R "c136")
                , .cmpi64 (R "b1_134") .eq (R "b1") (R "c134")
+               , .cmpi64 (R "b1_140") .eq (R "b1") (R "c140")
+               , .cmpi64 (R "b1_130u") .eq (R "b1") (R "c130u")
                , .cmpi64 (R "b1_137") .eq (R "b1") (R "c137")
                , .cmpi64 (R "b1_159") .eq (R "b1") (R "c159")
                , .cmpi64 (R "b1_172") .eq (R "b1") (R "c172")
@@ -1593,6 +1600,10 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "b2_134") .eq (R "b2") (R "c134")
                , .cmpi64 (R "b2_136") .eq (R "b2") (R "c136")
                , .cmpi64 (R "b2_137") .eq (R "b2") (R "c137")
+               , .cmpi64 (R "b2_140") .eq (R "b2") (R "c140")
+               , .cmpi64 (R "b2_138u") .eq (R "b2") (R "c138u")
+               , .cmpi64 (R "b2_139u") .eq (R "b2") (R "c139u")
+               , .cmpi64 (R "b2_145u") .eq (R "b2") (R "c145u")
                , .cmpi64 (R "b2_159") .eq (R "b2") (R "c159")
                , .cmpi64 (R "b2_187") .eq (R "b2") (R "c187")
                , .cmpi64 (R "b2_128") .eq (R "b2") (R "c128u")
@@ -1628,6 +1639,17 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "u_cd") (R "b_194") (R "b1_183")
                , .andi1 (R "u_tms") (R "b_195") (R "b1_151")
                , .andi1 (R "u_lam") (R "b_206") (R "b1_187")
+               , .andi1 (R "u_sum") (R "u_fa0") (R "b2_145u")
+               , .andi1 (R "u_mem") (R "u_fa0") (R "b2_136")
+               , .andi1 (R "u_flr0") (R "b_226") (R "b1_140")
+               , .andi1 (R "u_lfl") (R "u_flr0") (R "b2_138u")
+               , .andi1 (R "u_rfl") (R "u_flr0") (R "b2_139u")
+               , .andi1 (R "u_sp0") (R "b_226") (R "b1_130u")
+               , .andi1 (R "u_subp") (R "u_sp0") (R "b2_138u")
+               , .ori1 (R "u_3g") (R "u_sum") (R "u_mem")
+               , .ori1 (R "u_3h") (R "u_lfl") (R "u_rfl")
+               , .ori1 (R "u_3gh") (R "u_3g") (R "u_3h")
+               , .ori1 (R "u_3new") (R "u_3gh") (R "u_subp")
                , .ori1 (R "u_3a") (R "u_fa") (R "u_ex")
                , .ori1 (R "u_3b") (R "u_or") (R "u_and")
                , .ori1 (R "u_3c") (R "u_ar") (R "u_iff")
@@ -1639,7 +1661,8 @@ def lowerSurfLex : MLIRFunc :=
                , .ori1 (R "u_3ef") (R "u_3e") (R "u_3f")
                , .ori1 (R "u_3abcd") (R "u_3ab") (R "u_3cd")
                , .ori1 (R "u_len3a") (R "u_3abcd") (R "u_3ef")
-               , .ori1 (R "u_len3") (R "u_len3a") (R "u_lar")
+               , .ori1 (R "u_len3b") (R "u_len3a") (R "u_lar")
+               , .ori1 (R "u_len3") (R "u_len3b") (R "u_3new")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_len2") (R "u_2a") (R "u_2b")
@@ -1647,7 +1670,8 @@ def lowerSurfLex : MLIRFunc :=
                -- Exclude special UTF-8 operators/lambda right after `.`
                , .ori1 (R "nb2_op0") (R "b2_136") (R "b2_134")
                , .ori1 (R "nb2_op1") (R "b2_137") (R "b2_159")
-               , .ori1 (R "nb2_op") (R "nb2_op0") (R "nb2_op1")
+               , .ori1 (R "nb2_op2") (R "b2_140") (R "nb2_op1")
+               , .ori1 (R "nb2_op") (R "nb2_op0") (R "nb2_op2")
                , .andi1 (R "n_b226_op") (R "b1_226") (R "nb2_op")
                , .andi1 (R "n_b206_lam") (R "b1_206") (R "b2_187")
                , .ori1 (R "n_utf_op") (R "n_b226_op") (R "n_b206_lam")
@@ -1789,6 +1813,11 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "c73u") 73
                                            , .constI64 (R "c74u") 74
                                            , .constI64 (R "c80u") 80
+                                           , .constI64 (R "c83u") 83
+                                           , .constI64 (R "c84u") 84
+                                           , .constI64 (R "c85u") 85
+                                           , .constI64 (R "c86u") 86
+                                           , .constI64 (R "c87u") 87
                                            , .selectI64 (R "uk1") (R "u_fa") (R "c19") (R "c39") -- 19=forall, 39=arrow
                                            , .selectI64 (R "uk2") (R "u_ex") (R "c61u") (R "uk1")
                                            , .selectI64 (R "uk3") (R "u_or") (R "c43") (R "uk2")
@@ -1805,9 +1834,14 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "uk14") (R "u_tms") (R "c74u") (R "uk13")
                                            , .selectI64 (R "uk15") (R "u_lam") (R "c17u") (R "uk14")
                                            , .selectI64 (R "uk16") (R "u_lar") (R "c80u") (R "uk15")
+                                           , .selectI64 (R "uk17") (R "u_sum") (R "c83u") (R "uk16")
+                                           , .selectI64 (R "uk18") (R "u_mem") (R "c84u") (R "uk17")
+                                           , .selectI64 (R "uk19") (R "u_lfl") (R "c85u") (R "uk18")
+                                           , .selectI64 (R "uk20") (R "u_rfl") (R "c86u") (R "uk19")
+                                           , .selectI64 (R "uk21") (R "u_subp") (R "c87u") (R "uk20")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
-                                           , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "uk16", R "c0"]
+                                           , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "uk21", R "c0"]
                                            ] ++
                                            stStoreSurf S_LX_POS (R "uadv2") 290)
                                       ]

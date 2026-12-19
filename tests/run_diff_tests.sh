@@ -767,6 +767,11 @@ run_expect_rc 0 ./build/tlean tests/positive/open_namespace_parity.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/open_namespace_parity.lean >/dev/null'
 run_expect_rc 0 ./build/tlean tests/positive/pow_and_anon_ctor.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/pow_and_anon_ctor.lean >/dev/null'
+run_expect_rc 0 ./build/tlean tests/positive/struct_anon_and_named_inst.lean
+run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/struct_anon_and_named_inst.lean >/dev/null'
+run_expect_rc 1 ./build/tlean tests/negative/bad_coefun_missing.lean
+run_expect_rc 0 bash -c 'printf "import Init.Coe\nstructure Box where\n  val : Nat\ndef g1 : Box → Type := fun _ => Nat → Nat\ninstance binst : @CoeFun.{1, 1} Box g1 := ⟨fun b n => b.val + n⟩\ndef use_b (b : Box) (n : Nat) : Nat := b n\n" | LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null'
+run_expect_rc 1 bash -c 'printf "import Init.Coe\nstructure Box where\n  val : Nat\ndef use_bad (b : Box) (n : Nat) : Nat := b n\n" | LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null'
 run_expect_rc 0 bash -c 'printf "axiom Nat.pow : Nat → Nat → Nat\ndef p1 (a b : Nat) : Nat := a ^ b\ndef p2 (a b c : Nat) : Nat := a ^ b ^ c\ndef p3 (a b c : Nat) : Nat := a * b ^ c\n" | ./build/tlean --stdin >/dev/null'
 run_expect_rc 0 bash -c 'printf "def ArithmeticFunction.vonMangoldt : Nat → Nat := fun (n : Nat) => n\nopen ArithmeticFunction in\ndef ok1 (n : Nat) : Nat := Λ n\n" | ./build/tlean --stdin >/dev/null'
 run_expect_rc 1 bash -c 'printf "def ArithmeticFunction.vonMangoldt : Nat → Nat := fun (n : Nat) => n\nopen ArithmeticFunction in\ndef ok1 (n : Nat) : Nat := Λ n\ndef bad2 (n : Nat) : Nat := Λ n\n" | ./build/tlean --stdin >/dev/null'
@@ -851,9 +856,14 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   done
   run_expect_rc 0 bash -c 'printf "import Mathlib.Init\n" | ./build/tlean -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
-  RIEMANN_LP="$(cd data/riemann_proof && lean --print-libdir 2>/dev/null || lean --print-libdir):data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean:data/riemann_proof/.lake/packages/Qq/.lake/build/lib/lean:data/riemann_proof/.lake/packages/aesop/.lake/build/lib/lean:data/riemann_proof/.lake/packages/importGraph/.lake/build/lib/lean:data/riemann_proof/.lake/packages/LeanSearchClient/.lake/build/lib/lean:data/riemann_proof/.lake/packages/plausible/.lake/build/lib/lean:data/riemann_proof/.lake/packages/proofwidgets/.lake/build/lib/lean"
+  RIEMANN_STD="$(lean +leanprover/lean4:v4.33.1 --print-libdir 2>/dev/null || lean --print-libdir)"
+  RIEMANN_LP="$(ls -d data/riemann_proof/.lake/packages/*/.lake/build/lib/lean | tr '\n' ':'):$RIEMANN_STD"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Complex.Basic\n#check @Complex\n#check @Real\n#check @Complex.re\n#check @NeZero\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.NumberTheory.LSeries.RiemannZeta\nimport Mathlib.NumberTheory.LSeries.DirichletContinuation\nimport Mathlib.NumberTheory.DirichletCharacter.Basic\n#check @riemannZeta\n#check @HurwitzZeta.hurwitzZeta\n#check @Complex\n#check @Real\n#check @Complex.re\n#check @NeZero\n#check @DirichletCharacter\n#check @DirichletCharacter.LFunction\n#check @DirichletCharacter.IsPrimitive\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Algebra.BigOperators.Group.Finset.Defs\nimport Mathlib.Order.Interval.Finset.Nat\ndef sum1 (m : ℕ) (f : ℕ → ℕ) : ℕ := ∑ n ∈ Finset.Icc 1 m, f n\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.NumberTheory.ArithmeticFunction.VonMangoldt\nopen ArithmeticFunction\ndef l1 (n : ℕ) : ℝ := Λ n\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Algebra.Order.Floor.Defs\nimport Mathlib.Data.Real.Archimedean\ndef fl_int (x : ℝ) : ℤ := ⌊x⌋\ndef fl_nat_tonat (x : ℝ) : ℕ := Int.toNat ⌊x⌋\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.NumberTheory.Harmonic.EulerMascheroni\nimport Mathlib.Analysis.Calculus.Deriv.Basic\n#check Real.eulerMascheroniConstant\n#check @deriv\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 1 bash -c "printf 'import Mathlib.Data.Complex.Basic\n#check @NonExistentMathlibSymbolXYZ\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   if [ -d data/riemann_proof/src ]; then
     run_expect_rc 0 bash -c './build/tlean --audit-project data/riemann_proof/src | grep -q "\[tlean\] project audit: OK"'
@@ -983,6 +993,7 @@ run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/mathlib_polymorphic
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/riemann_statements_elab.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/open_namespace_parity.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/pow_and_anon_ctor.lean >/dev/null'
+run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/struct_anon_and_named_inst.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/riemann_proof_kernel_check.lean >/dev/null'
 run_expect_rc 0 bash -c 'printf "theorem t1 (p : Prop) (h : ¬p → False) : p := by by_contra hp; exact h hp\ntheorem t2 (p : Prop) (h : p) : ¬¬p := by push_neg; exact h\ntheorem t3 (p : Prop) (h : ¬¬p) : p := by push_neg at h; exact h\ntheorem t4 : 2 + 2 = 4 := by norm_num\ntheorem t5 (a b : Nat) : a + b = b + a := by ring\ntheorem t6 (a b c : Nat) (h1 : a ≤ b) (h2 : b ≤ c) : a ≤ c := by linarith\n" | ./build/tlean_stage2 --stdin >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 -I tests/imports tests/imports/import_main.lean >/dev/null'
@@ -997,6 +1008,7 @@ run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_polymorphic_ops
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_riemann_statements_elab.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_open_in_scope.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_anon_ctor.lean >/dev/null'
+run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_coefun_missing.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/negative/bad_riemann_proof.lean >/dev/null'
 run_expect_rc 0 ./build/tlean_stage2 --check-export tests/export/valid_rec_iota.export
 run_expect_rc 1 bash -c './build/tlean_stage2 --check-export tests/export/reject_rec_bad_ctor.export >/dev/null'

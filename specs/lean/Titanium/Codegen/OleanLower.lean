@@ -2340,6 +2340,97 @@ def lowerVerifyOleanKernelFile : MLIRFunc :=
       ]
   }
 
+/-- `@tlean_olean_reg_inst_unfold(%st, %icid, %hcid, %ibi, %ina, %inu) -> i64` (also registers under unfolded `abbrev` class heads such as `FunLike` -> `DFunLike`) -/
+def lowerOleanRegInstUnfold : MLIRFunc :=
+  { name := "tlean_olean_reg_inst_unfold"
+  , params := [(R "st", .ptr), (R "icid", .i64), (R "hcid", .i64), (R "ibi", .i64), (R "ina", .i64), (R "inu", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "c1"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c16") 16
+          , .constI64 (R "c32") 32
+          , .constI64 (R "ccap") C_CAP
+          , .callI64 (R "rc0") "tlean_surf_reg_inst" [R "st", R "icid", R "hcid", R "ibi", R "ina", R "inu"]
+          ]
+      , .whileStmts "huw" [R "hcid", R "c0", R "c1"]
+          [R "cur", R "ui", R "ugo"]
+          [ .cmpi64 (R "u_lt4") .ult (R "ui") (R "c4")
+          , .cmpi64 (R "u_g1") .eq (R "ugo") (R "c1")
+          , .cmpi64 (R "u_cc") .ult (R "cur") (R "ccap")
+          , .andi1 (R "u_a0") (R "u_lt4") (R "u_g1")
+          , .andi1 (R "u_go") (R "u_a0") (R "u_cc")
+          ]
+          (R "u_go")
+          [R "bcur", R "bui", R "bugo"]
+          [ .ops
+              (stLoadOLArr (R "cst") OFF_C_STRUCT (R "bcur") 10 ++
+               stLoadOLArr (R "cval") OFF_C_VAL (R "bcur") 20 ++
+               [ .cmpi64 (R "cst0") .eq (R "cst") (R "c0")
+               , .cmpi64 (R "cvgt") .ugt (R "cval") (R "c0")
+               , .andi1 (R "do_u") (R "cst0") (R "cvgt")
+               ])
+          , .ifI64 (R "next_c") (R "do_u")
+              [ .whileI64 "hlm" [R "cval", R "c0"]
+                  [R "le", R "lc"]
+                  (stLoadOLArr (R "ltg") OFF_E_TAG (R "le") 30 ++
+                   [ .cmpi64 (R "l_is4") .eq (R "ltg") (R "c4")
+                   , .cmpi64 (R "l_lt") .ult (R "lc") (R "c16")
+                   , .andi1 (R "l_go") (R "l_is4") (R "l_lt")
+                   ])
+                  (R "l_go")
+                  [R "ble", R "blc"]
+                  (stLoadOLArr (R "lbd") OFF_E_B (R "ble") 40 ++
+                   [ .addi64 (R "blc1") (R "blc") (R "c1") ])
+                  [R "lbd", R "blc1"]
+              , .whileI64 "hap" [(.proj "hlm" 0), R "c0"]
+                  [R "he", R "hc"]
+                  (stLoadOLArr (R "htg") OFF_E_TAG (R "he") 50 ++
+                   [ .cmpi64 (R "h_is3") .eq (R "htg") (R "c3")
+                   , .cmpi64 (R "h_lt") .ult (R "hc") (R "c32")
+                   , .andi1 (R "h_go") (R "h_is3") (R "h_lt")
+                   ])
+                  (R "h_go")
+                  [R "bhe", R "bhc"]
+                  (stLoadOLArr (R "hfn") OFF_E_A (R "bhe") 60 ++
+                   [ .addi64 (R "bhc1") (R "bhc") (R "c1") ])
+                  [R "hfn", R "bhc1"]
+              , .ops
+                  (stLoadOLArr (R "ntg") OFF_E_TAG (.proj "hap" 0) 70 ++
+                   stLoadOLArr (R "ncid") OFF_E_A (.proj "hap" 0) 80 ++
+                   [ .cmpi64 (R "n_tg2") .eq (R "ntg") (R "c2")
+                   , .cmpi64 (R "n_ltc") .ult (R "ncid") (R "ccap")
+                   , .cmpi64 (R "n_eq") .eq (R "ncid") (R "bcur")
+                   , .selectI64 (R "n_nei") (R "n_eq") (R "c0") (R "c1")
+                   , .cmpi64 (R "n_ne") .eq (R "n_nei") (R "c1")
+                   , .andi1 (R "n_a0") (R "n_tg2") (R "n_ltc")
+                   , .andi1 (R "n_ok") (R "n_a0") (R "n_ne")
+                   ])
+              , .ifI64 (R "r_nu") (R "n_ok")
+                  [ .ops [ .callI64 (R "rc1") "tlean_surf_reg_inst" [R "st", R "icid", R "ncid", R "ibi", R "ina", R "inu"] ] ]
+                  (R "ncid")
+                  []
+                  (R "ccap")
+              ]
+              (R "r_nu")
+              []
+              (R "ccap")
+          , .ops
+              [ .addi64 (R "bui1") (R "bui") (R "c1")
+              , .cmpi64 (R "n_ok2") .ult (R "next_c") (R "ccap")
+              , .selectI64 (R "n_go") (R "n_ok2") (R "c1") (R "c0")
+              ]
+          ]
+          [R "next_c", R "bui1", R "n_go"]
+      ]
+  }
+
 /-- `@tlean_olean_load_instances(%st, %buf, %base, %hdr_sz, %flen, %root_off) -> i64` (`1` ok) -/
 def lowerOleanLoadInstances : MLIRFunc :=
   { name := "tlean_olean_load_instances"
@@ -2499,7 +2590,7 @@ def lowerOleanLoadInstances : MLIRFunc :=
                                                                , .andi1 (R "reg_ok") (R "hc_tg") (R "hc_lt")
                                                                ])
                                                           , .ifI64 (R "r_rg") (R "reg_ok")
-                                                              [ .ops [ .callI64 (R "rg_rc") "tlean_surf_reg_inst" [R "st", R "icid", R "hcid", R "ibi", R "ina", R "inu"] ] ]
+                                                              [ .ops [ .callI64 (R "rg_rc") "tlean_olean_reg_inst_unfold" [R "st", R "icid", R "hcid", R "ibi", R "ina", R "inu"] ] ]
                                                               (R "c1") [] (R "c1")
                                                           ]
                                                           (R "c1") [] (R "c1")
@@ -2548,6 +2639,7 @@ def oleanLowerFuncs : List MLIRFunc :=
   , lowerOleanNameToPath
   , lowerOleanTryLoadImport
   , lowerOleanValidateBuf
+  , lowerOleanRegInstUnfold
   , lowerOleanLoadInstances
   , lowerOleanLoadBufIntoSurf
   , lowerOleanFileSize
