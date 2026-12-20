@@ -168,6 +168,20 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem naturalActionPrepass (smul nsmul nat int param : Bool) :
+    let natural := (smul && nat) || nsmul
+    let early := int || natural
+    natural = true → (param || early) = true := by
+  intro natural early h
+  simp [early, h]
+
+theorem naturalActionRanking (natural sm ns signed : Bool) :
+    let direct := sm || ns
+    let rank := signed || (natural && direct)
+    signed = false → (rank = true ↔ natural = true ∧ (sm = true ∨ ns = true)) := by
+  intro direct rank h
+  simp [rank, direct, h]
+
 theorem rewriteBinderShiftBound (i : Nat) (h : i < 32) : 2 * i + 1 < 64 := by omega
 
 theorem instantiateRewriteRequiresClosure (matched solved holes : Bool) :

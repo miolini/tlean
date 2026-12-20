@@ -2992,8 +2992,18 @@ def lowerSurfSynthBounded : MLIRFunc :=
                       , .cmpi64 (R "safeIntId") .ult (R "g_a0_raw") (R "ccap_si")
                       , .selectI64 (R "rawIndex") (R "safeIntId") (R "g_a0_raw") (R "c0") ] ++
                      stLoadSPArr (R "rawName") OFF_S_C_NAME_HASH (R "rawIndex") 6390 ++
-                     [ .cmpi64 (R "intTarget") .eq (R "rawName") (R "integers")
-                      , .ori1 (R "prepass") (R "preferParam") (R "intTarget")
+                     stLoadSPArr (R "actionClass") OFF_S_C_NAME_HASH (R "hcid") 6450 ++
+                     [ .constI64 (R "smKey") (surfHashBytes [83, 77, 117, 108])
+                      , .constI64 (R "nsClassKey") (surfHashBytes [78, 83, 77, 117, 108])
+                      , .constI64 (R "natKey") (surfHashBytes [78, 97, 116])
+                      , .cmpi64 (R "smClass") .eq (R "actionClass") (R "smKey")
+                      , .cmpi64 (R "nsClass") .eq (R "actionClass") (R "nsClassKey")
+                      , .cmpi64 (R "natScalar") .eq (R "rawName") (R "natKey")
+                      , .andi1 (R "natAction") (R "smClass") (R "natScalar")
+                      , .ori1 (R "naturalPath") (R "natAction") (R "nsClass")
+                      , .cmpi64 (R "intTarget") .eq (R "rawName") (R "integers")
+                      , .ori1 (R "earlyPath") (R "intTarget") (R "naturalPath")
+                      , .ori1 (R "prepass") (R "preferParam") (R "earlyPath")
                       , .selectI64 (R "beginPass") (R "prepass") (R "c0") (R "c1")
                       ])
                   , .whileStmts "pwi" [R "beginPass", R "c0"]
@@ -3149,7 +3159,15 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .ori1 (R "scalarHint") (R "distHit") (R "commHit")
                                    , .ori1 (R "actions8") (R "actions7") (R "scalarHint")
                                    , .andi1 (R "intRank") (R "intTarget") (R "directInt")
-                                   , .ori1 (R "basicRank") (R "intRank") (R "actions8")
+                                   , .ori1 (R "otherRank") (R "intRank") (R "actions8")
+                                   , .constI64 (R "smulKey") (surfHashBytes [78, 83, 77, 117, 108, 46, 116, 111, 83, 77, 117, 108])
+                                   , .constI64 (R "nsKey") (surfHashBytes [65, 100, 100, 77, 111, 110, 111, 105, 100, 46, 116, 111, 78, 83, 77, 117, 108])
+                                   , .cmpi64 (R "smulDirect") .eq (R "ihash") (R "smulKey")
+                                   , .cmpi64 (R "nsDirect") .eq (R "ihash") (R "nsKey")
+                                   , .ori1 (R "natDirect") (R "smulDirect") (R "nsDirect")
+                                   , .andi1 (R "actionRank") (R "naturalPath") (R "natDirect")
+                                   , .ori1 (R "earlyRank") (R "intRank") (R "actionRank")
+                                   , .ori1 (R "basicRank") (R "otherRank") (R "actionRank")
                                    , .constI64 (R "commName0") (surfHashBytes [67, 111, 109, 109, 77, 97, 103, 109, 97, 46, 116, 111, 95, 105, 115, 67, 111, 109, 109, 117, 116, 97, 116, 105, 118, 101]) -- CommMagma.to_isCommutative
                                    , .cmpi64 (R "commRoute0") .eq (R "ihash") (R "commName0")
                                    , .constI64 (R "commName1") (surfHashBytes [67, 111, 109, 109, 83, 101, 109, 105, 103, 114, 111, 117, 112, 46, 116, 111, 67, 111, 109, 109, 77, 97, 103, 109, 97]) -- CommSemigroup.toCommMagma
@@ -3236,8 +3254,8 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .andi1 (R "tryParam") (R "paramPass") (R "a0_ok")
                                    ])
                               , .ifI64 (R "useCandidate") (R "tryParam")
-                                  [ .ifI64 (R "choice") (R "intTarget")
-                                      [ .ops [ .selectI64 (R "direct") (R "directInt") (R "c1") (R "c0") ] ]
+                                  [ .ifI64 (R "choice") (R "earlyPath")
+                                      [ .ops [ .selectI64 (R "direct") (R "earlyRank") (R "c1") (R "c0") ] ]
                                       (R "direct")
                                       [ .ops [ .callI64 (R "paramMatch") "tlean_surf_final_parameter" [R "st", R "ity_f"] ] ]
                                       (R "paramMatch") ]

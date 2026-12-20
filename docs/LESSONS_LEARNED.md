@@ -405,3 +405,7 @@ A subgroup may contain an unresolved carrier even after parsing its explicit arg
 ### Task 189. Specialize bare rewrite lemmas against equality goals
 
 A bare lemma may still quantify its operands. Restrict matching to equalities and use the same matched expression in the replacement and the substitution motive. The wrong endpoint must still fail.
+
+### Task 190. Prioritize natural scalar action projections
+
+Following the general scalar action search first exhausted the bound on additive groups. The early pass prioritizes the natural action projections while leaving the ordinary search available.
