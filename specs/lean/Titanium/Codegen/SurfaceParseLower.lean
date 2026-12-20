@@ -123,7 +123,10 @@ def lowerSurfCanStartAtom : MLIRFunc :=
           , .ori1 (R "other") (R "o1234") (R "o4567")
           , .constI64 (R "brace") 32
           , .cmpi64 (R "set") .eq (R "k") (R "brace")
-          , .ori1 (R "ok") (R "other") (R "set")
+          , .constI64 (R "left") 101
+          , .cmpi64 (R "bracket") .eq (R "k") (R "left")
+          , .ori1 (R "braceOrBracket") (R "bracket") (R "set")
+          , .ori1 (R "ok") (R "other") (R "braceOrBracket")
           , .selectI64 (R "res") (R "ok") (R "c1") (R "c0")
           ]
       ]
@@ -6504,8 +6507,31 @@ def lowerSurfParseAtom : MLIRFunc :=
                                                                                       , .ifI64 (R "literal") (R "collection")
                                                                                           [ .ops [ .callI64 (R "items") "tlean_surf_collection" [R "st", R "exp", R "d1"] ] ]
                                                                                           (R "items")
-                                                                                          [ .ops (stStoreSP S_ERR (R "c1") 261) ]
-                                                                                          (R "c0")
+                                      [ .ops [ .constI64 (R "lbKind") 101
+                                             , .cmpi64 (R "hasBracket") .eq (R "k0") (R "lbKind") ]
+                                      , .ifI64 (R "bracketTerm") (R "hasBracket")
+                                          [ .ops
+                                              [ .constI64 (R "rbKind") 102
+                                              , .constI64 (R "brComma") 46
+                                              , .constI64 (R "brAbsent") 9999999
+                                              , .constI64 (R "brHash") (surfHashBytes [66, 114, 97, 99, 107, 101, 116, 46, 98, 114, 97, 99, 107, 101, 116])
+                                              , .callI64 (R "brStart") "tlean_surf_bump" [R "st"]
+                                              , .callI64 (R "brFirst") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
+                                              , .callI64 (R "brSep") "tlean_surf_expect" [R "st", R "brComma"]
+                                              , .callI64 (R "brSecond") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
+                                              , .callI64 (R "brEnd") "tlean_surf_expect" [R "st", R "rbKind"]
+                                              , .callI64 (R "brSym") "tlean_surf_lookup_sym" [R "st", R "brHash"]
+                                              , .cmpi64 (R "brKnown") .ult (R "brSym") (R "brAbsent") ]
+                                          , .ifI64 (R "brValue") (R "brKnown")
+                                              [ .ops
+                                                  (stLoadSPArr (R "brCid") OFF_S_SYM_CID (R "brSym") 4800 ++
+                                                   stLoadSPArr (R "brNu") OFF_S_SYM_NUNIV (R "brSym") 4810 ++
+                                                   [ .callI64 (R "brApp") "tlean_surf_apply_implicit_const" [R "st", R "brCid", R "brNu", R "brFirst", R "brSecond", R "c2"] ]) ]
+                                              (R "brApp")
+                                              [ .ops (stStoreSP S_ERR (R "c1") 4820) ] (R "c0")
+                                          ] (R "brValue")
+                                          [ .ops (stStoreSP S_ERR (R "c1") 261) ] (R "c0")
+                                      ] (R "bracketTerm")
                                                                                       ] (R "literal")
                                                                               ]
                                                                               (R "r_nrm")
@@ -7132,8 +7158,37 @@ def lowerSurfParseApp : MLIRFunc :=
                                                               , .cmpi64 (R "bc_diff_i") .eq (R "bc_try_i") (R "barg_i")
                                                               ]
                                                           , .ifI64 (R "r_ub_i2") (R "bc_diff_i")
-                                                              [ .ops (stStoreSP S_ERR (R "c1") 1360) ]
-                                                              (R "barg_i")
+                                              [ .ops
+                                                  ([ .callI64 (R "wantFn") "tlean_k_whnf" [R "st", R "ct_dom", R "f32"] ] ++
+                                                   stLoadSPArr (R "wantTag") OFF_E_TAG (R "wantFn") 4400 ++
+                                                   [ .cmpi64 (R "wantPi") .eq (R "wantTag") (R "c5") ])
+                                              , .ifI64 (R "funArg") (R "wantPi")
+                                                  [ .ops [ .callI64 (R "fnTyZ") "tlean_surf_zonk" [R "st", R "bty_i", R "f32"]
+                                                         , .callI64 (R "fnTyWh") "tlean_k_whnf" [R "st", R "fnTyZ", R "f32"]
+                                                         , .callI64 (R "converted") "tlean_surf_try_coe_fun" [R "st", R "barg_i", R "fnTyWh"]
+                                                         , .cmpi64 (R "coerced") .ugt (R "converted") (R "c0") ]
+                                                  , .ifI64 (R "fitsPi") (R "coerced")
+                                                      [ .ops [ .callI64 (R "actualFn") "tlean_surf_infer_m" [R "st", R "converted", R "f32"]
+                                                             , .callI64 (R "actualWh") "tlean_k_whnf" [R "st", R "actualFn", R "f32"] ]
+                                                      , .ops (stLoadSPArr (R "actualTag") OFF_E_TAG (R "actualWh") 4410 ++
+                                                              stLoadSPArr (R "actualDom") OFF_E_A (R "actualWh") 4420 ++
+                                                              stLoadSPArr (R "actualCod") OFF_E_B (R "actualWh") 4430 ++
+                                                              [ .cmpi64 (R "actualPi") .eq (R "actualTag") (R "c5") ])
+                                                      , .ifI64 (R "fits") (R "actualPi")
+                                                          [ .ops [ .callI64 (R "reducedCod") "tlean_k_whnf" [R "st", R "actualCod", R "f32"]
+                                                                 , .callI64 (R "arrowTy") "tlean_k_alloc_e" [R "st", R "c5", R "actualDom", R "reducedCod", R "c0"]
+                                                                 , .callI64 (R "matchArrow") "tlean_surf_unify" [R "st", R "arrowTy", R "wantFn", R "f32"] ] ]
+                                                          (R "matchArrow") [] (R "c0")
+                                                      ]
+                                                      (R "fits") [] (R "c0")
+                                                  , .ops [ .cmpi64 (R "validFn") .eq (R "fitsPi") (R "c1") ]
+                                                  , .ifI64 (R "checkedFn") (R "validFn")
+                                                      [] (R "converted")
+                                                      [ .ops (stStoreSP S_ERR (R "c1") 4405) ] (R "c0")
+                                                  ] (R "checkedFn")
+                                                  [ .ops (stStoreSP S_ERR (R "c1") 1360) ] (R "c0")
+                                              ]
+                                              (R "funArg")
                                                               [ .ops
                                                                   [ .callI64 (R "bcty_i") "tlean_surf_infer_m" [R "st", R "bc_try_i", R "f32"]
                                                                   , .callI64 (R "uok_bci") "tlean_surf_unify" [R "st", R "bcty_i", R "ct_dom", R "f32"]
@@ -8749,7 +8804,17 @@ def lowerSurfParseExpr : MLIRFunc :=
                                                , .cmpi64 (R "mfa_pi") .eq (R "mfa_tg") (R "c5")
                                                ])
                                           , .ifI64 (R "el_ty_mfa") (R "mfa_ap")
-                                              [] (R "mfa_b")
+                                              [ .ops
+                                                  ([ .callI64 (R "lastTy") "tlean_surf_infer_m" [R "st", R "mfa_b", R "f32"]
+                                                   , .callI64 (R "lastWh") "tlean_k_whnf" [R "st", R "lastTy", R "f32"] ] ++
+                                                   stLoadSPArr (R "lastTag") OFF_E_TAG (R "lastWh") 3800 ++
+                                                   stLoadSPArr (R "priorTag") OFF_E_TAG (R "mfa_a") 3804 ++
+                                                   stLoadSPArr (R "priorArg") OFF_E_B (R "mfa_a") 3808 ++
+                                                   [ .cmpi64 (R "instanceArg") .eq (R "lastTag") (R "c3_mfa")
+                                                   , .cmpi64 (R "hasPrior") .eq (R "priorTag") (R "c3_mfa")
+                                                   , .andi1 (R "skipLast") (R "instanceArg") (R "hasPrior")
+                                                   , .selectI64 (R "element") (R "skipLast") (R "priorArg") (R "mfa_b") ]) ]
+                                              (R "element")
                                               [ .ifI64 (R "r_mfapi") (R "mfa_pi")
                                                   [] (R "mfa_a")
                                                   [ .ops

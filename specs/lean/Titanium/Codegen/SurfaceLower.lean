@@ -1735,8 +1735,19 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "eq23") (R "eq2") (R "eq3")
                , .andi1 (R "equiv") (R "b_226") (R "eq23")
                , .ori1 (R "mathOp") (R "latQuot") (R "equiv")
+               , .constI64 (R "br2") 129
+               , .constI64 (R "brL") 133
+               , .constI64 (R "brR") 134
+               , .cmpi64 (R "brSep") .eq (R "b1") (R "br2")
+               , .andi1 (R "brPrefix") (R "b_226") (R "brSep")
+               , .cmpi64 (R "brOpen") .eq (R "b2") (R "brL")
+               , .cmpi64 (R "brClose") .eq (R "b2") (R "brR")
+               , .andi1 (R "leftBracket") (R "brPrefix") (R "brOpen")
+               , .andi1 (R "rightBracket") (R "brPrefix") (R "brClose")
+               , .ori1 (R "bracket") (R "leftBracket") (R "rightBracket")
+               , .ori1 (R "mathSymbols") (R "mathOp") (R "bracket")
                , .ori1 (R "other3") (R "u_len3b") (R "u_3new")
-               , .ori1 (R "u_len3") (R "other3") (R "mathOp")
+               , .ori1 (R "u_len3") (R "other3") (R "mathSymbols")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_len2") (R "u_2a") (R "u_2b")
@@ -1923,7 +1934,11 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "lat1") (R "meet") (R "meetKind") (R "uk23")
                                            , .selectI64 (R "latJoin") (R "join") (R "c99") (R "lat1")
                                            , .constI64 (R "equivKind") 100
-                                           , .selectI64 (R "lat2") (R "equiv") (R "equivKind") (R "latJoin")
+                                           , .selectI64 (R "equivOrLat") (R "equiv") (R "equivKind") (R "latJoin")
+                                           , .constI64 (R "lbKind") 101
+                                           , .constI64 (R "rbKind") 102
+                                           , .selectI64 (R "withLeft") (R "leftBracket") (R "lbKind") (R "equivOrLat")
+                                           , .selectI64 (R "lat2") (R "rightBracket") (R "rbKind") (R "withLeft")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.

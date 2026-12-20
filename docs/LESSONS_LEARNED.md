@@ -241,3 +241,7 @@ For a multiplication goal with a local carrier, the raw head may be absent. Retr
 An implicit application in a type position may return a subgroup. Resolve ready instances, attempt a coercion and check the inferred result against the expected type before accepting it. For multiplicative equivalence operands, reuse the binder carrier conversion. Running that conversion on a homomorphism with an inferred target disturbed the pending instance order in doubleQuotient. Gate 7b covers that case, both equivalence operands and invalid carrier uses.
 
 The import chain used all 16777216 universe levels before reaching the expression limit. Check both limits independently. Moving the level boundary also moves every expression column after it.
+
+## 2026-12-20 - Function conversions and membership parameters
+
+A homomorphism can supply a function argument. Require a function domain, construct the CoeFun application, reduce its result type and compare the arrow before returning the term. A subgroup type ends in a group instance. When the last argument has an applied type and a preceding argument exists, try the preceding parameter for the membership binder. The resulting membership term still requires a valid instance and kernel checking. This heuristic does not cover every container.
