@@ -1,3 +1,4 @@
+import Titanium.Metatheory.ReduceSoundness
 import Titanium.Codegen.Lower
 import Titanium.Kernel.Bytecode
 import Titanium.Kernel.Reduce
@@ -8,6 +9,45 @@ namespace Titanium.Metatheory
 open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
+
+/-- The final argument of an instantiated direct binder is exactly its replacement. -/
+theorem projectedResultArgument (fn arg : Expr) :
+    Expr.instantiate arg 0 (.app fn (.bvar 0)) =
+      .app (Expr.instantiate arg 0 fn) arg := by
+  simp [Expr.instantiate, lift_zero]
+
+def peelApp : Nat → Expr → Option Expr
+  | 0, term => some term
+  | n + 1, .app fn _ => peelApp n fn
+  | _ + 1, _ => none
+
+theorem appliedHeadExact (head : Expr) (args : List Expr) :
+    peelApp args.length (args.foldr (fun x f => .app f x) head) = some head := by
+  induction args with
+  | nil => rfl
+  | cons x xs ih =>
+    simp [List.foldr, peelApp, ih]
+
+theorem membershipHead (id : Nat) (u v : Level) (elem container inst set x : Expr) :
+    peelApp 5 (.app (.app (.app (.app (.app (.const id [u, v]) elem) container) inst) set) x)
+      = some (.const id [u, v]) := rfl
+
+theorem membershipLevels (u v : Nat) :
+    ((u + 1) - 1, (v + 1) - 1) = (u, v) := by simp
+
+theorem orderInclusion {α β : Type} (mem : α → β → Prop) (s t : β)
+    (le : ∀ ⦃x⦄, mem x s → mem x t) (x : α) (hx : mem x s) : mem x t :=
+  @le x hx
+
+theorem membershipComparison (closed converted unified : Bool) :
+    (if closed && converted then true else unified) = true ↔
+      (closed = true ∧ converted = true) ∨ unified = true := by
+  cases closed <;> cases converted <;> simp
+
+theorem followingBinder (start stop sep : Nat) :
+    (decide (start < stop) && decide (sep = 37)) = true ↔
+      start < stop ∧ sep = 37 := by simp
+
 
 /-- One transparent declaration and only the beta steps in its input spine. -/
 def deltaSpine (env : Env) : Nat → Expr → Option Expr

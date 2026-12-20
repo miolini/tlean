@@ -313,3 +313,7 @@ A small import set let addition on an abstract field succeed. With all of Mathli
 ### Task 166. Compare applications before reducing both heads
 
 Reducing both sides of an intermediate field inclusion exhausted the arena. A diagnostic comparison allocated over 245 million nodes. Opening a small transparent alias first exposed the common head and reduced that comparison to 262 allocations. Limit traversal before substitution and retry conversion with less fuel. Test the reverse orientation and a negative case with exchanged arguments.
+
+### Task 167. Compare resolved membership types before reducing containers
+
+A membership theorem ending in a placeholder exhausted the expression arena when the frontend replaced the pending binder with Prop and compared the resulting types. Check whether the expected application supplies the final bound argument. Retain the argument type check and final conversion. Comparing closed membership types in the kernel first also avoids eager frontend reduction of transparent field definitions. Test the same inclusion with an explicit unrelated element.

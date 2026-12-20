@@ -1985,3 +1985,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a89a5b2ec2f5ff68d1c91b5c5c67adcc35f4ebdeb643a72897160ce55b563307 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Both alias orientations passed and exchanged arguments failed. The diagnostic frontend passed a reduced field inclusion. Full Main.lean remains pending.
 - Commit scope covers kernel conversion, metatheory, regression tests and traceability.
+
+## 2026-12-20 - Task 167 - Infer membership arguments through inclusions
+- Distinguish a following typed binder from a parenthesized argument. Use expected universe levels for order and membership applications. Project a trailing explicit argument when the codomain ends in its bound variable. Try kernel conversion on resolved membership goals before structural unification.
+- [PROVED: Lean 4] projectedResultArgument, appliedHeadExact, membershipHead, membershipLevels, orderInclusion, membershipComparison, followingBinder. Audit passed for 367 Kernel, 628 Frontend, 407 Metatheory, 1025 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d36ac8d44801ab2379025e2764e0cdb9ca427ca8495e966fb83c3454762a43ca passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The working diagnostic build passed both GG declarations, mem_Psi_iff and theta_mem before rejecting a_mem in the unchanged Main import chain.
+- Commit scope covers application inference, metatheory, regression tests and traceability.
