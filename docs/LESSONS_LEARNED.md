@@ -257,3 +257,7 @@ An imported scoped instance needs both an active scope and a matching class. Sav
 ## 2026-12-20 - Fresh universes in declaration binders
 
 Lean 4.33.1 rejects `A = B` for `(A B : Type*)`. Allocating once for the syntactic group accepted this invalid comparison. Allocate per name, record the new parameters after named ones and check the closing delimiter. A local carrier in Type u must then retain its level when passed to an explicit Type argument and when constructing Neg.neg. The argument lookup covers leading simple identifiers. Other argument forms still need general universe inference.
+
+## 2026-12-20 - Field instances and collections
+
+A reduced import can mask instance search exhaustion. Under full Mathlib, local powers need an early path from HPow through NPow to a monoid. The candidate order still requires recursive evidence. IntermediateField.adjoin has a Field argument between two universe-polymorphic carriers. Advance the binder position across this instance without consuming a source argument. For a local term with a bound variable type, use its original context slot to locate the carrier. The collection regression checks that mixed element types still fail.

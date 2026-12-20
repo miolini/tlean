@@ -1873,3 +1873,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 6dad86a64742aedd4bb97532576bf979e925045360c57c14cc7da856c1b34193 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Lean 4.33.1 and TLean rejected equalities across separately allocated Type* levels even with grouped names. The field arithmetic regression passes with Mathlib.Algebra.Field.Defs. Main.lean in the working tree still rejected StatementField.lean with the full Mathlib import.
 - Commit scope covers declaration and expression lowering, supporting proofs, regressions and traceability.
+
+## 2026-12-20 - Task 153 - Local field operations and collection levels
+- Schedule field projections for local carriers, recover local carrier universes, scan past instance binders and specialize collection and lattice notation levels.
+- [PROVED: Lean 4] sortInstanceStep, implicitCarrierIndex, collectionLevelCount and priorityNeedsEvidence. Audit passed for 315 Kernel, 628 Frontend, 328 Metatheory, 1006 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 543f601116222bf2f2ef8ee44221696033fb40da4360fc733eef50026cbeed30 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including genField, badField and rootPower. The diagnostic frontend accepted IsLayer in isolation under Mathlib. The working tree Main.lean run rejected StatementField.lean.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.

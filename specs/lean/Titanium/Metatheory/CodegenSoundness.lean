@@ -637,6 +637,26 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- Scanning past an instance binder does not consume a source argument.
+    The packed binder position increases even when the argument count stays fixed. -/
+theorem sortInstanceStep (pos left : Nat) (h : pos < 31) :
+    32 - (pos + 1) < 32 - pos ∧ (pos + 1, left).2 = left := by
+  exact ⟨by omega, rfl⟩
+
+/-- A local term with a bound variable type refers to an earlier local type. -/
+theorem implicitCarrierIndex (db slot n : Nat) (h : db < slot) (hs : slot < n) :
+    slot - db - 1 < slot ∧ slot - db - 1 < n := by omega
+
+/-- Repeating the same universe for a collection preserves the declared arity. -/
+theorem collectionLevelCount (n level : Nat) :
+    (List.replicate n level).length = n := by simp
+
+/-- A successful priority comparison alone cannot discharge a class goal. -/
+theorem priorityNeedsEvidence (promoted matched checked : Bool) :
+    ((promoted || matched) && checked) = true → checked = true := by
+  simp only [Bool.and_eq_true]
+  exact fun h => h.2
+
 /-- The guarded displacement into packed binder information fits one word. -/
 theorem sortBinderShift (i : Nat) :
     2 * (if i < 31 then i else 0) < 64 := by split <;> omega
