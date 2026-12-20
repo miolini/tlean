@@ -2654,8 +2654,30 @@ def lowerSurfSynthInst : MLIRFunc :=
            , .andi1 (R "transport") (R "addZero") (R "additive")
            , .ori1 (R "indirect") (R "indirectUnit") (R "transport")
            , .selectI64 (R "frames") (R "indirect") (R "maxDepth") (R "initial")
-           , .selectI64 (R "strategy") (R "indirect") (R "unitOrder") (R "policy")
-           , .callI64 (R "first") "tlean_surf_synth_bounded" [R "st", R "goal", R "depth", R "frames", R "strategy"] ] ++
+           , .selectI64 (R "strategy") (R "indirect") (R "unitOrder") (R "policy") ])
+      , .ops
+          [ .constI64 (R "memKey") (surfHashBytes [77, 101, 109, 98, 101, 114, 115, 104, 105, 112])
+          , .cmpi64 (R "memTarget") .eq (R "goalKey") (R "memKey") ]
+      , .ifI64 (R "setInstance") (R "memTarget")
+          [ .ops [ .constI64 (R "setKey") (surfHashBytes [83, 101, 116])
+                 , .constI64 (R "setInstanceKey") (surfHashBytes [83, 101, 116, 46, 105, 110, 115, 116, 77, 101, 109, 98, 101, 114, 115, 104, 105, 112])
+                 , .constI64 (R "checkDepth") 256
+                 , .callI64 (R "candidate") "tlean_surf_structure_args" [R "st", R "lit", R "setKey", R "setInstanceKey", R "alternate"]
+                 , .cmpi64 (R "hasCandidate") .ugt (R "candidate") (R "normal") ]
+          , .ifI64 (R "checked") (R "hasCandidate")
+              [ .ops [ .callI64 (R "syncSet") "tlean_surf_sync_ctx" [R "st"]
+                     , .callI64 (R "actualSet") "tlean_k_infer_type" [R "st", R "candidate", R "checkDepth"]
+                     , .callI64 (R "matchesSet") "tlean_k_is_def_eq" [R "st", R "actualSet", R "goal", R "checkDepth"]
+                     , .cmpi64 (R "equalSet") .eq (R "matchesSet") (R "alternate")
+                     , .selectI64 (R "chosenSet") (R "equalSet") (R "candidate") (R "normal") ] ]
+              (R "chosenSet") [] (R "normal")
+          ] (R "checked") [] (R "normal")
+      , .ops [ .cmpi64 (R "usable") .ugt (R "setInstance") (R "normal") ]
+      , .ifI64 (R "first") (R "usable") [] (R "setInstance")
+          [ .ops [ .callI64 (R "search") "tlean_surf_synth_bounded" [R "st", R "goal", R "depth", R "frames", R "strategy"] ] ]
+          (R "search")
+      , .ops
+          ([] ++
            stLoadSP (R "err") K_ERR 11 ++
            [ .cmpi64 (R "clean") .eq (R "err") (R "normal")
            , .cmpi64 (R "outer") .eq (R "depth") (R "normal")
@@ -4726,9 +4748,9 @@ def lowerSurfParseAnonBody : MLIRFunc :=
   }
 
 /-- Replay a fully applied structure spine on an imported projection. -/
-def lowerSurfProjectStructure : MLIRFunc :=
-  { name := "tlean_surf_project_structure"
-  , params := [(R "st", .ptr), (R "fn", .i64), (R "ty", .i64), (R "algH", .i64), (R "equivH", .i64), (R "arity", .i64)]
+def lowerSurfStructureArgs : MLIRFunc :=
+  { name := "tlean_surf_structure_args"
+  , params := [(R "st", .ptr), (R "ty", .i64), (R "algH", .i64), (R "equivH", .i64), (R "arity", .i64)]
   , retTy := .i64, ops := [], retVal := R "result"
   , stmts :=
       [ .ops
@@ -4781,9 +4803,22 @@ def lowerSurfProjectStructure : MLIRFunc :=
               , .callI64 (R "next") "tlean_k_alloc_e" [R "st", R "app", R "acc", R "item", R "z"]
               , .addi64 (R "advance") (R "ix") (R "o") ]
               [R "next", R "advance"]
-          , .ops
-              [ .callI64 (R "e") "tlean_k_alloc_e" [R "st", R "app", (.proj "apply" 0), R "fn", R "z"] ] ]
-          (R "e") [] (R "z")
+          ]
+          (.proj "apply" 0) [] (R "z")
+      ]
+  }
+/-- Replay a fully applied structure spine on an imported projection. -/
+def lowerSurfProjectStructure : MLIRFunc :=
+  { name := "tlean_surf_project_structure"
+  , params := [(R "st", .ptr), (R "fn", .i64), (R "ty", .i64), (R "algH", .i64), (R "equivH", .i64), (R "arity", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops [ .constI64 (R "z") 0, .constI64 (R "app") 3
+             , .callI64 (R "proj") "tlean_surf_structure_args" [R "st", R "ty", R "algH", R "equivH", R "arity"]
+             , .cmpi64 (R "ok") .ugt (R "proj") (R "z") ]
+      , .ifI64 (R "result") (R "ok")
+          [ .ops [ .callI64 (R "out") "tlean_k_alloc_e" [R "st", R "app", R "proj", R "fn", R "z"] ] ]
+          (R "out") [] (R "z")
       ]
   }
 
@@ -17968,7 +18003,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfSingleBinder
   , lowerSurfTryCoeFun
   , lowerSurfEquivFunction
-  , lowerSurfProjectStructure
+  , lowerSurfStructureArgs, lowerSurfProjectStructure
   , lowerSurfApplyImplicitConst
   , lowerSurfApplyThree
   , lowerSurfApplyAtLevel

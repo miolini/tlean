@@ -2209,3 +2209,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 db26a59521e295c049b47000c58ac94505bcc98850411606b79c5917e3a714fe passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. In diagnostics the level count after declaration 21 fell from 11298742 to 204512. Full Main verification remains pending.
 - Commit scope covers universe level reuse, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 195 - Infer membership for applied Set carriers
+- Reapply the imported Set membership constructor to the type spine. Accept only a candidate whose inferred type matches the complete goal.
+- [PROVED: Lean 4] structureSpineApplication, membershipInstanceGuard. Audit passed for 368 Kernel, 650 Frontend, 499 Metatheory, 1046 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a4d31d7edab40097ad0d3bdcaec7cb65b59cf39e9dc17f4f408c066954258882 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers mapsIn and wrongMaps regression coverage, metatheory, tests and traceability.

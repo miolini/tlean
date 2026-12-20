@@ -168,6 +168,15 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem structureSpineApplication (args : List Expr) (proj receiver : Expr) :
+    peelApp (args.length + 1)
+      (.app (args.foldr (fun x f => .app f x) proj) receiver) = some proj :=
+  appliedHeadExact proj args
+
+theorem membershipInstanceGuard (found equal : Bool) (term : Nat) (nz : term ≠ 0) :
+    (if found && equal then term else 0) ≠ 0 ↔ found = true ∧ equal = true := by
+  cases found <;> cases equal <;> simp [nz]
+
 theorem rebuildLevelPayload (t a b t' a' b' : Nat)
     (hit : ((t == t') && (a == a') && (b == b')) = true) :
     (t, a, b) = (t', a', b') := by

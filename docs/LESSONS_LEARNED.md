@@ -425,3 +425,7 @@ A primitive operation over natural numbers cannot use wrapping arithmetic. Test 
 ### Task 194. Reuse structurally identical live universe levels
 
 Level normalization repeatedly rebuilt identical nodes. A lookup must validate all fields and reject stale identifiers after a rollback. The evaluator tests cover cache collisions and undefined entries.
+
+### Task 195. Infer membership for applied Set carriers
+
+Instance search exhausted its bound on sets of ring homomorphisms. A head match alone cannot justify choosing an instance. Infer and compare the entire candidate type.
