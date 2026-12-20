@@ -15044,8 +15044,18 @@ def lowerSurfCheckInst : MLIRFunc :=
       , .ops
           [ .callI64 (R "ex_co") "tlean_surf_expect" [R "st", R "c37"]
           , .callI64 (R "ity") "tlean_surf_parse_expr" [R "st", R "c0", R "c0"]
-          , .callI64 (R "ityw") "tlean_k_whnf" [R "st", R "ity", R "f32"]
-          ]
+          , .callI64 (R "reduced") "tlean_k_whnf" [R "st", R "ity", R "f32"]
+          , .constI64 (R "decKey") (surfHashBytes [68, 101, 99, 105, 100, 97, 98, 108, 101, 69, 113])
+          , .constI64 (R "symLimit") S_SYM_CAP
+          , .callI64 (R "decIndex") "tlean_surf_lookup_sym" [R "st", R "decKey"]
+          , .cmpi64 (R "hasDec") .ult (R "decIndex") (R "symLimit")
+          , .selectI64 (R "decSlot") (R "hasDec") (R "decIndex") (R "c0")
+          , .callI64 (R "rawClass") "tlean_k_app_head" [R "st", R "ity"] ]
+      , .ops
+          (stLoadSPArr (R "decId") OFF_S_SYM_CID (R "decSlot") 2800 ++
+           [ .cmpi64 (R "decHead") .eq (R "rawClass") (R "decId")
+           , .andi1 (R "decGoal") (R "decHead") (R "hasDec")
+           , .selectI64 (R "ityw") (R "decGoal") (R "ity") (R "reduced") ])
       -- Unwind ity spine: store args in WORK_B[0..ntargs-1] (reversed) then copy to WORK_A[0..ntargs-1]
       , .whileI64 "isw" [R "ityw", R "c0"]
           [R "cur", R "nt"]

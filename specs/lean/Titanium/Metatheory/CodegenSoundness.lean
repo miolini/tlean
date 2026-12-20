@@ -168,6 +168,17 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem instanceHeadSelection (known sameHead : Bool) (original reduced : Expr) :
+    (if known && sameHead then original else reduced) =
+      (if known then (if sameHead then original else reduced) else reduced) := by
+  cases known <;> cases sameHead <;> rfl
+
+theorem instanceHeadPreservesType (known sameHead : Bool) (original reduced : Expr)
+    (normalize : Expr → Expr) (h : normalize original = reduced)
+    (stable : normalize reduced = reduced) :
+    normalize (if known && sameHead then original else reduced) = reduced := by
+  split <;> assumption
+
 /-- Both forgetful maps replay the parameter list before applying the receiver. -/
 theorem ringHomProjectionSpine (first second receiver : Expr) (params : List Expr) :
     (params ++ [(params ++ [receiver]).foldl Expr.app first]).foldl Expr.app second =

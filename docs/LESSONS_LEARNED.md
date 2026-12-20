@@ -365,3 +365,7 @@ A minimum fuel threshold did not distinguish results calculated at different rec
 ### Task 179. Check ring homomorphism ascriptions of algebra equivalences
 
 A direct coercion search missed a chain of two maps. Check the source type and arity, replay its parameters at each step, and unify the final type with the requested annotation.
+
+### Task 180. Preserve DecidableEq when indexing checked instances
+
+The weak head form of DecidableEq is a dependent function. Retain the original head after matching the imported symbol. Keep type inference and definitional equality on the complete instance.
