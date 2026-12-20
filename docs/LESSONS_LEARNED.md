@@ -301,3 +301,7 @@ An equality modulo a larger number transfers to a divisor when the given residue
 ## 2026-12-20 - Expression pressure across source imports
 
 An isolated field test passed while the same declarations following the entire group module failed. The diagnostic counters reached exactly 201326592 allocated expression slots during a projection. Moving the first payload after the universe arena leaves room to grow the tag column without overlapping the pool. Exercise the complete import chain when diagnosing allocation failures. The new layout still has a finite capacity.
+
+### Task 164. Preserve the identity carrier and check the rewrite occurrence
+
+Normalizing a carrier before forming an OfNat obligation can hide the named product needed for instance search. Preserve the original carrier for one and bound the extra search to aliases with fixed universe parameters. Definitional equality alone cannot show that a named rewrite changed the target. Compare the transformed term against a control substitution, check conversion and compose the equivalences. Gate 7b rejects unrelated rewrites and a false right side. Resolving every annotation early caused a slowdown on nested quotients in the working frontend. Follow up with a narrower trigger for signed expressions.

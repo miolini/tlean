@@ -637,6 +637,44 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+theorem unfoldedIffRewrite (p expanded q : Prop) (unfolded : p = expanded)
+    (rule : expanded ↔ q) : p ↔ q := by
+  rw [unfolded]
+  exact Iff.trans rule Iff.rfl
+
+theorem checkedOccurrence {α : Type} (same : α → α → Bool) (original control body : α)
+    (hc : same control original = true) (hb : same body original = false) :
+    control ≠ body := by
+  intro h
+  rw [h, hb] at hc
+  contradiction
+
+theorem fixedAliasPolicy (same product quotient fixed : Bool) :
+    (if same then false else (product || quotient) && fixed) = true ↔
+      same = false ∧ (product = true ∨ quotient = true) ∧ fixed = true := by
+  cases same <;> simp
+
+theorem unitSearchGuard (same product quotient : Bool) :
+    (if same then false else product || quotient) = true ↔
+      same = false ∧ (product = true ∨ quotient = true) := by
+  cases same <;> simp
+
+theorem annotationReplay {α β : Type} (elaborate : α → β) (raw resolved : α)
+    (h : resolved = raw) : elaborate resolved = elaborate raw := congrArg elaborate h
+
+theorem unitSearchFrames (hidden : Bool) :
+    (if hidden then surfaceInstanceDepth else 8) ≤ surfaceInstanceDepth := by
+  cases hidden <;> decide
+
+theorem unitCandidateOrder (one mulOne monoid hidden : Bool) :
+    ((one || (mulOne || monoid)) && hidden) = true ↔
+      (one = true ∨ mulOne = true ∨ monoid = true) ∧ hidden = true := by
+  simp
+
+theorem literalCarrierSelection {α : Type} (source normal : α) (n : Nat)
+    (h : source = normal) : (if n = 1 then source else normal) = normal := by
+  simp [h]
+
 theorem remainderAtDivisor (x n m r : Nat) (hd : m ∣ n) (h : x % n = r)
     (hr : r < m) : x % m = r := by
   exact (Nat.mod_mod_of_dvd x hd).symm.trans

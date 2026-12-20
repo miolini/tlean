@@ -1961,3 +1961,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 e157ca19d5e3a538102078adafc974d225222e00795e9f571910537bbd54be50 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A diagnostic Main.lean run with the working frontend passed StatementField.lean and reached sg in FrobeniusOrbits/Statement.lean. Full verification is pending.
 - Commit scope covers arena layout, bounds proofs and traceability.
+
+## 2026-12-20 - Task 164 - Resolve identity instances and construct forward equivalences
+- Retain the named carrier of the literal one and prioritize checked class projections on product and quotient aliases. Compose the unfold and rewrite steps using Iff.trans and Iff.rfl.
+- [PROVED: Lean 4] fixedAliasPolicy, unitSearchFrames, unitCandidateOrder, unitSearchGuard, literalCarrierSelection, annotationReplay, checkedOccurrence, unfoldedIffRewrite. Audit passed for 315 Kernel, 628 Frontend, 372 Metatheory, 1016 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a41faa62416053eaf89106067c3d2daadccc5a73ec56ce3e83fcfe3d3f17fbb0 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Official project Lean also accepted the positive UnitFactors, testMem and corrected noncomputable degree cases. The working frontend passed a reduced mem_Psi_iff but the full run was stopped after a slowdown on GmRank. Full verification remains pending.
+- Commit scope covers identity search, equivalence rewriting, proofs, regression tests and traceability.
