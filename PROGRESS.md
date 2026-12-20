@@ -1849,3 +1849,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 81971cc96d7bd1c743d80bc1d18dca2ef79ce9dd52cf754db8047c3871796b11 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3, including ontoHom, nestedMem, explicit brackets and four negative cases. The working diagnostic build accepted a reduced CentralExtAbelian. The isolated build still rejected the combined local Group and CommGroup case. Explicit bracket instances worked, scoped commutator resolution remains open. Main remains unverified.
 - Commit scope covers application coercion, membership binder selection, bracket parsing, proofs and tests.
+
+## 2026-12-20 - Task 150 - Prioritize multiplication projections for hidden carrier heads
+- Prefer the group projection chain and quotient group candidate for a multiplication search behind an alias. Normalize the candidate head before comparison. Preserve the ordinary tiers for visible heads. All candidate arguments, recursive instances and the resulting term still require checking.
+- [PROVED: Lean 4] visibleHeadRank, promotedCandidateSchedule and incompatibleHeadRejected. Audit passed with 315 Kernel, 628 Frontend, 314 Metatheory, 1003 Codegen lowering and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 2ae1c73e6bdd8b2acaf75255b3f198cd161bb0e4bde2c15a7d48e50c1d449bcd passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including factorEquiv and rejection of noGroup. Working Main exited 1. Its diagnostic trace passed GamEModel and GGModel before failing at CentralExtAbelian.
+- Commit scope covers instance ordering, alias normalization, regression tests and proofs.

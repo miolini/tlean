@@ -245,3 +245,7 @@ The import chain used all 16777216 universe levels before reaching the expressio
 ## 2026-12-20 - Function conversions and membership parameters
 
 A homomorphism can supply a function argument. Require a function domain, construct the CoeFun application, reduce its result type and compare the arrow before returning the term. A subgroup type ends in a group instance. When the last argument has an applied type and a preceding argument exists, try the preceding parameter for the membership binder. The resulting membership term still requires a valid instance and kernel checking. This heuristic does not cover every container.
+
+## 2026-12-20 - Projected multiplication behind type aliases
+
+With a large import set, an unrelated distributive structure can consume the search budget before the group projections are considered. A projection preference on every goal also displaced direct product instances. Restrict the preference to differing raw and normalized heads in multiplication search, and normalize the candidate carrier before comparing. Keep full argument checks, recursive obligations and the final type comparison. The alias regression and missing-instance rejection exercise both outcomes.

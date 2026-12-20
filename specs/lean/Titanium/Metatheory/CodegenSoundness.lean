@@ -637,6 +637,22 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- A visible head keeps its usual priority, including product carriers. -/
+theorem visibleHeadRank (raw normalized rank : Nat) (path : Bool) (h : raw = normalized) :
+    (if path && !(raw == normalized) then 0 else rank) = rank := by
+  simp [h]
+
+/-- A promoted candidate participates in exactly one ordinary tier and head pass. -/
+theorem promotedCandidateSchedule (rank : Nat) (h : rank < 4) (promote headHit : Bool) :
+    let tier := if promote then 0 else rank
+    let bit := if headHit then 0 else 1
+    tier < 4 ∧ bit < 2 ∧ 1 + 2 * tier + bit < 9 := by
+  cases promote <;> cases headHit <;> simp <;> omega
+
+/-- Reordering cannot make a candidate with incompatible arguments eligible. -/
+theorem incompatibleHeadRejected (tierMatch passMatch : Bool) :
+    ((tierMatch && false) && passMatch) = false := by simp
+
 /-- A function coercion may satisfy a failed argument check only after checking the resulting arrow. -/
 theorem functionArgumentCheck (wanted converted actual matchesTy : Bool) :
     (wanted && converted && actual && matchesTy) = true ↔

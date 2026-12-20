@@ -2872,8 +2872,40 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    stLoadSPArr (R "inext") OFF_S_INST_NEXT (R "idx") 135 ++
                                    stLoadSPArr (R "icid_f") OFF_S_INST_CID (R "idx") 2300 ++
                                    stLoadSPArr (R "ity_f") OFF_C_TY (R "icid_f") 2310 ++
-                                   [ .cmpi64 (R "hd_m1") .eq (R "hsg") (R "hsg_want")
-                                   , .callI64 (R "i_a0_cid") "tlean_surf_arg0_cid" [R "st", R "ity_f", R "c0", R "c0"]
+                                   -- Prefer Semigroup.toMul, Monoid.toSemigroup, DivInvMonoid.toMonoid,
+                                   -- Group.toDivInvMonoid and QuotientGroup.Quotient.group for hidden heads.
+                                   -- Hashes only order candidates. Unification and subgoals remain mandatory.
+                                   stLoadSPArr (R "ihash") OFF_S_C_NAME_HASH (R "icid_f") 5300 ++
+                                   [ .constI64 (R "chain") 4
+                                   , .cmpi64 (R "topFour") .ult (R "depth") (R "chain")
+                                   , .cmpi64 (R "mulGoal") .ugt (R "order") (R "c0")
+                                   , .andi1 (R "preferParent") (R "mulGoal") (R "topFour")
+                                   , .constI64 (R "parent0") (surfHashBytes [83, 101, 109, 105, 103, 114, 111, 117, 112, 46, 116, 111, 77, 117, 108])
+                                   , .cmpi64 (R "hit0") .eq (R "ihash") (R "parent0")
+                                   , .constI64 (R "parent1") (surfHashBytes [77, 111, 110, 111, 105, 100, 46, 116, 111, 83, 101, 109, 105, 103, 114, 111, 117, 112])
+                                   , .cmpi64 (R "hit1") .eq (R "ihash") (R "parent1")
+                                   , .ori1 (R "parents1") (R "hit0") (R "hit1")
+                                   , .constI64 (R "parent2") (surfHashBytes [68, 105, 118, 73, 110, 118, 77, 111, 110, 111, 105, 100, 46, 116, 111, 77, 111, 110, 111, 105, 100])
+                                   , .cmpi64 (R "hit2") .eq (R "ihash") (R "parent2")
+                                   , .ori1 (R "parents2") (R "parents1") (R "hit2")
+                                   , .constI64 (R "parent3") (surfHashBytes [71, 114, 111, 117, 112, 46, 116, 111, 68, 105, 118, 73, 110, 118, 77, 111, 110, 111, 105, 100])
+                                   , .cmpi64 (R "hit3") .eq (R "ihash") (R "parent3")
+                                   , .ori1 (R "parents3") (R "parents2") (R "hit3")
+                                   , .andi1 (R "projection") (R "parents3") (R "preferParent")
+                                   , .constI64 (R "quotientGroup") (surfHashBytes [81, 117, 111, 116, 105, 101, 110, 116, 71, 114, 111, 117, 112, 46, 81, 117, 111, 116, 105, 101, 110, 116, 46, 103, 114, 111, 117, 112])
+                                   , .cmpi64 (R "quotientHit") .eq (R "ihash") (R "quotientGroup")
+                                   , .cmpi64 (R "chainEnd") .eq (R "depth") (R "chain")
+                                   , .andi1 (R "atGroup") (R "chainEnd") (R "mulGoal")
+                                   , .andi1 (R "quotient") (R "atGroup") (R "quotientHit")
+                                   , .ori1 (R "fastPath") (R "projection") (R "quotient")
+                                   , .cmpi64 (R "rigidGoal") .eq (R "g_a0_raw") (R "g_a0_cid")
+                                   , .selectI64 (R "fastAllowed") (R "rigidGoal") (R "c0") (R "c1")
+                                   , .cmpi64 (R "aliasGoal") .eq (R "fastAllowed") (R "c1")
+                                   , .andi1 (R "parent") (R "fastPath") (R "aliasGoal")
+                                   , .selectI64 (R "rank") (R "parent") (R "c0") (R "hsg")
+                                   , .cmpi64 (R "hd_m1") .eq (R "rank") (R "hsg_want")
+                                   , .selectI64 (R "normalizeCandidate") (R "parent") (R "c1") (R "c0")
+                                   , .callI64 (R "i_a0_cid") "tlean_surf_arg0_cid" [R "st", R "ity_f", R "normalizeCandidate", R "c0"]
                                    , .callI64 (R "i_a0_raw") "tlean_surf_arg0_raw_cid" [R "st", R "ity_f", R "c0"]
                                    , .callI64 (R "i_a1_cid") "tlean_surf_arg0_cid" [R "st", R "ity_f", R "c0", R "c1"]
                                    , .callI64 (R "i_a1_raw") "tlean_surf_arg0_raw_cid" [R "st", R "ity_f", R "c1"]
@@ -2920,7 +2952,8 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    -- Prefer a matching rigid head after unfolding a type alias.
                                    , .ori1 (R "head_match") (R "raw_eq") (R "cid_match")
                                    , .ori1 (R "useHead") (R "g_raw_nz") (R "single")
-                                   , .andi1 (R "raw_hit") (R "useHead") (R "head_match")
+                                   , .ori1 (R "candidateMatch") (R "head_match") (R "parent")
+                                   , .andi1 (R "raw_hit") (R "useHead") (R "candidateMatch")
                                    , .selectI64 (R "raw_hit_i") (R "raw_hit") (R "c1") (R "c0")
                                    , .cmpi64 (R "pm_ok") .eq (R "raw_hit_i") (R "raw_want")
                                    , .andi1 (R "hd_m2") (R "hd_m1") (R "a0_ok")
