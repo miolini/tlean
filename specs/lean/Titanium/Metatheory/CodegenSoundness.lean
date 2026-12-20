@@ -634,6 +634,14 @@ theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + surfaceInstanceDepth * 16 <= 
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- Lattice chains combine the first two operands before processing the rest. -/
+theorem latticeFoldStep {α : Type} (op : α → α → α) (x y : α) (zs : List α) :
+    (y :: zs).foldl op x = zs.foldl op (op x y) := rfl
+
+/-- Collection recursion advances depth only while there is room. -/
+theorem collectionDepth (d : Nat) (h : d + 1 < 64) : 64 - (d + 1) < 64 - d := by
+  omega
+
 /-- A closing parenthesis and arrow alone do not establish a typed binder. -/
 theorem piBinderRequiresColon (closed typed : Bool) (h : (closed && typed) = true) :
     typed = true := (Bool.and_eq_true _ _ |>.mp h).2

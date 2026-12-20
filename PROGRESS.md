@@ -1817,3 +1817,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 fc5b68b835abe335ac01053c513b2557ee1c27f1dd4ca90a6523b0f5394d4b82 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. The reduced GmRank example fit. Main exited 1 with StatementGroup first. The full import trace reached the independent universe limit.
 - Commit scope covers expression capacity, derived offsets and their bounds.
+
+## 2026-12-20 - Task 146 - Elaborate lattice operators and nonempty collections
+- Parse joins and meets at separate precedences. Resolve nonempty brace literals through Singleton and Insert with set element constraints.
+- [PROVED: Lean 4] latticeFoldStep and collectionDepth. Audit passed with 315 Kernel, 628 Frontend, 298 Metatheory, 1002 Codegen lowering and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 ff117d1d2d01668e5600d08b8ec355789de672c0c1521a0bc7bc89dc14b5767b passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including joinChain, meetBeforeJoin, generators, pairSet and rejection of mixedSet and wrongJoin. The reduced GensModel passed in the working build. Main remains unverified.
+- Commit scope covers lattice and collection syntax, elaboration, proofs and regression cases.

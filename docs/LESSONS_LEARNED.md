@@ -225,3 +225,7 @@ Two identifiers inside parentheses followed by an arrow were enough to select th
 ## 2026-12-20 - Cumulative expression storage
 
 A reduced pair of nested quotient checks consumed 109128607 expression slots. With the full import prefix, the first 60324328 slots were already allocated before GmRank and a capacity of 134217728 still ran out. The first two expression columns fit before the pool. The other four now follow the level arena. Keep the strict allocation guard and propagate kernel errors.
+
+## 2026-12-20 - Join, meet and collections
+
+The two-element closure on the right side of equality received an expected type. The four-element closure on the left did not. When the collection target is a Set, constrain its carrier using the element type. Check each insert and singleton application with the normal instance and kernel rules. Test joins, mixed precedence, nested insertions and incompatible elements.

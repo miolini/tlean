@@ -1718,8 +1718,19 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "q3") .eq (R "b2") (R "qThird")
                , .andi1 (R "q23") (R "q2") (R "q3")
                , .andi1 (R "isQuot") (R "b_226") (R "q23")
+               , .constI64 (R "latByte") 138
+               , .constI64 (R "meetByte") 147
+               , .constI64 (R "joinByte") 148
+               , .cmpi64 (R "latSecond") .eq (R "b1") (R "latByte")
+               , .andi1 (R "lattice") (R "b_226") (R "latSecond")
+               , .cmpi64 (R "meetEnd") .eq (R "b2") (R "meetByte")
+               , .cmpi64 (R "joinEnd") .eq (R "b2") (R "joinByte")
+               , .andi1 (R "meet") (R "lattice") (R "meetEnd")
+               , .andi1 (R "join") (R "lattice") (R "joinEnd")
+               , .ori1 (R "latOp") (R "meet") (R "join")
+               , .ori1 (R "latQuot") (R "latOp") (R "isQuot")
                , .ori1 (R "other3") (R "u_len3b") (R "u_3new")
-               , .ori1 (R "u_len3") (R "other3") (R "isQuot")
+               , .ori1 (R "u_len3") (R "other3") (R "latQuot")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_len2") (R "u_2a") (R "u_2b")
@@ -1902,6 +1913,9 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "ukNorm") (R "u_nrm") (R "c90u") (R "uk22")
                                            , .constI64 (R "qKind") 97
                                            , .selectI64 (R "uk23") (R "isQuot") (R "qKind") (R "ukNorm")
+                                           , .constI64 (R "meetKind") 98
+                                           , .selectI64 (R "lat1") (R "meet") (R "meetKind") (R "uk23")
+                                           , .selectI64 (R "lat2") (R "join") (R "c99") (R "lat1")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.
@@ -1919,7 +1933,7 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "sumKind") 93
                                            , .constI64 (R "uniqueKind") 94
                                            , .selectI64 (R "suffixKind") (R "tsum") (R "sumKind") (R "uniqueKind")
-                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "uk23")
+                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "lat2")
                                            , .addi64 (R "bp4u") (R "bp3") (R "c1")
                                            , .selectI64 (R "uend") (R "four") (R "bp4u") (R "uadv2")
                                            , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "finalKind", R "c0"]
