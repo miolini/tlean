@@ -31,11 +31,11 @@ def K_NO_TY_CACHE : Nat := 20
 def K_SU_GEN : Nat := 21
 def K_ZONK_GEN : Nat := 22
 
-def U_CAP : Nat := 4194304
-def OFF_U_TAG : Nat := 78000000
-def OFF_U_A : Nat := 82200000
-def OFF_U_B : Nat := 86400000
-def OFF_U_DEF : Nat := 90600000
+def U_CAP : Nat := 16777216
+def OFF_U_TAG : Nat := 678000000
+def OFF_U_A : Nat := OFF_U_TAG + U_CAP
+def OFF_U_B : Nat := OFF_U_A + U_CAP
+def OFF_U_DEF : Nat := OFF_U_B + U_CAP
 
 def E_CAP : Nat := 67108864
 def OFF_E_TAG : Nat := 96000000
@@ -128,7 +128,7 @@ def OFF_ZK_NL : Nat := 676262144
 def OFF_ZK_GEN : Nat := 676524288
 def OFF_ZK_RES : Nat := 676786432
 
-def K_HEAP_WORDS : Nat := 678000000
+def K_HEAP_WORDS : Nat := OFF_U_DEF + U_CAP
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off

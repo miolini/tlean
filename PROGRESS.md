@@ -1769,3 +1769,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR c54eb77a2e24a361742d80deb4d3e6b7b54434bdc42824b61d2b5b6a47f4ac59 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3, including quotient powers and invalid representative tests. The working build with pre-existing edits accepted the full Mathlib prefix through QuotCyclic (line 49). Main exited 1 with StatementGroup first in the trace.
 - Commit scope covers nested instance depth, dependent named arguments, tests and documentation.
+
+## 2026-12-20 - Task 140 - Arithmetic chains and capacity for cumulative checks
+- Parse mixed addition and subtraction left to right. Resolve term min/max and signed casts. Increase bounded token and universe storage for the combined spec audit and successive Mathlib declarations.
+- [PROVED: Lean 4] additiveChainStep, selfHostTokenColumns, heap_level_arrays and levelSlotBounds. Audit passed with 315 Kernel, 628 Frontend, 291 Metatheory, 997 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 7a2f771a9548d2d3e8546066551109c5d4480bc11221e384d1012a8d97243 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including signed cast and subtraction negatives. A concurrent earlier run collided on a temporary test path. Working frontend with expanded universe storage accepted StatementGroup through line 61. Main remains unverified.
+- Commit scope covers the arithmetic rules and storage needed to check them in the full import context.

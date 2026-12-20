@@ -4,8 +4,8 @@ namespace Titanium.Codegen
 
 private abbrev R := Reg.named
 
--- Shared self-hosting arena dimensions (32 MB heap + 128 MB string buffer)
-def SH_HEAP_WORDS : Nat := 4194304
+-- Shared self-hosting arena dimensions (64 MB heap + 128 MB string buffer)
+def SH_HEAP_WORDS : Nat := 8388608
 def SH_SBUF_BYTES : Nat := 134217728
 
 -- Header slots in heap[0..15]
@@ -24,12 +24,12 @@ def SH_H_CUR_MOD : Nat := 11
 def SH_H_READ_OFF : Nat := 12
 def SH_H_READ_LEN : Nat := 13
 
--- Token table (cap 524288)
-def SH_TOK_CAP : Nat := 524288
-def SH_TOK_KIND : Nat := 1000
-def SH_TOK_OFF : Nat := 530000
-def SH_TOK_LEN : Nat := 1060000
-def SH_TOK_COL : Nat := 1590000
+-- Token columns follow the original module and declaration tables.
+def SH_TOK_CAP : Nat := 1048576
+def SH_TOK_KIND : Nat := 4194304
+def SH_TOK_OFF : Nat := 5242880
+def SH_TOK_LEN : Nat := 6291456
+def SH_TOK_COL : Nat := 7340032
 
 -- Token kind tags
 def SH_TK_EOF : Nat := 0

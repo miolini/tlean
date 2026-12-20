@@ -195,3 +195,13 @@ A leading minus needs the expected type before choosing a negation instance. For
 ## 2026-12-20 - Quotient group powers
 
 A normality goal reached from integer powers starts three frames deeper than the same goal in Group synthesis. Allow twelve frames for nested proof candidates and retain eight at the root. The expected result of a named assignment can depend on the supplied argument. Postpone result matching until the assignment has been elaborated. Gate 7b covers IsCyclic, orderOf and a representative with the wrong type.
+
+## 2026-12-20 - Signed casts and additive chains
+
+A natural successor shortcut returned before consuming a following subtraction. Fold addition and subtraction over products and stop on a parser error. Only retry the first operand with an inferred type. Reserve max for level syntax in the level parser and use the ordinary identifier lookup in terms. Int.cast requires an IntCast instance. Gate 7b rejects a signed cast to Bool and right grouping of a subtraction chain.
+
+The native project audit reached its 524288-token limit on the combined specs. The four columns now occupy the upper half of an 8388608-word heap. The token count guard still rejects overflow.
+
+## 2026-12-20 - Universe allocation across declarations
+
+A full Mathlib import followed by StatementGroup through QuotCyclic left only 466 universe slots. The next declaration reached 4194304 and set K_ERR. Smaller tests did not exercise that cumulative load. The level arrays now follow the final cache and use offsets derived from U_CAP. The allocator retains its strict capacity test and error branch.

@@ -869,7 +869,7 @@ def lowerSurfSyncCtx : MLIRFunc :=
       ]
   }
 
-/-- `@tlean_surf_try_nat_cast(%st, %e, %target_ty) -> i64` (coerces `e` to `target_ty` via `Nat.cast` or `Coe.coe`) -/
+/-- `@tlean_surf_try_nat_cast(%st, %e, %target_ty) -> i64` (coerces `e` to `target_ty` via `Nat.cast`, `Int.cast` or `Coe.coe`) -/
 def lowerSurfTryNatCast : MLIRFunc :=
   { name := "tlean_surf_try_nat_cast"
   , params := [(R "st", .ptr), (R "e", .i64), (R "target_ty", .i64)]
@@ -919,12 +919,26 @@ def lowerSurfTryNatCast : MLIRFunc :=
                , .ori1 (R "t_skip") (R "t_is_nat") (R "t_is_mv")
                , .selectI64 (R "t_ski") (R "t_skip") (R "c0") (R "c1")
                , .cmpi64 (R "t_ok") .eq (R "t_ski") (R "c1")
-               , .andi1 (R "try_c") (R "e_is_nat") (R "t_ok")
+               , .constI64 (R "intHash") (surfHashBytes [73, 110, 116])
+               , .callI64 (R "intSym") "tlean_surf_lookup_sym" [R "st", R "intHash"]
+               , .constI64 (R "symCap") S_SYM_CAP
+               , .cmpi64 (R "hasInt") .ult (R "intSym") (R "symCap")
+               , .selectI64 (R "safeInt") (R "hasInt") (R "intSym") (R "c0") ] ++
+               stLoadSPArr (R "intCid") OFF_S_SYM_CID (R "safeInt") 2800 ++
+               [ .cmpi64 (R "sameInt") .eq (R "ea") (R "intCid")
+               , .andi1 (R "intConst") (R "ec2") (R "hasInt")
+               , .andi1 (R "isInt") (R "intConst") (R "sameInt")
+               , .ori1 (R "numeric") (R "e_is_nat") (R "isInt")
+               , .andi1 (R "try_c") (R "numeric") (R "t_ok")
                ])
           , .ifI64 (R "rc") (R "try_c")
               [ .ops
-                  [ .constI64 (R "h_nc") (surfHashBytes [78, 97, 116, 67, 97, 115, 116])
-                  , .constI64 (R "h_ncf") (surfHashBytes [78, 97, 116, 46, 99, 97, 115, 116])
+                  [ .constI64 (R "natClass") (surfHashBytes [78, 97, 116, 67, 97, 115, 116])
+                  , .constI64 (R "natMethod") (surfHashBytes [78, 97, 116, 46, 99, 97, 115, 116])
+                  , .constI64 (R "intClass") (surfHashBytes [73, 110, 116, 67, 97, 115, 116])
+                  , .constI64 (R "intMethod") (surfHashBytes [73, 110, 116, 46, 99, 97, 115, 116])
+                  , .selectI64 (R "h_nc") (R "isInt") (R "intClass") (R "natClass")
+                  , .selectI64 (R "h_ncf") (R "isInt") (R "intMethod") (R "natMethod")
                   , .callI64 (R "nc_si") "tlean_surf_lookup_sym" [R "st", R "h_nc"]
                   , .callI64 (R "ncf_si") "tlean_surf_lookup_sym" [R "st", R "h_ncf"]
                   , .cmpi64 (R "nc_ok") .ult (R "nc_si") (R "nf")
@@ -7297,7 +7311,7 @@ def lowerSurfArithmeticStep : MLIRFunc :=
            , .selectI64 (R "rhsn_exp") (R "is_nat_n") (R "c0") (R "ltywn")
            ])
       , .ifI64 (R "rhsn") (R "is_sb")
-          [ .ops [ .callI64 (R "subArg") "tlean_surf_parse_add" [R "st", R "rhsn_exp", R "d1"] ] ]
+          [ .ops [ .callI64 (R "subArg") "tlean_surf_parse_product" [R "st", R "rhsn_exp", R "d1"] ] ]
           (R "subArg")
           [ .ops [ .callI64 (R "factor") "tlean_surf_parse_pow" [R "st", R "rhsn_exp", R "d1"] ] ]
           (R "factor")
@@ -7434,153 +7448,165 @@ def lowerSurfParseAdd : MLIRFunc :=
            , .addi64 (R "d1") (R "depth") (R "c1")
            ] ++
            stLoadSP (R "lhs_pos_a") S_POS 5 ++
-           [ .callI64 (R "lhs") "tlean_surf_parse_product" [R "st", R "exp", R "d1"]
-           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-           , .cmpi64 (R "is_pl") .eq (R "k0") (R "c42")
-           , .cmpi64 (R "is_sb") .eq (R "k0") (R "c67")
-           , .cmpi64 (R "is_tm") .eq (R "k0") (R "c74")
-           ])
-      , .ifI64 (R "res") (R "is_pl")
+           [ .callI64 (R "first") "tlean_surf_parse_product" [R "st", R "exp", R "d1"] ])
+      , .whileStmts "sumChain" [R "first", R "c0"]
+          [R "sumAcc", R "step"]
+          (stLoadSP (R "err") S_ERR 700 ++
+           [ .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+           , .cmpi64 (R "plus") .eq (R "kind") (R "c42")
+           , .cmpi64 (R "minus") .eq (R "kind") (R "c67")
+           , .ori1 (R "operator") (R "plus") (R "minus")
+           , .cmpi64 (R "ok") .eq (R "err") (R "c0")
+           , .andi1 (R "go") (R "ok") (R "operator") ])
+          (R "go")
+          [R "lhs", R "idx"]
           [ .ops
-              ([ .callI64 (R "bm") "tlean_surf_bump" [R "st"]
-               , .constI64 (R "f32_p") 32
-               , .constI64 (R "mv_bp") (S_MVAR_BASE - 1)
-               , .constI64 (R "mv_ep") (S_MVAR_BASE + S_MVAR_CAP)
-               , .constI64 (R "sc_natp") SCID_NAT
-               , .callI64 (R "ltyp") "tlean_surf_infer_m" [R "st", R "lhs", R "f32_p"]
-               , .callI64 (R "ltyzp") "tlean_surf_zonk" [R "st", R "ltyp", R "f32_p"]
-               , .callI64 (R "ltywp") "tlean_k_whnf" [R "st", R "ltyzp", R "f32_p"]
-               ] ++
-               stLoadSPArr (R "tg_p") OFF_E_TAG (R "ltywp") 30 ++
-               stLoadSPArr (R "a_p") OFF_E_A (R "ltywp") 40 ++
-               [ .cmpi64 (R "isc_p") .eq (R "tg_p") (R "c2")
-               , .cmpi64 (R "ge_mvp") .ugt (R "a_p") (R "mv_bp")
-               , .cmpi64 (R "lt_mvp") .ult (R "a_p") (R "mv_ep")
-               , .andi1 (R "is_mvp0") (R "ge_mvp") (R "lt_mvp")
-               , .andi1 (R "is_mvp") (R "isc_p") (R "is_mvp0")
-               , .cmpi64 (R "isn_p") .eq (R "a_p") (R "sc_natp")
-               , .andi1 (R "is_nat_p0") (R "isc_p") (R "isn_p")
-               , .ori1 (R "is_nat_p") (R "is_nat_p0") (R "is_mvp")
-               ])
-          , .ifI64 (R "r_pl_kind") (R "is_nat_p")
+              [ .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+              , .cmpi64 (R "is_pl") .eq (R "k0") (R "c42")
+              , .addi64 (R "nextIdx") (R "idx") (R "c1") ]
+          , .ifI64 (R "next") (R "is_pl")
               [ .ops
-                  [ .callI64 (R "k1") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-                  , .callI64 (R "v1") "tlean_surf_peek_val_at" [R "st", R "c0"]
-                  , .cmpi64 (R "is_n") .eq (R "k1") (R "c2")
-                  , .cmpi64 (R "sm") .ult (R "v1") (R "c17")
-                  , .callI64 (R "afterNum") "tlean_surf_peek_kind_at" [R "st", R "c1"]
-                  , .constI64 (R "percent") 96, .constI64 (R "caret") 82
-                  , .cmpi64 (R "ml") .eq (R "afterNum") (R "c68")
-                  , .cmpi64 (R "dv") .eq (R "afterNum") (R "c69")
-                  , .cmpi64 (R "md") .eq (R "afterNum") (R "percent")
-                  , .cmpi64 (R "pw") .eq (R "afterNum") (R "caret")
-                  , .ori1 (R "md1") (R "ml") (R "dv")
-                  , .ori1 (R "md2") (R "md") (R "pw")
-                  , .ori1 (R "continued") (R "md1") (R "md2")
-                  , .selectI64 (R "atomic") (R "continued") (R "c0") (R "c1")
-                  , .cmpi64 (R "bare") .eq (R "atomic") (R "c1")
-                  , .andi1 (R "small") (R "is_n") (R "sm")
-                  , .andi1 (R "fold_s") (R "small") (R "bare")
-                  ]
-              , .ifI64 (R "r2") (R "fold_s")
+                  ([ .callI64 (R "bm") "tlean_surf_bump" [R "st"]
+                   , .constI64 (R "f32_p") 32
+                   , .constI64 (R "mv_bp") (S_MVAR_BASE - 1)
+                   , .constI64 (R "mv_ep") (S_MVAR_BASE + S_MVAR_CAP)
+                   , .constI64 (R "sc_natp") SCID_NAT
+                   , .callI64 (R "ltyp") "tlean_surf_infer_m" [R "st", R "lhs", R "f32_p"]
+                   , .callI64 (R "ltyzp") "tlean_surf_zonk" [R "st", R "ltyp", R "f32_p"]
+                   , .callI64 (R "ltywp") "tlean_k_whnf" [R "st", R "ltyzp", R "f32_p"]
+                   ] ++
+                   stLoadSPArr (R "tg_p") OFF_E_TAG (R "ltywp") 30 ++
+                   stLoadSPArr (R "a_p") OFF_E_A (R "ltywp") 40 ++
+                   [ .cmpi64 (R "isc_p") .eq (R "tg_p") (R "c2")
+                   , .cmpi64 (R "ge_mvp") .ugt (R "a_p") (R "mv_bp")
+                   , .cmpi64 (R "lt_mvp") .ult (R "a_p") (R "mv_ep")
+                   , .andi1 (R "is_mvp0") (R "ge_mvp") (R "lt_mvp")
+                   , .andi1 (R "is_mvp") (R "isc_p") (R "is_mvp0")
+                   , .cmpi64 (R "isn_p") .eq (R "a_p") (R "sc_natp")
+                   , .andi1 (R "is_nat_p0") (R "isc_p") (R "isn_p")
+                   , .ori1 (R "is_nat_p") (R "is_nat_p0") (R "is_mvp")
+                   ])
+              , .ifI64 (R "r_pl_kind") (R "is_nat_p")
                   [ .ops
-                      [ .callI64 (R "bm2") "tlean_surf_bump" [R "st"]
-                      , .constI64 (R "csuc") SCID_NAT_SUCC
-                      , .callI64 (R "esuc") "tlean_k_alloc_e" [R "st", R "c2", R "csuc", R "c0", R "c0"]
+                      [ .callI64 (R "k1") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                      , .callI64 (R "v1") "tlean_surf_peek_val_at" [R "st", R "c0"]
+                      , .cmpi64 (R "is_n") .eq (R "k1") (R "c2")
+                      , .cmpi64 (R "sm") .ult (R "v1") (R "c17")
+                      , .callI64 (R "afterNum") "tlean_surf_peek_kind_at" [R "st", R "c1"]
+                      , .constI64 (R "percent") 96, .constI64 (R "caret") 82
+                      , .cmpi64 (R "ml") .eq (R "afterNum") (R "c68")
+                      , .cmpi64 (R "dv") .eq (R "afterNum") (R "c69")
+                      , .cmpi64 (R "md") .eq (R "afterNum") (R "percent")
+                      , .cmpi64 (R "pw") .eq (R "afterNum") (R "caret")
+                      , .ori1 (R "md1") (R "ml") (R "dv")
+                      , .ori1 (R "md2") (R "md") (R "pw")
+                      , .ori1 (R "continued") (R "md1") (R "md2")
+                      , .selectI64 (R "atomic") (R "continued") (R "c0") (R "c1")
+                      , .cmpi64 (R "bare") .eq (R "atomic") (R "c1")
+                      , .andi1 (R "small") (R "is_n") (R "sm")
+                      , .andi1 (R "fold_s") (R "small") (R "bare")
                       ]
-                  , .whileI64 "ad" [R "v1", R "lhs"]
-                      [R "cnt", R "acc"]
-                      [ .cmpi64 (R "gt0") .ugt (R "cnt") (R "c0") ]
-                      (R "gt0")
-                      [R "bcnt", R "bacc"]
-                      [ .subi64 (R "bcnt1") (R "bcnt") (R "c1")
-                      , .callI64 (R "nacc") "tlean_k_alloc_e" [R "st", R "c3", R "esuc", R "bacc", R "c0"]
-                      ]
-                      [R "bcnt1", R "nacc"]
-                  ]
-                  (.proj "ad" 1)
-                  [ .ops
-                      ([ .callI64 (R "rhs_p2") "tlean_surf_parse_add" [R "st", R "c0", R "d1"]
-                       , .callI64 (R "rty_p") "tlean_surf_infer_m" [R "st", R "rhs_p2", R "f32_p"]
-                       , .callI64 (R "rty_pz") "tlean_surf_zonk" [R "st", R "rty_p", R "f32_p"]
-                       , .callI64 (R "rty_pw") "tlean_k_whnf" [R "st", R "rty_pz", R "f32_p"]
-                       ] ++
-                       stLoadSPArr (R "tg_rp") OFF_E_TAG (R "rty_pw") 330 ++
-                       stLoadSPArr (R "a_rp") OFF_E_A (R "rty_pw") 340 ++
-                       [ .cmpi64 (R "isc_rp") .eq (R "tg_rp") (R "c2")
-                       , .cmpi64 (R "ge_mvrp") .ugt (R "a_rp") (R "mv_bp")
-                       , .cmpi64 (R "lt_mvrp") .ult (R "a_rp") (R "mv_ep")
-                       , .andi1 (R "is_mvrp0") (R "ge_mvrp") (R "lt_mvrp")
-                       , .andi1 (R "is_mvrp") (R "isc_rp") (R "is_mvrp0")
-                       , .cmpi64 (R "isn_rp") .eq (R "a_rp") (R "sc_natp")
-                       , .andi1 (R "is_nat_rp0") (R "isc_rp") (R "isn_rp")
-                       , .ori1 (R "rp_nat_or_mv") (R "is_nat_rp0") (R "is_mvrp")
-                       , .selectI64 (R "rp_nmv64") (R "rp_nat_or_mv") (R "c1") (R "c0")
-                       , .cmpi64 (R "r_nonnat_p") .eq (R "rp_nmv64") (R "c0")
-                       , .cmpi64 (R "r_nz_p") .ugt (R "rty_pw") (R "c0")
-                       , .andi1 (R "reparse_p") (R "r_nz_p") (R "r_nonnat_p")
-                       ])
-                  , .ifI64 (R "r2_np") (R "reparse_p")
+                  , .ifI64 (R "r2") (R "fold_s")
                       [ .ops
-                          (stLoadSP (R "after_rhs_p") S_POS 350 ++
-                           stStoreSP S_POS (R "lhs_pos_a") 355 ++
-                           [ .callI64 (R "lhs_p2") "tlean_surf_parse_product" [R "st", R "rty_pw", R "d1"] ] ++
-                           stStoreSP S_POS (R "after_rhs_p") 360 ++
-                           [ .constI64 (R "c_addc_p") SCID_ADD
-                           , .constI64 (R "c_addf_p") SCID_ADD_ADD
-                           , .callI64 (R "pa_rp") "tlean_surf_synth_poly_op" [R "st", R "c_addc_p", R "c_addf_p", R "rty_pw", R "lhs_p2", R "rhs_p2", R "c1"]
-                           ])
-                      ]
-                      (R "pa_rp")
-                      [ .ops
-                          [ .constI64 (R "cadd2") SCID_NAT_ADD
-                          , .callI64 (R "eadd2") "tlean_k_alloc_e" [R "st", R "c2", R "cadd2", R "c0", R "c0"]
-                          , .callI64 (R "a1_2") "tlean_k_alloc_e" [R "st", R "c3", R "eadd2", R "lhs", R "c0"]
-                          , .callI64 (R "a2_2") "tlean_k_alloc_e" [R "st", R "c3", R "a1_2", R "rhs_p2", R "c0"]
+                          [ .callI64 (R "bm2") "tlean_surf_bump" [R "st"]
+                          , .constI64 (R "csuc") SCID_NAT_SUCC
+                          , .callI64 (R "esuc") "tlean_k_alloc_e" [R "st", R "c2", R "csuc", R "c0", R "c0"]
                           ]
+                      , .whileI64 "ad" [R "v1", R "lhs"]
+                          [R "cnt", R "acc"]
+                          [ .cmpi64 (R "gt0") .ugt (R "cnt") (R "c0") ]
+                          (R "gt0")
+                          [R "bcnt", R "bacc"]
+                          [ .subi64 (R "bcnt1") (R "bcnt") (R "c1")
+                          , .callI64 (R "nacc") "tlean_k_alloc_e" [R "st", R "c3", R "esuc", R "bacc", R "c0"]
+                          ]
+                          [R "bcnt1", R "nacc"]
                       ]
-                      (R "a2_2")
+                      (.proj "ad" 1)
+                      [ .ops
+                          ([ .callI64 (R "rhs_p2") "tlean_surf_parse_product" [R "st", R "c0", R "d1"]
+                           , .callI64 (R "rty_p") "tlean_surf_infer_m" [R "st", R "rhs_p2", R "f32_p"]
+                           , .callI64 (R "rty_pz") "tlean_surf_zonk" [R "st", R "rty_p", R "f32_p"]
+                           , .callI64 (R "rty_pw") "tlean_k_whnf" [R "st", R "rty_pz", R "f32_p"]
+                           ] ++
+                           stLoadSPArr (R "tg_rp") OFF_E_TAG (R "rty_pw") 330 ++
+                           stLoadSPArr (R "a_rp") OFF_E_A (R "rty_pw") 340 ++
+                           [ .cmpi64 (R "isc_rp") .eq (R "tg_rp") (R "c2")
+                           , .cmpi64 (R "ge_mvrp") .ugt (R "a_rp") (R "mv_bp")
+                           , .cmpi64 (R "lt_mvrp") .ult (R "a_rp") (R "mv_ep")
+                           , .andi1 (R "is_mvrp0") (R "ge_mvrp") (R "lt_mvrp")
+                           , .andi1 (R "is_mvrp") (R "isc_rp") (R "is_mvrp0")
+                           , .cmpi64 (R "isn_rp") .eq (R "a_rp") (R "sc_natp")
+                           , .andi1 (R "is_nat_rp0") (R "isc_rp") (R "isn_rp")
+                           , .ori1 (R "rp_nat_or_mv") (R "is_nat_rp0") (R "is_mvrp")
+                           , .selectI64 (R "rp_nmv64") (R "rp_nat_or_mv") (R "c1") (R "c0")
+                           , .cmpi64 (R "r_nonnat_p") .eq (R "rp_nmv64") (R "c0")
+                           , .cmpi64 (R "r_nz_p") .ugt (R "rty_pw") (R "c0")
+                           , .andi1 (R "retry") (R "r_nz_p") (R "r_nonnat_p")
+                           , .cmpi64 (R "firstOp") .eq (R "idx") (R "c0")
+                           , .andi1 (R "reparse_p") (R "retry") (R "firstOp")
+                           ])
+                      , .ifI64 (R "r2_np") (R "reparse_p")
+                          [ .ops
+                              (stLoadSP (R "after_rhs_p") S_POS 350 ++
+                               stStoreSP S_POS (R "lhs_pos_a") 355 ++
+                               [ .callI64 (R "lhs_p2") "tlean_surf_parse_product" [R "st", R "rty_pw", R "d1"] ] ++
+                               stStoreSP S_POS (R "after_rhs_p") 360 ++
+                               [ .constI64 (R "c_addc_p") SCID_ADD
+                               , .constI64 (R "c_addf_p") SCID_ADD_ADD
+                               , .callI64 (R "pa_rp") "tlean_surf_synth_poly_op" [R "st", R "c_addc_p", R "c_addf_p", R "rty_pw", R "lhs_p2", R "rhs_p2", R "c1"]
+                               ])
+                          ]
+                          (R "pa_rp")
+                          [ .ops
+                              [ .constI64 (R "cadd2") SCID_NAT_ADD
+                              , .callI64 (R "eadd2") "tlean_k_alloc_e" [R "st", R "c2", R "cadd2", R "c0", R "c0"]
+                              , .callI64 (R "a1_2") "tlean_k_alloc_e" [R "st", R "c3", R "eadd2", R "lhs", R "c0"]
+                              , .callI64 (R "a2_2") "tlean_k_alloc_e" [R "st", R "c3", R "a1_2", R "rhs_p2", R "c0"]
+                              ]
+                          ]
+                          (R "a2_2")
+                      ]
+                      (R "r2_np")
                   ]
-                  (R "r2_np")
-              ]
-              (R "r2")
-              [ .ops
-                  [ .callI64 (R "rhs_p") "tlean_surf_parse_add" [R "st", R "ltywp", R "d1"]
-                  , .constI64 (R "c_addc") SCID_ADD
-                  , .constI64 (R "c_addf") SCID_ADD_ADD
-                  , .callI64 (R "pa2") "tlean_surf_synth_poly_op" [R "st", R "c_addc", R "c_addf", R "ltywp", R "lhs", R "rhs_p", R "c1"]
-                  ]
-              ]
-              (R "pa2")
-          ]
-          (R "r_pl_kind")
-          [ .ifI64 (R "r_nop") (R "is_sb")
-              [ .ops [ .callI64 (R "sub") "tlean_surf_arithmetic_step" [R "st", R "lhs", R "lhs_pos_a", R "k0", R "d1", R "c0"] ] ]
-              (R "sub")
-              [ .ifI64 (R "r_tm") (R "is_tm")
+                  (R "r2")
                   [ .ops
-                      ([ .callI64 (R "bmt") "tlean_surf_bump" [R "st"]
-                       , .callI64 (R "rhst") "tlean_surf_parse_add" [R "st", R "c0", R "d1"]
-                       , .callI64 (R "sut") "tlean_surf_sort_level" [R "st", R "lhs"]
-                       , .callI64 (R "svt") "tlean_surf_sort_level" [R "st", R "rhst"]
-                       ] ++
-                       stLoadSPArr (R "ut_in") OFF_U_A (R "sut") 10 ++
-                       stLoadSPArr (R "vt_in") OFF_U_A (R "svt") 20 ++
-                       [ .callI64 (R "pvt") "tlean_k_pool_cons" [R "st", R "vt_in", R "c0"]
-                       , .callI64 (R "puvt") "tlean_k_pool_cons" [R "st", R "ut_in", R "pvt"]
-                       , .constI64 (R "cPRt") SCID_PROD
-                       , .callI64 (R "eprt") "tlean_k_alloc_e" [R "st", R "c2", R "cPRt", R "puvt", R "c0"]
-                       , .callI64 (R "prt1") "tlean_k_alloc_e" [R "st", R "c3", R "eprt", R "lhs", R "c0"]
-                       , .callI64 (R "prt2") "tlean_k_alloc_e" [R "st", R "c3", R "prt1", R "rhst", R "c0"]
-                       ])
+                      [ .callI64 (R "rhs_p") "tlean_surf_parse_product" [R "st", R "ltywp", R "d1"]
+                      , .constI64 (R "c_addc") SCID_ADD
+                      , .constI64 (R "c_addf") SCID_ADD_ADD
+                      , .callI64 (R "pa2") "tlean_surf_synth_poly_op" [R "st", R "c_addc", R "c_addf", R "ltywp", R "lhs", R "rhs_p", R "c1"]
+                      ]
                   ]
-                  (R "prt2")
-                  []
-                  (R "lhs")
+                  (R "pa2")
               ]
-              (R "r_tm")
+              (R "r_pl_kind")
+              [ .ops [ .callI64 (R "sub") "tlean_surf_arithmetic_step" [R "st", R "lhs", R "lhs_pos_a", R "k0", R "d1", R "idx"] ] ]
+              (R "sub")
           ]
-          (R "r_nop")
+          [R "next", R "nextIdx"]
+      , .ops
+          [ .callI64 (R "after") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+          , .cmpi64 (R "is_tm") .eq (R "after") (R "c74") ]
+      , .ifI64 (R "res") (R "is_tm")
+          [ .ops
+              ([ .callI64 (R "bmt") "tlean_surf_bump" [R "st"]
+               , .callI64 (R "rhst") "tlean_surf_parse_add" [R "st", R "c0", R "d1"]
+               , .callI64 (R "sut") "tlean_surf_sort_level" [R "st", (.proj "sumChain" 0)]
+               , .callI64 (R "svt") "tlean_surf_sort_level" [R "st", R "rhst"]
+               ] ++
+               stLoadSPArr (R "ut_in") OFF_U_A (R "sut") 10 ++
+               stLoadSPArr (R "vt_in") OFF_U_A (R "svt") 20 ++
+               [ .callI64 (R "pvt") "tlean_k_pool_cons" [R "st", R "vt_in", R "c0"]
+               , .callI64 (R "puvt") "tlean_k_pool_cons" [R "st", R "ut_in", R "pvt"]
+               , .constI64 (R "cPRt") SCID_PROD
+               , .callI64 (R "eprt") "tlean_k_alloc_e" [R "st", R "c2", R "cPRt", R "puvt", R "c0"]
+               , .callI64 (R "prt1") "tlean_k_alloc_e" [R "st", R "c3", R "eprt", (.proj "sumChain" 0), R "c0"]
+               , .callI64 (R "prt2") "tlean_k_alloc_e" [R "st", R "c3", R "prt1", R "rhst", R "c0"]
+               ])
+          ]
+          (R "prt2")
+          []
+          ((.proj "sumChain" 0))
       ]
   }
 

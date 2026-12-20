@@ -1327,8 +1327,7 @@ def lowerSurfClassify : MLIRFunc :=
            kwCheckOp (R "h") [80, 114, 111, 112] 20 (R "k10") (R "k11") 110 ++
            kwCheckOp (R "h") [84, 121, 112, 101] 21 (R "k11") (R "k12") 120 ++
            kwCheckOp (R "h") [83, 111, 114, 116] 22 (R "k12") (R "k13") 130 ++
-           kwCheckOp (R "h") [109, 97, 120] 23 (R "k13") (R "k14") 140 ++
-           kwCheckOp (R "h") [105, 109, 97, 120] 24 (R "k14") (R "k15") 150 ++
+           kwCheckOp (R "h") [105, 109, 97, 120] 24 (R "k13") (R "k15") 150 ++
            kwCheckOp (R "h") [110, 97, 109, 101, 115, 112, 97, 99, 101] 50 (R "k15") (R "k16") 160 ++
            kwCheckOp (R "h") [101, 110, 100] 51 (R "k16") (R "k17") 170 ++
            kwCheckOp (R "h") [115, 101, 99, 116, 105, 111, 110] 52 (R "k17") (R "k18") 180 ++
@@ -2351,7 +2350,7 @@ def lowerSurfParseLevelAtom : MLIRFunc :=
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
           , .constI64 (R "c4") 4
-          , .constI64 (R "c23") 23
+          , .constI64 (R "maxLevel") (surfHashBytes [109, 97, 120])
           , .constI64 (R "c24") 24
           , .constI64 (R "c30") 30
           , .constI64 (R "c31") 31
@@ -2393,7 +2392,10 @@ def lowerSurfParseLevelAtom : MLIRFunc :=
                   [ .ops
                       [ .callI64 (R "bm2") "tlean_surf_bump" [R "st"]
                       , .callI64 (R "k1") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-                      , .cmpi64 (R "is_mx") .eq (R "k1") (R "c23")
+                      , .callI64 (R "levelName") "tlean_surf_peek_val_at" [R "st", R "c0"]
+                      , .cmpi64 (R "levelId") .eq (R "k1") (R "c1")
+                      , .cmpi64 (R "levelMax") .eq (R "levelName") (R "maxLevel")
+                      , .andi1 (R "is_mx") (R "levelId") (R "levelMax")
                       , .cmpi64 (R "is_im") .eq (R "k1") (R "c24")
                       , .ori1 (R "is_bi") (R "is_mx") (R "is_im")
                       ]
@@ -2460,11 +2462,14 @@ def lowerSurfParseLevel : MLIRFunc :=
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
-          , .constI64 (R "c23") 23
+          , .constI64 (R "maxLevel") (surfHashBytes [109, 97, 120])
           , .constI64 (R "c24") 24
           , .constI64 (R "c42") 42
           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-          , .cmpi64 (R "is_mx") .eq (R "k0") (R "c23")
+          , .callI64 (R "levelName") "tlean_surf_peek_val_at" [R "st", R "c0"]
+          , .cmpi64 (R "levelId") .eq (R "k0") (R "c1")
+          , .cmpi64 (R "levelMax") .eq (R "levelName") (R "maxLevel")
+          , .andi1 (R "is_mx") (R "levelId") (R "levelMax")
           , .cmpi64 (R "is_im") .eq (R "k0") (R "c24")
           , .ori1 (R "is_bi") (R "is_mx") (R "is_im")
           ]
@@ -2987,8 +2992,20 @@ def lowerSurfLookupScopedLam : MLIRFunc :=
                           (R "nf")
                       ]
                       (R "r_nht")
-                      []
-                      (R "nf")
+                      [ .ops
+                          [ .constI64 (R "minHash") (surfHashBytes [109, 105, 110])
+                          , .constI64 (R "maxHash") (surfHashBytes [109, 97, 120])
+                          , .constI64 (R "minFull") (surfHashBytes [77, 105, 110, 46, 109, 105, 110])
+                          , .constI64 (R "maxFull") (surfHashBytes [77, 97, 120, 46, 109, 97, 120])
+                          , .cmpi64 (R "isMin") .eq (R "h") (R "minHash")
+                          , .cmpi64 (R "isMax") .eq (R "h") (R "maxHash")
+                          , .ori1 (R "isOrder") (R "isMin") (R "isMax")
+                          , .selectI64 (R "orderHash") (R "isMin") (R "minFull") (R "maxFull") ]
+                      , .ifI64 (R "orderSym") (R "isOrder")
+                          [ .ops [ .callI64 (R "orderId") "tlean_surf_lookup_sym" [R "st", R "orderHash"] ] ]
+                          (R "orderId") [] (R "nf")
+                      ]
+                      (R "orderSym")
                   ]
                   (R "r_nhds")
               ]

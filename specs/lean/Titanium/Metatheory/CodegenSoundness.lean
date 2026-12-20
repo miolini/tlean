@@ -577,8 +577,20 @@ theorem mvar_base_matches_spec : S_MVAR_BASE = Titanium.Frontend.mvarBase := rfl
 /-- Transitive `.olean` import depth limit accommodates deep Mathlib DAGs (>= 256). -/
 theorem imp_max_depth_deep_dag : 256 <= S_IMP_MAX_DEPTH := by decide
 
-/-- Expanded kernel `U` arena does not overlap `E`. -/
-theorem heap_u_before_e : OFF_U_DEF + U_CAP <= OFF_E_TAG := by decide
+/-- The level arena follows all expression and frontend caches. -/
+theorem heap_level_arrays :
+    OFF_E_TY_CACHE + E_CAP ≤ OFF_U_TAG ∧
+    OFF_ZK_RES + ZK_CAP ≤ OFF_U_TAG ∧
+    678000000 ≤ OFF_U_TAG ∧
+    OFF_U_TAG + U_CAP ≤ OFF_U_A ∧ OFF_U_A + U_CAP ≤ OFF_U_B ∧
+    OFF_U_B + U_CAP ≤ OFF_U_DEF ∧ OFF_U_DEF + U_CAP ≤ K_HEAP_WORDS := by decide
+
+/-- Every successful allocation indexes four separate in-bounds words. -/
+theorem levelSlotBounds (i : Nat) (hi : i < U_CAP) :
+    OFF_U_TAG + i < OFF_U_A ∧ OFF_U_A + i < OFF_U_B ∧
+    OFF_U_B + i < OFF_U_DEF ∧ OFF_U_DEF + i < K_HEAP_WORDS := by
+  exact ⟨Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _,
+    Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _⟩
 
 /-- Expanded kernel `E` arena does not overlap `P`. -/
 theorem heap_e_before_p : OFF_E_TY_CACHE + E_CAP <= OFF_P_VAL := by decide
@@ -605,6 +617,21 @@ theorem heap_imp_before_ol_memo :
 
 /-- Each of the twelve subgoal frames holds sixteen entries. -/
 theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + surfaceInstanceDepth * 16 <= OFF_S_SUBGOAL_TY := by decide
+
+/-- The four self-host token columns follow the structure field table. -/
+theorem selfHostTokenColumns :
+    SH_SFIELD_DEF_TE + SH_SFIELD_CAP ≤ SH_TOK_KIND ∧
+    SH_TOK_KIND + SH_TOK_CAP ≤ SH_TOK_OFF ∧ SH_TOK_OFF + SH_TOK_CAP ≤ SH_TOK_LEN ∧
+    SH_TOK_LEN + SH_TOK_CAP ≤ SH_TOK_COL ∧ SH_TOK_COL + SH_TOK_CAP ≤ SH_HEAP_WORDS := by decide
+
+/-- Extending an additive chain acts on the entire accumulated prefix. -/
+theorem additiveChainStep {α : Type} (combine : α → Bool × α → α) (first rhs : α)
+    (terms : List (Bool × α)) (subtract : Bool) :
+    (terms ++ [(subtract, rhs)]).foldl combine first =
+      combine (terms.foldl combine first) (subtract, rhs) := by
+  induction terms generalizing first with
+  | nil => rfl
+  | cons arg rest ih => exact ih (combine first arg)
 
 theorem instanceSubgoalIndex (d i : Nat) (hd : d < surfaceInstanceDepth) (hi : i < 16) :
     OFF_S_SUBGOAL_MV + (d * 16 + i) < OFF_S_SUBGOAL_TY ∧
