@@ -1621,3 +1621,17 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `10c5615fd5b0f78a33a602dd4c55ca7e4c40211ad8be56472caeb0bc5ce2dd55`).
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Both unmodified files `data/riemann_proof/src/Statements.lean` (`33.79s`) and `data/riemann_proof/src/Formalism/Statement.lean` (`4.13s`) now pass `./build/tlean` directly under full `import Mathlib`. Next milestone: `data/riemann_proof/src/Supplements/Kernels/MainTheoremsAll.lean` and `Main.lean`.
 - **Commit scope**: `fix(codegen): preserve zonked target type in NatCast synthesis for ZMod N`.
+
+## 2026-12-20 - Task 126: Universal Finset Sum (`∑ i, body`), `⊤`/`⊥` Lattice Tokens, and Quantified Local Instances
+
+- **What changed**:
+  - Mapped Unicode `⊤` (`U+22A4`) -> `Top.top` and `⊥` (`U+22A5`) -> `Bot.bot` in `lowerSurfAddTok` (`specs/lean/Titanium/Codegen/SurfaceLower.lean`).
+  - Extended `lowerSurfParseSum` (`specs/lean/Titanium/Codegen/SurfaceParseLower.lean`) so `∈ s` is optional: when `,` directly follows the binder, synthesizes `Finset.univ` and resolves instances from `mv_s` after parsing `body` so `[Fintype ?α]` resolves from `body` types.
+  - Extended `lowerSurfSynthInst` Step A (`SurfaceParseLower.lean`) to strip `Pi` binders on quantified local instance hypotheses (e.g., `[∀ i, NeZero (N i)]`), allocate fresh metavariables, unify with `gty`, verify all local metavariables are solved, and restore `S_NMVAR` + arena state on backtrack.
+  - Added standalone positive regression test `tests/positive/forall_local_inst.lean` and Gate 7b live Mathlib checks (`∑ i, w i`, `⊤`/`⊥` on `ENat`, `[∀ i, NeZero (N i)]`) in `tests/run_diff_tests.sh`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `628` Frontend `0` axioms, `276` Metatheory, `977` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.8` passed all 9 specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` / `30017` d=`17`; `ParallelTypeChecker`: `33` / `74` d=`10`; `InductiveKernelSafety`: `60` / `131` d=`10`; `ExprArenaSafety`: `22522` / `41847` d=`10`; `ExportCheckerSafety`: `668` / `1834` d=`7`; `NativeKernelSafety`: `14580` / `59293` d=`15`; `SelfHostSafety`: `34` / `61` d=`12`; plus `OleanLoaderSafety` and `ElaboratorSafety`).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `68407bc2669a482fb28c95abbc0a18519621b47f8c6247b20cc0b3bd6bcaee1f`).
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib checks verified `∑ i, w i` (`3.98s`), `⊤`/`⊥` on `ENat` (`0.69s`), `[∀ i, NeZero (N i)]` (`0.4s`), and full `[∀ i, NeZero (N i)]` with `DirichletCharacter.LFunction (χ i) s ≠ 0` (`rc=0`), alongside unmodified `Statements.lean` and `Formalism/Statement.lean`. Next milestone: `NormedSpace ℂ ℂ` / `analyticOrderAt` diamond for `Formalism/StatementOC.lean`.
+- **Commit scope**: `feat(codegen): support universal Finset sum, Top/Bot tokens, and quantified local instances`.
