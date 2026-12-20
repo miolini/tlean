@@ -1,5 +1,6 @@
 import Titanium.Codegen.Lower
 import Titanium.Kernel.Bytecode
+import Titanium.Kernel.Reduce
 import Titanium.Frontend.Surface
 
 namespace Titanium.Metatheory
@@ -7,6 +8,75 @@ namespace Titanium.Metatheory
 open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
+
+/-- One transparent declaration and only the beta steps in its input spine. -/
+def deltaSpine (env : Env) : Nat → Expr → Option Expr
+  | 0, _ => none
+  | _ + 1, .const n ls =>
+    match env.find n with
+    | none => none
+    | some d =>
+      if ls.length == d.levelParams.length then
+        d.value.map (Expr.substLevels d.levelParams ls)
+      else none
+  | depth + 1, .app fn arg =>
+    match deltaSpine env depth fn with
+    | some (.lam _ body) => some (Expr.instantiate arg 0 body)
+    | _ => none
+  | _ + 1, _ => none
+
+theorem deltaSpineWhnf (env : Env) (depth : Nat) (term result : Expr)
+    (step : deltaSpine env depth term = some result) (fuel : Nat) (enough : depth ≤ fuel) :
+    whnf (fuel + 1) env term = whnf fuel env result := by
+  induction depth generalizing term result fuel with
+  | zero => simp [deltaSpine] at step
+  | succ depth ih =>
+    cases term <;> simp only [deltaSpine] at step <;> try contradiction
+    case const n ls =>
+      cases hd : env.find n with
+      | none => simp [hd] at step
+      | some d =>
+        cases hv : d.value with
+        | none => simp [hd, hv] at step
+        | some v =>
+          by_cases arity : ls.length = d.levelParams.length
+          · simp [hd, hv, arity] at step
+            subst result
+            rw [whnf]
+            simp [hd, hv, arity]
+          · simp [hd, arity] at step
+    case app fn arg =>
+      cases h : deltaSpine env depth fn with
+      | none => simp [h] at step
+      | some value =>
+        cases value <;> simp [h] at step
+        case lam ty body =>
+          subst result
+          cases fuel with
+          | zero => contradiction
+          | succ k =>
+            have found := ih fn (.lam ty body) h k (Nat.le_of_succ_le_succ enough)
+            have fixed : whnf k env (.lam ty body) = .lam ty body := by
+              cases k <;> rfl
+            rw [fixed] at found
+            rw [whnf]
+            simp only [found]
+
+theorem deltaSpineComparison (env : Env) (depth fuel : Nat) (left expanded right : Expr)
+    (step : deltaSpine env depth left = some expanded) (enough : depth ≤ fuel)
+    (converted : whnf fuel env expanded = whnf fuel env right) :
+    whnf (fuel + 1) env left = whnf fuel env right :=
+  (deltaSpineWhnf env depth left expanded step fuel enough).trans converted
+
+theorem deltaTraversalBound (source inserted : Nat)
+    (hs : source < 160) (hi : inserted < 160) : source + inserted < 512 := by
+  exact Nat.lt_trans (Nat.add_lt_add hs hi) (by decide)
+
+theorem deltaHeadSelection (a b : Nat) (ha : 0 < a) (hb : 0 < b) (h : a ≠ b) :
+    (if a > b then b else a) < (if a > b then a else b) ∧ 0 < (if a > b then b else a) := by
+  split
+  · exact ⟨by assumption, hb⟩
+  · exact ⟨Nat.lt_of_le_of_ne (Nat.le_of_not_gt (by assumption)) h, ha⟩
 
 /-- A bounded read observes the end marker exactly when the input fits.
 The marker occupies the iteration immediately after the last byte. -/

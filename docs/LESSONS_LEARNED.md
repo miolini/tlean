@@ -309,3 +309,7 @@ Normalizing a carrier before forming an OfNat obligation can hide the named prod
 ### Task 165. Reproduce local field failures with the same imported instances
 
 A small import set let addition on an abstract field succeed. With all of Mathlib loaded, unrelated candidates consumed the search budget. Rank the local additive projections before fallback candidates and still check their premises. Replay the section binder tokens through the declaration parser. Test incomplete inverse exponents, mixed closing delimiters and references after scope exit. Limit early instance resolution in ascriptions to signed terms. The broader trigger stalled on nested quotient ascriptions in GmRank.
+
+### Task 166. Compare applications before reducing both heads
+
+Reducing both sides of an intermediate field inclusion exhausted the arena. A diagnostic comparison allocated over 245 million nodes. Opening a small transparent alias first exposed the common head and reduced that comparison to 262 allocations. Limit traversal before substitution and retry conversion with less fuel. Test the reverse orientation and a negative case with exchanged arguments.

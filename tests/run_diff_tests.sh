@@ -775,11 +775,11 @@ run_expect_rc 0 ./build/tlean tests/positive/kernel_typecheck.lean
 run_expect_rc 0 ./build/tlean tests/positive/inductive_and_prop_irrel.lean
 run_expect_rc 0 ./build/tlean tests/positive/level_and_env.lean
 run_expect_rc 0 ./build/tlean tests/positive/surface_parity.lean
-for fixture in tests/positive/namespace_scope.lean tests/positive/nat_remainder.lean; do
+for fixture in tests/positive/delta_alias.lean tests/positive/namespace_scope.lean tests/positive/nat_remainder.lean; do
   run_expect_rc 0 lean -DwarningAsError=true "$fixture"
   run_expect_rc 0 ./build/tlean "$fixture"
 done
-for fixture in tests/negative/namespace_duplicate.lean tests/negative/namespace_leak.lean tests/negative/nat_remainder_grouping.lean; do
+for fixture in tests/negative/delta_swapped.lean tests/negative/namespace_duplicate.lean tests/negative/namespace_leak.lean tests/negative/nat_remainder_grouping.lean; do
   run_expect_rc 1 lean -DwarningAsError=true "$fixture"
   run_expect_rc 1 ./build/tlean "$fixture"
 done

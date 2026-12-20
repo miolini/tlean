@@ -1951,6 +1951,132 @@ def lowerKernelTryStructEta : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Charge one unit per visited node, including repeated visits to shared
+    children. Zero means the optional conversion step must not run. -/
+def lowerKernelDeltaBudget : MLIRFunc :=
+  { name := "tlean_k_delta_budget"
+  , params := [(R "st", .ptr), (R "expr", .i64), (R "fuel", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "zero") 0, .constI64 (R "one") 1
+          , .cmpi64 (R "room") .ugt (R "fuel") (R "one")
+          , .cmpi64 (R "present") .ugt (R "expr") (R "zero")
+          , .andi1 (R "visit") (R "room") (R "present") ]
+      , .ifI64 (R "result") (R "visit")
+          [ .ops
+              (stLoadArr (R "tag") OFF_E_TAG (R "expr") 10 ++
+               stLoadArr (R "a") OFF_E_A (R "expr") 20 ++
+               stLoadArr (R "b") OFF_E_B (R "expr") 30 ++
+               stLoadArr (R "c") OFF_E_C (R "expr") 40 ++
+               [ .constI64 (R "two") 2, .constI64 (R "six") 6
+               , .constI64 (R "seven") 7, .constI64 (R "nine") 9
+               , .cmpi64 (R "lo") .ugt (R "tag") (R "two")
+               , .cmpi64 (R "hi") .ult (R "tag") (R "seven")
+               , .andi1 (R "pair") (R "lo") (R "hi")
+               , .cmpi64 (R "let") .eq (R "tag") (R "six")
+               , .cmpi64 (R "proj") .eq (R "tag") (R "nine")
+               , .ori1 (R "last") (R "let") (R "proj")
+               , .subi64 (R "pred") (R "fuel") (R "one") ])
+          , .ifI64 (R "rest") (R "pair")
+              [ .ops
+                  [ .callI64 (R "x") "tlean_k_delta_budget" [R "st", R "a", R "pred"]
+                  , .callI64 (R "y") "tlean_k_delta_budget" [R "st", R "b", R "x"] ] ]
+              (R "y") [] (R "pred")
+          , .ifI64 (R "end") (R "last")
+              [ .ops [ .callI64 (R "z") "tlean_k_delta_budget" [R "st", R "c", R "rest"] ] ]
+              (R "z") [] (R "rest")
+          ] (R "end") [] (R "zero")
+      ]
+  }
+
+/-- Inspect a constant application without reducing its arguments. -/
+def lowerKernelAppHead : MLIRFunc :=
+  { name := "tlean_k_app_head"
+  , params := [(R "st", .ptr), (R "expr", .i64)]
+  , retTy := .i64, ops := [], retVal := R "head"
+  , stmts :=
+      [ .ops [ .constI64 (R "zero") 0, .constI64 (R "one") 1
+             , .constI64 (R "const") 2, .constI64 (R "app") 3
+             , .constI64 (R "limit") 32 ]
+      , .whileI64 "spine" [R "expr", R "zero"]
+          [R "cur", R "depth"]
+          (stLoadArr (R "tag") OFF_E_TAG (R "cur") 10 ++
+           [ .cmpi64 (R "applied") .eq (R "tag") (R "app")
+           , .cmpi64 (R "room") .ult (R "depth") (R "limit")
+           , .andi1 (R "go") (R "applied") (R "room") ])
+          (R "go") [R "term", R "n"]
+          (stLoadArr (R "prev") OFF_E_A (R "term") 20 ++
+           [ .addi64 (R "next") (R "n") (R "one") ])
+          [R "prev", R "next"]
+      , .ops
+          (stLoadArr (R "ht") OFF_E_TAG (.proj "spine" 0) 30 ++
+           stLoadArr (R "hc") OFF_E_A (.proj "spine" 0) 40 ++
+           [ .constI64 (R "cap") C_CAP
+           , .cmpi64 (R "named") .eq (R "ht") (R "const")
+           , .cmpi64 (R "valid") .ult (R "hc") (R "cap")
+           , .andi1 (R "ok") (R "named") (R "valid")
+           , .selectI64 (R "head") (R "ok") (R "hc") (R "zero") ])
+      ]
+  }
+
+/-- Unfold a transparent head once and instantiate its lambda prefix.
+    A failed or incomplete traversal returns zero to request ordinary conversion. -/
+def lowerKernelDeltaApp : MLIRFunc :=
+  { name := "tlean_k_delta_app"
+  , params := [(R "st", .ptr), (R "expr", .i64), (R "fuel", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          (stLoadArr (R "tag") OFF_E_TAG (R "expr") 10 ++
+           stLoadArr (R "a") OFF_E_A (R "expr") 20 ++
+           stLoadArr (R "b") OFF_E_B (R "expr") 30 ++
+           [ .constI64 (R "zero") 0, .constI64 (R "one") 1
+           , .constI64 (R "two") 2, .constI64 (R "three") 3, .constI64 (R "four") 4
+           , .constI64 (R "cap") C_CAP, .constI64 (R "budget") 512
+           , .constI64 (R "bound") 160
+           , .cmpi64 (R "room") .ugt (R "fuel") (R "zero")
+           , .cmpi64 (R "app") .eq (R "tag") (R "three")
+           , .andi1 (R "step") (R "app") (R "room") ])
+      , .ifI64 (R "result") (R "step")
+          [ .ops
+              ([ .subi64 (R "next") (R "fuel") (R "one")
+               , .callI64 (R "fn") "tlean_k_delta_app" [R "st", R "a", R "next"] ] ++
+               stLoadArr (R "ft") OFF_E_TAG (R "fn") 40 ++
+               stLoadArr (R "body") OFF_E_B (R "fn") 50 ++
+               [ .cmpi64 (R "lambda") .eq (R "ft") (R "four")
+               , .callI64 (R "argSize") "tlean_k_delta_budget" [R "st", R "b", R "bound"]
+               , .cmpi64 (R "smallArg") .ugt (R "argSize") (R "zero")
+               , .andi1 (R "canBeta") (R "lambda") (R "smallArg") ])
+          , .ifI64 (R "beta") (R "canBeta")
+              [ .ops [ .callI64 (R "inst") "tlean_k_e_inst" [R "st", R "body", R "b", R "zero", R "budget"] ] ]
+              (R "inst") [] (R "zero")
+          ] (R "beta")
+          [ .ops
+              [ .cmpi64 (R "constant") .eq (R "tag") (R "two")
+              , .cmpi64 (R "inRange") .ult (R "a") (R "cap")
+              , .andi1 (R "inspect") (R "constant") (R "inRange") ]
+          , .ifI64 (R "delta") (R "inspect")
+              [ .ops
+                  (stLoadArr (R "kind") OFF_C_DEF (R "a") 60 ++
+                   stLoadArr (R "value") OFF_C_VAL (R "a") 70 ++
+                   stLoadArr (R "params") OFF_C_UPARAMS (R "a") 80 ++
+                   [ .cmpi64 (R "transparent") .eq (R "kind") (R "two")
+                   , .callI64 (R "arity") "tlean_k_pool_len" [R "st", R "params"]
+                   , .callI64 (R "provided") "tlean_k_pool_len" [R "st", R "b"]
+                   , .cmpi64 (R "sameArity") .eq (R "provided") (R "arity")
+                   , .andi1 (R "valid") (R "transparent") (R "sameArity")
+                   , .selectI64 (R "safe") (R "valid") (R "value") (R "zero")
+                   , .callI64 (R "remaining") "tlean_k_delta_budget" [R "st", R "safe", R "bound"]
+                   , .cmpi64 (R "canOpen") .ugt (R "remaining") (R "zero") ])
+              , .ifI64 (R "open") (R "canOpen")
+                  [ .ops [ .callI64 (R "sub") "tlean_k_e_subst_u" [R "st", R "value", R "params", R "b", R "budget"] ] ]
+                  (R "sub") [] (R "zero")
+              ] (R "open") [] (R "zero")
+          ] (R "delta")
+      ]
+  }
+
 /-- Check structural + WHNF + proof-irrelevance + function-eta definitional equality. -/
 def lowerKernelIsDefEq : MLIRFunc :=
   { name := "tlean_k_is_def_eq"
@@ -2088,6 +2214,29 @@ def lowerKernelIsDefEq : MLIRFunc :=
                               (R "fh_ca")
                               [ .ifI64 (R "fh_ap") (R "fr_app")
                                   [ .ops
+                                      [ .callI64 (R "leftHead") "tlean_k_app_head" [R "st", R "e1"]
+                                      , .callI64 (R "rightHead") "tlean_k_app_head" [R "st", R "e2"]
+                                      , .cmpi64 (R "leftNew") .ugt (R "leftHead") (R "rightHead")
+                                      , .selectI64 (R "source") (R "leftNew") (R "e1") (R "e2")
+                                      , .selectI64 (R "target") (R "leftNew") (R "e2") (R "e1")
+                                      , .selectI64 (R "older") (R "leftNew") (R "rightHead") (R "leftHead")
+                                      , .selectI64 (R "newer") (R "leftNew") (R "leftHead") (R "rightHead")
+                                      , .cmpi64 (R "distinct") .ugt (R "newer") (R "older")
+                                      , .cmpi64 (R "hasHead") .ugt (R "older") (R "c0")
+                                      , .andi1 (R "tryDelta") (R "distinct") (R "hasHead") ]
+                                  , .ifI64 (R "converted") (R "tryDelta")
+                                      [ .ops
+                                          [ .callI64 (R "opened") "tlean_k_delta_app" [R "st", R "source", R "f32"]
+                                          , .callI64 (R "newHead") "tlean_k_app_head" [R "st", R "opened"]
+                                          , .cmpi64 (R "aligned") .eq (R "newHead") (R "older") ]
+                                      , .ifI64 (R "retry") (R "aligned")
+                                          [ .ops [ .callI64 (R "eqOpened") "tlean_k_is_def_eq" [R "st", R "opened", R "target", R "f1"] ] ]
+                                          (R "eqOpened") [] (R "c0")
+                                      ] (R "retry") [] (R "c0")
+                                  , .ops [ .cmpi64 (R "doneDelta") .eq (R "converted") (R "c1") ]
+                                  , .ifI64 (R "congruent") (R "doneDelta")
+                                      [] (R "c1")
+                                      [ .ops
                                       [ .callI64 (R "fe_f") "tlean_k_is_def_eq" [R "st", R "ra1", R "ra2", R "f1"]
                                       , .cmpi64 (R "fe_f1") .eq (R "fe_f") (R "c1")
                                       ]
@@ -2096,8 +2245,9 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                       (R "fe_a1")
                                       []
                                       (R "c0")
+                                      ] (R "fe_a")
                                   ]
-                                  (R "fe_a")
+                                  (R "congruent")
                                   [ .ifI64 (R "fh_pj") (R "fr_pj")
                                       [ .ops [ .andi1 (R "fpj_ab") (R "ra_eq") (R "rb_eq") ]
                                       , .ifI64 (R "fh_pj1") (R "fpj_ab")
@@ -3806,6 +3956,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelESubstU
   , lowerKernelWhnf
   , lowerKernelTryStructEta
+  , lowerKernelDeltaBudget, lowerKernelAppHead, lowerKernelDeltaApp
   , lowerKernelIsDefEq
   , lowerKernelInferType
   , lowerKernelInferTypeFast
