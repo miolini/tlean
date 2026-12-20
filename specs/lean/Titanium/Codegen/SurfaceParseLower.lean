@@ -6965,11 +6965,26 @@ def lowerSurfParseAtom : MLIRFunc :=
                                                                   , .callI64 (R "unitWh") "tlean_k_whnf" [R "st", R "unitTy", R "f32"]
                                                                   , .callI64 (R "unitField") "tlean_surf_project_structure" [R "st", R "unitZ", R "unitWh", R "unitName", R "valName", R "c2"]
                                                                   , .cmpi64 (R "noUnit") .eq (R "unitField") (R "c0") ]
-                                                              , .ifI64 (R "value") (R "noUnit")
+                                                              , .ifI64 (R "basicValue") (R "noUnit")
                                                                   [ .ops [ .constI64 (R "subName") (surfHashBytes [83, 117, 98, 116, 121, 112, 101])
                                                                          , .constI64 (R "subVal") (surfHashBytes [83, 117, 98, 116, 121, 112, 101, 46, 118, 97, 108])
                                                                          , .callI64 (R "subField") "tlean_surf_project_structure" [R "st", R "unitZ", R "unitWh", R "subName", R "subVal", R "c2"] ] ]
                                                                   (R "subField") [] (R "unitField")
+                                                                  , .ops [ .cmpi64 (R "noBasic") .eq (R "basicValue") (R "c0") ]
+                                                                  , .ifI64 (R "value") (R "noBasic")
+                                                                      [ .ops
+                                                                          [ .constI64 (R "algKey") (surfHashBytes [65, 108, 103, 69, 113, 117, 105, 118])
+                                                                          , .constI64 (R "asHom") (surfHashBytes [65, 108, 103, 69, 113, 117, 105, 118, 46, 116, 111, 65, 108, 103, 72, 111, 109])
+                                                                          , .callI64 (R "algMap") "tlean_surf_project_structure" [R "st", R "unitZ", R "unitWh", R "algKey", R "asHom", R "c8"]
+                                                                          , .cmpi64 (R "isAlg") .ugt (R "algMap") (R "c0") ]
+                                                                      , .ifI64 (R "asRing") (R "isAlg")
+                                                                          [ .ops
+                                                                              [ .constI64 (R "homKey") (surfHashBytes [65, 108, 103, 72, 111, 109])
+                                                                              , .constI64 (R "asRingKey") (surfHashBytes [65, 108, 103, 72, 111, 109, 46, 116, 111, 82, 105, 110, 103, 72, 111, 109])
+                                                                              , .callI64 (R "algTy") "tlean_surf_infer_m" [R "st", R "algMap", R "f32"]
+                                                                              , .callI64 (R "ringMap") "tlean_surf_project_structure" [R "st", R "algMap", R "algTy", R "homKey", R "asRingKey", R "c8"] ] ]
+                                                                          (R "ringMap") [] (R "c0")
+                                                                      ] (R "asRing") [] (R "basicValue")
                                                               , .ops
                                                                   [ .cmpi64 (R "hasValue") .ugt (R "value") (R "c0") ]
                                                               , .ifI64 (R "unitMatch") (R "hasValue")

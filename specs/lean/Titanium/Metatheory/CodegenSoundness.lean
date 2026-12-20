@@ -168,6 +168,18 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+/-- Both forgetful maps replay the parameter list before applying the receiver. -/
+theorem ringHomProjectionSpine (first second receiver : Expr) (params : List Expr) :
+    (params ++ [(params ++ [receiver]).foldl Expr.app first]).foldl Expr.app second =
+      .app (params.foldl Expr.app second)
+        (.app (params.foldl Expr.app first) receiver) := by
+  simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem ringHomProjectionLift (first second receiver : Expr) (delta cutoff : Nat) :
+    Expr.lift delta cutoff (.app second (.app first receiver)) =
+      .app (Expr.lift delta cutoff second)
+        (.app (Expr.lift delta cutoff first) (Expr.lift delta cutoff receiver)) := rfl
+
 /-- Pack bounded fuel and depth without losing either component. -/
 theorem substitutionKeyExact (fuel depth fuel' depth' : Nat)
     (d : depth < 4294967296) (d' : depth' < 4294967296)
