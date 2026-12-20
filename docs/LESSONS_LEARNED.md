@@ -289,3 +289,7 @@ The lexer runs before the parser processes open declarations. Resolve the ring o
 ## 2026-12-20 - Semiring instances in ideal stabilizers
 
 A stabilizer requires a compatible semiring on the ring of integers. Search can find a semiring through the unfolded integral closure and use a different construction in the action. Try the imported commutative ring and its standard projections first. Keep the normal candidate checks, subgoal search and final comparison. Include a prime ideal lying over an integer ideal in the test because that adds an integer algebra requirement.
+
+## 2026-12-20 - Instance arguments after a method's explicit type parameter
+
+A method with a receiver, a second explicit type and two instance parameters can leave a function where the caller expects a number. Walk back to the head constant and count the arguments already applied. Use S_SYM_CAP for the symbol table and limit the two-bit binder lookup to 32 positions. Preserve explicit application mode. Exercise both a valid type and a type with no required instance. For units, infer the projected value's type and compare it with the ascription.

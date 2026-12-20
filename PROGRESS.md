@@ -1937,3 +1937,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d8045eff6d2fa07446582a3b071007fd501da4f33d50b4ebe20cae4fc33b07c1 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including stableAt and its incorrect ascription. Diagnostic TLean with the working frontend and Mathlib accepted the field prefix through LayerInertiaTame and rejected LayerFrob. The working tree Main.lean run exited 1 at StatementField.lean.
 - Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 161 - Complete type applications and resolve unit projections
+- Insert trailing instance metavariables after explicit type arguments in ordinary applications. Resolve projections before ascribing unit values. Rank scalar actions and match the working tree search budget of 16384 steps.
+- [PROVED: Lean 4] trailingInstanceStep, trailingInstanceReplay, unitProjectionCheck and scalarPriorityMembership. Audit passed for 315 Kernel, 628 Frontend, 360 Metatheory, 1014 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 f54a68f08c31b781febd1333806100f2e4796bbbf59043c1c2748aa8170c764d passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including the arithmetic Frobenius, unit projection and dot method tests with invalid counterparts. The Mathlib diagnostic excerpt passed through LayerEFGTwo. The working tree Main.lean run failed in StatementField.lean. A diagnostic run with the imports exhausted the expression arena in LayerFrob.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.

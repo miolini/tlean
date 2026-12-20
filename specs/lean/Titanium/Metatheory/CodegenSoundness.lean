@@ -637,6 +637,27 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+theorem trailingInstanceStep (pos arity binder tag : Nat)
+    (h : pos < 32 ∧ pos < arity ∧ tag = 5 ∧ binder = 2) :
+    pos * 2 + 1 < 64 ∧ pos + 1 ≤ arity ∧ tag = 5 ∧ binder = 2 := by
+  omega
+
+theorem trailingInstanceReplay {α : Type} {β : α → Type}
+    (f : (a : α) → β a) (a resolved : α) (h : resolved = a) :
+    (h ▸ f resolved : β a) = f a := by
+  subst resolved
+  rfl
+
+theorem unitProjectionCheck {α β : Type} (project : α → β) (term zonked : α)
+    (h : zonked = term) (accept : β → Bool) :
+    accept (project zonked) = accept (project term) := by
+  rw [h]
+
+theorem scalarPriorityMembership (old distrib intComm : Bool) :
+    (old || (distrib || intComm)) = true ↔
+      old = true ∨ distrib = true ∨ intComm = true := by
+  simp
+
 theorem carrierPriorityPass (isCarrier preferParam : Bool) :
     (if preferParam || isCarrier then 0 else 1 : Nat) ≤ 1 := by
   split <;> decide
