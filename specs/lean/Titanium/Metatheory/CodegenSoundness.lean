@@ -168,6 +168,29 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem unitsSuffixBytes (a b : Nat) :
+    (a == 203 && b == 163) = true ↔ (a, b) = (203, 163) := by
+  simp
+
+theorem unitsSuffixHead (units carrier : Expr) :
+    peelApp 1 (.app units carrier) = some units := rfl
+
+theorem quotientPowerHead (hp carrier degree result : Expr) :
+    peelApp 3 (.app (.app (.app hp carrier) degree) result) = some hp := rfl
+
+theorem quotientPowerCarrier (env : Env) (carrier : Expr) (fuel : Nat) (quotient : Bool) :
+    let checked := whnf fuel env carrier
+    let selected := if quotient then carrier else checked
+    (quotient = true → whnf fuel env selected = checked) ∧
+    (quotient = false → selected = checked) := by
+  cases quotient <;> simp
+
+theorem naturalPowerPriority (oldRank naturalPower monoidPower enabled : Bool) :
+    let rank := oldRank || (enabled && (naturalPower || monoidPower))
+    (oldRank = true → rank = true) ∧ (enabled = false → rank = oldRank) ∧
+    (enabled = true → monoidPower = true → rank = true) := by
+  cases oldRank <;> cases naturalPower <;> cases monoidPower <;> cases enabled <;> decide
+
 theorem localInstanceFieldReduction (env : Env) (ty value body : Expr) (fuel : Nat) :
     whnf (fuel + 1) env (.letE ty value body) =
       whnf fuel env (Expr.instantiate value 0 body) := by

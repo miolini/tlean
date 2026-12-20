@@ -381,3 +381,7 @@ A depth cutoff cannot establish absence of a recursive occurrence. Fail on exhau
 ### Task 183. Resolve local instances in dependent additive map fields
 
 An implicit argument loop can consume the next field name after reaching a sort. Stop at the identifier and colon boundary. Resolve pending instances and reject remaining holes inside the current field context.
+
+### Task 184. Retain quotient carriers during natural power synthesis
+
+Reducing a quotient alias hides its power instances. Keep the zonked base for quotients and try the natural power projections early under the alias policy. Require the complete instance term.

@@ -1601,6 +1601,8 @@ def lowerSurfLex : MLIRFunc :=
                , .constI64 (R "c206") 206
                , .constI64 (R "c195") 195
                , .constI64 (R "c194") 194
+               , .constI64 (R "c203") 203
+               , .constI64 (R "c163") 163
                , .constI64 (R "c187") 187
                , .constI64 (R "c183") 183
                , .constI64 (R "c172") 172
@@ -1632,6 +1634,8 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "b_206") .eq (R "b") (R "c206")
                , .cmpi64 (R "b_195") .eq (R "b") (R "c195")
                , .cmpi64 (R "b_194") .eq (R "b") (R "c194")
+               , .cmpi64 (R "b_203") .eq (R "b") (R "c203")
+               , .cmpi64 (R "b1_163") .eq (R "b1") (R "c163")
                , .cmpi64 (R "b1_136") .eq (R "b1") (R "c136")
                , .cmpi64 (R "b1_134") .eq (R "b1") (R "c134")
                , .cmpi64 (R "b1_140") .eq (R "b1") (R "c140")
@@ -1699,6 +1703,7 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "u_int") (R "u_fa0") (R "b2_171u")
                , .andi1 (R "u_nrm0") (R "b_226") (R "b1_128u")
                , .andi1 (R "u_nrm") (R "u_nrm0") (R "b2_150u")
+               , .andi1 (R "u_unit") (R "b_203") (R "b1_163")
                , .ori1 (R "u_3g") (R "u_sum") (R "u_mem")
                , .ori1 (R "u_3h") (R "u_lfl") (R "u_rfl")
                , .ori1 (R "u_3gh") (R "u_3g") (R "u_3h")
@@ -1776,7 +1781,8 @@ def lowerSurfLex : MLIRFunc :=
                , .ori1 (R "u_len3") (R "base3") (R "adSymbols")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
-               , .ori1 (R "base2") (R "u_2a") (R "u_2b")
+               , .ori1 (R "u_2c") (R "u_2b") (R "u_unit")
+               , .ori1 (R "base2") (R "u_2a") (R "u_2c")
                , .ori1 (R "u_len2") (R "base2") (R "invOne")
                , .ori1 (R "is_spec_utf8") (R "u_len3") (R "u_len2")
                -- Exclude special UTF-8 operators/lambda right after `.`
@@ -1932,6 +1938,7 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "c87u") 87
                                            , .constI64 (R "c88u") 88
                                            , .constI64 (R "c90u") 90
+                                           , .constI64 (R "c92u") 92
                                            , .selectI64 (R "uk1") (R "u_fa") (R "c19") (R "c39") -- 19=forall, 39=arrow
                                            , .selectI64 (R "uk2") (R "u_ex") (R "c61u") (R "uk1")
                                            , .selectI64 (R "uk3") (R "u_or") (R "c43") (R "uk2")
@@ -1974,6 +1981,7 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "adK2") (R "adClose") (R "adCloseKind") (R "adK1")
                                            , .selectI64 (R "adK3") (R "invMinus") (R "invKind") (R "adK2")
                                            , .selectI64 (R "lat2") (R "invOne") (R "oneKind") (R "adK3")
+                                           , .selectI64 (R "uk25") (R "u_unit") (R "c92u") (R "lat2")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.
@@ -1991,7 +1999,7 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "sumKind") 93
                                            , .constI64 (R "uniqueKind") 94
                                            , .selectI64 (R "suffixKind") (R "tsum") (R "sumKind") (R "uniqueKind")
-                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "lat2")
+                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "uk25")
                                            , .addi64 (R "bp4u") (R "bp3") (R "c1")
                                            , .selectI64 (R "uend") (R "four") (R "bp4u") (R "uadv2")
                                            , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "finalKind", R "c0"]

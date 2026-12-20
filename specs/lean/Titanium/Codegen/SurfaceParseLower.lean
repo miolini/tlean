@@ -2615,7 +2615,12 @@ def lowerSurfSynthInst : MLIRFunc :=
            , .cmpi64 (R "powHit") .eq (R "classKey") (R "powName")
            , .andi1 (R "powClass") (R "powHit") (R "integer")
            , .ori1 (R "unitOrPower") (R "ordinaryUnit") (R "powClass")
-           , .ori1 (R "unitGoal") (R "unitOrPower") (R "isMul") ])
+           , .ori1 (R "baseGoal") (R "unitOrPower") (R "isMul")
+           , .callI64 (R "goalHead") "tlean_k_app_head" [R "st", R "gi"] ] ++
+           stLoadSPArr (R "goalKey") OFF_S_C_NAME_HASH (R "goalHead") 180 ++
+           [ .constI64 (R "hpKey") (surfHashBytes [72, 80, 111, 119])
+           , .cmpi64 (R "hpClass") .eq (R "goalKey") (R "hpKey")
+           , .ori1 (R "unitGoal") (R "baseGoal") (R "hpClass") ])
       , .ifI64 (R "hidden") (R "unitGoal")
           [ .ops ([ .callI64 (R "raw") "tlean_surf_arg0_raw_cid" [R "st", R "goal", R "normal"]
                  , .callI64 (R "canonical") "tlean_surf_arg0_cid" [R "st", R "goal", R "alternate", R "normal"]
@@ -3150,7 +3155,13 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .constI64 (R "divInvName") (surfHashBytes [68, 105, 118, 73, 110, 118, 77, 111, 110, 111, 105, 100, 46, 116, 111, 90, 80, 111, 119]) -- DivInvMonoid.toZPow
                                    , .cmpi64 (R "zpowMatch") .eq (R "ihash") (R "zpowName")
                                    , .cmpi64 (R "divInvMatch") .eq (R "ihash") (R "divInvName")
-                                   , .ori1 (R "powerRoute") (R "zpowMatch") (R "divInvMatch")
+                                   , .ori1 (R "intRoute") (R "zpowMatch") (R "divInvMatch")
+                                   , .constI64 (R "npKey") (surfHashBytes [78, 80, 111, 119, 46, 116, 111, 80, 111, 119])
+                                   , .constI64 (R "mpKey") (surfHashBytes [77, 111, 110, 111, 105, 100, 46, 116, 111, 78, 80, 111, 119])
+                                   , .cmpi64 (R "npHit") .eq (R "ihash") (R "npKey")
+                                   , .cmpi64 (R "mpHit") .eq (R "ihash") (R "mpKey")
+                                   , .ori1 (R "natRoute") (R "npHit") (R "mpHit")
+                                   , .ori1 (R "powerRoute") (R "natRoute") (R "intRoute")
                                    , .ori1 (R "groupRoute") (R "powerRoute") (R "commRank3")
                                    , .andi1 (R "commPriority") (R "unitPolicy") (R "groupRoute")
                                    , .ori1 (R "favored") (R "basicRank") (R "commPriority")
@@ -4337,7 +4348,11 @@ def lowerSurfSynthHPow : MLIRFunc :=
           , .andi1 (R "has_hp") (R "hp_ok") (R "hf_ok")
           , .callI64 (R "ty1_r") "tlean_surf_infer_m" [R "st", R "lhs", R "f32"]
           , .callI64 (R "ty1_z") "tlean_surf_zonk" [R "st", R "ty1_r", R "f32"]
-          , .callI64 (R "ty1") "tlean_k_whnf" [R "st", R "ty1_z", R "f32"]
+          , .callI64 (R "ty1nf") "tlean_k_whnf" [R "st", R "ty1_z", R "f32"]
+          , .callI64 (R "powerHead") "tlean_k_app_head" [R "st", R "ty1nf"]
+          , .constI64 (R "quotientId") SCID_QUOT
+          , .cmpi64 (R "quotientBase") .eq (R "powerHead") (R "quotientId")
+          , .selectI64 (R "ty1") (R "quotientBase") (R "ty1_z") (R "ty1nf")
           , .callI64 (R "ty2_r") "tlean_surf_infer_m" [R "st", R "rhs", R "f32"]
           , .callI64 (R "ty2_z") "tlean_surf_zonk" [R "st", R "ty2_r", R "f32"]
           , .callI64 (R "ty2") "tlean_k_whnf" [R "st", R "ty2_z", R "f32"]
@@ -7944,6 +7959,8 @@ def lowerSurfParseAtom : MLIRFunc :=
               , .callI64 (R "pjk0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
               , .callI64 (R "pjk1") "tlean_surf_peek_kind_at" [R "st", R "c1"]
               , .callI64 (R "pjv1") "tlean_surf_peek_val_at" [R "st", R "c1"]
+              , .constI64 (R "c92_pj") 92
+              , .cmpi64 (R "pj_unit") .eq (R "pjk0") (R "c92_pj")
               , .cmpi64 (R "pj_dt") .eq (R "pjk0") (R "c48")
               , .cmpi64 (R "pj_nat") .eq (R "pjk1") (R "c2")
               , .cmpi64 (R "pj_ge1") .ugt (R "pjv1") (R "c0")
@@ -7951,16 +7968,41 @@ def lowerSurfParseAtom : MLIRFunc :=
               , .andi1 (R "pj_num") (R "pj_nat") (R "pj_ge1")
               , .ori1 (R "pj_rhs") (R "pj_num") (R "pj_id")
               , .andi1 (R "pj_a") (R "pj_nz") (R "pj_dt")
-              , .andi1 (R "pj_go") (R "pj_a") (R "pj_rhs")
+              , .andi1 (R "pj_dt_go") (R "pj_a") (R "pj_rhs")
+              , .andi1 (R "pj_unit_go") (R "pj_nz") (R "pj_unit")
+              , .ori1 (R "pj_go") (R "pj_dt_go") (R "pj_unit_go")
               ]
               (R "pj_go")
               [R "bcur_pj"]
               [ .ops
-                  [ .callI64 (R "bm_pjd") "tlean_surf_bump" [R "st"]
-                  , .callI64 (R "pjk_b") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-                  , .cmpi64 (R "pj_is_id") .eq (R "pjk_b") (R "c1")
+                  [ .callI64 (R "pjk_u") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                  , .constI64 (R "c92_pjb") 92
+                  , .cmpi64 (R "pj_is_unit") .eq (R "pjk_u") (R "c92_pjb")
                   ]
-              , .ifI64 (R "np_pj") (R "pj_is_id")
+              , .ifI64 (R "np_pj") (R "pj_is_unit")
+                  [ .ops
+                      [ .callI64 (R "bm_pju") "tlean_surf_bump" [R "st"]
+                      , .constI64 (R "h_units") (surfHashBytes [85, 110, 105, 116, 115])
+                      , .callI64 (R "u_si") "tlean_surf_lookup_sym" [R "st", R "h_units"]
+                      , .cmpi64 (R "u_ok") .ult (R "u_si") (R "nf")
+                      ]
+                  , .ifI64 (R "r_pju") (R "u_ok")
+                      [ .ops
+                          (stLoadSPArr (R "u_cid") OFF_S_SYM_CID (R "u_si") 2990 ++
+                           stLoadSPArr (R "u_nu") OFF_S_SYM_NUNIV (R "u_si") 2994 ++
+                           [ .callI64 (R "e_units") "tlean_surf_apply_implicit_const" [R "st", R "u_cid", R "u_nu", R "bcur_pj", R "c0", R "c1"] ])
+                      ]
+                      (R "e_units")
+                      [ .ops (stStoreSP S_ERR (R "c1") 2998) ]
+                      (R "c0")
+                  ]
+                  (R "r_pju")
+                  [ .ops
+                      [ .callI64 (R "bm_pjd") "tlean_surf_bump" [R "st"]
+                      , .callI64 (R "pjk_b") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                      , .cmpi64 (R "pj_is_id") .eq (R "pjk_b") (R "c1")
+                      ]
+                  , .ifI64 (R "np_pj_d") (R "pj_is_id")
                   [ .ops
                       ([ .callI64 (R "fld_tidx") "tlean_surf_bump" [R "st"] ] ++
                        stLoadSPArr (R "fsoff") OFF_S_TOK_SOFF (R "fld_tidx") 2960 ++
@@ -8022,6 +8064,8 @@ def lowerSurfParseAtom : MLIRFunc :=
                       (R "c0")
                   ]
                   (R "np_pjn")
+                  ]
+                  (R "np_pj_d")
               ]
               [R "np_pj"]
           , .whileStmts "postfix" [(.proj "pj" 0)]
