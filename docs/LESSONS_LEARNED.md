@@ -393,3 +393,7 @@ A coerced map can return an application of a lambda. Reduce the application befo
 ### Task 186. Detect section variables in dotted receiver syntax
 
 Dotted receiver syntax keeps the binder name in the same token as the field. Check the separating dot within the token bounds and respect local shadowing.
+
+### Task 187. Register checked simp facts for exact goals
+
+Attribute syntax does not establish the proposition. Only store facts after checking the declaration. Bound the table and compare the goal with the stored type before applying a fact.

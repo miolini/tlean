@@ -12099,6 +12099,11 @@ def lowerSurfTacRwAtLoop : MLIRFunc :=
       ]
   }
 
+
+def S_NSIMP : Nat := 77700040
+def OFF_S_SIMP : Nat := 77722000
+def S_SIMP_CAP : Nat := 32768
+
 /-- `@tlean_surf_tac_rw(%st, %exp, %depth, %is_simp) -> i64` -/
 def lowerSurfTacRw : MLIRFunc :=
   let hAt := surfHashBytes [97, 116]
@@ -12169,7 +12174,36 @@ def lowerSurfTacRw : MLIRFunc :=
                           [ .ops [ .callI64 (R "memProof") "tlean_surf_simp_mem" [R "st", R "exp"]
                                  , .cmpi64 (R "missMem") .eq (R "memProof") (R "c0") ]
                           , .ifI64 (R "memResult") (R "missMem")
-                      [ .ops (stStoreSP S_ERR (R "c1") 10) ] (R "c0")
+                              [ .ops (stLoadSP (R "ruleCount") S_NSIMP 8200 ++
+                                      [ .constI64 (R "ruleCap") S_SIMP_CAP
+                                      , .constI64 (R "constTag") 2 ])
+                              , .whileStmts "rules" [R "ruleCount", R "c0"]
+                                  [R "left", R "solved"]
+                                  [ .cmpi64 (R "remaining") .ugt (R "left") (R "c0")
+                                  , .cmpi64 (R "pending") .eq (R "solved") (R "c0")
+                                  , .andi1 (R "seek") (R "remaining") (R "pending") ]
+                                  (R "seek") [R "nRules", R "prevProof"]
+                                  [ .ops
+                                      ([ .subi64 (R "ri") (R "nRules") (R "c1")
+                                       , .cmpi64 (R "inRange") .ult (R "ri") (R "ruleCap")
+                                       , .selectI64 (R "safeRule") (R "inRange") (R "ri") (R "c0") ] ++
+                                       stLoadSPArr (R "cidRule") OFF_S_SIMP (R "safeRule") 8210 ++
+                                       stLoadSPArr (R "uRule") OFF_C_NPARAMS (R "cidRule") 8220 ++
+                                       stLoadSPArr (R "tyRule") OFF_C_TY (R "cidRule") 8230 ++
+                                       [ .cmpi64 (R "closedRule") .eq (R "uRule") (R "c0")
+                                       , .andi1 (R "canTry") (R "inRange") (R "closedRule") ])
+                                  , .ifI64 (R "hitRule") (R "canTry")
+                                      [ .ops [ .callI64 (R "sameRule") "tlean_k_is_def_eq" [R "st", R "tyRule", R "exp", R "c256"]
+                                             , .cmpi64 (R "matchRule") .eq (R "sameRule") (R "c1") ]
+                                      , .ifI64 (R "exactRule") (R "matchRule")
+                                          [ .ops [ .callI64 (R "fact") "tlean_k_alloc_e" [R "st", R "constTag", R "cidRule", R "c0", R "c0"] ] ]
+                                          (R "fact") [] (R "c0") ]
+                                      (R "exactRule") [] (R "c0") ]
+                                  [R "ri", R "hitRule"]
+                              , .ops [ .cmpi64 (R "noRule") .eq (.proj "rules" 1) (R "c0") ]
+                              , .ifI64 (R "ruleResult") (R "noRule")
+                                  [ .ops (stStoreSP S_ERR (R "c1") 10) ] (R "c0") [] (.proj "rules" 1) ]
+                              (R "ruleResult")
                               [] (R "memProof") ] (R "memResult")
                       [] (R "tr")
                   ] (R "tr_e")
@@ -15540,6 +15574,29 @@ def lowerSurfCheckDecl : MLIRFunc :=
            stLoadSP (R "was_oi") S_OPEN_IN_ACTIVE 1845 ++
            stLoadSP (R "sav_oi") S_OPEN_IN_SAVED 1848 ++
            stStoreSP S_OPEN_IN_ACTIVE (R "c0") 1851 ++
+           [ .constI64 (R "atKind") 75
+           , .constI64 (R "simpName") (surfHashBytes [115, 105, 109, 112])
+           , .callI64 (R "aAt") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+           , .callI64 (R "aOpen") "tlean_surf_peek_kind_at" [R "st", R "c1"]
+           , .callI64 (R "aKind") "tlean_surf_peek_kind_at" [R "st", R "c2"]
+           , .callI64 (R "aName") "tlean_surf_peek_val_at" [R "st", R "c2"]
+           , .callI64 (R "aClose") "tlean_surf_peek_kind_at" [R "st", R "c3"]
+           , .callI64 (R "aDecl") "tlean_surf_peek_kind_at" [R "st", R "c4"]
+           , .cmpi64 (R "a0") .eq (R "aAt") (R "atKind")
+           , .cmpi64 (R "a1") .eq (R "aOpen") (R "c34")
+           , .cmpi64 (R "a2") .eq (R "aKind") (R "c1")
+           , .cmpi64 (R "a3") .eq (R "aName") (R "simpName")
+           , .cmpi64 (R "a4") .eq (R "aClose") (R "c35")
+           , .cmpi64 (R "a5") .eq (R "aDecl") (R "c13")
+           , .andi1 (R "attrStart") (R "a0") (R "a1")
+           , .andi1 (R "attrName") (R "a2") (R "a3")
+           , .andi1 (R "attrEnd") (R "a4") (R "a5")
+           , .andi1 (R "attrKey") (R "attrStart") (R "attrName")
+           , .andi1 (R "simpAttr") (R "attrKey") (R "attrEnd")
+           , .selectI64 (R "aSize") (R "simpAttr") (R "c4") (R "c0") ] ++
+           stLoadSP (R "attrPos") S_POS 8060 ++
+           [ .addi64 (R "afterAttr") (R "attrPos") (R "aSize") ] ++
+           stStoreSP S_POS (R "afterAttr") 8070 ++
            [ .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
            , .callI64 (R "v0") "tlean_surf_peek_val_at" [R "st", R "c0"]
            , .constI64 (R "h_var") (surfHashBytes [118, 97, 114, 105, 97, 98, 108, 101])
@@ -16261,7 +16318,23 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                        ] ++
                                        stStoreSPArr OFF_S_SYM_BINFO (R "d1_sc") (.proj "dpbi" 1) 1420 ++
                                        stStoreSPArr OFF_S_SYM_NARGS (R "d1_sc") (R "nbinders") 1430 ++
-                                       [ .selectI64 (R "df_rc1") (R "dok1") (R "c1") (R "c0") ])
+                                       [ .selectI64 (R "plainResult") (R "dok1") (R "c1") (R "c0")
+                                       , .andi1 (R "registerRule") (R "dok1") (R "simpAttr") ])
+                                  , .ifI64 (R "df_rc1") (R "registerRule")
+                                      [ .ops
+                                          (stLoadSP (R "countRules") S_NSIMP 8110 ++
+                                           stLoadSPArr (R "ruleLevel") OFF_E_A (R "dsrtw") 8120 ++
+                                           [ .constI64 (R "ruleCap") S_SIMP_CAP
+                                           , .cmpi64 (R "roomRule") .ult (R "countRules") (R "ruleCap")
+                                           , .callI64 (R "propRule") "tlean_k_u_eq" [R "st", R "ruleLevel", R "c0"]
+                                           , .cmpi64 (R "isPropRule") .eq (R "propRule") (R "c1")
+                                           , .andi1 (R "ruleValid") (R "roomRule") (R "isPropRule")
+                                           , .addi64 (R "newCount") (R "countRules") (R "c1") ])
+                                      , .ifI64 (R "recorded") (R "ruleValid")
+                                          [ .ops (stStoreSPArr OFF_S_SIMP (R "countRules") (R "dcid") 8130 ++
+                                                  stStoreSP S_NSIMP (R "newCount") 8140) ]
+                                          (R "c1") [] (R "c0") ]
+                                      (R "recorded") [] (R "plainResult")
                                   ]
                                   (R "df_rc1")
                                   [ .ops

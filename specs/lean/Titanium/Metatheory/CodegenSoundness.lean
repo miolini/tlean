@@ -168,6 +168,22 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem simpTableBounds (count : Nat) (room : count < S_SIMP_CAP) :
+    S_VAR_END < S_NSIMP ∧ S_NSIMP < OFF_S_NS ∧
+    OFF_S_TMP_U + S_UNIV_CAP ≤ OFF_S_SIMP ∧
+    OFF_S_SIMP + count < OFF_S_INC_OFF := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left room OFF_S_SIMP)
+    (by decide : OFF_S_SIMP + S_SIMP_CAP ≤ OFF_S_INC_OFF)
+
+theorem simpRegistrationRequiresProof (checked prop room attr : Bool) :
+    (checked && attr && (room && prop)) = true ↔
+      checked = true ∧ attr = true ∧ room = true ∧ prop = true := by
+  cases checked <;> cases prop <;> cases room <;> cases attr <;> decide
+
+theorem simpExactFact (P Q : Prop) (h : P) (eq : P = Q) : Q :=
+  Eq.mp eq h
+
 theorem sectionReceiverPrefix (name suffix : List Nat) (dot : Nat) :
     (name ++ dot :: suffix).take name.length = name ∧
     (name ++ dot :: suffix)[name.length]? = some dot := by
