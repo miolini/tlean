@@ -221,3 +221,7 @@ Structural unification of the power map with the range method consumed the remai
 ## 2026-12-20 - Distinguish explicit binders from applied types
 
 Two identifiers inside parentheses followed by an arrow were enough to select the dependent binder parser. An applied family such as (F n) then lost its arguments. Scan the leading identifiers and require a colon. Test both an applied family and a grouped binder and reject a term as the codomain.
+
+## 2026-12-20 - Cumulative expression storage
+
+A reduced pair of nested quotient checks consumed 109128607 expression slots. With the full import prefix, the first 60324328 slots were already allocated before GmRank and a capacity of 134217728 still ran out. The first two expression columns fit before the pool. The other four now follow the level arena. Keep the strict allocation guard and propagate kernel errors.

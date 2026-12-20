@@ -1809,3 +1809,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 37eacc2e67649efb24f867c617852987c945a06e639a3325af97748a716e99d1 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Accepted familyArrow and grouped and rejected invalidArrow. The working build passed the reduced first nested quotient but reached the expression allocation limit on repetition.
 - Commit scope covers binder lookahead and arrow regression tests.
+
+## 2026-12-20 - Task 145 - Bound expression storage for cumulative kernel checks
+- Reserve 201326592 expressions, keeping the first two columns before the pool and the remaining four after the level arrays. Retain overflow rejection.
+- [PROVED: Lean 4] heap_expression_arrays, expressionSlotBounds, heap_level_arrays and levelSlotBounds. Audit passed with 315 Kernel, 628 Frontend, 296 Metatheory, 998 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 fc5b68b835abe335ac01053c513b2557ee1c27f1dd4ca90a6523b0f5394d4b82 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. The reduced GmRank example fit. Main exited 1 with StatementGroup first. The full import trace reached the independent universe limit.
+- Commit scope covers expression capacity, derived offsets and their bounds.

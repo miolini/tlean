@@ -37,13 +37,13 @@ def OFF_U_A : Nat := OFF_U_TAG + U_CAP
 def OFF_U_B : Nat := OFF_U_A + U_CAP
 def OFF_U_DEF : Nat := OFF_U_B + U_CAP
 
-def E_CAP : Nat := 67108864
+def E_CAP : Nat := 201326592
 def OFF_E_TAG : Nat := 96000000
-def OFF_E_A : Nat := 163108864
-def OFF_E_B : Nat := 230217728
-def OFF_E_C : Nat := 297326592
-def OFF_E_DEF : Nat := 364435456
-def OFF_E_TY_CACHE : Nat := 431544320
+def OFF_E_A : Nat := OFF_E_TAG + E_CAP
+def OFF_E_B : Nat := OFF_U_DEF + U_CAP
+def OFF_E_C : Nat := OFF_E_B + E_CAP
+def OFF_E_DEF : Nat := OFF_E_C + E_CAP
+def OFF_E_TY_CACHE : Nat := OFF_E_DEF + E_CAP
 
 def C_CAP : Nat := 2097152
 def OFF_C_DEF : Nat := 40000000
@@ -128,7 +128,7 @@ def OFF_ZK_NL : Nat := 676262144
 def OFF_ZK_GEN : Nat := 676524288
 def OFF_ZK_RES : Nat := 676786432
 
-def K_HEAP_WORDS : Nat := OFF_U_DEF + U_CAP
+def K_HEAP_WORDS : Nat := OFF_E_TY_CACHE + E_CAP
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off
