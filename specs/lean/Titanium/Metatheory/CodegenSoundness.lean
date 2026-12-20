@@ -637,6 +637,21 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+theorem carrierPriorityPass (isCarrier preferParam : Bool) :
+    (if preferParam || isCarrier then 0 else 1 : Nat) ≤ 1 := by
+  split <;> decide
+
+theorem carrierCandidateGuard (isCarrier direct hitsParameter : Bool) :
+    (if isCarrier then direct else hitsParameter) = true ↔
+      (isCarrier = true ∧ direct = true) ∨ (isCarrier = false ∧ hitsParameter = true) := by
+  cases isCarrier <;> simp
+
+theorem carrierIndexBound (idx cap : Nat) (h : 0 < cap) :
+    (if idx < cap then idx else 0) < cap := by
+  split
+  · assumption
+  · exact h
+
 theorem scopeScanStep (prior target entry : Nat) :
     (if entry = target then target else prior) = target ↔ entry = target ∨ prior = target := by
   by_cases h : entry = target <;> simp [h]

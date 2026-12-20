@@ -285,3 +285,7 @@ An implicit application can consume all parameters of a constant and leave an ar
 ## 2026-12-20 - Scope-dependent notation and ideal actions
 
 The lexer runs before the parser processes open declarations. Resolve the ring of integers at token lookup so a later scope change is visible. Register Ideal.pointwiseDistribMulAction only during a Pointwise search and restore the previous instance list head and count. The path from MulAction to SMul goes through SemigroupAction in the project library. Test the same ideal action in an open and a closed scope.
+
+## 2026-12-20 - Semiring instances in ideal stabilizers
+
+A stabilizer requires a compatible semiring on the ring of integers. Search can find a semiring through the unfolded integral closure and use a different construction in the action. Try the imported commutative ring and its standard projections first. Keep the normal candidate checks, subgoal search and final comparison. Include a prime ideal lying over an integer ideal in the test because that adds an integer algebra requirement.

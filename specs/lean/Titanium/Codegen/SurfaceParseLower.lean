@@ -2856,7 +2856,13 @@ def lowerSurfSynthBounded : MLIRFunc :=
                       [ .cmpi64 (R "propClass") .eq (R "proofClass") (R "c1")
                       , .cmpi64 (R "multi") .ugt (.proj "gh" 1) (R "c2")
                       , .andi1 (R "preferParam") (R "propClass") (R "multi")
-                      , .selectI64 (R "beginPass") (R "preferParam") (R "c0") (R "c1")
+                      , .constI64 (R "integers") (surfHashBytes [78, 117, 109, 98, 101, 114, 70, 105, 101, 108, 100, 46, 82, 105, 110, 103, 79, 102, 73, 110, 116, 101, 103, 101, 114, 115]) -- NumberField.RingOfIntegers
+                      , .cmpi64 (R "safeIntId") .ult (R "g_a0_raw") (R "ccap_si")
+                      , .selectI64 (R "rawIndex") (R "safeIntId") (R "g_a0_raw") (R "c0") ] ++
+                     stLoadSPArr (R "rawName") OFF_S_C_NAME_HASH (R "rawIndex") 6390 ++
+                     [ .cmpi64 (R "intTarget") .eq (R "rawName") (R "integers")
+                      , .ori1 (R "prepass") (R "preferParam") (R "intTarget")
+                      , .selectI64 (R "beginPass") (R "prepass") (R "c0") (R "c1")
                       ])
                   , .whileStmts "pwi" [R "beginPass", R "c0"]
                       [R "pass", R "pfound"]
@@ -2978,7 +2984,23 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .constI64 (R "act6") (surfHashBytes [77, 117, 108, 65, 99, 116, 105, 111, 110, 46, 116, 111, 83, 101, 109, 105, 103, 114, 111, 117, 112, 65, 99, 116, 105, 111, 110]) -- MulAction.toSemigroupAction
                                    , .cmpi64 (R "via6") .eq (R "ihash") (R "act6")
                                    , .ori1 (R "actions6") (R "via6") (R "actions5")
-                                   , .ori1 (R "highRank") (R "toModule") (R "actions6")
+                                   , .constI64 (R "intHash0") (surfHashBytes [67, 111, 109, 109, 83, 101, 109, 105, 114, 105, 110, 103, 46, 116, 111, 83, 101, 109, 105, 114, 105, 110, 103]) -- CommSemiring.toSemiring
+                                   , .cmpi64 (R "intPath0") .eq (R "ihash") (R "intHash0")
+                                   , .constI64 (R "intHash1") (surfHashBytes [67, 111, 109, 109, 82, 105, 110, 103, 46, 116, 111, 67, 111, 109, 109, 83, 101, 109, 105, 114, 105, 110, 103]) -- CommRing.toCommSemiring
+                                   , .cmpi64 (R "intPath1") .eq (R "ihash") (R "intHash1")
+                                   , .constI64 (R "intHash2") (surfHashBytes [78, 117, 109, 98, 101, 114, 70, 105, 101, 108, 100, 46, 105, 110, 115, 116, 67, 111, 109, 109, 82, 105, 110, 103, 82, 105, 110, 103, 79, 102, 73, 110, 116, 101, 103, 101, 114, 115]) -- NumberField.instCommRingRingOfIntegers
+                                   , .cmpi64 (R "intPath2") .eq (R "ihash") (R "intHash2")
+                                   , .ori1 (R "intParents") (R "intPath0") (R "intPath1")
+                                   , .ori1 (R "intChain") (R "intParents") (R "intPath2")
+                                   , .constI64 (R "toRing") (surfHashBytes [67, 111, 109, 109, 82, 105, 110, 103, 46, 116, 111, 82, 105, 110, 103]) -- CommRing.toRing
+                                   , .cmpi64 (R "ringPath") .eq (R "ihash") (R "toRing")
+                                   , .ori1 (R "directInt") (R "intChain") (R "ringPath")
+                                   , .constI64 (R "toIntAlg") (surfHashBytes [82, 105, 110, 103, 46, 116, 111, 73, 110, 116, 65, 108, 103, 101, 98, 114, 97]) -- Ring.toIntAlgebra
+                                   , .cmpi64 (R "intAlg") .eq (R "ihash") (R "toIntAlg")
+                                   , .ori1 (R "actions7") (R "actions6") (R "intAlg")
+                                   , .andi1 (R "intRank") (R "intTarget") (R "directInt")
+                                   , .ori1 (R "favored") (R "intRank") (R "actions7")
+                                   , .ori1 (R "highRank") (R "toModule") (R "favored")
                                    , .selectI64 (R "rank") (R "highRank") (R "c0") (R "hsg")
                                    , .cmpi64 (R "hd_m1") .eq (R "rank") (R "hsg_want")
                                    , .selectI64 (R "normalizeCandidate") (R "parent") (R "c1") (R "c0")
@@ -3029,7 +3051,7 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    -- Prefer a matching rigid head after unfolding a type alias.
                                    , .ori1 (R "head_match") (R "raw_eq") (R "cid_match")
                                    , .ori1 (R "useHead") (R "g_raw_nz") (R "single")
-                                   , .ori1 (R "candidateMatch") (R "head_match") (R "actions6")
+                                   , .ori1 (R "candidateMatch") (R "head_match") (R "favored")
                                    , .andi1 (R "raw_hit") (R "useHead") (R "candidateMatch")
                                    , .selectI64 (R "raw_hit_i") (R "raw_hit") (R "c1") (R "c0")
                                    , .cmpi64 (R "pm_ok") .eq (R "raw_hit_i") (R "raw_want")
@@ -3039,8 +3061,12 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .andi1 (R "tryParam") (R "paramPass") (R "a0_ok")
                                    ])
                               , .ifI64 (R "useCandidate") (R "tryParam")
-                                  [ .ops [ .callI64 (R "paramMatch") "tlean_surf_final_parameter" [R "st", R "ity_f"] ] ]
-                                  (R "paramMatch") [] (R "regular")
+                                  [ .ifI64 (R "choice") (R "intTarget")
+                                      [ .ops [ .selectI64 (R "direct") (R "directInt") (R "c1") (R "c0") ] ]
+                                      (R "direct")
+                                      [ .ops [ .callI64 (R "paramMatch") "tlean_surf_final_parameter" [R "st", R "ity_f"] ] ]
+                                      (R "paramMatch") ]
+                                  (R "choice") [] (R "regular")
                               , .ops ([ .cmpi64 (R "hd_m") .eq (R "useCandidate") (R "c1")
                                    ])
                           , .ifI64 (R "ngf") (R "hd_m")
