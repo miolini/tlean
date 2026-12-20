@@ -168,6 +168,11 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem hiddenMultiplicationPolicy (ordinary power mul indirect : Bool) :
+    (((ordinary || power || mul) && indirect) = true ↔
+     ((ordinary || power) && indirect) = true ∨ (mul = true ∧ indirect = true)) := by
+  cases ordinary <;> cases power <;> cases mul <;> cases indirect <;> decide
+
 theorem adjoinAsSortSelection (adjoin expected : Bool) (term coercion : Expr)
     (chosen : (if adjoin && expected then coercion else term) ≠ term) :
     adjoin = true ∧ expected = true := by

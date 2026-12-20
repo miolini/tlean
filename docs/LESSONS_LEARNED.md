@@ -353,3 +353,7 @@ With number field imports, synthesizing a monoid on a quotient recursed through 
 ### Task 176. Resolve adjoined fields and bounded membership domains
 
 An intermediate field carries several instance arguments. Peeling one exposed a field instance as the domain. Bound the scan by fuel and require another application at every step. Keep the membership instance and kernel checks.
+
+### Task 177. Prioritize multiplication on product and quotient aliases
+
+With all Mathlib imports, multiplication on a quotient alias exhausted both search orders during equivalence construction. Select the same priority as the existing monoid path under the same carrier guard. Preserve the ordinary fallback and all candidate checks.

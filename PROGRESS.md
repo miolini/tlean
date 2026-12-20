@@ -2065,3 +2065,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9307c55ecf6d4498496fc5e77507b31dc8de7feaff3909368a301312c9e9f13e passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A 28-declaration fixture passed through TwoPowerCyclotomicLayerRealSubfieldCharacterization. A separate inline adjoin as a bounded quantifier domain still failed kernel checking. Full Main remains unverified.
 - Commit scope covers adjoin and membership elaboration, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 177 - Prioritize multiplication on product and quotient aliases
+- Extend the hidden group carrier policy to multiplication for equivalences.
+- [PROVED: Lean 4] hiddenMultiplicationPolicy. Audit passed for 367 Kernel, 650 Frontend, 449 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a02536740034459c62e0e9ab7500e0339d94dcdbf343fbb171074984cf8ed46c passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced HostGroup and HostOrders fixture passed with the full Mathlib import. The full diagnostic run passed HostGroup and HostOrders through HostFixed. Full Main remains unverified.
+- Commit scope covers multiplication instance priority, metatheory, tests and traceability.

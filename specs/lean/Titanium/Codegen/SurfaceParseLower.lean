@@ -2614,7 +2614,8 @@ def lowerSurfSynthInst : MLIRFunc :=
            , .cmpi64 (R "integer") .eq (R "expKey") (R "intName")
            , .cmpi64 (R "powHit") .eq (R "classKey") (R "powName")
            , .andi1 (R "powClass") (R "powHit") (R "integer")
-           , .ori1 (R "unitGoal") (R "ordinaryUnit") (R "powClass") ])
+           , .ori1 (R "unitOrPower") (R "ordinaryUnit") (R "powClass")
+           , .ori1 (R "unitGoal") (R "unitOrPower") (R "isMul") ])
       , .ifI64 (R "hidden") (R "unitGoal")
           [ .ops ([ .callI64 (R "raw") "tlean_surf_arg0_raw_cid" [R "st", R "goal", R "normal"]
                  , .callI64 (R "canonical") "tlean_surf_arg0_cid" [R "st", R "goal", R "alternate", R "normal"]
