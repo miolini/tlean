@@ -136,6 +136,20 @@ theorem ringHomProjectionOrder (forget mul fn hom x : Expr) :
     Expr.app ([forget, mul, fn].foldl (fun acc proj => .app proj acc) hom) x =
     .app (.app fn (.app mul (.app forget hom))) x := rfl
 
+theorem projectedEquivalenceApplication (proj α β fn x : Expr) :
+    [α, β, fn, x].foldl Expr.app proj =
+      .app (.app (.app (.app proj α) β) fn) x := rfl
+
+theorem resolvedAnnotationArgument (state : Frontend.MVarState) (fuel : Nat)
+    (family hole resolved : Expr)
+    (stable : Frontend.zonkExpr fuel state family = family)
+    (solution : Frontend.zonkExpr fuel state hole = resolved) :
+    Frontend.zonkExpr (fuel + 1) state (.app family hole) = .app family resolved := by
+  simp only [Frontend.zonkExpr, stable, solution]
+
+theorem explicitAnnotationPreserved (state : Frontend.MVarState) (fuel idx : Nat) :
+    Frontend.zonkExpr (fuel + 1) state (.bvar idx) = .bvar idx := rfl
+
 theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
     Expr.instantiate arg depth (Expr.lift 1 depth e) = e := by
   induction e generalizing depth with

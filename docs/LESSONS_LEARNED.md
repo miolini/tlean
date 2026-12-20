@@ -337,3 +337,7 @@ An initial natural number argument gave the wrong universe for the field in a la
 ### Task 172. Check set predicates and applications of ring homomorphisms
 
 Passing a whole product as the expected type for its first argument triggered a failed unification. Defer the first hint on a direct comma and check components using the constructor. A ring homomorphism can project through MonoidHom before application. Keep the projected function subject to domain checking and reject an argument of the wrong type.
+
+### Task 173. Infer arguments for returned equivalences and indexed annotations
+
+A returned equivalence needs an argument domain before elaborating a numeral. Project its function and infer the type before processing the argument. Resolve annotation holes only for matching type heads. Reject a Boolean supplied to ofAdd and an incompatible explicit modulus.

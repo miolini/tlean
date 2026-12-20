@@ -6787,8 +6787,23 @@ def lowerSurfParseAtom : MLIRFunc :=
                                           [ .ops
                                               ([ .callI64 (R "bm_an") "tlean_surf_bump" [R "st"]
                                                , .callI64 (R "rawAnnotation") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
-                                               , .callI64 (R "annotation") "tlean_surf_as_sort" [R "st", R "rawAnnotation"] ])
-                                          , .ifI64 (R "aty") (R "signedTerm")
+                                               , .callI64 (R "annotation") "tlean_surf_as_sort" [R "st", R "rawAnnotation"]
+                                               , .callI64 (R "annHead") "tlean_k_app_head" [R "st", R "annotation"]
+                                               , .callI64 (R "goalHead") "tlean_k_app_head" [R "st", R "exp"]
+                                               , .cmpi64 (R "sharedHead") .eq (R "annHead") (R "goalHead")
+                                               , .cmpi64 (R "positiveHead") .ugt (R "annHead") (R "c0")
+                                               , .andi1 (R "sameType") (R "sharedHead") (R "positiveHead") ])
+                                          , .ifI64 (R "matchedAnn") (R "sameType")
+                                              [ .ops [ .constI64 (R "anyHole") 9999999
+                                                     , .callI64 (R "hasHole") "tlean_surf_has_mvar" [R "st", R "annotation", R "anyHole", R "f32"]
+                                                     , .cmpi64 (R "needsGoal") .eq (R "hasHole") (R "c1") ]
+                                              , .ifI64 (R "annFit") (R "needsGoal")
+                                                  [ .ops [ .callI64 (R "annUnify") "tlean_surf_unify" [R "st", R "annotation", R "exp", R "f32"] ] ]
+                                                  (R "annUnify") [] (R "c0")
+                                              ] (R "annFit") [] (R "c0")
+                                          , .ops [ .cmpi64 (R "inferredAnn") .eq (R "matchedAnn") (R "c1")
+                                                 , .ori1 (R "resolveAnn") (R "inferredAnn") (R "signedTerm") ]
+                                          , .ifI64 (R "aty") (R "resolveAnn")
                                               [ .ops
                                                   [ .callI64 (R "annotationReady") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
                                                   , .callI64 (R "resolved") "tlean_surf_zonk" [R "st", R "annotation", R "f32"] ] ]
@@ -8440,7 +8455,22 @@ def lowerSurfParseApp : MLIRFunc :=
                                                , .addi64 (R "slot1") (R "slot0") (R "c1")
                                                , .addi64 (R "slot2") (R "slot0") (R "c2")
                                                ] ++
-                                               [ .callI64 (R "ctw") "tlean_k_whnf" [R "st", R "bcur_ty", R "f32"] ] ++
+                                               [ .callI64 (R "whBefore") "tlean_k_whnf" [R "st", R "bcur_ty", R "f32"]
+                                               , .constI64 (R "equivName") (surfHashBytes [69, 113, 117, 105, 118])
+                                               , .constI64 (R "toFunName") (surfHashBytes [69, 113, 117, 105, 118, 46, 116, 111, 70, 117, 110])
+                                               , .callI64 (R "nextEquiv") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                                               , .callI64 (R "argEquiv") "tlean_surf_can_start_atom" [R "nextEquiv"]
+                                               , .cmpi64 (R "takeEquiv") .eq (R "argEquiv") (R "c1") ])
+                                          , .ifI64 (R "projectEquiv") (R "takeEquiv")
+                                              [ .ops [ .callI64 (R "projEquiv") "tlean_surf_project_structure" [R "st", R "bcur", R "whBefore", R "equivName", R "toFunName", R "c2"] ] ]
+                                              (R "projEquiv") [] (R "c0")
+                                          , .ops [ .cmpi64 (R "gotEquiv") .ugt (R "projectEquiv") (R "c0")
+                                                 , .selectI64 (R "callHead") (R "gotEquiv") (R "projectEquiv") (R "bcur") ]
+                                          , .ifI64 (R "ctw") (R "gotEquiv")
+                                              [ .ops [ .callI64 (R "equivPi") "tlean_surf_infer_m" [R "st", R "projectEquiv", R "f32"] ] ]
+                                              (R "equivPi") [] (R "whBefore")
+                                          , .ops
+                                              (
                                                stLoadSPArr (R "ct_tg") OFF_E_TAG (R "ctw") 1300 ++
                                                stLoadSPArr (R "ct_dom") OFF_E_A (R "ctw") 1310 ++
                                                stLoadSPArr (R "ct_cod") OFF_E_B (R "ctw") 1320 ++
@@ -8686,7 +8716,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                                       []
                                                       (R "barg_i")
                                                   , .ifI64 (R "currentFn") (R "ct_pi")
-                                                      [] (R "bcur")
+                                                      [] (R "callHead")
                                                       [ .ops
                                                           [ .callI64 (R "readyFn") "tlean_surf_resolve_insts_from" [R "st", R "callStart", R "c2"]
                                                           , .callI64 (R "valueFn") "tlean_surf_zonk" [R "st", R "bcur", R "f32"]
