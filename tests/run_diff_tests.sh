@@ -909,6 +909,8 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 bash -c "printf 'import Mathlib.Data.ZMod.Units\\ndef missingMonoid (A B : Type) : Type := A →* B\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.GroupTheory.Coset.Defs\\ndef quotientType (G : Type) [Group G] (H : Subgroup G) : Type := G ⧸ H\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 1 bash -c "printf 'import Mathlib.GroupTheory.Coset.Defs\\ndef missingQuotient (A B : Type) (x : B) : Type := A ⧸ x\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Data.ZMod.Units\\nimport Mathlib.GroupTheory.QuotientGroup.Basic\\ndef needed [CommGroup (Units Int)] : Nat := 1\\ndef derived : Nat := needed\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Data.ZMod.Units\\nimport Mathlib.GroupTheory.QuotientGroup.Basic\\ndef needed (A : Type) [Monoid A] [CommGroup (Units A)] : Nat := 1\\ndef missing (A : Type) [Monoid A] : Nat := needed A\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Logic.ExistsUnique\ndef singleNat : Prop := ∃! n : ℕ, n = 0\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 1 bash -c "printf 'import Mathlib.Logic.ExistsUnique\ndef badUnique : Prop := ∃! n : ℕ, n + 1\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Topology.Algebra.InfiniteSum.Defs\nimport Mathlib.Topology.Instances.Real.Lemmas\nnoncomputable def series (f : ℕ → ℝ) : ℝ := ∑\\x27 n, f n\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"

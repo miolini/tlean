@@ -1737,3 +1737,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR a32348a53ad3dfcd9e4020b5cce76d16c9d64fd5f82d2dae06388ee5d9a2844c passed verification, lowering and native compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Native tests accepted a subgroup quotient and rejected a missing instance. The working binary accepted the original StatementGroup prefix through GamE (line 28). No complete Main result.
 - Commit scope covers the quotient token, projection elaboration, traceability and tests.
+
+## 2026-12-20 - Task 136 - Infer nested instance parameters
+- Integrated the working-tree class-head fallback with bounded descent into nested applications and rechecking after subgoal synthesis. Kept other working changes separate. The working search ranks direct head matches before speculative matches.
+- [PROVED: Lean 4] CodegenSoundness rebuilt. Staged audit passed (315 Kernel, 628 Frontend, 285 Metatheory, 995 constructive Codegen, 77 boundary, 0 unsafe). No general instance search completeness claim.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR e611a09bf0cb52b9700e446462a558c47c52c01894534c3963ab85227582783b passed verification, lowering and native compilation.
+- [DIFF-TESTED: Lean 4] Isolated make verify passed through Stage 3. Native tests accepted CommGroup (Units Int) and rejected the analogous requirement for a generic monoid. The rebuilt working TLean accepted the StatementGroup prefix through line 28, rejected a reduced GG example, and exited 1 on Main with StatementGroup first in the 22-module trace.
+- Commit scope covers nested class matching, post-synthesis validation and tests. No proof source changed.

@@ -179,3 +179,7 @@ The generated decision procedure must inspect the goal before unfolding Nat.Copr
 ## 2026-12-20 - Quotient notation
 
 The source parser needs the whole three-byte UTF-8 sequence for ⧸. Resolve HasQuotient.Quotient through the imported symbol table. Gate 7b checks a subgroup quotient and rejects a quotient with no instance.
+
+## 2026-12-20 - Nested instance arguments
+
+An explicit Units.instCommGroupUnits term elaborated, but synthesis failed on the instance argument of Units inside CommGroup. The fallback descends up to two nested applications. Deferred arguments with metavariables still require a full type check after subgoals are resolved. Gate 7b includes a missing commutativity case to reject false matches.

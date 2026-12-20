@@ -2276,6 +2276,115 @@ def lowerSurfArg0Cid : MLIRFunc :=
       ]
   }
 
+/-- `@tlean_surf_unify_class_head(%st, %cand_ty, %goal_ty, %fuel) -> i64`
+    Walks `App` spines in lockstep: unifies heads first, unifies args that succeed,
+    and only defers instance-implicit (`bi == 2`) class parameters containing mvars. -/
+def lowerSurfUnifyClassHead : MLIRFunc :=
+  { name := "tlean_surf_unify_class_head"
+  , params := [(R "st", .ptr), (R "cand_ty", .i64), (R "goal_ty", .i64), (R "fuel", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "res"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c16") 16
+          , .constI64 (R "f32") 32
+          , .constI64 (R "f64") 64
+          , .constI64 (R "nf") 9999999
+          , .constI64 (R "ccap_uch") C_CAP
+          , .constI64 (R "scap_uch") S_SYM_CAP
+          ]
+      , .whileI64 "uch_hd" [R "cand_ty", R "goal_ty", R "c0"]
+          [R "hd_c", R "hd_g", R "hd_cnt"]
+          (stLoadSPArr (R "htg_c") OFF_E_TAG (R "hd_c") 100 ++
+           stLoadSPArr (R "htg_g") OFF_E_TAG (R "hd_g") 110 ++
+           [ .cmpi64 (R "hc_ap") .eq (R "htg_c") (R "c3")
+           , .cmpi64 (R "hg_ap") .eq (R "htg_g") (R "c3")
+           , .cmpi64 (R "hlt16") .ult (R "hd_cnt") (R "c16")
+           , .andi1 (R "hgo0") (R "hc_ap") (R "hg_ap")
+           , .andi1 (R "hgo") (R "hgo0") (R "hlt16")
+           ])
+          (R "hgo")
+          [R "bhdc", R "bhdg", R "bhdcnt"]
+          (stLoadSPArr (R "bhcfn") OFF_E_A (R "bhdc") 120 ++
+           stLoadSPArr (R "bhgfn") OFF_E_A (R "bhdg") 130 ++
+           [ .addi64 (R "bhdcnt1") (R "bhdcnt") (R "c1") ])
+          [R "bhcfn", R "bhgfn", R "bhdcnt1"]
+      , .ops
+          ([ .callI64 (R "hu") "tlean_surf_unify" [R "st", (.proj "uch_hd" 0), (.proj "uch_hd" 1), R "f64"]
+           , .cmpi64 (R "hu1") .eq (R "hu") (R "c1")
+           ] ++
+           stLoadSPArr (R "ftg_c") OFF_E_TAG (.proj "uch_hd" 0) 140 ++
+           stLoadSPArr (R "hcid") OFF_E_A (.proj "uch_hd" 0) 150 ++
+           [ .cmpi64 (R "ftg2") .eq (R "ftg_c") (R "c2")
+           , .cmpi64 (R "hcid_ok") .ult (R "hcid") (R "ccap_uch")
+           , .andi1 (R "hd_ok0") (R "hu1") (R "ftg2")
+           , .andi1 (R "hd_ok") (R "hd_ok0") (R "hcid_ok")
+           ])
+      , .ifI64 (R "res") (R "hd_ok")
+          [ .ops
+              ([ .cmpi64 (R "h_scap") .ult (R "hcid") (R "scap_uch")
+               , .selectI64 (R "shcid") (R "h_scap") (R "hcid") (R "c0")
+               ] ++
+               stLoadSPArr (R "hbinfo_raw") OFF_S_SYM_BINFO (R "shcid") 160 ++
+               [ .selectI64 (R "hbinfo") (R "h_scap") (R "hbinfo_raw") (R "c0") ])
+          , .whileStmts "uch" [R "cand_ty", R "goal_ty", R "c0", R "c1"]
+              [R "cur_c", R "cur_g", R "cnt", R "ok"]
+              [ .cmpi64 (R "lt_na") .ult (R "cnt") (.proj "uch_hd" 2)
+              , .cmpi64 (R "ok1") .eq (R "ok") (R "c1")
+              , .andi1 (R "go") (R "lt_na") (R "ok1")
+              ]
+              (R "go")
+              [R "bc", R "bg", R "bcnt", R "bok"]
+              [ .ops
+                  (stLoadSPArr (R "cfn") OFF_E_A (R "bc") 170 ++
+                   stLoadSPArr (R "carg") OFF_E_B (R "bc") 180 ++
+                   stLoadSPArr (R "gfn") OFF_E_A (R "bg") 190 ++
+                   stLoadSPArr (R "garg") OFF_E_B (R "bg") 200 ++
+                   [ .callI64 (R "uok") "tlean_surf_unify" [R "st", R "carg", R "garg", R "f64"]
+                   , .cmpi64 (R "u1") .eq (R "uok") (R "c1")
+                   ])
+              , .ifI64 (R "nok") (R "u1")
+                  [] (R "c1")
+                  [ .ops
+                      [ .subi64 (R "n1") (.proj "uch_hd" 2) (R "c1")
+                      , .subi64 (R "arg_idx") (R "n1") (R "bcnt")
+                      , .shli64 (R "sh_bi") (R "arg_idx") (R "c1")
+                      , .shrui64 (R "bv_sh") (R "hbinfo") (R "sh_bi")
+                      , .andi64 (R "biv") (R "bv_sh") (R "c3")
+                      , .cmpi64 (R "is_inst_p") .eq (R "biv") (R "c2")
+                      ]
+                  , .ifI64 (R "nok_m") (R "is_inst_p")
+                      [ .ops
+                          [ .callI64 (R "hm") "tlean_surf_has_mvar" [R "st", R "carg", R "nf", R "f32"]
+                          , .cmpi64 (R "has_m") .eq (R "hm") (R "c1")
+                          , .selectI64 (R "nok_hm") (R "has_m") (R "c1") (R "c0")
+                          ]
+                      ]
+                      (R "nok_hm")
+                      [ .ops [ .cmpi64 (R "more") .ugt (R "fuel") (R "c0") ]
+                      , .ifI64 (R "subHead") (R "more")
+                          [ .ops [ .subi64 (R "fuel1") (R "fuel") (R "c1")
+                                 , .callI64 (R "resSub") "tlean_surf_unify_class_head" [R "st", R "carg", R "garg", R "fuel1"] ] ]
+                          (R "resSub") [] (R "c0")
+                      ]
+                      (R "subHead")
+                  ]
+                  (R "nok_m")
+              , .ops [ .addi64 (R "bcnt1") (R "bcnt") (R "c1") ]
+              ]
+              [R "cfn", R "gfn", R "bcnt1", R "nok"]
+          ]
+          (.proj "uch" 3)
+          []
+          (R "c0")
+      ]
+  }
+
 /-- Bound recursive search independently of local projection traversal. -/
 def surfaceInstanceDepth : Nat := 8
 
@@ -2730,7 +2839,18 @@ def lowerSurfSynthInst : MLIRFunc :=
                               [ .cmpi64 (R "iab_ok2") .eq (.proj "iab" 4) (R "c1")
                               , .callI64 (R "iu") "tlean_surf_unify" [R "st", (.proj "iab" 2), R "gty", R "f64"]
                               , .cmpi64 (R "iu1") .eq (R "iu") (R "c1")
-                              , .andi1 (R "u_both") (R "iab_ok2") (R "iu1")
+                              , .cmpi64 (R "iu0") .eq (R "iu") (R "c0")
+                              , .cmpi64 (R "has_sg_u") .ugt (.proj "iab" 3) (R "c0")
+                              , .andi1 (R "try_uch0") (R "iab_ok2") (R "iu0")
+                              , .andi1 (R "try_uch") (R "try_uch0") (R "has_sg_u")
+                              ]
+                          , .ifI64 (R "uch_res") (R "try_uch")
+                              [ .ops [ .callI64 (R "uch_v") "tlean_surf_unify_class_head" [R "st", (.proj "iab" 2), R "gty", R "c2"] ] ]
+                              (R "uch_v") [] (R "c0")
+                          , .ops
+                              [ .cmpi64 (R "uch_ok") .eq (R "uch_res") (R "c1")
+                              , .ori1 (R "iu_any") (R "iu1") (R "uch_ok")
+                              , .andi1 (R "u_both") (R "iab_ok2") (R "iu_any")
                               ]
                           , .ifI64 (R "cand_res") (R "u_both")
                               [ .whileStmts "sgl" [R "c0", R "c1"]
@@ -2774,8 +2894,19 @@ def lowerSurfSynthInst : MLIRFunc :=
                                   [R "bsi1", R "nsok"]
                               , .ops [ .cmpi64 (R "all_sg") .eq (.proj "sgl" 1) (R "c1") ]
                               , .ifI64 (R "fin_cand") (R "all_sg")
-                                  [ .ops [ .callI64 (R "zterm") "tlean_surf_zonk" [R "st", (.proj "iab" 1), R "f512_si"] ] ]
-                                  (R "zterm")
+                                  [ .ifI64 (R "post_ok") (R "uch_ok")
+                                      [ .ops
+                                          [ .callI64 (R "z_cty") "tlean_surf_zonk" [R "st", (.proj "iab" 2), R "f512_si"]
+                                          , .callI64 (R "pu_res") "tlean_surf_unify" [R "st", R "z_cty", R "gty", R "f64"]
+                                          ]
+                                      ]
+                                      (R "pu_res") [] (R "c1")
+                                  , .ops [ .cmpi64 (R "post_ok1") .eq (R "post_ok") (R "c1") ]
+                                  , .ifI64 (R "fin_cand2") (R "post_ok1")
+                                      [ .ops [ .callI64 (R "zterm") "tlean_surf_zonk" [R "st", (.proj "iab" 1), R "f512_si"] ] ]
+                                      (R "zterm") [] (R "c0")
+                                  ]
+                                  (R "fin_cand2")
                                   []
                                   (R "c0")
                               ]
@@ -14186,6 +14317,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfIsRigidHead
   , lowerSurfArg0RawCid
   , lowerSurfArg0Cid
+  , lowerSurfUnifyClassHead
   , lowerSurfSynthInst
   , lowerSurfResolveInstsFrom
   , lowerSurfResolveInsts
