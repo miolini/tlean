@@ -249,3 +249,7 @@ A homomorphism can supply a function argument. Require a function domain, constr
 ## 2026-12-20 - Projected multiplication behind type aliases
 
 With a large import set, an unrelated distributive structure can consume the search budget before the group projections are considered. A projection preference on every goal also displaced direct product instances. Restrict the preference to differing raw and normalized heads in multiplication search, and normalize the candidate carrier before comparing. Keep full argument checks, recursive obligations and the final type comparison. The alias regression and missing-instance rejection exercise both outcomes.
+
+## 2026-12-20 - Scoped brackets and local groups
+
+An imported scoped instance needs both an active scope and a matching class. Save the instance count and class list head before trying the bracket, then restore them after the attempt. Test both missing scope and missing group. A local carrier can have two zero head identifiers. Treating them as a rigid match delayed group projections past the search limit for multiplication and the numeral 1. The mixed Sort and Type binders in Set.range also need independent level defaults.

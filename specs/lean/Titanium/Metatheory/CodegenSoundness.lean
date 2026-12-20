@@ -637,10 +637,32 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- Each further leading binder consumes a unit of the original scan bound. -/
+theorem universeScanDecreases (remaining : Nat) (binder : Bool) (h : 0 < remaining) :
+    (if binder then remaining - 1 else 0) < remaining := by
+  split <;> omega
+
+/-- A direct level parameter does not affect the default for another parameter. -/
+theorem universeDefaultDistinct (key other : Nat) (h : key ≠ other) (level prior : Nat) :
+    (if (key == other) then level else prior) = prior := by simp [h]
+
+/-- A scoped bracket candidate requires an open scope and both declarations. -/
+theorem activeBracket (scope cls inst : Bool) :
+    (scope && (cls && inst)) = true ↔ scope = true ∧ cls = true ∧ inst = true := by simp
+
+/-- Temporary instance registration restores the original count and class head. -/
+theorem restoreScopedHead (count head next : Nat) (hs : Nat → Nat) (id : Nat) (h : hs id = head) :
+    ∀ i, (count, if i = id then head else if i = id then next else hs i) = (count, hs i) := by
+  intro i
+  by_cases he : i = id
+  · subst i
+    simp [h]
+  · simp [he]
+
 /-- A visible head keeps its usual priority, including product carriers. -/
-theorem visibleHeadRank (raw normalized rank : Nat) (path : Bool) (h : raw = normalized) :
-    (if path && !(raw == normalized) then 0 else rank) = rank := by
-  simp [h]
+theorem visibleHeadRank (raw normalized rank : Nat) (path : Bool) (h : raw = normalized) (nz : 0 < raw) :
+    (if path && !((raw == normalized) && decide (0 < raw)) then 0 else rank) = rank := by
+  simp [← h, nz]
 
 /-- A promoted candidate participates in exactly one ordinary tier and head pass. -/
 theorem promotedCandidateSchedule (rank : Nat) (h : rank < 4) (promote headHit : Bool) :

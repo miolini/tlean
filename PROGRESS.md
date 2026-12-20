@@ -1857,3 +1857,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 2ae1c73e6bdd8b2acaf75255b3f198cd161bb0e4bde2c15a7d48e50c1d449bcd passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including factorEquiv and rejection of noGroup. Working Main exited 1. Its diagnostic trace passed GamEModel and GGModel before failing at CentralExtAbelian.
 - Commit scope covers instance ordering, alias normalization, regression tests and proofs.
+
+## 2026-12-20 - Task 151 - Local group operations and scoped brackets
+- Resolve membership containers, choose omitted levels by parameter identity, order projections for local group carriers and restore instance list roots after scoped bracket application.
+- [PROVED: Lean 4] universeScanDecreases, universeDefaultDistinct, activeBracket, restoreScopedHead and revised visibleHeadRank. Audit passed for 315 Kernel, 628 Frontend, 318 Metatheory, 1005 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 dc1c50b6bdb147b1ea9b98201633a48abdb07d52b767efb68295fb9ff3feabf3 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including rangeMixed, oneEq, scopedBr, noGroupBr and noScope. With the existing working tree frontend changes, the unmodified Main.lean run passed StatementGroup.lean and rejected StatementField.lean. Main remains unverified.
+- Commit scope includes the parser lowering, supporting proofs, regressions and traceability.
