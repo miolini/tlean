@@ -409,3 +409,7 @@ A bare lemma may still quantify its operands. Restrict matching to equalities an
 ### Task 190. Prioritize natural scalar action projections
 
 Following the general scalar action search first exhausted the bound on additive groups. The early pass prioritizes the natural action projections while leaving the ordinary search available.
+
+### Task 191. Apply named arguments and specialize injectivity proofs
+
+An identifier after apply can supply a function argument or start the next tactic. Test the boundary and reject an application to the wrong operand.

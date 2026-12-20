@@ -168,6 +168,17 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem applyArgumentBoundary (nameArg tactic : Bool) (i : Nat) :
+    (nameArg && !tactic && decide (i < 32)) = true ↔
+      nameArg = true ∧ tactic = false ∧ i < 32 := by
+  simp [and_assoc]
+
+theorem applyInjectionEndpoints {α β : Type} (f : α → β)
+    (h : ∀ {a b}, f a = f b → a = b) (x y : α) (p : f x = f y) : x = y := h p
+
+theorem applyInjectionShape (rule x y : Expr) :
+    peelApp 2 (.app (.app rule x) y) = some rule := rfl
+
 theorem naturalActionPrepass (smul nsmul nat int param : Bool) :
     let natural := (smul && nat) || nsmul
     let early := int || natural

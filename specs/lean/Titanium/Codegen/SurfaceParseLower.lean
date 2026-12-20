@@ -14822,8 +14822,48 @@ def lowerSurfParseTactic : MLIRFunc :=
                                   [ .ifI64 (R "r5") (R "is_ap")
                                       [ .ifI64 (R "r_ap") (R "has_exp")
                                           [ .ops
-                                              [ .callI64 (R "kf") "tlean_surf_parse_atom" [R "st", R "c0", R "d1"]
-                                              , .callI64 (R "fty") "tlean_k_infer_type" [R "st", R "kf", R "f32"]
+                                              [ .callI64 (R "ruleHead") "tlean_surf_parse_atom" [R "st", R "c0", R "d1"] ]
+                                              , .whileStmts "applyArgs" [R "ruleHead", R "c0"]
+                                                  [R "term", R "nArgs"]
+                                                  [ .callI64 (R "nextTok") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                                                  , .callI64 (R "nextTac") "tlean_surf_is_tac_start" [R "st"]
+                                                  , .cmpi64 (R "nameArg") .eq (R "nextTok") (R "c1")
+                                                  , .cmpi64 (R "between") .eq (R "nextTac") (R "c0")
+                                                  , .cmpi64 (R "short") .ult (R "nArgs") (R "f32")
+                                                  , .andi1 (R "notTac") (R "nameArg") (R "between")
+                                                  , .andi1 (R "readArg") (R "short") (R "notTac") ]
+                                                  (R "readArg") [R "fn", R "prevCount"]
+                                                  [ .ops
+                                                      [ .callI64 (R "nextArg") "tlean_surf_parse_atom" [R "st", R "c0", R "d1"]
+                                                      , .callI64 (R "appliedRule") "tlean_k_alloc_e" [R "st", R "c3", R "fn", R "nextArg", R "c0"]
+                                                      , .addi64 (R "succCount") (R "prevCount") (R "c1") ] ]
+                                                  [R "appliedRule", R "succCount"]
+                                              , .ops
+                                                  ([ .callI64 (R "beforeApply") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
+                                                   , .callI64 (R "applyGoal") "tlean_surf_zonk" [R "st", R "exp", R "f128"]
+                                                   , .callI64 (R "applyContext") "tlean_surf_sync_ctx" [R "st"]
+                                                   , .callI64 (R "ruleType") "tlean_k_infer_type" [R "st", .proj "applyArgs" 0, R "f128"]
+                                                   , .callI64 (R "ruleCid") "tlean_k_app_head" [R "st", R "ruleType"]
+                                                   , .constI64 (R "eqKey") SCID_EQ
+                                                   , .constI64 (R "nameBound") S_SYM_CAP
+                                                   , .cmpi64 (R "knownRule") .ult (R "ruleCid") (R "nameBound")
+                                                   , .selectI64 (R "ruleIndex") (R "knownRule") (R "ruleCid") (R "c0")
+                                                   , .callI64 (R "expectedCid") "tlean_surf_app_head" [R "st", R "applyGoal", R "c3", R "eqKey"] ] ++
+                                                   stLoadSPArr (R "ruleHash") OFF_S_C_NAME_HASH (R "ruleIndex") 9210 ++
+                                                   [ .constI64 (R "injectiveKey") (surfHashBytes [70, 117, 110, 99, 116, 105, 111, 110, 46, 73, 110, 106, 101, 99, 116, 105, 118, 101])
+                                                   , .cmpi64 (R "isInjection") .eq (R "ruleHash") (R "injectiveKey")
+                                                   , .cmpi64 (R "targetEq") .ugt (R "expectedCid") (R "c0")
+                                                   , .andi1 (R "specializeInj") (R "isInjection") (R "targetEq") ])
+                                              , .ifI64 (R "kf") (R "specializeInj")
+                                                  [ .ops
+                                                      (stLoadSPArr (R "targetFn") OFF_E_A (R "applyGoal") 9220 ++
+                                                       stLoadSPArr (R "targetRight") OFF_E_B (R "applyGoal") 9230 ++
+                                                       stLoadSPArr (R "targetLeft") OFF_E_B (R "targetFn") 9240 ++
+                                                       [ .callI64 (R "atLeft") "tlean_k_alloc_e" [R "st", R "c3", .proj "applyArgs" 0, R "targetLeft", R "c0"]
+                                                       , .callI64 (R "atBoth") "tlean_k_alloc_e" [R "st", R "c3", R "atLeft", R "targetRight", R "c0"] ]) ]
+                                                  (R "atBoth") [] (.proj "applyArgs" 0)
+                                              , .ops
+                                                  [ .callI64 (R "fty") "tlean_k_infer_type" [R "st", R "kf", R "f128"]
                                               , .callI64 (R "deq_f") "tlean_k_is_def_eq" [R "st", R "fty", R "exp", R "f32"]
                                               , .cmpi64 (R "hit_f") .eq (R "deq_f") (R "c1")
                                               ]
