@@ -168,6 +168,25 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem localInstanceFieldReduction (env : Env) (ty value body : Expr) (fuel : Nat) :
+    whnf (fuel + 1) env (.letE ty value body) =
+      whnf fuel env (Expr.instantiate value 0 body) := by
+  rw [whnf]
+
+theorem homFieldHead (map src dst left right : Expr) :
+    peelApp 4 (.app (.app (.app (.app map src) dst) left) right) = some map := by
+  rfl
+
+theorem resolvedFieldGuard (prior resolved holes : Bool) :
+    (prior || !resolved || holes) = false ↔
+      prior = false ∧ resolved = true ∧ holes = false := by
+  cases prior <;> cases resolved <;> cases holes <;> decide
+
+theorem implicitFieldBoundary (atom sort ident colon : Bool) :
+    (atom && !(sort && ident && colon)) = true ↔
+      atom = true ∧ (sort = false ∨ ident = false ∨ colon = false) := by
+  cases atom <;> cases sort <;> cases ident <;> cases colon <;> decide
+
 theorem nestedOccurrenceGuards (name p i : Nat) (a b c : Expr) :
     occursConst name (.letE a b c) = (occursConst name a || occursConst name b || occursConst name c) ∧
     occursConst name (.lam a b) = (occursConst name a || occursConst name b) ∧

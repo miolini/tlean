@@ -377,3 +377,7 @@ A projection inserted under pending field binders must use their count as the re
 ### Task 182. Check nested constructor expressions and reject exhausted occurrence scans
 
 A depth cutoff cannot establish absence of a recursive occurrence. Fail on exhaustion and inspect lambda, let and projection children, including the projection type identifier.
+
+### Task 183. Resolve local instances in dependent additive map fields
+
+An implicit argument loop can consume the next field name after reaching a sort. Stop at the identifier and colon boundary. Resolve pending instances and reject remaining holes inside the current field context.
