@@ -171,3 +171,7 @@ Increasing recursive instance search depth from 8 to 10 caused the live complex 
 ## 2026-12-20 - Namespace lookup and arithmetic precedence
 
 Registering a declaration by its short name caused a local Id to collide with an imported Id. Gate 7b checks nested lookup, restoration after end, duplicate declarations and leakage into the root scope. Remainder shares a left-associative precedence level with multiplication and division. A negative grouping fixture catches changes to the parse tree.
+
+## 2026-12-20 - Certificate construction and the axiom audit
+
+The generated decision procedure must inspect the goal before unfolding Nat.Coprime to a gcd equality. It builds a proof using the imported lemmas and stops on equal non-unit arguments, zero without a unit argument, missing lemmas or exhausted fuel. Gate 7b rejects a non-coprime pair and a reversed successor inequality. String concatenation for temporary register names introduced a propext dependency. Numbered temporary registers pass the constructive axiom check.

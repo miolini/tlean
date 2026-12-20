@@ -1721,3 +1721,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR 7c7e12e63d526e7f08dcfa76e7b90ab140cdebff32ae0e87e321dbfa375b07a5 passed verification, lowering and native compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Both tools accepted the two new positive fixtures and rejected three negative fixtures. The working build accepted StatementGroup through Id. Main remains unverified.
 - Commit scope covers namespace and tuple elaboration, arithmetic precedence, bounds and regression tests. Earlier working-tree verification was stopped at StatementFL after 12 minutes. The isolated suite passed that case.
+
+## 2026-12-20 - Task 134 - Build coprimality and successor certificates
+- Added proof terms from Nat coprimality lemmas and Nat.succ_le_succ, monoid homomorphism arrows and a 229376-entry import table. Numbered temporary registers removed a propext dependency detected during development.
+- [PROVED: Lean 4] importTableCapacity, coprimeStepLeft, coprimeStepRight and successorBoundStep. Staged audit passed (315 Kernel, 628 Frontend, 285 Metatheory, 994 constructive Codegen, 77 boundary, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR ba4c7b4843183363fa134bc75966011cec90eba51381af991954a8d065e256fd passed verification, lowering and native compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. The new Mathlib probes are native acceptance and rejection tests. Official Lean with only ZMod.Basic and Tactic.NormNum left Odd goals open. The working TLean accepted the original StatementGroup prefix through resMap and rejected the prefix through GamE. Main remains unverified.
+- Commit scope covers surface decisions, import storage, monoid homomorphism notation, bounds and tests.

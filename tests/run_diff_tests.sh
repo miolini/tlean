@@ -901,6 +901,12 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
   RIEMANN_STD="$(lean +leanprover/lean4:v4.33.1 --print-libdir 2>/dev/null || lean --print-libdir)"
   RIEMANN_LP="data/riemann_proof/src:$(ls -d data/riemann_proof/.lake/packages/*/.lake/build/lib/lean | tr '\n' ':'):$RIEMANN_STD"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Data.ZMod.Basic\\ntheorem leftStep : Nat.Coprime 5 2 := by norm_num\\ntheorem rightStep : Nat.Coprime 2 3 := by norm_num\\ntheorem powerStep (n : ℕ) : Nat.Coprime 5 (2 ^ n) := Nat.Coprime.pow_right n (by norm_num)\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Data.ZMod.Basic\\ntheorem compositePair : Nat.Coprime 4 6 := by norm_num\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Init\\ntheorem liftBound {s m : ℕ} (h : s ≤ m) : s + 2 ≤ m + 2 := by omega\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Init\\ntheorem reversedBound {s m : ℕ} (h : s ≤ m) : m + 2 ≤ s + 2 := by omega\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Data.ZMod.Units\\ndef testHom (A B : Type) [Monoid A] [Monoid B] : Type := A →* B\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Data.ZMod.Units\\ndef missingMonoid (A B : Type) : Type := A →* B\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Logic.ExistsUnique\ndef singleNat : Prop := ∃! n : ℕ, n = 0\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 1 bash -c "printf 'import Mathlib.Logic.ExistsUnique\ndef badUnique : Prop := ∃! n : ℕ, n + 1\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Topology.Algebra.InfiniteSum.Defs\nimport Mathlib.Topology.Instances.Real.Lemmas\nnoncomputable def series (f : ℕ → ℝ) : ℝ := ∑\\x27 n, f n\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"

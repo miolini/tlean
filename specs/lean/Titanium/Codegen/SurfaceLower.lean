@@ -1290,12 +1290,12 @@ def OFF_S_INC_OFF : Nat := 77756000
 def OFF_S_INC_LEN : Nat := 77756040
 def OFF_S_INC_BUF : Nat := 77756100
 
-def S_IMP_CAP : Nat := 32768
-def S_IMP_HT_CAP : Nat := 65536
-def S_IMP_HT_MASK : Nat := 65535
+def S_IMP_CAP : Nat := 229376
+def S_IMP_HT_CAP : Nat := 524288
+def S_IMP_HT_MASK : Nat := S_IMP_HT_CAP - 1
 def OFF_S_IMP_HASH : Nat := 654000000
-def OFF_S_IMP_STATE : Nat := 654040000
-def OFF_S_IMP_HT : Nat := 654080000
+def OFF_S_IMP_STATE : Nat := OFF_S_IMP_HASH + S_IMP_CAP
+def OFF_S_IMP_HT : Nat := OFF_S_IMP_STATE + S_IMP_CAP
 
 private def kwCheckOp (hReg : Reg) (bs : List Nat) (kind : Nat) (inReg outReg : Reg) (tid : Nat) : List MLIROp :=
   [ .constI64 (Reg.tmp tid) (surfHashBytes bs)
@@ -2565,14 +2565,14 @@ def lowerSurfImpLookup : MLIRFunc :=
       [ .ops
           [ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
-          , .constI64 (R "c32768") S_IMP_HT_CAP
+          , .constI64 (R "probeCap") S_IMP_HT_CAP
           , .constI64 (R "mask") S_IMP_HT_MASK
           , .andi64 (R "slot0") (R "mh") (R "mask")
           ]
       , .whileI64 "il" [R "slot0", R "c0", R "c0"]
           [R "slot", R "ans", R "cnt"]
           [ .cmpi64 (R "ans0") .eq (R "ans") (R "c0")
-          , .cmpi64 (R "clt") .ult (R "cnt") (R "c32768")
+          , .cmpi64 (R "clt") .ult (R "cnt") (R "probeCap")
           , .andi1 (R "go") (R "ans0") (R "clt")
           ]
           (R "go")
@@ -2590,7 +2590,7 @@ def lowerSurfImpLookup : MLIRFunc :=
            , .selectI64 (R "nans") (R "hit") (R "est") (R "bans")
            , .addi64 (R "bs1") (R "bslot") (R "c1")
            , .andi64 (R "nslot") (R "bs1") (R "mask")
-           , .selectI64 (R "ncnt") (R "empty") (R "c32768") (R "bcnt")
+           , .selectI64 (R "ncnt") (R "empty") (R "probeCap") (R "bcnt")
            , .addi64 (R "ncnt1") (R "ncnt") (R "c1")
            ])
           [R "nslot", R "nans", R "ncnt1"]
@@ -2608,7 +2608,7 @@ def lowerSurfImpInsert : MLIRFunc :=
       [ .ops
           [ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
-          , .constI64 (R "c32768") S_IMP_HT_CAP
+          , .constI64 (R "probeCap") S_IMP_HT_CAP
           , .constI64 (R "mask") S_IMP_HT_MASK
           , .andi64 (R "slot0") (R "mh") (R "mask")
           , .addi64 (R "ent_v") (R "idx") (R "c1")
@@ -2616,7 +2616,7 @@ def lowerSurfImpInsert : MLIRFunc :=
       , .whileStmts "ii" [R "slot0", R "c0", R "c0"]
           [R "slot", R "done", R "cnt"]
           [ .cmpi64 (R "d0") .eq (R "done") (R "c0")
-          , .cmpi64 (R "clt") .ult (R "cnt") (R "c32768")
+          , .cmpi64 (R "clt") .ult (R "cnt") (R "probeCap")
           , .andi1 (R "go") (R "d0") (R "clt")
           ]
           (R "go")

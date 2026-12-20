@@ -618,6 +618,21 @@ theorem heap_inst_head_within_cap : OFF_S_INST_HEAD_FIRST + C_CAP <= K_HEAP_WORD
 /-- Per-class instance head array ends strictly before metavariable arrays. -/
 theorem heap_inst_head_before_mvar : OFF_S_INST_HEAD_FIRST + C_CAP <= OFF_S_MVAR_VAL := by decide
 
+/-- Each lifted inequality uses one successor on both sides. -/
+theorem successorBoundStep (a b : Nat) (h : a ≤ b) : a.succ ≤ b.succ :=
+  Nat.succ_le_succ h
+
+theorem importTableCapacity :
+    2 * S_IMP_CAP ≤ S_IMP_HT_CAP ∧ S_IMP_HT_CAP = 2 ^ 19 ∧
+    S_IMP_HT_MASK + 1 = S_IMP_HT_CAP := by decide
+
+/-- The two certificate steps preserve the gcd invariant of Nat.Coprime. -/
+theorem coprimeStepLeft (m n : Nat) (h : Nat.gcd m n = 1) :
+    Nat.gcd (m + n) n = 1 := (Nat.gcd_add_self_left n m).trans h
+
+theorem coprimeStepRight (m n : Nat) (h : Nat.gcd m n = 1) :
+    Nat.gcd m (n + m) = 1 := (Nat.gcd_add_self_right m n).trans h
+
 theorem namespaceFramesDisjoint : S_NS_BASE < OFF_S_NS ∧
     OFF_S_NS + S_NS_CAP ≤ OFF_S_NS_OPEN ∧ OFF_S_NS_OPEN + S_NS_CAP ≤ OFF_S_UNIV_HASH := by decide
 
