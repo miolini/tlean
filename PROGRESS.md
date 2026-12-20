@@ -2017,3 +2017,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 528300b5cb9385edf7e91044fa38cfd9d644666b9485b6f9f2fe7f4324d58fcc passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A separate diagnostic run on Main passed hPart and stopped in galE.
 - Commit scope covers algebra equivalences and predicate inference, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 171 - Infer carrier universes after preceding local arguments
+- Infer a leading hidden type level from a local argument whose domain refers to that type. Stop on compound arguments or exhausted binder information.
+- [PROVED: Lean 4] carrierPositionCounts, carrierPositionBound, leadingCarrierIndex. Audit passed for 367 Kernel, 628 Frontend, 430 Metatheory, 1032 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 54a2404d723cf7a4a7155320e94b836ee1541aee83cf99e41f85143bb6b61e89 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A reduced hPart call passed in the diagnostic build. Full Main verification remains pending.
+- Commit scope covers universe inference, metatheory, tests and traceability.

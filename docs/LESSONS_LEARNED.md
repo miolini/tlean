@@ -329,3 +329,7 @@ The first universe hint treated a local type as a value. This selected a level t
 ### Task 170. Preserve the scope of predicate metavariables
 
 When comparing two lambda bodies, solving a predicate from a partial application can capture the fresh binder. Recognize an unsolved predicate applied to the innermost variable after comparing domains. Unify the predicate against the full lambda at the outer depth with the usual assignment checks. Keep unequal source and target types in the algebra equivalence regression.
+
+### Task 171. Infer carrier universes after preceding local arguments
+
+An initial natural number argument gave the wrong universe for the field in a later parameter. Scan through instances without consuming tokens. Advance past a local value only when its token and scope are known. Match the domain by its de Bruijn index and bound the scan by the binder metadata width.

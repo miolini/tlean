@@ -97,6 +97,27 @@ theorem typeArgumentScope (idx locals : Nat) (valid : idx < locals) :
 theorem localArgumentOrder (early simple : Bool) :
     (early && !simple) = true ↔ early = true ∧ simple = false := by simp
 
+/-- Only explicit binders consume tokens in a prefix of local arguments. -/
+def carrierPosition (explicit : List Bool) (offset : Nat) : Nat :=
+  match explicit with
+  | [] => offset
+  | b :: bs => carrierPosition bs (if b then offset + 1 else offset)
+
+theorem carrierPositionCounts (bs : List Bool) (offset : Nat) :
+    carrierPosition bs offset = offset + (bs.filter id).length := by
+  induction bs generalizing offset with
+  | nil => rfl
+  | cons b bs ih =>
+    cases b <;> simp [carrierPosition, ih, Nat.add_assoc, Nat.add_comm 1]
+
+theorem carrierPositionBound (bs : List Bool) (limit : bs.length < 32) :
+    carrierPosition bs 0 < 32 := by
+  rw [carrierPositionCounts, Nat.zero_add]
+  exact Nat.lt_of_le_of_lt (List.length_filter_le _ _) limit
+
+theorem leadingCarrierIndex (n : Nat) :
+    Expr.lift n 0 (.bvar 0) = .bvar n := by simp [Expr.lift]
+
 theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
     Expr.instantiate arg depth (Expr.lift 1 depth e) = e := by
   induction e generalizing depth with

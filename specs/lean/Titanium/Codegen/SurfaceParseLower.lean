@@ -5678,6 +5678,61 @@ def lowerSurfAppliedLevel : MLIRFunc :=
       ]
   }
 
+/-- Locate the first explicit argument whose domain is the leading implicit
+    type parameter. Count only single local identifiers before that argument. -/
+def lowerSurfCarrierOffset : MLIRFunc :=
+  { name := "tlean_surf_carrier_offset"
+  , params := [(R "st", .ptr), (R "ty", .i64), (R "info", .i64), (R "count", .i64)]
+  , ops := [], retTy := .i64, retVal := .proj "walk" 3
+  , stmts :=
+      [ .ops
+          (stLoadSP (R "locals") S_NLOC 10 ++
+           [ .constI64 (R "zero") 0, .constI64 (R "one") 1, .constI64 (R "mask") 3
+           , .constI64 (R "pi") 5, .constI64 (R "limit") 32
+           , .andi64 (R "first") (R "info") (R "mask")
+           , .cmpi64 (R "hidden") .eq (R "first") (R "one")
+           , .cmpi64 (R "single") .eq (R "count") (R "one")
+           , .andi1 (R "canScan") (R "single") (R "hidden")
+           , .selectI64 (R "initial") (R "canScan") (R "ty") (R "zero") ])
+      , .whileI64 "walk" [R "initial", R "zero", R "zero", R "zero"]
+          [R "cur", R "pos", R "arg", R "answer"]
+          (stLoadSPArr (R "tag") OFF_E_TAG (R "cur") 20 ++
+           [ .cmpi64 (R "binder") .eq (R "tag") (R "pi")
+           , .cmpi64 (R "room") .ult (R "pos") (R "limit")
+           , .andi1 (R "go") (R "binder") (R "room") ])
+          (R "go") [R "term", R "idx", R "offset", R "prior"]
+          (stLoadSPArr (R "dom") OFF_E_A (R "term") 30 ++
+           stLoadSPArr (R "cod") OFF_E_B (R "term") 40 ++
+           stLoadSPArr (R "dt") OFF_E_TAG (R "dom") 50 ++
+           stLoadSPArr (R "da") OFF_E_A (R "dom") 60 ++
+           [ .addi64 (R "shift") (R "idx") (R "idx")
+           , .shrui64 (R "bits") (R "info") (R "shift")
+           , .andi64 (R "kind") (R "bits") (R "mask")
+           , .cmpi64 (R "explicit") .eq (R "kind") (R "zero")
+           , .cmpi64 (R "implicit") .ugt (R "kind") (R "zero")
+           , .cmpi64 (R "bvar") .eq (R "dt") (R "zero")
+           , .subi64 (R "distance") (R "idx") (R "one")
+           , .cmpi64 (R "same") .eq (R "da") (R "distance")
+           , .andi1 (R "ref") (R "bvar") (R "same")
+           , .andi1 (R "hit") (R "ref") (R "explicit")
+           , .callI64 (R "tok") "tlean_surf_peek_kind_at" [R "st", R "offset"]
+           , .callI64 (R "name") "tlean_surf_peek_val_at" [R "st", R "offset"]
+           , .callI64 (R "db") "tlean_surf_lookup_loc" [R "st", R "name"]
+           , .cmpi64 (R "known") .ult (R "db") (R "locals")
+           , .cmpi64 (R "ident") .eq (R "tok") (R "one")
+           , .andi1 (R "local") (R "known") (R "ident")
+           , .ori1 (R "step") (R "implicit") (R "local")
+           , .andi1 (R "found") (R "hit") (R "local")
+           , .selectI64 (R "value") (R "found") (R "offset") (R "prior")
+           , .selectI64 (R "next") (R "step") (R "cod") (R "zero")
+           , .selectI64 (R "rest") (R "hit") (R "zero") (R "next")
+           , .addi64 (R "succ") (R "idx") (R "one")
+           , .addi64 (R "inc") (R "offset") (R "one")
+           , .selectI64 (R "advance") (R "explicit") (R "inc") (R "offset") ])
+          [R "rest", R "succ", R "advance", R "value"]
+      ]
+  }
+
 /-- An unannotated universe used directly by a leading Sort binder defaults
     to Type. A different universe under a successor keeps its own default. -/
 def lowerSurfSortDefault : MLIRFunc :=
@@ -5757,7 +5812,9 @@ def lowerSurfSortDefault : MLIRFunc :=
            , .constI64 (R "braceToken") 32
            , .cmpi64 (R "brace") .eq (R "tok") (R "braceToken")
            , .addi64 (R "afterBrace") (R "offset") (R "one")
-           , .selectI64 (R "argPos") (R "brace") (R "afterBrace") (R "offset")
+           , .callI64 (R "later") "tlean_surf_carrier_offset" [R "st", R "decl", R "info", R "count"]
+           , .addi64 (R "position") (R "offset") (R "later")
+           , .selectI64 (R "argPos") (R "brace") (R "afterBrace") (R "position")
            , .callI64 (R "argKind") "tlean_surf_peek_kind_at" [R "st", R "argPos"]
            , .callI64 (R "argName") "tlean_surf_peek_val_at" [R "st", R "argPos"]
            , .callI64 (R "varIdx") "tlean_surf_lookup_loc" [R "st", R "argName"]
@@ -17138,6 +17195,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfParseIntegral
   , lowerSurfCollection
   , lowerSurfBracket
+  , lowerSurfCarrierOffset
   , lowerSurfSortDefault
   , lowerSurfAppliedLevel
   , lowerSurfAsSort
