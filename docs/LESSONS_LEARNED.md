@@ -167,3 +167,7 @@ The stream and import readers stopped at 65536 bytes and passed the prefix to th
 ## 2026-12-20 - Instance search and product notation
 
 Increasing recursive instance search depth from 8 to 10 caused the live complex Module example to fail. Keep the depth separate from the local projection limit and use the same constant for the save area bounds. Gate 7b checks Module synthesis. Parenthesized tuples share the expected-type constructor parser with angle brackets, but only products can use round delimiters. Negative fixtures check conjunctions, wrong arity and mixed delimiters.
+
+## 2026-12-20 - Namespace lookup and arithmetic precedence
+
+Registering a declaration by its short name caused a local Id to collide with an imported Id. Gate 7b checks nested lookup, restoration after end, duplicate declarations and leakage into the root scope. Remainder shares a left-associative precedence level with multiplication and division. A negative grouping fixture catches changes to the parse tree.

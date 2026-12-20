@@ -1713,3 +1713,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR d751be30c8acc1416e4a27f39f55c37630f8416952352abf38cfdeed0f94e269 passed verification, lowering and native compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged specs and tests passed make verify through Stage 3, including round tuple tests, binder tests and Module synthesis. The working build still rejects Main.lean. Import tracing reached ZsmulGeneratorEqZeroOfProjection.lean.
 - Commit scope covers surface elaboration, instance bounds, source diagnostics and regression tests.
+
+## 2026-12-20 - Task 133 - Scope declarations and parse Nat remainder
+- Qualified names within namespace and section frames, restored outer open scopes and propagated explicit tuple types to numeric components. Parse %, * and / at the same precedence.
+- [PROVED: Lean 4] namespaceFramesDisjoint and remainderPreludeSlot. Staged audit passed (315 Kernel, 628 Frontend, 281 Metatheory, 992 constructive Codegen, 77 boundary, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR 7c7e12e63d526e7f08dcfa76e7b90ab140cdebff32ae0e87e321dbfa375b07a5 passed verification, lowering and native compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Both tools accepted the two new positive fixtures and rejected three negative fixtures. The working build accepted StatementGroup through Id. Main remains unverified.
+- Commit scope covers namespace and tuple elaboration, arithmetic precedence, bounds and regression tests. Earlier working-tree verification was stopped at StatementFL after 12 minutes. The isolated suite passed that case.

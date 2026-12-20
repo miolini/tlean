@@ -618,6 +618,11 @@ theorem heap_inst_head_within_cap : OFF_S_INST_HEAD_FIRST + C_CAP <= K_HEAP_WORD
 /-- Per-class instance head array ends strictly before metavariable arrays. -/
 theorem heap_inst_head_before_mvar : OFF_S_INST_HEAD_FIRST + C_CAP <= OFF_S_MVAR_VAL := by decide
 
+theorem namespaceFramesDisjoint : S_NS_BASE < OFF_S_NS ∧
+    OFF_S_NS + S_NS_CAP ≤ OFF_S_NS_OPEN ∧ OFF_S_NS_OPEN + S_NS_CAP ≤ OFF_S_UNIV_HASH := by decide
+
+theorem remainderPreludeSlot : SCID_COE_COE < SCID_NAT_MOD ∧ SCID_NAT_MOD < 100 := by decide
+
 /-- Metavariable value, type, instance-flag, and save arrays are pairwise disjoint and fit in `K_HEAP_WORDS`. -/
 theorem heap_mvar_val_before_ty : OFF_S_MVAR_VAL + S_MVAR_CAP <= OFF_S_MVAR_TY := by decide
 theorem heap_mvar_ty_before_inst : OFF_S_MVAR_TY + S_MVAR_CAP <= OFF_S_MVAR_INST := by decide

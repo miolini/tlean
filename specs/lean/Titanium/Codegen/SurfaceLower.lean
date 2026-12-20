@@ -168,6 +168,7 @@ def SCID_LE_LE : Nat := 79
 def SCID_COE : Nat := 80
 def SCID_COE_MK : Nat := 81
 def SCID_COE_COE : Nat := 82
+def SCID_NAT_MOD : Nat := 83
 
 -- Helper to emit prelude symbol + constant registration ops
 private def regConstOps (cid : Nat) (defKind : Nat) (tyReg : Reg) (valReg : Reg)
@@ -391,6 +392,11 @@ def S_NOPEN : Nat := 77700032
 def S_OPEN_IN_ACTIVE : Nat := 77700033
 def S_OPEN_IN_SAVED : Nat := 77700034
 def S_OPEN_CAP : Nat := 64
+def S_NS_DEPTH : Nat := 77700036
+def S_NS_BASE : Nat := 77700037
+def S_NS_CAP : Nat := 256
+def OFF_S_NS : Nat := 77701000
+def OFF_S_NS_OPEN : Nat := OFF_S_NS + S_NS_CAP
 def OFF_S_OPEN_DOT_H : Nat := 77770900
 def OFF_S_MVAR_VAL : Nat := 663100000
 def OFF_S_MVAR_TY : Nat := 663140000
@@ -1047,6 +1053,7 @@ def lowerKInitPrelude : MLIRFunc :=
            regConstOps SCID_NAT_SUB 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4100 ++
            regConstOps SCID_NAT_MUL 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4200 ++
            regConstOps SCID_NAT_DIV 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4300 ++
+           regConstOps SCID_NAT_MOD 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 12300 ++
            regConstOps SCID_NAT_LT 1 (R "tyNN2P") (R "c0") (R "c0") 0 0 0 4400 ++
            regConstOps SCID_NAT_LE 1 (R "tyNN2P") (R "c0") (R "c0") 0 0 0 4500 ++
            regSymCall [78, 111, 116] SCID_NOT 0 4600 ++
@@ -1057,6 +1064,7 @@ def lowerKInitPrelude : MLIRFunc :=
            regSymCall [78, 97, 116, 46, 115, 117, 98] SCID_NAT_SUB 0 4650 ++
            regSymCall [78, 97, 116, 46, 109, 117, 108] SCID_NAT_MUL 0 4660 ++
            regSymCall [78, 97, 116, 46, 100, 105, 118] SCID_NAT_DIV 0 4670 ++
+           regSymCall [78, 97, 116, 46, 109, 111, 100] SCID_NAT_MOD 0 12400 ++
            regSymCall [78, 97, 116, 46, 108, 116] SCID_NAT_LT 0 4680 ++
            regSymCall [78, 97, 116, 46, 108, 101] SCID_NAT_LE 0 4690 ++
            regConstOps SCID_EQ_SYMM 1 (R "tyES") (R "c0") (R "up1") 1 0 0 4800 ++
@@ -2076,7 +2084,11 @@ def lowerSurfLex : MLIRFunc :=
                                                                   , .constI64 (R "splice") 95
                                                                   , .cmpi64 (R "isDollar") .eq (R "b") (R "dollar")
                                                                   , .selectI64 (R "tk1v") (R "isDollar") (R "splice") (R "tk1u")
-                                                                  , .selectI64 (R "tk2or1") (R "is_two") (R "tk2j") (R "tk1v")
+                                                                  , .constI64 (R "percent") 37
+                                                                  , .constI64 (R "modKind") 96
+                                                                  , .cmpi64 (R "isPercent") .eq (R "b") (R "percent")
+                                                                  , .selectI64 (R "tk1w") (R "isPercent") (R "modKind") (R "tk1v")
+                                                                  , .selectI64 (R "tk2or1") (R "is_two") (R "tk2j") (R "tk1w")
                                                                   , .selectI64 (R "tkf") (R "is_iff3") (R "c64") (R "tk2or1")
                                                                   , .addi64 (R "bp3_a") (R "bp") (R "c3")
                                                                   , .selectI64 (R "np2or1") (R "is_two") (R "bp2") (R "bp1")
@@ -2761,10 +2773,35 @@ def lowerSurfLookupSymOpen : MLIRFunc :=
            , .constI64 (R "c1") 1
            , .constI64 (R "c131") 131
            , .constI64 (R "nf") 9999999
-           , .callI64 (R "si0") "tlean_surf_lookup_sym" [R "st", R "h"]
-           , .cmpi64 (R "hit0") .ult (R "si0") (R "nf")
            ] ++
+           stLoadSurf (R "depth") S_NS_DEPTH 110 ++
+           stLoadSurf (R "base") S_NS_BASE 120 ++
            stLoadSurf (R "nop") S_NOPEN 10)
+      , .whileStmts "ns" [R "depth", R "nf"]
+          [R "level", R "result"]
+          [ .cmpi64 (R "more") .ugt (R "level") (R "base")
+          , .cmpi64 (R "missing") .eq (R "result") (R "nf")
+          , .andi1 (R "search") (R "more") (R "missing")
+          ]
+          (R "search")
+          [R "bl", R "br"]
+          [ .ops
+              ([ .subi64 (R "parent") (R "bl") (R "c1") ] ++
+               stLoadSArr (R "prefix") OFF_S_NS (R "parent") 130 ++
+               [ .cmpi64 (R "named") .ugt (R "prefix") (R "c0") ])
+          , .ifI64 (R "local") (R "named")
+              [ .ops
+                  [ .callI64 (R "qual") "tlean_surf_hash_join" [R "st", R "prefix", R "soff", R "slen"]
+                  , .callI64 (R "candidate") "tlean_surf_lookup_sym" [R "st", R "qual"]
+                  ]
+              ] (R "candidate") [] (R "nf")
+          ]
+          [R "parent", R "local"]
+      , .ops [ .cmpi64 (R "foundNS") .ult (.proj "ns" 1) (R "nf") ]
+      , .ifI64 (R "si0") (R "foundNS")
+          [] (.proj "ns" 1)
+          [ .ops [ .callI64 (R "global") "tlean_surf_lookup_sym" [R "st", R "h"] ] ] (R "global")
+      , .ops [ .cmpi64 (R "hit0") .ult (R "si0") (R "nf") ]
       , .ifI64 (R "res") (R "hit0")
           []
           (R "si0")
