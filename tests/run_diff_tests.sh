@@ -906,6 +906,11 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   if [ -f data/riemann_proof/src/Formalism/StatementOC.lean ]; then
     run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean data/riemann_proof/src/Formalism/StatementOC.lean >/dev/null"
   fi
+  for f in StatementU.lean ZetaNonvanishingGeneralWeights.lean ZetaNonvanishingChebyshevWeights.lean StatementFL.lean; do
+    if [ -f "data/riemann_proof/src/Formalism/$f" ]; then
+      run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean \"data/riemann_proof/src/Formalism/$f\" >/dev/null"
+    fi
+  done
   run_expect_rc 1 bash -c "printf 'import Mathlib.Data.Complex.Basic\n#check @NonExistentMathlibSymbolXYZ\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   if [ -d data/riemann_proof/src ]; then
     run_expect_rc 0 bash -c './build/tlean --audit-project data/riemann_proof/src | grep -q "\[tlean\] project audit: OK"'

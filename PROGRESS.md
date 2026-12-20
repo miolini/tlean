@@ -1665,3 +1665,19 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `9e028783a5c6416f35192223885d31e3811e390b27c5caba6033ac66a7555a57`).
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`), including unmodified `data/riemann_proof/src/Formalism/StatementOC.lean` (`rc=0`) and `tests/positive/untyped_exists_and_ascription.lean`.
 - **Commit scope**: `feat(codegen): unlock Formalism/StatementOC.lean via deep zonk, mvar guards, and expanded mvar cap`.
+
+## 2026-12-20 - Task 129: Unlock Formalism/StatementU, ZetaNonvanishingGeneralWeights, ZetaNonvanishingChebyshevWeights, and StatementFL
+- **Changes**:
+  - Added lexer tokens `88` (`∫`, UTF-8 `[226, 136, 171]`) and `89` (`..`, `[46, 46]`) in `lowerSurfLex` (`specs/lean/Titanium/Codegen/SurfaceLower.lean`), and extended `lowerSurfLookupScopedLam` for scoped `π` (`Real.pi`) and `volume` (`MeasureTheory.MeasureSpace.volume`).
+  - Added `CoeOut` coercion fallback in `lowerSurfTryNatCast` (`specs/lean/Titanium/Codegen/SurfaceParseLower.lean`) and wired `(e : T)` fallback in `lowerSurfParseAtom` to call `tlean_surf_try_nat_cast` (enabling `(j : ℕ)` for `j : Fin m`).
+  - Fixed `lowerSurfParseSum` De Bruijn pop order (popping loop var before resolving `s_e` `Fintype` instances and zonking `elem_ty`/`s_e`) and deferred `Fintype ?α` synthesis on `Finset.univ` (`only_ready = 1` / direct `@Finset.univ ?α ?inst` mvar construction).
+  - Added `lowerSurfParseIntegral` (`tlean_surf_parse_integral`) for interval (`∫ x in a..b, body`) and set (`∫ x in S, body`) integrals and dispatched `88` (`∫`) and `47` (`|e|` -> `abs`) in `lowerSurfParseAtom`.
+  - Generalized `r_ex` in `lowerSurfParseExpr` to multi-binder `∃` (`∃ x y : T, ...` and `∃ (m : ℕ) (xs ω : Fin m → ℝ), ...`) using disjoint `OFF_S_BIND_HASH[40..71]` slots and context-accurate `tlean_surf_pop_locs` / `tlean_surf_zonk_ctx` per binder.
+  - Added `Nat`-LHS / non-`Nat`-RHS reparsing in `lowerSurfParseAdd` (`+`, `-`, `*`, `/`) so expressions such as `1 - θ - ε` and `1 / π` reparse the LHS with the RHS type.
+  - Added standalone positive test `tests/positive/multi_exists_and_nat_reparse.lean` and Gate 7b checks for all 4 unmodified `Formalism/` files in `tests/run_diff_tests.sh`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `628` Frontend `0` axioms, `278` Metatheory, `980` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.8` passed all 9 specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` / `30017` d=`17`; `ParallelTypeChecker`: `33` / `74` d=`10`; `InductiveKernelSafety`: `60` / `131` d=`10`; `ExprArenaSafety`: `22522` / `41847` d=`10`; `ExportCheckerSafety`: `668` / `1834` d=`7`; `NativeKernelSafety`: `14580` / `59293` d=`15`; `SelfHostSafety`: `34` / `61` d=`12`; plus `OleanLoaderSafety` and `ElaboratorSafety`).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `e6eaff9e748c0cfa312bf25d11aca08b88729fbbab1cc56a29a775a74799744a`).
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`), including unmodified `Formalism/StatementU.lean`, `Formalism/ZetaNonvanishingGeneralWeights.lean`, `Formalism/ZetaNonvanishingChebyshevWeights.lean`, `Formalism/StatementFL.lean` (all `rc=0`), and `tests/positive/multi_exists_and_nat_reparse.lean`.
+- **Commit scope**: `feat(codegen): unlock StatementU, GeneralWeights, ChebyshevWeights, and StatementFL`.
