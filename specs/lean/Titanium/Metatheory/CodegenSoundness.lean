@@ -637,6 +637,25 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+theorem distinctResidues (x y m a b : Nat) (hx : x % m = a) (hy : y % m = b)
+    (hne : a ≠ b) : x ≠ y := by
+  intro h
+  exact hne (hx.symm.trans ((congrArg (fun n => n % m) h).trans hy))
+
+theorem distinctLiteralResidue (x m a y : Nat) (hx : x % m = a) (hy : y < m)
+    (hne : a ≠ y) : x ≠ y :=
+  distinctResidues x y m a y hx (Nat.mod_eq_of_lt hy) hne
+
+theorem residueStrip (x y : Nat) (hne : x ≠ y) : x.succ ≠ y.succ :=
+  fun e => hne (Nat.succ.inj e)
+
+theorem obtainConjunctionTail {p q r s t : Prop} (h : p ∧ q ∧ r ∧ s)
+    (body : p → q → r → s → t) : t :=
+  body h.1 h.2.1 h.2.2.1 h.2.2.2
+
+theorem obtainTailIndex (n i : Nat) (h : 0 < i) (hi : i ≤ n) : i - 1 < n := by
+  omega
+
 /-- Each projection replays all arguments before applying the structure value. -/
 theorem projectionReplayBound (arity cursor : Nat) (args : List Nat)
     (size : args.length = arity) (step : cursor < arity) :

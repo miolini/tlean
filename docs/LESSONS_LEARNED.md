@@ -269,3 +269,7 @@ Gal(L/K) expands to AlgEquiv K L L. The base universe can differ from the extens
 ## 2026-12-20 - Methods with a leading field argument
 
 The first explicit argument to IsPrimitiveRoot.autToPow is a field. The receiver follows several implicit arguments. Handle an unshadowed monomorphic type constant through the normal application routine with the receiver as the second explicit argument. Normalize the sort of an applied local type before taking its predecessor. A homomorphism can have different source and target universes. Check each projected structure spine and use the inferred intermediate type when selecting the next projection.
+
+## 2026-12-20 - Local references in nested tactic proofs
+
+A proof from refine can contain assigned metavariables that refer to the local context of obtain. Lifting the expression first leaves the indices in those assignments unchanged. Instantiate the assignments before lifting across the new let binder. Test the combined proof and check that a missing hypothesis, excess destructuring name or mismatched modulus still causes rejection.

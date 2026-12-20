@@ -1897,3 +1897,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 4b2e223e92dd87593a0b3989aa3267694006f986836ebb68236efca5f7514b33 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including sid, autoPow, applyHom and badHom. The diagnostic frontend accepted galMap, HypOdd and HypQD together, then rejected HypQD.toHypOdd. The Main.lean run before the map notation level change rejected StatementField.lean.
 - Commit scope covers application and method lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 156 - Nested conjunctions and distinct residues
+- Instantiate refine assignments before lifting across obtain binders. Replay a shared tactic after <;> and construct proofs of natural number disequality for distinct small remainders at the same modulus.
+- [PROVED: Lean 4] distinctResidues, distinctLiteralResidue, residueStrip, obtainConjunctionTail and obtainTailIndex. Audit passed for 315 Kernel, 628 Frontend, 342 Metatheory, 1012 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 535a74d7340e8e80991dd51a24b57843f80ad3439220febcbe966d2282b54150 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including splitFour, residues and four rejection tests. Diagnostic TLean with Mathlib accepted the field prefix through LayerExists and rejected LayerGalois. The working tree Main.lean run exited 1 at StatementField.lean.
+- Commit scope covers tactic lowering, supporting proofs, tests and traceability.
