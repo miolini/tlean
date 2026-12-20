@@ -2386,7 +2386,7 @@ def lowerSurfUnifyClassHead : MLIRFunc :=
   }
 
 /-- Bound recursive search independently of local projection traversal. -/
-def surfaceInstanceDepth : Nat := 10
+def surfaceInstanceDepth : Nat := 12
 /-- A candidate whose conclusion ends in its most recently bound parameter
     can match the goal's final argument without reducing that argument. -/
 def lowerSurfFinalParameter : MLIRFunc :=
@@ -2426,7 +2426,7 @@ def lowerSurfFinalParameter : MLIRFunc :=
   }
 
 /-- The regular search retains its original depth. Proof instances which
-    abstract their final argument can use the two extra subgoal frames. -/
+    abstract their final argument use ten frames, or twelve below depth two. -/
 def lowerSurfSynthInst : MLIRFunc :=
   { name := "tlean_surf_synth_inst"
   , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64)]
@@ -2452,7 +2452,10 @@ def lowerSurfSynthBounded : MLIRFunc :=
            , .constI64 (R "c3") 3
            , .constI64 (R "c5") 5
            , .constI64 (R "c8") 8
-           , .constI64 (R "extended") surfaceInstanceDepth
+           , .constI64 (R "maxFrames") surfaceInstanceDepth
+           , .constI64 (R "baseFrames") 10
+           , .cmpi64 (R "nestedGoal") .ugt (R "depth") (R "c2")
+           , .selectI64 (R "extended") (R "nestedGoal") (R "maxFrames") (R "baseFrames")
            , .constI64 (R "c16") 16
            , .constI64 (R "c64") 64
            , .constI64 (R "mv_cap_sv") S_MVAR_CAP
@@ -6805,7 +6808,8 @@ def lowerSurfParseApp : MLIRFunc :=
                                               , .ifI64 (R "iap_arg") (R "has_arg")
                                                   [ .ops
                                                       [ .cmpi64 (R "has_ex_ip") .ugt (R "exp") (R "c0")
-                                                      , .andi1 (R "chk_ep_ip") (R "ct_pi") (R "has_ex_ip")
+                                                      , .andi1 (R "positionalPi") (R "ct_pi") (R "insertImplicit")
+                                                      , .andi1 (R "chk_ep_ip") (R "positionalPi") (R "has_ex_ip")
                                                       , .constI64 (R "nf_ep") 9999999
                                                       , .selectI64 (R "adom_raw") (R "ct_pi") (R "ct_dom") (R "c0")
                                                       ]

@@ -603,7 +603,7 @@ theorem heap_imp_before_ol_memo :
     OFF_S_IMP_STATE + S_IMP_CAP <= OFF_S_IMP_HT ∧
     OFF_S_IMP_HT + S_IMP_HT_CAP <= OFF_S_OL_MEMO_K := by decide
 
-/-- Subgoal metavariable and type arrays are disjoint (`128` words). -/
+/-- Each of the twelve subgoal frames holds sixteen entries. -/
 theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + surfaceInstanceDepth * 16 <= OFF_S_SUBGOAL_TY := by decide
 
 theorem instanceSubgoalIndex (d i : Nat) (hd : d < surfaceInstanceDepth) (hi : i < 16) :
@@ -612,6 +612,14 @@ theorem instanceSubgoalIndex (d i : Nat) (hd : d < surfaceInstanceDepth) (hi : i
   unfold surfaceInstanceDepth at hd
   unfold OFF_S_SUBGOAL_MV OFF_S_SUBGOAL_TY OFF_S_OPEN_DOT_H
   omega
+
+/-- A nested proof candidate can use the remaining frames without shrinking its budget. -/
+theorem nestedInstanceBudget (d : Nat) (hd : d < surfaceInstanceDepth) :
+    let limit := if 2 < d then surfaceInstanceDepth else 10
+    d < limit ∧ limit ≤ surfaceInstanceDepth := by
+  unfold surfaceInstanceDepth at *
+  dsimp
+  split <;> omega
 
 /-- A named implicit requires an identifier and assignment after the opening parenthesis. -/
 theorem matchImportedBinder (binder name token sep : Nat) :

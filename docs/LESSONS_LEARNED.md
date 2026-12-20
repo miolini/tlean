@@ -191,3 +191,7 @@ Resolving IsMulCommutative for a product of unit groups fit within eight search 
 ## 2026-12-20 - Ascriptions and named arguments
 
 A leading minus needs the expected type before choosing a negation instance. For imported functions, discarding Pi binder names also made explicit assignments to implicit parameters impossible. Retain the binder hash as Pi metadata and match the entire assignment prefix before consuming tokens. Gate 7b checks an unknown name, an ill-typed argument and a signed Boolean.
+
+## 2026-12-20 - Quotient group powers
+
+A normality goal reached from integer powers starts three frames deeper than the same goal in Group synthesis. Allow twelve frames for nested proof candidates and retain eight at the root. The expected result of a named assignment can depend on the supplied argument. Postpone result matching until the assignment has been elaborated. Gate 7b covers IsCyclic, orderOf and a representative with the wrong type.

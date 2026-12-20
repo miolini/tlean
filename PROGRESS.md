@@ -1761,3 +1761,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR 8d6506c65ebbb6db02ced14e3417ddf803c105b176545e2693c68be9f8a2851c passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Gate 7b accepts signed ZMod and the named quotient, rejects signed Bool, unknown names and wrong argument types. The working build with pre-existing edits accepted the original StatementGroup prefix through UnitsTwoPow at line 40. Main exited 1 with StatementGroup first in the trace.
 - Commit scope covers import metadata, application parsing, ascriptions, tests, traceability and the matching lemma.
+
+## 2026-12-20 - Task 139 - Quotient powers and dependent named arguments
+- Extend nested proof candidates to twelve frames past depth two. Defer speculative result matching while consuming a named argument, since the result may depend on it.
+- [PROVED: Lean 4] nestedInstanceBudget and updated frame bounds. Audit passed (315 Kernel, 628 Frontend, 288 Metatheory, 997 constructive Codegen, 77 boundary, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR c54eb77a2e24a361742d80deb4d3e6b7b54434bdc42824b61d2b5b6a47f4ac59 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3, including quotient powers and invalid representative tests. The working build with pre-existing edits accepted the full Mathlib prefix through QuotCyclic (line 49). Main exited 1 with StatementGroup first in the trace.
+- Commit scope covers nested instance depth, dependent named arguments, tests and documentation.
