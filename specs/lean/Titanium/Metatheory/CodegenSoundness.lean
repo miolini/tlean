@@ -168,6 +168,32 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem nestedOccurrenceGuards (name p i : Nat) (a b c : Expr) :
+    occursConst name (.letE a b c) = (occursConst name a || occursConst name b || occursConst name c) ∧
+    occursConst name (.lam a b) = (occursConst name a || occursConst name b) ∧
+    occursConst name (.proj p i c) = (p == name || occursConst name c) := by
+  exact ⟨rfl, rfl, rfl⟩
+
+private def probeNestedOccurrence (tag a b c fuel : Int) : Int :=
+  let mem := [(Reg.named "__heap", [(OFF_E_TAG + 1, tag), (OFF_E_A + 1, a),
+    (OFF_E_B + 1, b), (OFF_E_C + 1, c), (OFF_E_TAG + 2, 2), (OFF_E_A + 2, 11),
+    (OFF_E_TAG + 3, 1)])]
+  let fn := lowerKernelHasNegOcc
+  (evalFuncStatefulMem 4 2 [(fn.name, fn)] fn [0, 11, 1, 1, fuel] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 5000000 in
+theorem generatedNestedOccurrenceGuards :
+    probeNestedOccurrence 6 3 3 3 2 = 0 ∧
+    probeNestedOccurrence 6 3 3 3 1 = 1 ∧
+    probeNestedOccurrence 6 2 3 3 2 = 1 ∧
+    probeNestedOccurrence 6 3 2 3 2 = 1 ∧
+    probeNestedOccurrence 6 3 3 2 2 = 1 ∧
+    probeNestedOccurrence 4 3 2 0 2 = 1 ∧
+    probeNestedOccurrence 9 11 0 3 2 = 1 ∧
+    probeNestedOccurrence 9 7 0 2 2 = 1 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- An earlier projection is built under all preceding field binders.
 Each remaining instantiation removes one binder below the receiver. -/
 theorem pendingFieldReceiver (s field i : Nat) (value : Expr) :

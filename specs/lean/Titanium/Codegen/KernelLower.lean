@@ -3591,8 +3591,29 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                           ]
                       ]
                       (R "rapp")
-                      []
-                      (R "c0")
+                      [ .ops
+                          (stLoadArr (R "body") OFF_E_C (R "e") 40 ++
+                           [ .constI64 (R "lambda") 4, .constI64 (R "letTag") 6
+                           , .constI64 (R "projTag") 9
+                           , .cmpi64 (R "lam") .eq (R "tg") (R "lambda")
+                           , .cmpi64 (R "letE") .eq (R "tg") (R "letTag")
+                           , .cmpi64 (R "proj") .eq (R "tg") (R "projTag")
+                           , .ori1 (R "binder") (R "lam") (R "letE")
+                           , .ori1 (R "third") (R "letE") (R "proj")
+                           , .andi1 (R "selfProj") (R "proj") (R "hit")
+                           , .selectI64 (R "badProj") (R "selfProj") (R "c1") (R "c0") ])
+                      , .ifI64 (R "nested") (R "binder")
+                          [ .ops
+                              [ .callI64 (R "left") "tlean_k_has_neg_occ" [R "st", R "indCid", R "a", R "c1", R "f1"]
+                              , .callI64 (R "right") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "c1", R "f1"]
+                              , .ori64 (R "pair") (R "left") (R "right") ] ]
+                          (R "pair") [] (R "badProj")
+                      , .ifI64 (R "extra") (R "third")
+                          [ .ops [ .callI64 (R "child") "tlean_k_has_neg_occ" [R "st", R "indCid", R "body", R "c1", R "f1"] ] ]
+                          (R "child") [] (R "c0")
+                      , .ops [ .ori64 (R "badNested") (R "nested") (R "extra") ]
+                      ]
+                      (R "badNested")
                   ]
                   (R "r_app")
               ]
@@ -3600,7 +3621,7 @@ def lowerKernelHasNegOcc : MLIRFunc :=
           ]
           (R "r_here")
           []
-          (R "c0")
+          (R "c1")
       ]
     retVal := R "res"
   }
@@ -3675,8 +3696,9 @@ def lowerKernelCheckInd : MLIRFunc :=
                ] ++
                stLoadArr (R "ccd") OFF_C_DEF (R "ccid") 170 ++
                [ .cmpi64 (R "ccd0") .eq (R "ccd") (R "c0")
-               , .callI64 (R "cty_s") "tlean_k_infer_type" [R "st", R "cty", R "f32"]
-               , .callI64 (R "neg") "tlean_k_has_neg_occ" [R "st", R "indCid", R "cty", R "c0", R "f32"]
+               , .constI64 (R "ctorFuel") 256
+               , .callI64 (R "cty_s") "tlean_k_infer_type" [R "st", R "cty", R "ctorFuel"]
+               , .callI64 (R "neg") "tlean_k_has_neg_occ" [R "st", R "indCid", R "cty", R "c0", R "ctorFuel"]
                , .cmpi64 (R "cty_ok") .ugt (R "cty_s") (R "c0")
                , .cmpi64 (R "neg0") .eq (R "neg") (R "c0")
                , .andi1 (R "ck1") (R "cc_lt") (R "cc_ne")
