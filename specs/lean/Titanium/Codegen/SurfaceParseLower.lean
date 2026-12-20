@@ -4412,6 +4412,86 @@ def lowerSurfParseAnonBody : MLIRFunc :=
       ]
   }
 
+/-- Project a fully applied AlgEquiv through its imported Equiv structure.
+    Keep all original class arguments. The application parser checks the Pi. -/
+def lowerSurfEquivFunction : MLIRFunc :=
+  { name := "tlean_surf_equiv_function"
+  , params := [(R "st", .ptr), (R "fn", .i64), (R "ty", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "z") 0, .constI64 (R "o") 1, .constI64 (R "two") 2
+          , .constI64 (R "app") 3, .constI64 (R "eight") 8
+          , .constI64 (R "absent") 9999999
+          , .constI64 (R "algH") (surfHashBytes [65,108,103,69,113,117,105,118])
+          , .constI64 (R "equivH") (surfHashBytes [65,108,103,69,113,117,105,118,46,116,111,69,113,117,105,118])
+          , .constI64 (R "funH") (surfHashBytes [69,113,117,105,118,46,116,111,70,117,110])
+          , .callI64 (R "alg") "tlean_surf_lookup_sym" [R "st", R "algH"]
+          , .callI64 (R "equiv") "tlean_surf_lookup_sym" [R "st", R "equivH"]
+          , .callI64 (R "fun") "tlean_surf_lookup_sym" [R "st", R "funH"] ]
+      , .whileI64 "spine" [R "ty", R "z"]
+          [R "cur", R "n"]
+          (stLoadSPArr (R "tag") OFF_E_TAG (R "cur") 10 ++
+           [ .cmpi64 (R "isApp") .eq (R "tag") (R "app")
+           , .cmpi64 (R "more") .ult (R "n") (R "eight")
+           , .andi1 (R "go") (R "isApp") (R "more") ])
+          (R "go") [R "node", R "pos"]
+          (stLoadSPArr (R "head") OFF_E_A (R "node") 20 ++
+           [ .addi64 (R "inc") (R "pos") (R "o") ])
+          [R "head", R "inc"]
+      , .ops
+          (stLoadSPArr (R "ht") OFF_E_TAG (.proj "spine" 0) 30 ++
+           stLoadSPArr (R "hc") OFF_E_A (.proj "spine" 0) 40 ++
+           stLoadSPArr (R "levels") OFF_E_B (.proj "spine" 0) 50 ++
+           [ .cmpi64 (R "complete") .eq (.proj "spine" 1) (R "eight")
+           , .cmpi64 (R "constant") .eq (R "ht") (R "two")
+           , .cmpi64 (R "a") .ult (R "alg") (R "absent")
+           , .cmpi64 (R "b") .ult (R "equiv") (R "absent")
+           , .cmpi64 (R "c") .ult (R "fun") (R "absent")
+           , .selectI64 (R "safe") (R "a") (R "alg") (R "z") ] ++
+           stLoadSPArr (R "algId") OFF_S_SYM_CID (R "safe") 60 ++
+           [ .cmpi64 (R "same") .eq (R "hc") (R "algId")
+           , .andi1 (R "matched") (R "same") (R "constant")
+           , .andi1 (R "shape") (R "complete") (R "matched")
+           , .andi1 (R "projs") (R "b") (R "c")
+           , .andi1 (R "known") (R "a") (R "projs")
+           , .andi1 (R "ok") (R "known") (R "shape") ])
+      , .ifI64 (R "result") (R "ok")
+          [ .ops
+              (stLoadSPArr (R "ec") OFF_S_SYM_CID (R "equiv") 70 ++
+               stLoadSPArr (R "fc") OFF_S_SYM_CID (R "fun") 80 ++
+               [ .callI64 (R "proj") "tlean_k_alloc_e" [R "st", R "two", R "ec", R "levels", R "z"] ])
+          , .whileI64 "args" [R "ty", R "eight", R "z"]
+              [R "t", R "i", R "p"] [ .cmpi64 (R "run") .ugt (R "i") (R "z") ]
+              (R "run") [R "nt", R "ni", R "np"]
+              (stLoadSPArr (R "pre") OFF_E_A (R "nt") 90 ++
+               stLoadSPArr (R "arg") OFF_E_B (R "nt") 100 ++
+               [ .callI64 (R "pool") "tlean_k_pool_cons" [R "st", R "arg", R "np"]
+               , .subi64 (R "dec") (R "ni") (R "o") ])
+              [R "pre", R "dec", R "pool"]
+          , .whileI64 "apply" [R "proj", R "z"]
+              [R "term", R "j"] [ .cmpi64 (R "again") .ult (R "j") (R "eight") ]
+              (R "again") [R "acc", R "ix"]
+              [ .callI64 (R "item") "tlean_k_pool_nth" [R "st", (.proj "args" 2), R "ix"]
+              , .callI64 (R "next") "tlean_k_alloc_e" [R "st", R "app", R "acc", R "item", R "z"]
+              , .addi64 (R "advance") (R "ix") (R "o") ]
+              [R "next", R "advance"]
+          , .ops
+              [ .callI64 (R "e") "tlean_k_alloc_e" [R "st", R "app", (.proj "apply" 0), R "fn", R "z"]
+              , .callI64 (R "dom") "tlean_k_pool_nth" [R "st", (.proj "args" 2), R "o"]
+              , .callI64 (R "cod") "tlean_k_pool_nth" [R "st", (.proj "args" 2), R "two"]
+              , .callI64 (R "du") "tlean_surf_sort_level" [R "st", R "dom"]
+              , .callI64 (R "cu") "tlean_surf_sort_level" [R "st", R "cod"]
+              , .callI64 (R "tail") "tlean_k_pool_cons" [R "st", R "cu", R "z"]
+              , .callI64 (R "us") "tlean_k_pool_cons" [R "st", R "du", R "tail"]
+              , .callI64 (R "f") "tlean_k_alloc_e" [R "st", R "two", R "fc", R "us", R "z"]
+              , .callI64 (R "fd") "tlean_k_alloc_e" [R "st", R "app", R "f", R "dom", R "z"]
+              , .callI64 (R "fdc") "tlean_k_alloc_e" [R "st", R "app", R "fd", R "cod", R "z"]
+              , .callI64 (R "out") "tlean_k_alloc_e" [R "st", R "app", R "fdc", R "e", R "z"] ] ]
+          (R "out") [] (R "z")
+      ]
+  }
+
 /-- `@tlean_surf_try_coe_fun(%st, %fn, %fn_ty) -> i64` (`0` if no `CoeFun` instance) -/
 def lowerSurfTryCoeFun : MLIRFunc :=
   { name := "tlean_surf_try_coe_fun"
@@ -4470,9 +4550,10 @@ def lowerSurfTryCoeFun : MLIRFunc :=
                   (stStoreSP S_ERR (R "sv_se") 50 ++
                    stStoreSP K_ERR (R "sv_ke") 55 ++
                    stStoreSP S_NMVAR (R "sv_mv") 60 ++
-                   bumpZonkGen 2000)
+                   bumpZonkGen 2000 ++
+                   [ .callI64 (R "asEquiv") "tlean_surf_equiv_function" [R "st", R "fn", R "fn_ty"] ])
               ]
-              (R "c0")
+              (R "asEquiv")
           ]
           (R "r_cf")
           []
@@ -4486,13 +4567,61 @@ def lowerSurfApplyImplicitConst : MLIRFunc :=
   , params := [(R "st", .ptr), (R "cid", .i64), (R "nu", .i64), (R "a1", .i64), (R "a2", .i64), (R "n_exp", .i64)]
   , retTy := .i64, retVal := R "term"
   , ops := [ .constI64 (R "zero") 0
-           , .callI64 (R "term") "tlean_surf_apply_at_level" [R "st", R "cid", R "nu", R "a1", R "a2", R "n_exp", R "zero"] ]
+           , .callI64 (R "term") "tlean_surf_apply_at_level" [R "st", R "cid", R "nu", R "a1", R "a2", R "n_exp", R "zero", R "zero"] ]
   }
 
-/-- Instantiate a constant with a common universe for all its parameters. -/
+/-- Parse Gal(L/K) as AlgEquiv K L L. Both carrier levels come from the
+    parsed types. The shared application routine checks the class arguments. -/
+def lowerSurfGalois : MLIRFunc :=
+  { name := "tlean_surf_galois"
+  , params := [(R "st", .ptr), (R "name", .i64), (R "depth", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "zero") 0, .constI64 (R "one") 1
+          , .constI64 (R "three") 3, .constI64 (R "absent") 9999999
+          , .constI64 (R "open") 30, .constI64 (R "close") 31, .constI64 (R "slash") 69
+          , .constI64 (R "gal") (surfHashBytes [71,97,108])
+          , .constI64 (R "equiv") (surfHashBytes [65,108,103,69,113,117,105,118])
+          , .callI64 (R "si") "tlean_surf_lookup_sym" [R "st", R "equiv"]
+          , .cmpi64 (R "found") .ult (R "si") (R "absent")
+          , .cmpi64 (R "syntax") .eq (R "name") (R "gal")
+          , .andi1 (R "valid") (R "found") (R "syntax") ]
+      , .ifI64 (R "result") (R "valid")
+          [ .ops
+              (stLoadSPArr (R "cid") OFF_S_SYM_CID (R "si") 10 ++
+               stLoadSPArr (R "nu") OFF_S_SYM_NUNIV (R "si") 20 ++
+               [ .callI64 (R "lp") "tlean_surf_expect" [R "st", R "open"]
+               , .callI64 (R "ext") "tlean_surf_parse_app" [R "st", R "zero", R "depth"]
+               , .callI64 (R "sep") "tlean_surf_expect" [R "st", R "slash"]
+               , .callI64 (R "base") "tlean_surf_parse_expr" [R "st", R "zero", R "depth"]
+               , .callI64 (R "rp") "tlean_surf_expect" [R "st", R "close"]
+               , .callI64 (R "su") "tlean_surf_sort_level" [R "st", R "base"]
+               , .callI64 (R "sv") "tlean_surf_sort_level" [R "st", R "ext"] ] ++
+               stLoadSPArr (R "ut") OFF_U_TAG (R "su") 30 ++
+               stLoadSPArr (R "vt") OFF_U_TAG (R "sv") 40 ++
+               stLoadSPArr (R "u") OFF_U_A (R "su") 50 ++
+               stLoadSPArr (R "v") OFF_U_A (R "sv") 60 ++
+               [ .cmpi64 (R "uok") .eq (R "ut") (R "one")
+               , .cmpi64 (R "vok") .eq (R "vt") (R "one")
+               , .cmpi64 (R "arity") .eq (R "nu") (R "three")
+               , .andi1 (R "levels") (R "uok") (R "vok")
+               , .andi1 (R "ready") (R "levels") (R "arity") ])
+          , .ifI64 (R "term") (R "ready")
+              [ .ops [ .callI64 (R "aut") "tlean_surf_apply_at_level"
+                         [R "st", R "cid", R "nu", R "base", R "ext", R "three", R "u", R "v"] ] ]
+              (R "aut")
+              [ .ops (stStoreSP S_ERR (R "one") 70) ] (R "zero") ]
+          (R "term")
+          [ .ops (stStoreSP S_ERR (R "one") 80) ] (R "zero")
+      ]
+  }
+
+/-- Instantiate the first universe separately. Gal repeats the extension type
+    for its second and third explicit arguments, with equal universe levels. -/
 def lowerSurfApplyAtLevel : MLIRFunc :=
   { name := "tlean_surf_apply_at_level"
-  , params := [(R "st", .ptr), (R "cid", .i64), (R "nu", .i64), (R "a1", .i64), (R "a2", .i64), (R "n_exp", .i64), (R "level", .i64)]
+  , params := [(R "st", .ptr), (R "cid", .i64), (R "nu", .i64), (R "a1", .i64), (R "a2", .i64), (R "n_exp", .i64), (R "firstLevel", .i64), (R "level", .i64)]
   , retTy := .i64
   , ops := []
   , retVal := R "res"
@@ -4518,7 +4647,9 @@ def lowerSurfApplyAtLevel : MLIRFunc :=
           (R "ugt")
           [R "bui", R "bup"]
           [ .subi64 (R "bui1") (R "bui") (R "c1")
-          , .callI64 (R "nup") "tlean_k_pool_cons" [R "st", R "level", R "bup"]
+          , .cmpi64 (R "isFirst") .eq (R "bui1") (R "c0")
+          , .selectI64 (R "atLevel") (R "isFirst") (R "firstLevel") (R "level")
+          , .callI64 (R "nup") "tlean_k_pool_cons" [R "st", R "atLevel", R "bup"]
           ]
           [R "bui1", R "nup"]
       , .ops
@@ -5130,7 +5261,7 @@ def lowerSurfCollection : MLIRFunc :=
                [ .cmpi64 (R "isSuccessor") .eq (R "est") (R "one")
                , .selectI64 (R "elementLevel") (R "isSuccessor") (R "esa") (R "zero")
                , .callI64 (R "term") "tlean_surf_apply_at_level"
-                   [R "st", R "cid", R "nu", R "elem", R "tail", R "arity", R "elementLevel"]
+                   [R "st", R "cid", R "nu", R "elem", R "tail", R "arity", R "elementLevel", R "elementLevel"]
                , .cmpi64 (R "hint") .ugt (R "exp") (R "zero") ])
           , .ifI64 (R "check") (R "hint")
               [ .ops
@@ -6381,8 +6512,8 @@ def lowerSurfParseAtom : MLIRFunc :=
                                                       , .ifI64 (R "r_dotf") (R "dot_ok")
                                                           []
                                                           (R "dot_e")
-                                                          [ .ops (stStoreSP S_ERR (R "c1") 120) ]
-                                                          (R "c0")
+                                                          [ .ops [ .callI64 (R "galTerm") "tlean_surf_galois" [R "st", R "v0", R "d1"] ] ]
+                                                          (R "galTerm")
                                                       ]
                                                       (R "r_dotf")
                                                   ]
@@ -15191,8 +15322,10 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfTupleTail
   , lowerSurfSingleBinder
   , lowerSurfTryCoeFun
+  , lowerSurfEquivFunction
   , lowerSurfApplyImplicitConst
   , lowerSurfApplyAtLevel
+  , lowerSurfGalois
   , lowerSurfParseFloor
   , lowerSurfParseSum
   , lowerSurfParseIntegral

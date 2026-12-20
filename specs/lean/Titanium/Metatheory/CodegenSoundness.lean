@@ -637,6 +637,26 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- The first parameter is the base and the next two are the extension. -/
+theorem galParameterOrder (base ext : Nat) :
+    [0, 1, 2].map (fun i : Nat => if i == 0 then base else ext) = [base, ext, ext] := by
+  simp
+
+/-- The reverse traversal and the subsequent replay preserve argument order. -/
+theorem equivalenceProjectionArgs (args : List Nat) :
+    args.reverse.reverse = args := List.reverse_reverse args
+
+/-- The projection walk consumes exactly one of the remaining argument slots. -/
+theorem projectionSpineStep (i : Nat) (h : i < 8) :
+    i + 1 ≤ 8 ∧ 8 - (i + 1) < 8 - i := by omega
+
+/-- Only a complete spine with a matching constant and both projections qualifies. -/
+theorem equivalenceProjectionGuard (length : Nat) (named matched first second : Bool) :
+    ((length == 8) && (matched && named) && (first && second)) = true →
+    length = 8 ∧ matched = true ∧ named = true ∧ first = true ∧ second = true := by
+  simp only [Bool.and_eq_true, beq_iff_eq]
+  exact fun ⟨⟨h, m, n⟩, f, s⟩ => ⟨h, m, n, f, s⟩
+
 /-- Scanning past an instance binder does not consume a source argument.
     The packed binder position increases even when the argument count stays fixed. -/
 theorem sortInstanceStep (pos left : Nat) (h : pos < 31) :

@@ -261,3 +261,7 @@ Lean 4.33.1 rejects `A = B` for `(A B : Type*)`. Allocating once for the syntact
 ## 2026-12-20 - Field instances and collections
 
 A reduced import can mask instance search exhaustion. Under full Mathlib, local powers need an early path from HPow through NPow to a monoid. The candidate order still requires recursive evidence. IntermediateField.adjoin has a Field argument between two universe-polymorphic carriers. Advance the binder position across this instance without consuming a source argument. For a local term with a bound variable type, use its original context slot to locate the carrier. The collection regression checks that mixed element types still fail.
+
+## 2026-12-20 - Applying algebra equivalences
+
+Gal(L/K) expands to AlgEquiv K L L. The base universe can differ from the extension universe. A failed CoeFun search on a fully applied AlgEquiv can use the imported projections to Equiv and then to a function. Check the head and all eight arguments, preserve their order, and let normal application and kernel checking reject an incompatible argument. Test missing algebra evidence and malformed notation separately.
