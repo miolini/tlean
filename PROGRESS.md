@@ -1609,3 +1609,15 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `137207a08aade17dec47d7e6c200f77e601d56e5f13023f36aa63db4ef23f04f`).
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Live Mathlib verification passed `F_IMP=0`, `NZ3_SYNTH=0` (`0.43s`), `NZ7_SYNTH=0` (`0.43s`), `FACT_PRIME_7=0` (`0.43s`), `BAD_PRIME_4=1` (`0.44s`), `Q3_VERBATIM=0` (`3.44s`), `Q7_VERBATIM=0` (`0.79s`), and **all 11/11 verbatim `Formalism/Statement.lean` declarations combined in one file** (`ALL_11_STATEMENT_VERBATIM=0` in `7.81s`). Next milestone: `data/riemann_proof/src/MainTheorems.lean` & `Main.lean`.
 - **Commit scope**: `feat(codegen): fix Nat.add whnf, unify LitNat with Nat.add/succ, and prove small Nat.Prime`.
+
+## 2026-12-20 - Task 125: Preserve Zonked Target Type (`tty_z`) in `lowerSurfTryNatCast` (`Statements.lean` & `Formalism/Statement.lean` Direct File Verification)
+
+- **What changed**:
+  - Updated `lowerSurfTryNatCast` (`specs/lean/Titanium/Codegen/SurfaceParseLower.lean`) to pass the zonked (non-WHNF-unfolded) target type `tty_z` rather than `whnf`-unfolded `tty` into `tlean_surf_sort_level`, `NatCast` goal synthesis, and `Nat.cast` application, while keeping `tty` for `Nat`/mvar head checks.
+  - Added direct Gate 7b verbatim file verification checks for `data/riemann_proof/src/Statements.lean` and `data/riemann_proof/src/Formalism/Statement.lean` under full `import Mathlib` in `tests/run_diff_tests.sh`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `628` Frontend `0` axioms, `276` Metatheory, `977` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.8` passed all 9 specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` / `30017` d=`17`; `ParallelTypeChecker`: `33` / `74` d=`10`; `InductiveKernelSafety`: `60` / `131` d=`10`; `ExprArenaSafety`: `22522` / `41847` d=`10`; `ExportCheckerSafety`: `668` / `1834` d=`7`; `NativeKernelSafety`: `14580` / `59293` d=`15`; `SelfHostSafety`: `34` / `61` d=`12`; plus `OleanLoaderSafety` and `ElaboratorSafety`).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `10c5615fd5b0f78a33a602dd4c55ca7e4c40211ad8be56472caeb0bc5ce2dd55`).
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`). Both unmodified files `data/riemann_proof/src/Statements.lean` (`33.79s`) and `data/riemann_proof/src/Formalism/Statement.lean` (`4.13s`) now pass `./build/tlean` directly under full `import Mathlib`. Next milestone: `data/riemann_proof/src/Supplements/Kernels/MainTheoremsAll.lean` and `Main.lean`.
+- **Commit scope**: `fix(codegen): preserve zonked target type in NatCast synthesis for ZMod N`.

@@ -935,21 +935,21 @@ def lowerSurfTryNatCast : MLIRFunc :=
                        stLoadSP (R "sv_mv") S_NMVAR 60 ++
                        stLoadSPArr (R "nc_cid") OFF_S_SYM_CID (R "nc_si") 65 ++
                        stLoadSPArr (R "ncf_cid") OFF_S_SYM_CID (R "ncf_si") 70 ++
-                       [ .callI64 (R "su") "tlean_surf_sort_level" [R "st", R "tty"] ] ++
+                       [ .callI64 (R "su") "tlean_surf_sort_level" [R "st", R "tty_z"] ] ++
                        stLoadSPArr (R "sut") OFF_U_TAG (R "su") 75 ++
                        stLoadSPArr (R "sua") OFF_U_A (R "su") 80 ++
                        [ .cmpi64 (R "su1") .eq (R "sut") (R "c1")
                        , .selectI64 (R "u") (R "su1") (R "sua") (R "c0")
                        , .callI64 (R "upool") "tlean_k_pool_cons" [R "st", R "u", R "c0"]
                        , .callI64 (R "nc_e") "tlean_k_alloc_e" [R "st", R "c2", R "nc_cid", R "upool", R "c0"]
-                       , .callI64 (R "goal") "tlean_k_alloc_e" [R "st", R "c3", R "nc_e", R "tty", R "c0"]
+                       , .callI64 (R "goal") "tlean_k_alloc_e" [R "st", R "c3", R "nc_e", R "tty_z", R "c0"]
                        , .callI64 (R "inst") "tlean_surf_synth_inst" [R "st", R "goal", R "c0"]
                        , .cmpi64 (R "i_ok") .ugt (R "inst") (R "c0")
                        ])
                   , .ifI64 (R "r_in") (R "i_ok")
                       [ .ops
                           [ .callI64 (R "ncf_e") "tlean_k_alloc_e" [R "st", R "c2", R "ncf_cid", R "upool", R "c0"]
-                          , .callI64 (R "a1") "tlean_k_alloc_e" [R "st", R "c3", R "ncf_e", R "tty", R "c0"]
+                          , .callI64 (R "a1") "tlean_k_alloc_e" [R "st", R "c3", R "ncf_e", R "tty_z", R "c0"]
                           , .callI64 (R "a2") "tlean_k_alloc_e" [R "st", R "c3", R "a1", R "inst", R "c0"]
                           , .callI64 (R "a3") "tlean_k_alloc_e" [R "st", R "c3", R "a2", R "e", R "c0"]
                           ]
