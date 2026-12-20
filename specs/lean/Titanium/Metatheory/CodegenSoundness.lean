@@ -32,6 +32,48 @@ theorem membershipHead (id : Nat) (u v : Level) (elem container inst set x : Exp
     peelApp 5 (.app (.app (.app (.app (.app (.const id [u, v]) elem) container) inst) set) x)
       = some (.const id [u, v]) := rfl
 
+/-- The subset step requires both the instantiated inclusion and a proof of its premise. -/
+theorem subsetStep {α : Type} (s t : α → Prop) (incl : ∀ ⦃x⦄, s x → t x)
+    (x : α) (hx : s x) : t x := @incl x hx
+
+def insertSearch {α : Type} (hit : α → Bool) : Nat → List α → Bool
+  | 0, _ => false
+  | _ + 1, [] => false
+  | fuel + 1, y :: ys => hit y || insertSearch hit fuel ys
+
+/-- A successful bounded search gives a proof using the matching head or a lifted tail. -/
+theorem insertSearchSound {α : Type} (x : α) (hit : α → Bool)
+    (sound : ∀ y, hit y = true → x = y) (fuel : Nat) (xs : List α)
+    (found : insertSearch hit fuel xs = true) : x ∈ xs := by
+  induction fuel generalizing xs with
+  | zero => simp [insertSearch] at found
+  | succ fuel ih =>
+    cases xs with
+    | nil => simp [insertSearch] at found
+    | cons y ys =>
+      rw [insertSearch, Bool.or_eq_true] at found
+      cases found with
+      | inl h => exact List.mem_cons.mpr (.inl (sound y h))
+      | inr h => exact List.mem_cons.mpr (.inr (ih ys h))
+
+theorem insertSearchFuel {α : Type} (x : α) (hit : α → Bool)
+    (hitSelf : hit x = true) (xs : List α) (fuel : Nat)
+    (bound : xs.length ≤ fuel) (member : x ∈ xs) : insertSearch hit fuel xs = true := by
+  induction xs generalizing fuel with
+  | nil => simp at member
+  | cons y ys ih =>
+    cases fuel with
+    | zero => simp at bound
+    | succ fuel =>
+      rw [insertSearch, Bool.or_eq_true]
+      cases List.mem_cons.mp member with
+      | inl h => exact .inl (h ▸ hitSelf)
+      | inr h => exact .inr (ih fuel (Nat.le_of_succ_le_succ bound) h)
+
+theorem subsetCarrier (le ty inst lhs rhs : Expr) :
+    peelApp 3 (.app (.app (.app (.app le ty) inst) lhs) rhs) = some (.app le ty) := rfl
+
+
 theorem membershipLevels (u v : Nat) :
     ((u + 1) - 1, (v + 1) - 1) = (u, v) := by simp
 

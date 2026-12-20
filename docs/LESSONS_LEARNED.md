@@ -317,3 +317,7 @@ Reducing both sides of an intermediate field inclusion exhausted the arena. A di
 ### Task 167. Compare resolved membership types before reducing containers
 
 A membership theorem ending in a placeholder exhausted the expression arena when the frontend replaced the pending binder with Prop and compared the resulting types. Check whether the expected application supplies the final bound argument. Retain the argument type check and final conversion. Comparing closed membership types in the kernel first also avoids eager frontend reduction of transparent field definitions. Test the same inclusion with an explicit unrelated element.
+
+### Task 168. Distinguish a subset proof from its membership premise
+
+Imported set inclusion can use LE.le on Set. Check the carrier and relation arity before inferring a generator set or inserting the implicit element. Build the membership derivation with the imported insertion and singleton rules. Check the resulting term against the goal. A test for an element absent from the pair prevents treating traversal of the set as a proof.
