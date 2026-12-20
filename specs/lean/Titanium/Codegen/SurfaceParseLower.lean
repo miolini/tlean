@@ -2588,11 +2588,11 @@ def lowerSurfSynthInst : MLIRFunc :=
            , .constI64 (R "unitOrder") 3
            , .constI64 (R "maxDepth") surfaceInstanceDepth
            , .cmpi64 (R "isLiteral") .eq (R "tag") (R "literal")
-           , .cmpi64 (R "isOne") .eq (R "num") (R "alternate")
+           , .cmpi64 (R "isIdentityNumeral") .ult (R "num") (R "mulPolicy")
            , .cmpi64 (R "isId") .eq (R "headId") (R "ofNat")
            , .cmpi64 (R "symbol") .eq (R "headTag") (R "mulPolicy")
            , .andi1 (R "classHit") (R "symbol") (R "isId")
-           , .andi1 (R "unitHit") (R "isLiteral") (R "isOne")
+           , .andi1 (R "unitHit") (R "isLiteral") (R "isIdentityNumeral")
            , .andi1 (R "identity") (R "classHit") (R "unitHit")
            , .constI64 (R "mulOneName") (surfHashBytes [77, 117, 108, 79, 110, 101])
            , .constI64 (R "monoidName") (surfHashBytes [77, 111, 110, 111, 105, 100])
@@ -2633,7 +2633,14 @@ def lowerSurfSynthInst : MLIRFunc :=
                  , .cmpi64 (R "rawBound") .ult (R "raw") (R "constCap")
                  , .selectI64 (R "headSlot") (R "rawBound") (R "raw") (R "normal") ] ++
                  stLoadSPArr (R "levelParams") OFF_C_UPARAMS (R "headSlot") 120 ++
-                 [ .cmpi64 (R "fixed") .eq (R "levelParams") (R "normal")
+                 stLoadSPArr (R "rawTypeKey") OFF_S_C_NAME_HASH (R "headSlot") 350 ++
+                 [ .constI64 (R "addTypeKey") (surfHashBytes [65, 100, 100, 105, 116, 105, 118, 101])
+                 , .cmpi64 (R "addType") .eq (R "rawTypeKey") (R "addTypeKey")
+                 , .cmpi64 (R "zeroValue") .eq (R "num") (R "normal")
+                 , .andi1 (R "zeroClass") (R "identity") (R "zeroValue")
+                 , .andi1 (R "zeroAlias") (R "zeroClass") (R "addType")
+                 , .cmpi64 (R "mono") .eq (R "levelParams") (R "normal")
+                 , .ori1 (R "fixed") (R "mono") (R "zeroAlias")
                  , .andi1 (R "structured") (R "pairOrQuot") (R "fixed")
                  , .selectI64 (R "eligible") (R "structured") (R "alternate") (R "normal")
                  , .selectI64 (R "changed") (R "direct") (R "normal") (R "eligible") ]) ]
@@ -3067,7 +3074,10 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    -- Local carriers have no rigid head. Try the standard group
                                    -- and unit projections before searching unrelated structures.
                                    , .constI64 (R "oneHash0") (surfHashBytes [79, 110, 101, 46, 116, 111, 79, 102, 78, 97, 116, 49])
-                                   , .cmpi64 (R "oneHit0") .eq (R "ihash") (R "oneHash0")
+                                   , .cmpi64 (R "oneValue") .eq (R "ihash") (R "oneHash0")
+                                   , .constI64 (R "zeroKey") (surfHashBytes [90, 101, 114, 111, 46, 116, 111, 79, 102, 78, 97, 116, 48])
+                                   , .cmpi64 (R "zeroHit") .eq (R "ihash") (R "zeroKey")
+                                   , .ori1 (R "oneHit0") (R "oneValue") (R "zeroHit")
                                    , .ori1 (R "localHits0") (R "parents3") (R "oneHit0")
                                    , .constI64 (R "oneHash1") (surfHashBytes [77, 117, 108, 79, 110, 101, 46, 116, 111, 79, 110, 101])
                                    , .cmpi64 (R "oneHit1") .eq (R "ihash") (R "oneHash1")
@@ -6397,8 +6407,28 @@ def lowerSurfParseAtom : MLIRFunc :=
                        , .constI64 (R "sc_nat") SCID_NAT
                        , .callI64 (R "expz_n") "tlean_surf_zonk" [R "st", R "exp", R "f32_n"]
                        , .callI64 (R "normalType") "tlean_k_whnf" [R "st", R "expz_n", R "f32_n"]
-                       , .cmpi64 (R "unitLiteral") .eq (R "v0") (R "c1")
-                       , .selectI64 (R "expw_n") (R "unitLiteral") (R "expz_n") (R "normalType")
+                       , .callI64 (R "literalHead") "tlean_k_app_head" [R "st", R "normalType"]
+                       , .constI64 (R "quotKey") SCID_QUOT
+                       , .cmpi64 (R "quotLiteral") .eq (R "literalHead") (R "quotKey")
+                       , .cmpi64 (R "litZero") .eq (R "v0") (R "c0")
+                       , .andi1 (R "zeroTransport") (R "quotLiteral") (R "litZero")
+                       , .selectI64 (R "litType") (R "zeroTransport") (R "expz_n") (R "c0") ] ++
+                       stLoadSPArr (R "litTag") OFF_E_TAG (R "litType") 9810 ++
+                       stLoadSPArr (R "litFn") OFF_E_A (R "litType") 9820 ++
+                       stLoadSPArr (R "litArg") OFF_E_B (R "litType") 9830 ++
+                       [ .cmpi64 (R "litApp") .eq (R "litTag") (R "c3_n")
+                       , .selectI64 (R "litFun") (R "litApp") (R "litFn") (R "c0") ] ++
+                       stLoadSPArr (R "funTag") OFF_E_TAG (R "litFun") 9840 ++
+                       stLoadSPArr (R "litBody") OFF_E_B (R "litFun") 9850 ++
+                       [ .constI64 (R "litLambda") 4
+                       , .cmpi64 (R "betaLiteral") .eq (R "funTag") (R "litLambda") ])
+                  , .ifI64 (R "litCarrier") (R "betaLiteral")
+                      [ .ops [ .callI64 (R "reducedCarrier") "tlean_k_e_inst" [R "st", R "litBody", R "litArg", R "c0", R "f32_n"] ] ]
+                      (R "reducedCarrier") [] (R "expz_n")
+                  , .ops
+                      ([ .cmpi64 (R "unitLiteral") .eq (R "v0") (R "c1")
+                       , .ori1 (R "preserveType") (R "zeroTransport") (R "unitLiteral")
+                       , .selectI64 (R "expw_n") (R "preserveType") (R "litCarrier") (R "normalType")
                        ] ++
                        stLoadSPArr (R "etg_n") OFF_E_TAG (R "normalType") 40 ++
                        stLoadSPArr (R "ea_n") OFF_E_A (R "normalType") 50 ++

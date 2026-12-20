@@ -385,3 +385,7 @@ An implicit argument loop can consume the next field name after reaching a sort.
 ### Task 184. Retain quotient carriers during natural power synthesis
 
 Reducing a quotient alias hides its power instances. Keep the zonked base for quotients and try the natural power projections early under the alias policy. Require the complete instance term.
+
+### Task 185. Resolve zero on additive quotient carriers
+
+A coerced map can return an application of a lambda. Reduce the application before searching for the zero instance so that the additive carrier remains visible. Check the resulting term and reject holes.

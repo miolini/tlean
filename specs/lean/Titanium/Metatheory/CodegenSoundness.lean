@@ -168,6 +168,20 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem zeroExpectedBeta (fuel : Nat) (env : Env) (ty body argument : Expr) :
+    whnf (fuel + 2) env (.app (.lam ty body) argument) =
+      whnf (fuel + 1) env (Expr.instantiate argument 0 body) := by
+  exact constructorFieldBeta env ty body argument fuel
+
+theorem aliasIdentityNumerals (n : Nat) :
+    n < 2 ↔ n = 0 ∨ n = 1 := by omega
+
+theorem transportedZeroOrder (fixed additive zero quotient : Bool) :
+    let eligible := quotient && (fixed || (additive && zero))
+    (eligible = true → fixed = false → additive = true ∧ zero = true) ∧
+    (quotient = false → eligible = false) := by
+  cases fixed <;> cases additive <;> cases zero <;> cases quotient <;> decide
+
 theorem unitsSuffixBytes (a b : Nat) :
     (a == 203 && b == 163) = true ↔ (a, b) = (203, 163) := by
   simp
