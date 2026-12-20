@@ -349,3 +349,7 @@ Repeated substitutions reconstructed identical immutable nodes. A table slot onl
 ### Task 175. Prioritize group projections and check quantified subtype arguments
 
 With number field imports, synthesizing a monoid on a quotient recursed through cyclicity to get commutativity. Rank the direct projections before that route. A Pow goal has two arguments. Read its class head from the inner application and require the integer exponent before selecting the specialized order. Candidate unification and instance checks remain mandatory.
+
+### Task 176. Resolve adjoined fields and bounded membership domains
+
+An intermediate field carries several instance arguments. Peeling one exposed a field instance as the domain. Bound the scan by fuel and require another application at every step. Keep the membership instance and kernel checks.

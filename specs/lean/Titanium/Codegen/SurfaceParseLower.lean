@@ -8042,7 +8042,12 @@ def lowerSurfParseAtom : MLIRFunc :=
                        stLoadSPArr (R "sourceU") OFF_U_A (R "sourceSort") 6440 ++
                        stLoadSPArr (R "sampleU") OFF_U_A (R "sampleSort") 6450 ++
                        [ .callI64 (R "opApp") "tlean_surf_apply_at_level" [R "st", R "opCid", R "opNu", R "operand", R "extra", R "nargs", R "sourceU", R "sampleU"] ])
-                  ] (R "opApp")
+                  , .ops (stLoadSPArr (R "postTag") OFF_E_TAG (R "exp") 8005 ++
+                      [ .cmpi64 (R "postSort") .eq (R "postTag") (R "c1")
+                      , .andi1 (R "sortAdjoin") (R "postSort") (R "isAd") ])
+                  , .ifI64 (R "postValue") (R "sortAdjoin")
+                      [ .ops [ .callI64 (R "adType") "tlean_surf_as_sort" [R "st", R "opApp"] ] ] (R "adType") [] (R "opApp")
+                  ] (R "postValue")
                   [ .ops (stStoreSP S_ERR (R "c1") 6420) ] (R "c0")
               ] [R "postTerm"]
           ]
@@ -9853,7 +9858,8 @@ def lowerSurfParseEq : MLIRFunc :=
                       [ .ops
                           (stLoadSPArr (R "mem_cid") OFF_S_SYM_CID (R "mem_si") 3600 ++
                            stLoadSPArr (R "mem_nu") OFF_S_SYM_NUNIV (R "mem_si") 3604 ++
-                           [ .callI64 (R "elemTyM") "tlean_surf_infer_m" [R "st", R "lhs", R "f32"]
+                           [ .callI64 (R "initialElem") "tlean_surf_infer_m" [R "st", R "lhs", R "f32"]
+                           , .callI64 (R "elemTyM") "tlean_surf_zonk" [R "st", R "initialElem", R "f32"]
                            , .callI64 (R "elemSort") "tlean_surf_sort_level" [R "st", R "elemTyM"]
                            , .callI64 (R "rty_m0") "tlean_surf_infer_m" [R "st", R "rhs_m", R "f32"]
                            , .callI64 (R "rty_mz") "tlean_surf_zonk" [R "st", R "rty_m0", R "f32"]
@@ -10468,16 +10474,26 @@ def lowerSurfParseExpr : MLIRFunc :=
                                                , .cmpi64 (R "mfa_pi") .eq (R "mfa_tg") (R "c5")
                                                ])
                                           , .ifI64 (R "el_ty_mfa") (R "mfa_ap")
-                                              [ .ops
-                                                  ([ .callI64 (R "lastTy") "tlean_surf_infer_m" [R "st", R "mfa_b", R "f32"]
+                                              [ .whileI64 "elementArg" [R "smfa_tyw", R "f32"]
+                                                  [R "node", R "fuel"]
+                                                  (stLoadSPArr (R "lastArg") OFF_E_B (R "node") 3800 ++
+                                                   stLoadSPArr (R "prior") OFF_E_A (R "node") 3804 ++
+                                                   stLoadSPArr (R "priorTag") OFF_E_TAG (R "prior") 3808 ++
+                                                   [ .callI64 (R "lastTy") "tlean_surf_infer_m" [R "st", R "lastArg", R "f32"]
                                                    , .callI64 (R "lastWh") "tlean_k_whnf" [R "st", R "lastTy", R "f32"] ] ++
-                                                   stLoadSPArr (R "lastTag") OFF_E_TAG (R "lastWh") 3800 ++
-                                                   stLoadSPArr (R "priorTag") OFF_E_TAG (R "mfa_a") 3804 ++
-                                                   stLoadSPArr (R "priorArg") OFF_E_B (R "mfa_a") 3808 ++
+                                                   stLoadSPArr (R "lastTag") OFF_E_TAG (R "lastWh") 3812 ++
                                                    [ .cmpi64 (R "instanceArg") .eq (R "lastTag") (R "c3_mfa")
                                                    , .cmpi64 (R "hasPrior") .eq (R "priorTag") (R "c3_mfa")
+                                                   , .cmpi64 (R "hasFuel") .ugt (R "fuel") (R "c0")
                                                    , .andi1 (R "skipLast") (R "instanceArg") (R "hasPrior")
-                                                   , .selectI64 (R "element") (R "skipLast") (R "priorArg") (R "mfa_b") ]) ]
+                                                   , .andi1 (R "continueSkip") (R "skipLast") (R "hasFuel") ])
+                                                  (R "continueSkip")
+                                                  [R "rest", R "left"]
+                                                  (stLoadSPArr (R "next") OFF_E_A (R "rest") 3816 ++
+                                                   [ .subi64 (R "remaining") (R "left") (R "c1") ])
+                                                  [R "next", R "remaining"]
+                                              , .ops (stLoadSPArr (R "element") OFF_E_B (.proj "elementArg" 0) 3820)
+                                              ]
                                               (R "element")
                                               [ .ifI64 (R "r_mfapi") (R "mfa_pi")
                                                   [] (R "mfa_a")

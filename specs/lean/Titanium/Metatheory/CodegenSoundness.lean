@@ -168,6 +168,31 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem adjoinAsSortSelection (adjoin expected : Bool) (term coercion : Expr)
+    (chosen : (if adjoin && expected then coercion else term) ≠ term) :
+    adjoin = true ∧ expected = true := by
+  cases adjoin <;> cases expected <;> simp_all
+
+theorem resolvedMembershipLift (state : Frontend.MVarState) (fuel shift : Nat)
+    (container result : Expr) (h : Frontend.zonkExpr fuel state container = result) :
+    Expr.lift shift 0 (Frontend.zonkExpr fuel state container) = Expr.lift shift 0 result := by
+  rw [h]
+
+/-- Peel only trailing application nodes selected by the argument scan. -/
+private def peelMembershipArgs : Nat → Expr → Expr
+  | n + 1, .app fn _ => peelMembershipArgs n fn
+  | _, term => term
+
+theorem membershipArgumentSpine (fn element : Expr) (instances : List Expr) :
+    peelMembershipArgs instances.length
+      (instances.reverse.foldl Expr.app (.app fn element)) = .app fn element := by
+  induction instances with
+  | nil => rfl
+  | cons arg rest ih =>
+    simp only [List.length_cons, List.reverse_cons, List.foldl_append, List.foldl_cons,
+      List.foldl_nil, peelMembershipArgs]
+    exact ih
+
 /-- A hit requires the complete expression payload, even on a slot collision. -/
 theorem rebuildSameNode (tag a b c oldTag oldA oldB oldC : Nat)
     (hit : ((tag == oldTag) && (a == oldA) && (b == oldB) && (c == oldC)) = true) :
