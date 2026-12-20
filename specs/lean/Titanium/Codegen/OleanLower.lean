@@ -767,7 +767,10 @@ def lowerOleanDecodeExpr : MLIRFunc :=
                                       , .callI64 (R "ety") "tlean_olean_decode_expr" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "f1", R "d1"]
                                       , .callI64 (R "ebd") "tlean_olean_decode_expr" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "f2", R "d1"]
                                       , .selectI64 (R "btg") (R "t6") (R "c4") (R "c5")
-                                      , .callI64 (R "e_bd") "tlean_k_alloc_e" [R "st", R "btg", R "ety", R "ebd", R "c0"]
+                                      , .callI64 (R "bn_raw") "tlean_olean_u64" [R "buf", R "f0_o"]
+                                      , .callI64 (R "bn_hash") "tlean_olean_hash_name" [R "buf", R "base", R "hdr_sz", R "flen", R "bn_raw", R "c0"]
+                                      , .selectI64 (R "pi_name") (R "t7") (R "bn_hash") (R "c0")
+                                      , .callI64 (R "e_bd") "tlean_k_alloc_e" [R "st", R "btg", R "ety", R "ebd", R "pi_name"]
                                       ]
                                   ]
                                   (R "e_bd")

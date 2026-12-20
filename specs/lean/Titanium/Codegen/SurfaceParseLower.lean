@@ -5327,10 +5327,13 @@ def lowerSurfParseAtom : MLIRFunc :=
                                           , .cmpi64 (R "sawComma") .eq (.proj "lps" 3) (R "c1")
                                           , .andi1 (R "tupleLike") (R "tupleStart") (R "sawComma")
                                           , .andi1 (R "closedType") (R "ld0_p") (R "has_in_co")
-                                          , .andi1 (R "typedTuple") (R "tupleLike") (R "closedType")
+                                          , .constI64 (R "negTok") 67
+                                          , .cmpi64 (R "signedTerm") .eq (R "ka_lp") (R "negTok")
+                                          , .ori1 (R "needsHint") (R "tupleLike") (R "signedTerm")
+                                          , .andi1 (R "typedTerm") (R "needsHint") (R "closedType")
                                           ]
-                                      -- Elaborate the annotation before overloaded tuple components.
-                                      , .ifI64 (R "ein_exp") (R "typedTuple")
+                                      -- Elaborate the annotation before a tuple or a leading minus.
+                                      , .ifI64 (R "ein_exp") (R "typedTerm")
                                           [ .ops
                                               ([ .addi64 (R "annStart") (R "lp_pos") (.proj "lps" 2) ] ++
                                                stStoreSP S_POS (R "annStart") 4200 ++
@@ -6756,8 +6759,31 @@ def lowerSurfParseApp : MLIRFunc :=
                                                stLoadSPArr (R "ct_cod") OFF_E_B (R "ctw") 1320 ++
                                                [ .cmpi64 (R "ct_pi0") .eq (R "ct_tg") (R "c5")
                                                , .andi1 (R "ct_pi") (R "has_ty") (R "ct_pi0")
-                                               , .andi1 (R "do_mv") (R "is_im") (R "ct_pi")
+                                               , .andi1 (R "implicitPi") (R "is_im") (R "ct_pi")
+                                               , .constI64 (R "lpNamed") 30
+                                               , .constI64 (R "rpNamed") 31
+                                               , .constI64 (R "assignNamed") 38
+                                               , .callI64 (R "nextNamed") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                                               , .cmpi64 (R "parenNamed") .eq (R "nextNamed") (R "lpNamed")
+                                               , .andi1 (R "maybeNamed") (R "implicitPi") (R "parenNamed")
                                                ])
+                                          , .ifI64 (R "namedArg") (R "maybeNamed")
+                                              [ .ops
+                                                  (stLoadSPArr (R "binderName") OFF_E_C (R "ctw") 1325 ++
+                                                   [ .callI64 (R "argName") "tlean_surf_peek_val_at" [R "st", R "c1"]
+                                                   , .callI64 (R "argKind") "tlean_surf_peek_kind_at" [R "st", R "c1"]
+                                                   , .callI64 (R "argSep") "tlean_surf_peek_kind_at" [R "st", R "c2"]
+                                                   , .cmpi64 (R "idNamed") .eq (R "argKind") (R "c1")
+                                                   , .cmpi64 (R "sepNamed") .eq (R "argSep") (R "assignNamed")
+                                                   , .cmpi64 (R "sameNamed") .eq (R "argName") (R "binderName")
+                                                   , .cmpi64 (R "hasName") .ugt (R "binderName") (R "c0")
+                                                   , .andi1 (R "matchesNamed") (R "sameNamed") (R "hasName")
+                                                   , .andi1 (R "syntaxNamed") (R "idNamed") (R "sepNamed")
+                                                   , .andi1 (R "acceptNamed") (R "matchesNamed") (R "syntaxNamed")
+                                                   , .selectI64 (R "isNamed") (R "acceptNamed") (R "c1") (R "c0") ]) ]
+                                              (R "isNamed") [] (R "c0")
+                                          , .ops [ .cmpi64 (R "insertImplicit") .eq (R "namedArg") (R "c0")
+                                                 , .andi1 (R "do_mv") (R "implicitPi") (R "insertImplicit") ]
                                           , .ifI64 (R "iap_step") (R "do_mv")
                                               [ .ops
                                                   ([ .selectI64 (R "iflg") (R "bi2") (R "c1") (R "c0")
@@ -6826,9 +6852,16 @@ def lowerSurfParseApp : MLIRFunc :=
                                                           (R "ct_dom_z") [] (R "adom_fb")
                                                       ]
                                                       (R "r_ep_ip") [] (R "adom_fb")
-                                                  , .ops
-                                                      [ .callI64 (R "barg_i") "tlean_surf_parse_atom" [R "st", R "adom_z", R "d1"]
-                                                      ]
+                                                  , .ifI64 (R "barg_i") (R "insertImplicit")
+                                                      [ .ops [ .callI64 (R "posArg") "tlean_surf_parse_atom" [R "st", R "adom_z", R "d1"] ] ]
+                                                      (R "posArg")
+                                                      [ .ops
+                                                          [ .callI64 (R "expectLP") "tlean_surf_expect" [R "st", R "lpNamed"]
+                                                          , .callI64 (R "expectId") "tlean_surf_expect" [R "st", R "c1"]
+                                                          , .callI64 (R "expectSep") "tlean_surf_expect" [R "st", R "assignNamed"]
+                                                          , .callI64 (R "namedValue") "tlean_surf_parse_expr" [R "st", R "adom_z", R "d1"]
+                                                          , .callI64 (R "expectRP") "tlean_surf_expect" [R "st", R "rpNamed"] ] ]
+                                                      (R "namedValue")
                                                   , .ifI64 (R "barg_fin_i") (R "ct_pi")
                                                       [ .ops
                                                           [ .callI64 (R "bty_i") "tlean_surf_infer_m" [R "st", R "barg_i", R "f32"]

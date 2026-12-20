@@ -613,6 +613,12 @@ theorem instanceSubgoalIndex (d i : Nat) (hd : d < surfaceInstanceDepth) (hi : i
   unfold OFF_S_SUBGOAL_MV OFF_S_SUBGOAL_TY OFF_S_OPEN_DOT_H
   omega
 
+/-- A named implicit requires an identifier and assignment after the opening parenthesis. -/
+theorem matchImportedBinder (binder name token sep : Nat) :
+    ((binder == name && decide (0 < binder)) && (token == 1 && sep == 38)) = true ↔
+      binder = name ∧ 0 < binder ∧ token = 1 ∧ sep = 38 := by
+  simp [and_assoc]
+
 /-- Pass zero is optional. Each ordinary priority tier still gets both head passes. -/
 theorem ordinaryInstanceSchedule (tier bit : Nat) (ht : tier < 4) (hb : bit < 2) :
     let pass := 1 + 2 * tier + bit

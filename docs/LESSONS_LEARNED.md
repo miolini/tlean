@@ -187,3 +187,7 @@ An explicit Units.instCommGroupUnits term elaborated, but synthesis failed on th
 ## 2026-12-20 - Normality synthesis
 
 Resolving IsMulCommutative for a product of unit groups fit within eight search levels. Resolving it as a subgoal of subgroup normality exhausted that budget. Try candidates that bind the final argument for multi-argument proof classes before reducing a concrete subgroup. These candidates receive up to ten frames and still pass the normal unifier and kernel. Both subgoal arrays reserve sixteen entries per frame. Gate 7b rejects the quotient map of an arbitrary subgroup without a normality proof.
+
+## 2026-12-20 - Ascriptions and named arguments
+
+A leading minus needs the expected type before choosing a negation instance. For imported functions, discarding Pi binder names also made explicit assignments to implicit parameters impossible. Retain the binder hash as Pi metadata and match the entire assignment prefix before consuming tokens. Gate 7b checks an unknown name, an ill-typed argument and a signed Boolean.
