@@ -31,7 +31,7 @@ def K_NO_TY_CACHE : Nat := 20
 def K_SU_GEN : Nat := 21
 def K_ZONK_GEN : Nat := 22
 
-def U_CAP : Nat := 16777216
+def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
 def OFF_U_A : Nat := OFF_U_TAG + U_CAP
 def OFF_U_B : Nat := OFF_U_A + U_CAP

@@ -877,12 +877,20 @@ def lowerSurfSyncCtx : MLIRFunc :=
 def lowerSurfBinderType : MLIRFunc :=
   { name := "tlean_surf_binder_type"
   , params := [(R "st", .ptr), (R "noHint", .i64), (R "depth", .i64)]
+  , retTy := .i64, retVal := R "result"
+  , ops := [ .callI64 (R "term") "tlean_surf_parse_expr" [R "st", R "noHint", R "depth"]
+           , .callI64 (R "result") "tlean_surf_carrier" [R "st", R "term"] ]
+  }
+
+/-- Elaborate an applied term used as a type by checking for a carrier coercion. -/
+def lowerSurfCarrier : MLIRFunc :=
+  { name := "tlean_surf_carrier"
+  , params := [(R "st", .ptr), (R "term", .i64)]
   , retTy := .i64, ops := [], retVal := R "result"
   , stmts :=
       [ .ops
           ([ .constI64 (R "zero") 0, .constI64 (R "one") 1
            , .constI64 (R "app") 3, .constI64 (R "fuel") 32
-           , .callI64 (R "term") "tlean_surf_parse_expr" [R "st", R "noHint", R "depth"]
            , .constI64 (R "readyMode") 2
            , .callI64 (R "ready") "tlean_surf_resolve_insts_from" [R "st", R "zero", R "readyMode"]
            , .callI64 (R "ty") "tlean_surf_infer_m" [R "st", R "term", R "fuel"]
@@ -7296,8 +7304,17 @@ def lowerSurfParseApp : MLIRFunc :=
                                               , .cmpi64 (R "ubad_ex") .eq (R "uok_ex") (R "c0")
                                               ]
                                           , .ifI64 (R "r_ub_ex") (R "ubad_ex")
-                                              [ .ops (stStoreSP S_ERR (R "c1") 268) ]
-                                              (.proj "iap" 1) [] (.proj "iap" 1)
+                                          [ .ops
+                                              [ .callI64 (R "readyEx") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
+                                              , .callI64 (R "castEx") "tlean_surf_try_nat_cast" [R "st", (.proj "iap" 1), R "exp"]
+                                              , .callI64 (R "castType") "tlean_surf_infer_m" [R "st", R "castEx", R "f32"]
+                                              , .callI64 (R "matchEx") "tlean_surf_unify" [R "st", R "castType", R "exp", R "f32"]
+                                              , .cmpi64 (R "fitsEx") .eq (R "matchEx") (R "c1") ]
+                                          , .ifI64 (R "checkedEx") (R "fitsEx")
+                                              [] (R "castEx")
+                                              [ .ops (stStoreSP S_ERR (R "c1") 268) ] (R "c0")
+                                          ]
+                                          (R "checkedEx") [] (.proj "iap" 1)
                                           ]
                                           (R "r_ub_ex")
                                           []
@@ -8992,9 +9009,15 @@ def lowerSurfParseExpr : MLIRFunc :=
                             , .ifI64 (R "homResult") (R "homKnown")
                                 [ .ops
                                     (stLoadSPArr (R "homCid") OFF_S_SYM_CID (R "homIndex") 2700 ++
-                                     stLoadSPArr (R "homNu") OFF_S_SYM_NUNIV (R "homIndex") 2710 ++
-                                     [ .callI64 (R "homType") "tlean_surf_apply_implicit_const"
-                                         [R "st", R "homCid", R "homNu", R "lhs", R "codomain", R "c2"] ])
+                                     stLoadSPArr (R "homNu") OFF_S_SYM_NUNIV (R "homIndex") 2710)
+                                , .ifI64 (R "source") (R "equiv")
+                                    [ .ops [ .callI64 (R "sourceTy") "tlean_surf_carrier" [R "st", R "lhs"] ] ]
+                                    (R "sourceTy") [] (R "lhs")
+                                , .ifI64 (R "target") (R "equiv")
+                                    [ .ops [ .callI64 (R "targetTy") "tlean_surf_carrier" [R "st", R "codomain"] ] ]
+                                    (R "targetTy") [] (R "codomain")
+                                , .ops [ .callI64 (R "homType") "tlean_surf_apply_implicit_const"
+                                         [R "st", R "homCid", R "homNu", R "source", R "target", R "c2"] ]
                                 ] (R "homType")
                                 [ .ops (stStoreSP S_ERR (R "c1") 2720) ] (R "c0")
                             ] (R "homResult")
@@ -14724,6 +14747,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfSyncCtx
   , lowerSurfTryNatCast
   , lowerSurfBinderType
+  , lowerSurfCarrier
   , lowerSurfTryProofIrrel
   , lowerSurfUnifyNatLit
   , lowerSurfUnifyCtx

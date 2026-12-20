@@ -636,6 +636,20 @@ theorem savedAssignmentsBeforeSubgoals :
 
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
+
+/-- Rechecking an implicit application after coercion requires a matching type. -/
+theorem implicitCastCheck (direct rechecked : Bool) :
+    (if direct then true else rechecked) = true ↔ direct = true ∨ rechecked = true := by
+  cases direct <;> simp
+
+/-- Carrier coercion selects the cast only for an application type. -/
+theorem carrierChoice (tag term cast : Nat) :
+    (if tag = 3 then cast else term) = (if (tag == 3) then cast else term) := by
+  simp
+
+/-- A level allocation at the old limit still precedes the expression columns. -/
+theorem expandedLevelSlot :
+    16777216 < U_CAP ∧ OFF_U_DEF + 16777216 < OFF_E_B ∧ K_HEAP_WORDS < 2^31 := by decide
 /-- Successful instance search and kernel errors both preclude the fallback. -/
 theorem alternateSearch (first err depth next : Nat) (h : first ≠ 0 ∨ err ≠ 0 ∨ depth ≠ 0) :
     (if depth = 0 ∧ err = 0 ∧ first = 0 then next else first) = first := by

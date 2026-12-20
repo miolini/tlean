@@ -235,3 +235,9 @@ The two-element closure on the right side of equality received an expected type.
 Eager search before inspecting the method domain repeatedly rebuilt parent instances. Compare matching projection applications before resolving dependent instances, then check the complete receiver type. The quotient kernel and double quotient examples exercise these paths. Multiplicative equivalences require multiplication on both sides.
 
 For a multiplication goal with a local carrier, the raw head may be absent. Retry a failed top-level search with matching generic instances first in that case. Keep successful results and kernel errors unchanged. Each search retains its own depth and step bounds. Nested proof search for multiplication may use sixteen frames. Other classes retain twelve. A wider default caused QuotCyclic to fail under a full Mathlib import. The two subgoal tables now follow the assignment snapshots and precede the equality cache. Keep the second pass for the remaining candidates and require a checked result. The equivProduct test exercises this ordering with local groups.
+
+## 2026-12-20 - Carrier coercions and cumulative level allocation
+
+An implicit application in a type position may return a subgroup. Resolve ready instances, attempt a coercion and check the inferred result against the expected type before accepting it. For multiplicative equivalence operands, reuse the binder carrier conversion. Running that conversion on a homomorphism with an inferred target disturbed the pending instance order in doubleQuotient. Gate 7b covers that case, both equivalence operands and invalid carrier uses.
+
+The import chain used all 16777216 universe levels before reaching the expression limit. Check both limits independently. Moving the level boundary also moves every expression column after it.

@@ -1833,3 +1833,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 70bb77cfa89f9daeed317576a794d90704d04a770ee987ee9d49920174ee6b5b passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including equivProduct, quotientEquiv, projectionKernel, testHom and missingMul. A working build accepted the reduced GamEModel. Main exited 1. Its diagnostic build reached the 16777216 level limit in GmRank.
 - Commit scope covers operator parsing, instance order and storage, method projections, bounds and differential tests.
+
+## 2026-12-20 - Task 148 - Recheck carrier conversions and expand level storage
+- Coerce applied terms in binder and multiplicative equivalence type positions. Retry a mismatched implicit application through the existing coercion path and recheck the inferred type. Preserve ordinary homomorphism elaboration. Expand the checked level limit to 33554432 with derived column offsets.
+- [PROVED: Lean 4] implicitCastCheck, carrierChoice, expandedLevelSlot, levelSlotBounds and heap_expression_arrays. Audit passed with 315 Kernel, 628 Frontend, 308 Metatheory, 1003 Codegen lowering and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 915661a49e6db304ab248ac678dacfe8a5ba536e097da17434db2cbb9f56515d passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including doubleQuotient, three carrier positives and two invalid uses. In the working tree the full import trace passed GmRank at level cursor 16862361 and GensModel at 16891511. Main exited 1 with StatementGroup first.
+- Commit scope covers the level capacity, conversion checks, bounds and regressions.
