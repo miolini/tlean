@@ -97,6 +97,38 @@ theorem typeArgumentScope (idx locals : Nat) (valid : idx < locals) :
 theorem localArgumentOrder (early simple : Bool) :
     (early && !simple) = true ↔ early = true ∧ simple = false := by simp
 
+theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
+    Expr.instantiate arg depth (Expr.lift 1 depth e) = e := by
+  induction e generalizing depth with
+  | bvar i =>
+    by_cases h : i < depth
+    · simp [Expr.lift, Expr.instantiate, h]
+    · have lt : depth < i + 1 := Nat.lt_succ_of_le (Nat.le_of_not_lt h)
+      simp [Expr.lift, Expr.instantiate, h, Nat.not_lt_of_ge (Nat.le_of_lt lt),
+        Nat.ne_of_gt lt]
+  | sort | const | lit => rfl
+  | app _ _ f a | lam _ _ f a | forallE _ _ f a =>
+    simp [Expr.lift, Expr.instantiate, f, a]
+  | letE _ _ _ t v b => simp [Expr.lift, Expr.instantiate, t, v, b]
+  | proj _ _ _ ih => simp [Expr.lift, Expr.instantiate, ih]
+
+theorem etaPredicateApplication (env : Env) (dom fn arg : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam dom (.app (Expr.lift 1 0 fn) (.bvar 0))) arg) =
+      whnf (fuel + 1) env (.app fn arg) := by
+  rw [constructorFieldBeta, projectedResultArgument, instantiateLiftedArgument]
+
+theorem threeArgumentOrder (head base source target : Expr) :
+    [base, source, target].foldl Expr.app head =
+      .app (.app (.app head base) source) target := rfl
+
+theorem repeatedThirdArgument {α : Type} (x y : α) (index : Nat) :
+    (if index = 0 then x else if index = 2 then y else y) =
+      (if index = 0 then x else y) := by simp
+
+theorem projectedSubtypeValue {α : Type} (p : α → Prop) (x : Subtype p) :
+    p (Subtype.val x) := x.property
+
+
 theorem membershipLevels (u v : Nat) :
     ((u + 1) - 1, (v + 1) - 1) = (u, v) := by simp
 

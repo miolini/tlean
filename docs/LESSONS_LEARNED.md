@@ -325,3 +325,7 @@ Imported set inclusion can use LE.le on Set. Check the carrier and relation arit
 ### Task 169. Separate carrier universes from element universes
 
 The first universe hint treated a local type as a value. This selected a level too high for the ring of integers inside Ideal and broke IsArithFrobAt. Restrict the hint to a local whose declared type is a bound variable. Supply both arguments of CoeSort explicitly and compare dependent field predicates after a beta step. Keep the imported Frobenius test and reject a constructor with a proof about another element.
+
+### Task 170. Preserve the scope of predicate metavariables
+
+When comparing two lambda bodies, solving a predicate from a partial application can capture the fresh binder. Recognize an unsolved predicate applied to the innermost variable after comparing domains. Unify the predicate against the full lambda at the outer depth with the usual assignment checks. Keep unequal source and target types in the algebra equivalence regression.
