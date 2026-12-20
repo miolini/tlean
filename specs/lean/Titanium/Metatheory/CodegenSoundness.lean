@@ -168,6 +168,20 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem sectionReceiverPrefix (name suffix : List Nat) (dot : Nat) :
+    (name ++ dot :: suffix).take name.length = name ∧
+    (name ++ dot :: suffix)[name.length]? = some dot := by
+  simp
+
+theorem sectionReceiverByteBound (offset len width cap : Nat)
+    (fits : offset + width ≤ cap) (longer : len < width) :
+    offset + len < cap := by omega
+
+theorem shadowedSectionBinder (localName command same : Bool) :
+    let decision := if command then 2 else if same then (if localName then 2 else 1) else 0
+    decision = 1 ↔ command = false ∧ same = true ∧ localName = false := by
+  cases localName <;> cases command <;> cases same <;> decide
+
 theorem zeroExpectedBeta (fuel : Nat) (env : Env) (ty body argument : Expr) :
     whnf (fuel + 2) env (.app (.lam ty body) argument) =
       whnf (fuel + 1) env (Expr.instantiate argument 0 body) := by

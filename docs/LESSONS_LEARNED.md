@@ -389,3 +389,7 @@ Reducing a quotient alias hides its power instances. Keep the zonked base for qu
 ### Task 185. Resolve zero on additive quotient carriers
 
 A coerced map can return an application of a lambda. Reduce the application before searching for the zero instance so that the additive carrier remains visible. Check the resulting term and reject holes.
+
+### Task 186. Detect section variables in dotted receiver syntax
+
+Dotted receiver syntax keeps the binder name in the same token as the field. Check the separating dot within the token bounds and respect local shadowing.

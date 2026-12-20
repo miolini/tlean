@@ -14914,6 +14914,99 @@ def lowerSurfParseTactic : MLIRFunc :=
       ]
   }
 
+/-- Compare the complete section name or a dotted receiver, up to the next command.
+A binder of the same name shadows the section parameter. -/
+private def sectionVariableUse : MLIRStmt :=
+  .ifI64 (R "useVars") (R "haveVars")
+      [ .ops (stLoadSPArr (R "vLen") OFF_S_TOK_SLEN (R "varTok") 7810 ++
+              stLoadSPArr (R "vOff") OFF_S_TOK_SOFF (R "varTok") 7820 ++
+              [ .constI64 (R "vDot") 46 ])
+      , .whileStmts "searchVar" [R "c0", R "c0"]
+          [R "vOffset", R "foundVar"]
+          [ .callI64 (R "vKind") "tlean_surf_peek_kind_at" [R "st", R "vOffset"]
+          , .cmpi64 (R "vLive") .ugt (R "vKind") (R "c0")
+          , .cmpi64 (R "vMissing") .eq (R "foundVar") (R "c0")
+          , .andi1 (R "vGo") (R "vLive") (R "vMissing") ]
+          (R "vGo") [R "vIndex", R "vOld"]
+          [ .ops
+              ([ .callI64 (R "vToken") "tlean_surf_peek_kind_at" [R "st", R "vIndex"]
+               , .cmpi64 (R "vIdent") .eq (R "vToken") (R "c1")
+               , .addi64 (R "vPos") (R "bodyStart") (R "vIndex")
+               , .addi64 (R "vNext") (R "vIndex") (R "c1")
+               , .callI64 (R "following") "tlean_surf_peek_kind_at" [R "st", R "vNext"]
+               , .cmpi64 (R "vBinder") .eq (R "following") (R "c37") ] ++
+               stLoadSPArr (R "wordLen") OFF_S_TOK_SLEN (R "vPos") 7830 ++
+               stLoadSPArr (R "wordStart") OFF_S_TOK_SOFF (R "vPos") 7840 ++
+               [ .cmpi64 (R "longer") .ugt (R "wordLen") (R "vLen")
+               , .cmpi64 (R "equalSize") .eq (R "wordLen") (R "vLen")
+               , .ori1 (R "fits") (R "equalSize") (R "longer")
+               , .andi1 (R "checkWord") (R "fits") (R "vIdent")
+               , .selectI64 (R "byteLimit") (R "checkWord") (R "vLen") (R "c0") ])
+          , .whileI64 "sameBytes" [R "c0", R "c1"]
+              [R "vp", R "same"]
+              [ .cmpi64 (R "moreBytes") .ult (R "vp") (R "byteLimit")
+              , .cmpi64 (R "stillEqual") .eq (R "same") (R "c1")
+              , .andi1 (R "vRead") (R "moreBytes") (R "stillEqual") ]
+              (R "vRead") [R "vi", R "vs"]
+              ([ .addi64 (R "va") (R "vOff") (R "vi")
+               , .addi64 (R "vb") (R "wordStart") (R "vi") ] ++
+               stLoadSPArr (R "vChar") OFF_S_STR_BUF (R "va") 7850 ++
+               stLoadSPArr (R "wChar") OFF_S_STR_BUF (R "vb") 7860 ++
+               [ .cmpi64 (R "vEq") .eq (R "vChar") (R "wChar")
+               , .selectI64 (R "vFlag") (R "vEq") (R "c1") (R "c0")
+               , .addi64 (R "vi1") (R "vi") (R "c1") ])
+              [R "vi1", R "vFlag"]
+          , .ops
+              ([ .addi64 (R "afterPrefix") (R "wordStart") (R "vLen")
+               , .andi1 (R "inspectDot") (R "longer") (R "vIdent")
+               , .selectI64 (R "vSafe") (R "inspectDot") (R "afterPrefix") (R "c0") ] ++
+               stLoadSPArr (R "vSep") OFF_S_STR_BUF (R "vSafe") 7870 ++
+               [ .cmpi64 (R "vDotted") .eq (R "vSep") (R "vDot")
+               , .andi1 (R "hasSep") (R "inspectDot") (R "vDotted")
+               , .ori1 (R "nameEnd") (R "hasSep") (R "equalSize")
+               , .cmpi64 (R "matched") .eq (.proj "sameBytes" 1) (R "c1")
+               , .andi1 (R "isNameMatch") (R "checkWord") (R "matched")
+               , .andi1 (R "vMatch") (R "isNameMatch") (R "nameEnd")
+               , .cmpi64 (R "vAssign") .eq (R "vToken") (R "c38")
+               , .selectI64 (R "stopAssign") (R "is_df") (R "c0") (R "c1")
+               , .cmpi64 (R "signatureOnly") .eq (R "stopAssign") (R "c1")
+               , .andi1 (R "stopBody") (R "vAssign") (R "signatureOnly")
+               , .cmpi64 (R "cmd0") .eq (R "vToken") (R "c10")
+               , .ori1 (R "stop0") (R "cmd0") (R "stopBody")
+               , .cmpi64 (R "cmd1") .eq (R "vToken") (R "c11")
+               , .ori1 (R "stop1") (R "cmd1") (R "stop0")
+               , .cmpi64 (R "cmd2") .eq (R "vToken") (R "c12")
+               , .ori1 (R "stop2") (R "cmd2") (R "stop1")
+               , .cmpi64 (R "cmd3") .eq (R "vToken") (R "c13")
+               , .ori1 (R "stop3") (R "cmd3") (R "stop2")
+               , .cmpi64 (R "cmd4") .eq (R "vToken") (R "c14")
+               , .ori1 (R "stop4") (R "cmd4") (R "stop3")
+               , .cmpi64 (R "cmd5") .eq (R "vToken") (R "c15")
+               , .ori1 (R "stop5") (R "cmd5") (R "stop4")
+               , .cmpi64 (R "cmd6") .eq (R "vToken") (R "c25")
+               , .ori1 (R "stop6") (R "cmd6") (R "stop5")
+               , .cmpi64 (R "cmd7") .eq (R "vToken") (R "c50")
+               , .ori1 (R "stop7") (R "cmd7") (R "stop6")
+               , .cmpi64 (R "cmd8") .eq (R "vToken") (R "c51")
+               , .ori1 (R "stop8") (R "cmd8") (R "stop7")
+               , .cmpi64 (R "cmd9") .eq (R "vToken") (R "c52")
+               , .ori1 (R "stop9") (R "cmd9") (R "stop8")
+               , .cmpi64 (R "cmd10") .eq (R "vToken") (R "c53")
+               , .ori1 (R "stop10") (R "cmd10") (R "stop9")
+               , .cmpi64 (R "cmd11") .eq (R "vToken") (R "c76")
+               , .ori1 (R "stop11") (R "cmd11") (R "stop10")
+               , .cmpi64 (R "cmd12") .eq (R "vToken") (R "c77")
+               , .ori1 (R "stop12") (R "cmd12") (R "stop11")
+               , .cmpi64 (R "cmd13") .eq (R "vToken") (R "c78")
+               , .ori1 (R "stop13") (R "cmd13") (R "stop12")
+               , .cmpi64 (R "cmd14") .eq (R "vToken") (R "c79")
+               , .ori1 (R "stop14") (R "cmd14") (R "stop13")
+               , .andi1 (R "shadowed") (R "vBinder") (R "equalSize")
+               , .selectI64 (R "vUse") (R "shadowed") (R "c2") (R "c1")
+               , .selectI64 (R "vFound") (R "vMatch") (R "vUse") (R "c0")
+               , .selectI64 (R "vHit") (R "stop14") (R "c2") (R "vFound") ]) ]
+          [R "vNext", R "vHit"] ]
+      (.proj "searchVar" 1) [] (R "c0")
 /-- `@tlean_surf_check_inst(%st, %saved_nuniv, %saved_nloc) -> i64` -/
 def lowerSurfCheckInst : MLIRFunc :=
   { name := "tlean_surf_check_inst"
@@ -15041,6 +15134,35 @@ def lowerSurfCheckInst : MLIRFunc :=
           ]
           (.proj "sup" 1)
       , .ops [ .selectI64 (R "num_u") (R "use_ex") (R "r_br") (R "saved_nuniv") ]
+      , .ops
+          (stLoadSP (R "varStart") S_VAR_START 7880 ++
+           stLoadSP (R "varEnd") S_VAR_END 7890 ++
+           stLoadSP (R "bodyStart") S_POS 7900 ++
+           [ .cmpi64 (R "is_df") .eq (R "c0") (R "c1")
+           , .constI64 (R "c10") 10
+           , .constI64 (R "c11") 11
+           , .constI64 (R "c12") 12
+           , .constI64 (R "c13") 13
+           , .constI64 (R "c14") 14
+           , .constI64 (R "c15") 15
+           , .constI64 (R "c25") 25
+           , .constI64 (R "c50") 50
+           , .constI64 (R "c51") 51
+           , .constI64 (R "c52") 52
+           , .constI64 (R "c53") 53
+           , .constI64 (R "c76") 76
+           , .constI64 (R "c77") 77
+           , .constI64 (R "c78") 78
+           , .constI64 (R "c79") 79
+           , .cmpi64 (R "haveVars") .ugt (R "varEnd") (R "varStart")
+           , .addi64 (R "varNamePos") (R "varStart") (R "c1")
+           , .cmpi64 (R "varInRange") .ult (R "varNamePos") (R "varEnd")
+           , .selectI64 (R "varTok") (R "varInRange") (R "varNamePos") (R "c0") ])
+      , sectionVariableUse
+      , .ops
+          ([ .cmpi64 (R "replayVars") .eq (R "useVars") (R "c1")
+           , .selectI64 (R "binderStart") (R "replayVars") (R "varStart") (R "bodyStart") ] ++
+           stStoreSP S_POS (R "binderStart") 7910)
       -- Binder loop
       , .whileStmts "ib" [R "c0", R "c1"]
           [R "nb", R "go"]
@@ -15051,9 +15173,13 @@ def lowerSurfCheckInst : MLIRFunc :=
           (R "dgo")
           [R "bnb", R "bgo"]
           [ .ops
-              [ .callI64 (R "isb") "tlean_surf_is_binder" [R "st"]
+              (stLoadSP (R "ib_cursor") S_POS 7920 ++
+               [ .cmpi64 (R "atEnd") .eq (R "ib_cursor") (R "varEnd")
+               , .selectI64 (R "ib_prev") (R "atEnd") (R "bodyStart") (R "ib_cursor") ] ++
+               stStoreSP S_POS (R "ib_prev") 7930 ++
+               [ .callI64 (R "isb") "tlean_surf_is_binder" [R "st"]
               , .cmpi64 (R "isb1") .eq (R "isb") (R "c1")
-              ]
+              ])
           , .ifI64 (R "rbg") (R "isb1")
               [ .ops
                   [ .callI64 (R "opk0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
@@ -15830,29 +15956,8 @@ def lowerSurfCheckDecl : MLIRFunc :=
                            [ .cmpi64 (R "haveVars") .ugt (R "varEnd") (R "varStart")
                            , .addi64 (R "varNamePos") (R "varStart") (R "c1")
                            , .cmpi64 (R "varInRange") .ult (R "varNamePos") (R "varEnd")
-                           , .selectI64 (R "varTok") (R "varInRange") (R "varNamePos") (R "c0") ] ++
-                           stLoadSPArr (R "varHash") OFF_S_TOK_VAL (R "varTok") 5330)
-                      , .ifI64 (R "useVars") (R "haveVars")
-                          [ .whileI64 "searchVar" [R "c0", R "c0"]
-                              [R "vOffset", R "foundVar"]
-                              [ .callI64 (R "vKind") "tlean_surf_peek_kind_at" [R "st", R "vOffset"]
-                              , .cmpi64 (R "vBefore") .ult (R "vKind") (R "c38")
-                              , .cmpi64 (R "vAfter") .ugt (R "vKind") (R "c38")
-                              , .ori1 (R "vContinue") (R "vBefore") (R "vAfter")
-                              , .cmpi64 (R "vLive") .ugt (R "vKind") (R "c0")
-                              , .cmpi64 (R "vMissing") .eq (R "foundVar") (R "c0")
-                              , .andi1 (R "vMore") (R "vContinue") (R "vLive")
-                              , .andi1 (R "vGo") (R "vMore") (R "vMissing") ]
-                              (R "vGo") [R "vIndex", R "vOld"]
-                              [ .callI64 (R "vToken") "tlean_surf_peek_kind_at" [R "st", R "vIndex"]
-                              , .cmpi64 (R "vIdent") .eq (R "vToken") (R "c1")
-                              , .callI64 (R "vVal") "tlean_surf_peek_val_at" [R "st", R "vIndex"]
-                              , .cmpi64 (R "vSame") .eq (R "vVal") (R "varHash")
-                              , .andi1 (R "vMatch") (R "vSame") (R "vIdent")
-                              , .selectI64 (R "vHit") (R "vMatch") (R "c1") (R "c0")
-                              , .addi64 (R "vNext") (R "vIndex") (R "c1") ]
-                              [R "vNext", R "vHit"] ]
-                          (.proj "searchVar" 1) [] (R "c0")
+                           , .selectI64 (R "varTok") (R "varInRange") (R "varNamePos") (R "c0") ])
+                      , sectionVariableUse
                       , .ops
                           ([ .cmpi64 (R "replayVars") .eq (R "useVars") (R "c1")
                            , .selectI64 (R "binderStart") (R "replayVars") (R "varStart") (R "bodyStart") ] ++

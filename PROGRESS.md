@@ -2137,3 +2137,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 3d4e8642efb9bfe2142e43839700e04038a4bf844d4e1c020d99a192b205fe09 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A reduced seven-field Frame passed and a malformed final equality failed. Full Main remains unverified.
 - Commit scope covers zero literals, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 186 - Detect section variables in dotted receiver syntax
+- Share section variable detection across declaration and instance parsing. Match exact names or receivers before a dot.
+- [PROVED: Lean 4] sectionReceiverPrefix, sectionReceiverByteBound, shadowedSectionBinder. Audit passed for 367 Kernel, 650 Frontend, 473 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 aeb88a1c35038117dac0b6dc602390b16772b8597f53df81e6f58d9780b77d1b passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced Frame input passed A.ofVal. Full Main remains unverified.
+- Commit scope covers section variables, metatheory, tests and traceability.
