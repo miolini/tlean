@@ -637,6 +637,31 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- The guarded displacement into packed binder information fits one word. -/
+theorem sortBinderShift (i : Nat) :
+    2 * (if i < 31 then i else 0) < 64 := by split <;> omega
+
+/-- Convert a local de Bruijn index to a valid slot. -/
+theorem sortLocalIndex (db n : Nat) (h : db < n) :
+    n - db - 1 < n ∧ n - db - 1 + db + 1 = n := by omega
+
+/-- Negation on a carrier in Type u uses the predecessor of its sort level. -/
+theorem negCarrierLevel (u : Nat) : Nat.pred (Nat.succ u) = u := rfl
+
+/-- The pool walk visits exactly the fresh interval in descending order. -/
+theorem starPoolStep (first cursor : Nat) (h : first < cursor) :
+    first ≤ cursor - 1 ∧ cursor - 1 < cursor ∧
+    (cursor - 1 - first) + 1 = cursor - first := by omega
+
+/-- The named parameters precede the fresh interval without changing its length. -/
+theorem starPoolArity (named : List Nat) (first after : Nat) :
+    (named ++ List.range' first (after - first)).length =
+      named.length + (after - first) := by simp
+
+/-- Separate binder names allocate distinct parameters. -/
+theorem starBinderDistinct (first i j : Nat) (h : i < j) :
+    first + i ≠ first + j := by omega
+
 /-- Each further leading binder consumes a unit of the original scan bound. -/
 theorem universeScanDecreases (remaining : Nat) (binder : Bool) (h : 0 < remaining) :
     (if binder then remaining - 1 else 0) < remaining := by

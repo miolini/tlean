@@ -253,3 +253,7 @@ With a large import set, an unrelated distributive structure can consume the sea
 ## 2026-12-20 - Scoped brackets and local groups
 
 An imported scoped instance needs both an active scope and a matching class. Save the instance count and class list head before trying the bracket, then restore them after the attempt. Test both missing scope and missing group. A local carrier can have two zero head identifiers. Treating them as a rigid match delayed group projections past the search limit for multiplication and the numeral 1. The mixed Sort and Type binders in Set.range also need independent level defaults.
+
+## 2026-12-20 - Fresh universes in declaration binders
+
+Lean 4.33.1 rejects `A = B` for `(A B : Type*)`. Allocating once for the syntactic group accepted this invalid comparison. Allocate per name, record the new parameters after named ones and check the closing delimiter. A local carrier in Type u must then retain its level when passed to an explicit Type argument and when constructing Neg.neg. The argument lookup covers leading simple identifiers. Other argument forms still need general universe inference.

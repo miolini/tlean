@@ -1865,3 +1865,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 dc1c50b6bdb147b1ea9b98201633a48abdb07d52b767efb68295fb9ff3feabf3 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including rangeMixed, oneEq, scopedBr, noGroupBr and noScope. With the existing working tree frontend changes, the unmodified Main.lean run passed StatementGroup.lean and rejected StatementField.lean. Main remains unverified.
 - Commit scope includes the parser lowering, supporting proofs, regressions and traceability.
+
+## 2026-12-20 - Task 152 - Fresh universe parameters in declaration binders
+- Allocate one level per Type* binder name, keep the named parameter prefix, read explicit local sort arguments for successor levels and infer the level of Neg.neg from its operand.
+- [PROVED: Lean 4] starPoolStep, starPoolArity, starBinderDistinct, sortBinderShift, sortLocalIndex and negCarrierLevel. Audit passed for 315 Kernel, 628 Frontend, 324 Metatheory, 1005 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 6dad86a64742aedd4bb97532576bf979e925045360c57c14cc7da856c1b34193 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Lean 4.33.1 and TLean rejected equalities across separately allocated Type* levels even with grouped names. The field arithmetic regression passes with Mathlib.Algebra.Field.Defs. Main.lean in the working tree still rejected StatementField.lean with the full Mathlib import.
+- Commit scope covers declaration and expression lowering, supporting proofs, regressions and traceability.
