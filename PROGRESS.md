@@ -2001,3 +2001,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9169afc33cafcc8f6a1191cce6c45d112613e293fc328100399dd8f5cabcb3fd passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The diagnostic frontend with pending CoeSort support passed 72 declarations through bE before rejecting hostF in the unchanged Main import chain.
 - Commit scope covers set inclusion inference, finite membership proofs, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 169 - Resolve sort coercions and dependent structure fields
+- Elaborate applied carriers through CoeSort. Infer the level of a grouped type argument from a local value. Reduce the predicate application before checking a dependent field. Defer early membership result inference for a local argument.
+- [PROVED: Lean 4] constructorFieldBeta, sortCoercionHead, checkedCarrierElement, typeArgumentScope, localArgumentOrder. Audit passed for 367 Kernel, 628 Frontend, 420 Metatheory, 1029 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 229aa2227bd96e3f8a5b678f0d4521e048f9a3123202b198cdacfed205a2a12e passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced diagnostic file passed thE, aE, bE and hostF. Full Main verification remains pending.
+- Commit scope covers CoeSort and dependent field elaboration, metatheory, tests and traceability.

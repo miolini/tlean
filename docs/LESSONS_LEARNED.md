@@ -321,3 +321,7 @@ A membership theorem ending in a placeholder exhausted the expression arena when
 ### Task 168. Distinguish a subset proof from its membership premise
 
 Imported set inclusion can use LE.le on Set. Check the carrier and relation arity before inferring a generator set or inserting the implicit element. Build the membership derivation with the imported insertion and singleton rules. Check the resulting term against the goal. A test for an element absent from the pair prevents treating traversal of the set as a proof.
+
+### Task 169. Separate carrier universes from element universes
+
+The first universe hint treated a local type as a value. This selected a level too high for the ring of integers inside Ideal and broke IsArithFrobAt. Restrict the hint to a local whose declared type is a bound variable. Supply both arguments of CoeSort explicitly and compare dependent field predicates after a beta step. Keep the imported Frobenius test and reject a constructor with a proof about another element.

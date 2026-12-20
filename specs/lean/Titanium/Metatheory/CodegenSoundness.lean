@@ -74,6 +74,29 @@ theorem subsetCarrier (le ty inst lhs rhs : Expr) :
     peelApp 3 (.app (.app (.app (.app le ty) inst) lhs) rhs) = some (.app le ty) := rfl
 
 
+
+/-- A constructor field predicate applied to a value reduces by one beta step. -/
+theorem constructorFieldBeta (env : Env) (dom predicate value : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam dom predicate) value) =
+      whnf (fuel + 1) env (Expr.instantiate value 0 predicate) := by
+  rw [whnf]
+  simp only [whnf]
+
+theorem sortCoercionHead (coe carrier target instanceTerm value : Expr) :
+    peelApp 4 (.app (.app (.app (.app coe carrier) target) instanceTerm) value) =
+      some coe := rfl
+
+theorem checkedCarrierElement {α : Type} {p : α → Prop} (x : α) (h : p x) :
+    (Subtype.mk x h : Subtype p).val = x := rfl
+
+theorem typeArgumentScope (idx locals : Nat) (valid : idx < locals) :
+    locals - idx - 1 < locals := by
+  exact Nat.lt_of_le_of_lt (Nat.sub_le_sub_right (Nat.sub_le _ _) 1)
+    (Nat.sub_lt (Nat.lt_of_le_of_lt (Nat.zero_le idx) valid) (by decide))
+
+theorem localArgumentOrder (early simple : Bool) :
+    (early && !simple) = true ↔ early = true ∧ simple = false := by simp
+
 theorem membershipLevels (u v : Nat) :
     ((u + 1) - 1, (v + 1) - 1) = (u, v) := by simp
 
