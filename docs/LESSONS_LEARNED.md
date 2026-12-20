@@ -281,3 +281,7 @@ The context used to select a projection can lag behind the frontend after parsin
 ## 2026-12-20 - Applying a returned homomorphism
 
 An implicit application can consume all parameters of a constant and leave an argument for the returned structure. Resolve ready instances, instantiate the structure and its type, then try function coercion and infer the application result. Keep the kernel check of the entire application. Test the case where the extra argument has the wrong type. Subfields also require module search through an algebra, even when their carrier is an application.
+
+## 2026-12-20 - Scope-dependent notation and ideal actions
+
+The lexer runs before the parser processes open declarations. Resolve the ring of integers at token lookup so a later scope change is visible. Register Ideal.pointwiseDistribMulAction only during a Pointwise search and restore the previous instance list head and count. The path from MulAction to SMul goes through SemigroupAction in the project library. Test the same ideal action in an open and a closed scope.

@@ -1921,3 +1921,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 248dc87e88fbedd43cda5b8db7e9f3c51699b96c0542c1a950d658fc7550931e passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including toComplex, wrongRing, realDegree and badReturn. Diagnostic TLean with Mathlib accepted the field prefix through LayerReal. The working tree Main.lean run exited 1 at StatementField.lean.
 - Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 159 - Scoped ideal actions and ring of integers notation
+- Resolve the scoped ring of integers name during token lookup, parse scalar action at product precedence and restore scoped action instance state after search. Follow SemigroupAction when ranking scalar action projections.
+- [PROVED: Lean 4] scopeScanStep, scopeScanProgress, scalarBytes, scopedInstanceRollback and scalarApplication. Audit passed for 315 Kernel, 628 Frontend, 353 Metatheory, 1013 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 c2943a92de07daa197598c4abb3d08538d6108f71d99300a5b500790dd07e711 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including isPrimeIdeal and testAction in open and closed scopes. The isolated build excludes pre-existing units notation edits. The working tree Main.lean run exited 1 at StatementField.lean.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.

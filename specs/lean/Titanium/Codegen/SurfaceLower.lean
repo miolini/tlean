@@ -1745,7 +1745,13 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "leftBracket") (R "brPrefix") (R "brOpen")
                , .andi1 (R "rightBracket") (R "brPrefix") (R "brClose")
                , .ori1 (R "bracket") (R "leftBracket") (R "rightBracket")
-               , .ori1 (R "mathSymbols") (R "mathOp") (R "bracket")
+               , .constI64 (R "dotSecond") 128, .constI64 (R "dotThird") 162
+               , .cmpi64 (R "dot2") .eq (R "b1") (R "dotSecond")
+               , .cmpi64 (R "dot3") .eq (R "b2") (R "dotThird")
+               , .andi1 (R "dot23") (R "dot2") (R "dot3")
+               , .andi1 (R "scalar") (R "b_226") (R "dot23")
+               , .ori1 (R "otherSymbols") (R "mathOp") (R "bracket")
+               , .ori1 (R "mathSymbols") (R "otherSymbols") (R "scalar")
                , .ori1 (R "other3") (R "u_len3b") (R "u_3new")
                , .ori1 (R "u_len3") (R "other3") (R "mathSymbols")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
@@ -1938,7 +1944,9 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "lbKind") 101
                                            , .constI64 (R "rbKind") 102
                                            , .selectI64 (R "withLeft") (R "leftBracket") (R "lbKind") (R "equivOrLat")
-                                           , .selectI64 (R "lat2") (R "rightBracket") (R "rbKind") (R "withLeft")
+                                           , .selectI64 (R "brOrLat") (R "rightBracket") (R "rbKind") (R "withLeft")
+                                           , .constI64 (R "scalarKind") 103
+                                           , .selectI64 (R "lat2") (R "scalar") (R "scalarKind") (R "brOrLat")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.
@@ -2250,7 +2258,27 @@ def lowerSurfPeekValAt : MLIRFunc :=
            , .selectI64 (R "sidx") (R "ok") (R "idx") (R "c0")
            ] ++
            stLoadSArr (R "v") OFF_S_TOK_VAL (R "sidx") 30 ++
-           [ .selectI64 (R "res") (R "ok") (R "v") (R "c0") ])
+           [ .selectI64 (R "raw") (R "ok") (R "v") (R "c0")
+           , .constI64 (R "notation") (surfHashBytes [240, 157, 147, 158])
+           , .cmpi64 (R "candidate") .eq (R "raw") (R "notation") ])
+      , .ifI64 (R "res") (R "candidate")
+          [ .ops
+              (stLoadSurf (R "count") S_NOPEN 40 ++
+               stLoadSArr (R "kind") OFF_S_TOK_KIND (R "sidx") 50 ++
+               [ .constI64 (R "one") 1
+               , .constI64 (R "scope") (surfHashBytes [78, 117, 109, 98, 101, 114, 70, 105, 101, 108, 100, 46])
+               , .constI64 (R "name") (surfHashBytes [78, 117, 109, 98, 101, 114, 70, 105, 101, 108, 100, 46, 82, 105, 110, 103, 79, 102, 73, 110, 116, 101, 103, 101, 114, 115])
+               , .cmpi64 (R "id") .eq (R "kind") (R "one") ])
+          , .whileI64 "scan" [R "c0", R "raw"] [R "posScope", R "current"]
+              [ .cmpi64 (R "more") .ult (R "posScope") (R "count")
+              , .andi1 (R "search") (R "id") (R "more") ]
+              (R "search") [R "i", R "prior"]
+              (stLoadSArr (R "entry") OFF_S_OPEN_DOT_H (R "i") 60 ++
+               [ .cmpi64 (R "same") .eq (R "entry") (R "scope")
+               , .selectI64 (R "hit") (R "same") (R "name") (R "prior")
+               , .addi64 (R "next") (R "i") (R "one") ])
+              [R "next", R "hit"]
+          ] (.proj "scan" 1) [] (R "raw")
       ]
   }
 

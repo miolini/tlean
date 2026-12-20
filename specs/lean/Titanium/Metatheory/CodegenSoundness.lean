@@ -637,6 +637,25 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+theorem scopeScanStep (prior target entry : Nat) :
+    (if entry = target then target else prior) = target ↔ entry = target ∨ prior = target := by
+  by_cases h : entry = target <;> simp [h]
+
+theorem scopeScanProgress (n i : Nat) (h : i < n) : n - (i + 1) < n - i := by
+  omega
+
+theorem scalarBytes (a b c : Nat) :
+    (decide (a = 226) && (decide (b = 128) && decide (c = 162))) = true ↔
+    a = 226 ∧ b = 128 ∧ c = 162 := by
+  simp
+
+theorem scopedInstanceRollback {α : Type} (prev : List α) (inst : α) :
+    (inst :: prev).tail = prev := rfl
+
+theorem scalarApplication {α β : Type} (op : α → β → β) (a : α) (b : β)
+    (f : β → β) (hf : f = op a) : f b = op a b :=
+  congrArg (fun k => k b) hf
+
 theorem projectionContextIndex (count index : Nat) (h : index < count) :
     count - 1 - index < count ∧ count - 1 - index + (index + 1) = count := by
   omega
