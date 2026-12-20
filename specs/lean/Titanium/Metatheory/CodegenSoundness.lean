@@ -650,6 +650,26 @@ theorem heap_su_cache_within_cap :
     OFF_SU_GEN + SU_CAP <= OFF_SU_RES ∧
     OFF_SU_RES + SU_CAP <= K_HEAP_WORDS := by decide
 
+/-- `eInst`, `eLift`, and `whnf` cache arrays are pairwise disjoint after `OFF_SU_RES` and fit within `K_HEAP_WORDS`. -/
+theorem heap_ei_el_wh_caches_within_cap :
+    OFF_SU_RES + SU_CAP <= OFF_EI_E ∧
+    OFF_EI_E + EI_CAP <= OFF_EI_VAL ∧
+    OFF_EI_VAL + EI_CAP <= OFF_EI_IDX ∧
+    OFF_EI_IDX + EI_CAP <= OFF_EI_GEN ∧
+    OFF_EI_GEN + EI_CAP <= OFF_EI_RES ∧
+    OFF_EI_RES + EI_CAP <= OFF_EL_E ∧
+    OFF_EL_E + EL_CAP <= OFF_EL_CUT ∧
+    OFF_EL_CUT + EL_CAP <= OFF_EL_DEL ∧
+    OFF_EL_DEL + EL_CAP <= OFF_EL_GEN ∧
+    OFF_EL_GEN + EL_CAP <= OFF_EL_RES ∧
+    OFF_EL_RES + EL_CAP <= OFF_WH_E ∧
+    OFF_WH_E + WH_CAP <= OFF_WH_GEN ∧
+    OFF_WH_GEN + WH_CAP <= OFF_WH_RES ∧
+    OFF_WH_RES + WH_CAP <= OFF_IF_E ∧
+    OFF_IF_E + IF_CAP <= OFF_IF_GEN ∧
+    OFF_IF_GEN + IF_CAP <= OFF_IF_RES ∧
+    OFF_IF_RES + IF_CAP <= K_HEAP_WORDS := by decide
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
