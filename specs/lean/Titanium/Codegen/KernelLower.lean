@@ -29,6 +29,7 @@ def K_BOOL_FALSE_CID : Nat := 18
 def K_BOOL_TRUE_CID : Nat := 19
 def K_NO_TY_CACHE : Nat := 20
 def K_SU_GEN : Nat := 21
+def K_ZONK_GEN : Nat := 22
 
 def U_CAP : Nat := 4194304
 def OFF_U_TAG : Nat := 78000000
@@ -120,7 +121,14 @@ def OFF_IF_E : Nat := 675000000
 def OFF_IF_GEN : Nat := 675262144
 def OFF_IF_RES : Nat := 675524288
 
-def K_HEAP_WORDS : Nat := 676000000
+def ZK_CAP : Nat := 262144
+def ZK_MASK : Nat := 262143
+def OFF_ZK_E : Nat := 676000000
+def OFF_ZK_NL : Nat := 676262144
+def OFF_ZK_GEN : Nat := 676524288
+def OFF_ZK_RES : Nat := 676786432
+
+def K_HEAP_WORDS : Nat := 678000000
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off
@@ -166,6 +174,7 @@ def lowerKernelInit : MLIRFunc :=
            stStoreConst K_CNEXT (R "c1") 50 ++
            stStoreConst K_CTX_LEN (R "c0") 60 ++
            stStoreConst K_SU_GEN (R "c1") 80 ++
+           stStoreConst K_ZONK_GEN (R "c1") 90 ++
            stStoreArr OFF_U_DEF (R "c0") (R "c1") 70)
       ]
     retVal := R "c1"

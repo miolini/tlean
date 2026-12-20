@@ -668,7 +668,11 @@ theorem heap_ei_el_wh_caches_within_cap :
     OFF_WH_RES + WH_CAP <= OFF_IF_E ∧
     OFF_IF_E + IF_CAP <= OFF_IF_GEN ∧
     OFF_IF_GEN + IF_CAP <= OFF_IF_RES ∧
-    OFF_IF_RES + IF_CAP <= K_HEAP_WORDS := by decide
+    OFF_IF_RES + IF_CAP <= OFF_ZK_E ∧
+    OFF_ZK_E + ZK_CAP <= OFF_ZK_NL ∧
+    OFF_ZK_NL + ZK_CAP <= OFF_ZK_GEN ∧
+    OFF_ZK_GEN + ZK_CAP <= OFF_ZK_RES ∧
+    OFF_ZK_RES + ZK_CAP <= K_HEAP_WORDS := by decide
 
 end OleanAndMVarSafetyProofs
 
