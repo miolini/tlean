@@ -369,3 +369,7 @@ A direct coercion search missed a chain of two maps. Check the source type and a
 ### Task 180. Preserve DecidableEq when indexing checked instances
 
 The weak head form of DecidableEq is a dependent function. Retain the original head after matching the imported symbol. Keep type inference and definitional equality on the complete instance.
+
+### Task 181. Protect dependent projection receivers under field substitution
+
+A projection inserted under pending field binders must use their count as the receiver index. Repeated substitution then reaches the structure receiver without capturing it.

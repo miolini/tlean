@@ -168,6 +168,22 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+/-- An earlier projection is built under all preceding field binders.
+Each remaining instantiation removes one binder below the receiver. -/
+theorem pendingFieldReceiver (s field i : Nat) (value : Expr) :
+    Expr.instantiate value 0 (.proj s field (.bvar (i + 1))) =
+      .proj s field (.bvar i) := by
+  simp [Expr.instantiate]
+
+theorem pendingFieldSpine (s field : Nat) (values : List Expr) :
+    values.foldl (fun term v => Expr.instantiate v 0 term)
+      (.proj s field (.bvar values.length)) = .proj s field (.bvar 0) := by
+  induction values with
+  | nil => rfl
+  | cons v vs ih =>
+    simp only [List.length_cons, List.foldl_cons, pendingFieldReceiver]
+    exact ih
+
 theorem instanceHeadSelection (known sameHead : Bool) (original reduced : Expr) :
     (if known && sameHead then original else reduced) =
       (if known then (if sameHead then original else reduced) else reduced) := by

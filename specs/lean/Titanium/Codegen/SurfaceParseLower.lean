@@ -16291,7 +16291,8 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                               (R "jg0")
                                               [R "bji", R "bfacc"]
                                               [ .subi64 (R "bji1") (R "bji") (R "c1")
-                                              , .callI64 (R "pj_j") "tlean_k_alloc_e" [R "st", R "c9", R "dcid", R "bji1", R "eb0_p"]
+                                              , .callI64 (R "receiver") "tlean_k_alloc_e" [R "st", R "c0", R "bji1", R "c0", R "c0"]
+                                              , .callI64 (R "pj_j") "tlean_k_alloc_e" [R "st", R "c9", R "dcid", R "bji1", R "receiver"]
                                               , .callI64 (R "nfacc") "tlean_k_e_inst" [R "st", R "bfacc", R "pj_j", R "c0", R "f32"]
                                               ]
                                               [R "bji1", R "nfacc"]
