@@ -401,3 +401,7 @@ Attribute syntax does not establish the proposition. Only store facts after chec
 ### Task 188. Infer subgroup carriers from membership before leaving binder scope
 
 A subgroup may contain an unresolved carrier even after parsing its explicit arguments. Constrain that carrier while the local element type is available, propagate unification failure and retain instance checking.
+
+### Task 189. Specialize bare rewrite lemmas against equality goals
+
+A bare lemma may still quantify its operands. Restrict matching to equalities and use the same matched expression in the replacement and the substitution motive. The wrong endpoint must still fail.

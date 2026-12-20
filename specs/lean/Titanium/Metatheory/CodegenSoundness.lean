@@ -168,6 +168,17 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem rewriteBinderShiftBound (i : Nat) (h : i < 32) : 2 * i + 1 < 64 := by omega
+
+theorem instantiateRewriteRequiresClosure (matched solved holes : Bool) :
+    ((solved && !holes) && matched) = true ↔
+      matched = true ∧ solved = true ∧ holes = false := by
+  cases matched <;> cases solved <;> cases holes <;> decide
+
+theorem rewriteMatchedLeft {α : Sort u} (P : α → Prop) (left src dst : α)
+    (matchLeft : left = src) (rule : src = dst) (after : P dst) : P left :=
+  Eq.mpr (congrArg P (matchLeft.trans rule)) after
+
 theorem subgroupMembershipHead (subgroup carrier inst : Expr) :
     peelApp 2 (.app (.app subgroup carrier) inst) = some subgroup := rfl
 
