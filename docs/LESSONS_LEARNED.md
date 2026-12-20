@@ -217,3 +217,7 @@ Unifying a quotient instance before resolving its parent class expanded projecti
 ## 2026-12-20 - Compare resolved method receiver types
 
 Structural unification of the power map with the range method consumed the remaining expression slots on a generic quotient. Resolve ready instances, substitute assignments on both sides and use kernel definitional equality for ground types. Keep unification for remaining metavariables. Gate 7b rejects a range with the wrong ambient group.
+
+## 2026-12-20 - Distinguish explicit binders from applied types
+
+Two identifiers inside parentheses followed by an arrow were enough to select the dependent binder parser. An applied family such as (F n) then lost its arguments. Scan the leading identifiers and require a colon. Test both an applied family and a grouped binder and reject a term as the codomain.

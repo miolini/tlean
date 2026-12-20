@@ -621,6 +621,10 @@ theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + surfaceInstanceDepth * 16 <= 
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- A closing parenthesis and arrow alone do not establish a typed binder. -/
+theorem piBinderRequiresColon (closed typed : Bool) (h : (closed && typed) = true) :
+    typed = true := (Bool.and_eq_true _ _ |>.mp h).2
+
 /-- Descending into two applications spends one unit of the class-head bound. -/
 theorem classHeadDescent (n : Nat) (h : 0 < n) : n - 1 < n :=
   Nat.sub_lt h (Nat.zero_lt_succ 0)

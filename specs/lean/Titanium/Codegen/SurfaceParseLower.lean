@@ -3299,7 +3299,19 @@ def lowerSurfIsPiBinder : MLIRFunc :=
               , .cmpi64 (R "is_lp0") .eq (R "k0") (R "c30")
               ]
           , .ifI64 (R "r_lp") (R "is_lp0")
-              [ .whileI64 "pb" [R "c1", R "c1"]
+              [ .whileI64 "names" [R "c1"]
+                  [R "pos"]
+                  [ .callI64 (R "token") "tlean_surf_peek_kind_at" [R "st", R "pos"]
+                  , .cmpi64 (R "name") .eq (R "token") (R "c1")
+                  , .cmpi64 (R "bounded") .ult (R "pos") (R "c128")
+                  , .andi1 (R "another") (R "name") (R "bounded") ]
+                  (R "another") [R "here"]
+                  [ .addi64 (R "next") (R "here") (R "c1") ] [R "next"]
+              , .ops
+                  [ .constI64 (R "colon") 37
+                  , .callI64 (R "sep") "tlean_surf_peek_kind_at" [R "st", (.proj "names" 0)]
+                  , .cmpi64 (R "typed") .eq (R "sep") (R "colon") ]
+              , .whileI64 "pb" [R "c1", R "c1"]
                   [R "off", R "dp"]
                   [ .cmpi64 (R "dg0") .ugt (R "dp") (R "c0")
                   , .cmpi64 (R "dlt") .ult (R "dp") (R "c999")
@@ -3331,7 +3343,8 @@ def lowerSurfIsPiBinder : MLIRFunc :=
                   , .ori1 (R "kao1") (R "ka39") (R "ka30")
                   , .ori1 (R "kao2") (R "ka32") (R "ka34")
                   , .ori1 (R "kao") (R "kao1") (R "kao2")
-                  , .andi1 (R "piok") (R "dp0") (R "kao")
+                  , .andi1 (R "closed") (R "dp0") (R "kao")
+                  , .andi1 (R "piok") (R "closed") (R "typed")
                   , .selectI64 (R "r_pi") (R "piok") (R "c1") (R "c0")
                   ]
               ]

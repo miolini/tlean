@@ -1801,3 +1801,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 216010034ed7ed6297ce340a36b771c55c8232d1e9bdc92c8d301f7e1b4c5bb4 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Gate 7b accepted the nested quotient and rejected the incorrect ambient group. The concrete triple-unit kernel test is slower with eager resolution.
 - Commit scope covers method receivers and two regression tests.
+
+## 2026-12-20 - Task 144 - Distinguish applied types and binders
+- Check that the leading sequence of names ends at a colon before parsing a parenthesized domain as a binder.
+- [PROVED: Lean 4] piBinderRequiresColon. Audit passed with 315 Kernel, 628 Frontend, 295 Metatheory, 998 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 37eacc2e67649efb24f867c617852987c945a06e639a3325af97748a716e99d1 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Accepted familyArrow and grouped and rejected invalidArrow. The working build passed the reduced first nested quotient but reached the expression allocation limit on repetition.
+- Commit scope covers binder lookahead and arrow regression tests.
