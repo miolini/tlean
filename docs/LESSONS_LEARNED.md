@@ -273,3 +273,7 @@ The first explicit argument to IsPrimitiveRoot.autToPow is a field. The receiver
 ## 2026-12-20 - Local references in nested tactic proofs
 
 A proof from refine can contain assigned metavariables that refer to the local context of obtain. Lifting the expression first leaves the indices in those assignments unchanged. Instantiate the assignments before lifting across the new let binder. Test the combined proof and check that a missing hypothesis, excess destructuring name or mismatched modulus still causes rejection.
+
+## 2026-12-20 - Structure selection under new binders
+
+The context used to select a projection can lag behind the frontend after parsing more binders. Synchronize it before inferring the receiver type. Repeating inference after choosing a structure cannot repair a projection built with the wrong structure identifier. For field dimension, test the full Mathlib import because additional candidates change bounded instance search order. A candidate still has to unify and discharge its subgoals.

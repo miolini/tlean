@@ -2570,6 +2570,7 @@ private def fieldProjections : List Nat :=
   , surfHashBytes [65, 100, 100, 71, 114, 111, 117, 112, 87, 105, 116, 104, 79, 110, 101, 46, 116, 111, 65, 100, 100, 77, 111, 110, 111, 105, 100, 87, 105, 116, 104, 79, 110, 101] -- AddGroupWithOne.toAddMonoidWithOne
   , surfHashBytes [67, 111, 109, 109, 82, 105, 110, 103, 46, 116, 111, 67, 111, 109, 109, 77, 111, 110, 111, 105, 100] -- CommRing.toCommMonoid
   , surfHashBytes [70, 105, 101, 108, 100, 46, 116, 111, 67, 111, 109, 109, 82, 105, 110, 103] -- Field.toCommRing
+  , surfHashBytes [83, 101, 109, 105, 114, 105, 110, 103, 46, 116, 111, 65, 100, 100, 67, 111, 109, 109, 77, 111, 110, 111, 105, 100] -- Semiring.toAddCommMonoid
   ]
 
 /-- `@tlean_surf_synth_bounded(%st, %goal_ty, %depth, %search_depth, %order) -> i64` (`0` = fail) -/
@@ -2954,7 +2955,12 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .andi1 (R "localPath") (R "noRaw") (R "localProjections")
                                    , .ori1 (R "preferredPath") (R "localPath") (R "fastPath")
                                    , .andi1 (R "parent") (R "preferredPath") (R "aliasGoal")
-                                   , .selectI64 (R "rank") (R "parent") (R "c0") (R "hsg")
+                                   , .constI64 (R "viaAlgebra") (surfHashBytes [65, 108, 103, 101, 98, 114, 97, 46, 116, 111, 77, 111, 100, 117, 108, 101]) -- Algebra.toModule
+                                   , .cmpi64 (R "toModule") .eq (R "ihash") (R "viaAlgebra")
+                                   , .cmpi64 (R "localTarget") .eq (R "g_a1_raw") (R "c0")
+                                   , .andi1 (R "moduleParent") (R "toModule") (R "localTarget")
+                                   , .ori1 (R "highRank") (R "moduleParent") (R "parent")
+                                   , .selectI64 (R "rank") (R "highRank") (R "c0") (R "hsg")
                                    , .cmpi64 (R "hd_m1") .eq (R "rank") (R "hsg_want")
                                    , .selectI64 (R "normalizeCandidate") (R "parent") (R "c1") (R "c0")
                                    , .callI64 (R "i_a0_cid") "tlean_surf_arg0_cid" [R "st", R "ity_f", R "normalizeCandidate", R "c0"]
@@ -7123,6 +7129,7 @@ def lowerSurfParseAtom : MLIRFunc :=
                   [ .ops
                       [ .callI64 (R "pidx1") "tlean_surf_peek_val_at" [R "st", R "c0"]
                       , .callI64 (R "bm_pjn") "tlean_surf_bump" [R "st"]
+                      , .callI64 (R "syncProj") "tlean_surf_sync_ctx" [R "st"]
                       , .subi64 (R "pidx") (R "pidx1") (R "c1")
                       , .callI64 (R "pjty") "tlean_k_infer_type" [R "st", R "bcur_pj", R "f32"]
                       , .callI64 (R "pjtyw") "tlean_k_whnf" [R "st", R "pjty", R "f32"]

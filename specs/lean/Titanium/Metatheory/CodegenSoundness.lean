@@ -637,6 +637,21 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+theorem projectionContextIndex (count index : Nat) (h : index < count) :
+    count - 1 - index < count ∧ count - 1 - index + (index + 1) = count := by
+  omega
+
+theorem projectionContextLookup (ctx : List Nat) (i : Nat) (hi : i < ctx.length) :
+    ctx.reverse[i]? = ctx[ctx.length - 1 - i]? := by
+  rw [List.getElem?_reverse]
+  simp [hi]
+
+theorem moduleRankBound (parent viaAlgebra localTarget : Bool) (rank : Nat) :
+    (if parent || (viaAlgebra && localTarget) then 0 else rank) ≤ rank := by
+  split
+  · exact Nat.zero_le _
+  · exact Nat.le_refl _
+
 theorem distinctResidues (x y m a b : Nat) (hx : x % m = a) (hy : y % m = b)
     (hne : a ≠ b) : x ≠ y := by
   intro h
