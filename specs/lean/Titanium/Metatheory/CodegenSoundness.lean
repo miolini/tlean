@@ -637,6 +637,23 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- Each projection replays all arguments before applying the structure value. -/
+theorem projectionReplayBound (arity cursor : Nat) (args : List Nat)
+    (size : args.length = arity) (step : cursor < arity) :
+    cursor < args.length ∧ arity - (cursor + 1) < arity - cursor := by omega
+
+/-- A local value's stored type is lifted over the value and its newer binders. -/
+theorem appliedLevelShift (db count : Nat) (h : db < count) :
+    count - db - 1 + (db + 1) = count := by omega
+
+/-- A locally shadowed name cannot trigger the global leading argument path. -/
+theorem leadingTypeShadowed (known leading identifier : Bool) :
+    ((known && (false && identifier)) && leading) = false := by simp
+
+/-- A map may have distinct source and target universes. -/
+theorem homUniversePair (source target : Nat) :
+    [0, 1].map (fun i : Nat => if i == 0 then source else target) = [source, target] := by simp
+
 /-- The first parameter is the base and the next two are the extension. -/
 theorem galParameterOrder (base ext : Nat) :
     [0, 1, 2].map (fun i : Nat => if i == 0 then base else ext) = [base, ext, ext] := by

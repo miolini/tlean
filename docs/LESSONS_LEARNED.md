@@ -265,3 +265,7 @@ A reduced import can mask instance search exhaustion. Under full Mathlib, local 
 ## 2026-12-20 - Applying algebra equivalences
 
 Gal(L/K) expands to AlgEquiv K L L. The base universe can differ from the extension universe. A failed CoeFun search on a fully applied AlgEquiv can use the imported projections to Equiv and then to a function. Check the head and all eight arguments, preserve their order, and let normal application and kernel checking reject an incompatible argument. Test missing algebra evidence and malformed notation separately.
+
+## 2026-12-20 - Methods with a leading field argument
+
+The first explicit argument to IsPrimitiveRoot.autToPow is a field. The receiver follows several implicit arguments. Handle an unshadowed monomorphic type constant through the normal application routine with the receiver as the second explicit argument. Normalize the sort of an applied local type before taking its predecessor. A homomorphism can have different source and target universes. Check each projected structure spine and use the inferred intermediate type when selecting the next projection.
