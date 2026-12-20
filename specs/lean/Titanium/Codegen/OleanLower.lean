@@ -2340,10 +2340,10 @@ def lowerVerifyOleanKernelFile : MLIRFunc :=
       ]
   }
 
-/-- `@tlean_olean_reg_inst_unfold(%st, %icid, %hcid, %ibi, %ina, %inu) -> i64` (also registers under unfolded `abbrev` class heads such as `FunLike` -> `DFunLike`) -/
+/-- `@tlean_olean_reg_inst_unfold(%st, %icid, %hcid, %ibi, %ina, %inu, %iprio) -> i64` (also registers under unfolded `abbrev` class heads such as `FunLike` -> `DFunLike`) -/
 def lowerOleanRegInstUnfold : MLIRFunc :=
   { name := "tlean_olean_reg_inst_unfold"
-  , params := [(R "st", .ptr), (R "icid", .i64), (R "hcid", .i64), (R "ibi", .i64), (R "ina", .i64), (R "inu", .i64)]
+  , params := [(R "st", .ptr), (R "icid", .i64), (R "hcid", .i64), (R "ibi", .i64), (R "ina", .i64), (R "inu", .i64), (R "iprio", .i64)]
   , retTy := .i64
   , ops := []
   , retVal := R "c1"
@@ -2357,7 +2357,7 @@ def lowerOleanRegInstUnfold : MLIRFunc :=
           , .constI64 (R "c16") 16
           , .constI64 (R "c32") 32
           , .constI64 (R "ccap") C_CAP
-          , .callI64 (R "rc0") "tlean_surf_reg_inst" [R "st", R "icid", R "hcid", R "ibi", R "ina", R "inu"]
+          , .callI64 (R "rc0") "tlean_surf_reg_inst_prio" [R "st", R "icid", R "hcid", R "ibi", R "ina", R "inu", R "iprio"]
           ]
       , .whileStmts "huw" [R "hcid", R "c0", R "c1"]
           [R "cur", R "ui", R "ugo"]
@@ -2413,7 +2413,7 @@ def lowerOleanRegInstUnfold : MLIRFunc :=
                    , .andi1 (R "n_ok") (R "n_a0") (R "n_ne")
                    ])
               , .ifI64 (R "r_nu") (R "n_ok")
-                  [ .ops [ .callI64 (R "rc1") "tlean_surf_reg_inst" [R "st", R "icid", R "ncid", R "ibi", R "ina", R "inu"] ] ]
+                  [ .ops [ .callI64 (R "rc1") "tlean_surf_reg_inst_prio" [R "st", R "icid", R "ncid", R "ibi", R "ina", R "inu", R "iprio"] ] ]
                   (R "ncid")
                   []
                   (R "ccap")
@@ -2527,7 +2527,14 @@ def lowerOleanLoadInstances : MLIRFunc :=
                                           ]
                                       , .ifI64 (R "r_in") (R "in_ok")
                                           [ .ops
-                                              [ .addi64 (R "opt_o") (R "in_off") (R "c32")
+                                              [ .addi64 (R "pr_o") (R "in_off") (R "c24")
+                                              , .callI64 (R "pr_raw") "tlean_olean_u64" [R "buf", R "pr_o"]
+                                              , .andi64 (R "pr_tag") (R "pr_raw") (R "c1")
+                                              , .cmpi64 (R "pr_is_sm") .eq (R "pr_tag") (R "c1")
+                                              , .shrui64 (R "pr_sh") (R "pr_raw") (R "c1")
+                                              , .constI64 (R "c1000_pr") 1000
+                                              , .selectI64 (R "iprio") (R "pr_is_sm") (R "pr_sh") (R "c1000_pr")
+                                              , .addi64 (R "opt_o") (R "in_off") (R "c32")
                                               , .callI64 (R "opt_raw") "tlean_olean_u64" [R "buf", R "opt_o"]
                                               , .callI64 (R "opt_off") "tlean_olean_deref" [R "base", R "hdr_sz", R "flen", R "opt_raw"]
                                               , .cmpi64 (R "opt_ok") .ugt (R "opt_off") (R "c0")
@@ -2590,7 +2597,7 @@ def lowerOleanLoadInstances : MLIRFunc :=
                                                                , .andi1 (R "reg_ok") (R "hc_tg") (R "hc_lt")
                                                                ])
                                                           , .ifI64 (R "r_rg") (R "reg_ok")
-                                                              [ .ops [ .callI64 (R "rg_rc") "tlean_olean_reg_inst_unfold" [R "st", R "icid", R "hcid", R "ibi", R "ina", R "inu"] ] ]
+                                                              [ .ops [ .callI64 (R "rg_rc") "tlean_olean_reg_inst_unfold" [R "st", R "icid", R "hcid", R "ibi", R "ina", R "inu", R "iprio"] ] ]
                                                               (R "c1") [] (R "c1")
                                                           ]
                                                           (R "c1") [] (R "c1")

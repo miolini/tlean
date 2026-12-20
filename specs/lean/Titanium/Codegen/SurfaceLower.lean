@@ -2572,10 +2572,10 @@ def lowerSurfImpInsert : MLIRFunc :=
       ]
   }
 
-/-- `@tlean_surf_reg_inst(%st, %icid, %hcid, %ibinfo, %inargs, %inuniv) -> i64` (`1` ok, `0` full/OOB) -/
-def lowerSurfRegInst : MLIRFunc :=
-  { name := "tlean_surf_reg_inst"
-  , params := [(R "st", .ptr), (R "icid", .i64), (R "hcid", .i64), (R "ibinfo", .i64), (R "inargs", .i64), (R "inuniv", .i64)]
+/-- `@tlean_surf_reg_inst_prio(%st, %icid, %hcid, %ibinfo, %inargs, %inuniv, %iprio) -> i64` (`1` ok, `0` full/OOB) -/
+def lowerSurfRegInstPrio : MLIRFunc :=
+  { name := "tlean_surf_reg_inst_prio"
+  , params := [(R "st", .ptr), (R "icid", .i64), (R "hcid", .i64), (R "ibinfo", .i64), (R "inargs", .i64), (R "inuniv", .i64), (R "iprio", .i64)]
   , retTy := .i64
   , ops := []
   , retVal := R "res"
@@ -2586,6 +2586,7 @@ def lowerSurfRegInst : MLIRFunc :=
            , .constI64 (R "c2") 2
            , .constI64 (R "c3") 3
            , .constI64 (R "c32") 32
+           , .constI64 (R "c1000_p") 1000
            , .constI64 (R "icap") S_INST_CAP
            , .constI64 (R "ccap") C_CAP
            ] ++
@@ -2616,14 +2617,19 @@ def lowerSurfRegInst : MLIRFunc :=
               ]
               [R "bsi1", R "nhsg"]
           , .ops
-              (stLoadSArr (R "prev") OFF_S_INST_HEAD_FIRST (R "hcid") 20 ++
+              ([ .cmpi64 (R "is_lo") .ult (R "iprio") (R "c1000_p")
+               , .selectI64 (R "lo_bit") (R "is_lo") (R "c1") (R "c0")
+               , .shli64 (R "hsg_hi") (.proj "sgw" 1) (R "c1")
+               , .addi64 (R "hsg_tier") (R "hsg_hi") (R "lo_bit")
+               ] ++
+               stLoadSArr (R "prev") OFF_S_INST_HEAD_FIRST (R "hcid") 20 ++
                stStoreSArr OFF_S_INST_CID (R "ni") (R "icid") 30 ++
                stStoreSArr OFF_S_INST_HEAD (R "ni") (R "hcid") 40 ++
                stStoreSArr OFF_S_INST_BINFO (R "ni") (R "ibinfo") 50 ++
                stStoreSArr OFF_S_INST_NARGS (R "ni") (R "inargs") 60 ++
                stStoreSArr OFF_S_INST_NUNIV (R "ni") (R "inuniv") 70 ++
                stStoreSArr OFF_S_INST_NEXT (R "ni") (R "prev") 80 ++
-               stStoreSArr OFF_S_INST_HAS_SG (R "ni") (.proj "sgw" 1) 90 ++
+               stStoreSArr OFF_S_INST_HAS_SG (R "ni") (R "hsg_tier") 90 ++
                [ .addi64 (R "ni1") (R "ni") (R "c1") ] ++
                stStoreSArr OFF_S_INST_HEAD_FIRST (R "hcid") (R "ni1") 100 ++
                stStoreSurf S_NINST (R "ni1") 110)
@@ -2631,6 +2637,21 @@ def lowerSurfRegInst : MLIRFunc :=
           (R "c1")
           []
           (R "c0")
+      ]
+  }
+
+/-- `@tlean_surf_reg_inst(%st, %icid, %hcid, %ibinfo, %inargs, %inuniv) -> i64` (`1` ok, `0` full/OOB) -/
+def lowerSurfRegInst : MLIRFunc :=
+  { name := "tlean_surf_reg_inst"
+  , params := [(R "st", .ptr), (R "icid", .i64), (R "hcid", .i64), (R "ibinfo", .i64), (R "inargs", .i64), (R "inuniv", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "res"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "c1000") 1000
+          , .callI64 (R "res") "tlean_surf_reg_inst_prio" [R "st", R "icid", R "hcid", R "ibinfo", R "inargs", R "inuniv", R "c1000"]
+          ]
       ]
   }
 
@@ -2795,6 +2816,7 @@ def lowerSurfLookupScopedLam : MLIRFunc :=
 
 def surfaceLexFuncs : List MLIRFunc :=
   [ lowerSurfRegSym
+  , lowerSurfRegInstPrio
   , lowerSurfRegInst
   , lowerSurfLookupSym
   , lowerSurfPushOpen

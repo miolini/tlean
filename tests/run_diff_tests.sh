@@ -895,6 +895,8 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 bash -c "printf 'import Mathlib.Algebra.BigOperators.Group.Finset.Basic\nimport Mathlib.Data.Real.Basic\ndef test_sum (ι : Type) [Fintype ι] (w : ι → ℝ) : ℝ := ∑ i, w i\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.ENat.Basic\ndef test_top : ENat := ⊤\ndef test_bot : ENat := ⊥\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Fintype.Defs\nimport Mathlib.NumberTheory.LSeries.DirichletContinuation\nimport Mathlib.NumberTheory.DirichletCharacter.Basic\nimport Mathlib.Data.Complex.Basic\nopen Complex\ndef test_fi : Prop := ∀ (ι : Type) [Fintype ι] (N : ι → ℕ) [∀ i, NeZero (N i)] (χ : (i : ι) → DirichletCharacter ℂ (N i)) (i : ι) (s : ℂ), DirichletCharacter.LFunction (χ i) s ≠ 0\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Analysis.Analytic.Order\nimport Mathlib.Analysis.Complex.Basic\ndef ns_cc [NormedSpace ℂ ℂ] : Nat := 0\ndef test_ns_cc : Nat := ns_cc\nnoncomputable def test_ao_surf (s : ℂ) := analyticOrderAt (fun z : ℂ => z) s\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  run_expect_rc 1 bash -c "printf 'structure Phantom (α : Type) where\n  mk ::\naxiom p : Phantom Nat\ntheorem bad_se : Phantom.mk Bool = p := rfl\n' | ./build/tlean --stdin >/dev/null"
   if [ -f data/riemann_proof/src/Statements.lean ]; then
     run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean data/riemann_proof/src/Statements.lean >/dev/null"
   fi

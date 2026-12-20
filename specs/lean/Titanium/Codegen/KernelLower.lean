@@ -1702,6 +1702,255 @@ def lowerKernelWhnf : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Try structure eta: `ctorSide =?= otherSide` when `ctorSide` is a full
+    constructor application of a non-Prop 1-constructor structure `S`
+    (with 0 indices) matching the inferred type of `otherSide`. -/
+def lowerKernelTryStructEta : MLIRFunc :=
+  { name := "tlean_k_try_struct_eta"
+    params := [(R "st", .ptr), (R "ctorSide", .i64), (R "otherSide", .i64), (R "fuel", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c9") 9
+          , .constI64 (R "c64") 64
+          , .constI64 (R "c128") 128
+          , .constI64 (R "ccap") C_CAP
+          ]
+      , .whileI64 "csp" [R "ctorSide", R "c0"]
+          [R "ce", R "cn"]
+          (stLoadArr (R "ctg") OFF_E_TAG (R "ce") 10 ++
+           [ .cmpi64 (R "c_app") .eq (R "ctg") (R "c3")
+           , .cmpi64 (R "c_lt") .ult (R "cn") (R "c64")
+           , .andi1 (R "c_go") (R "c_app") (R "c_lt")
+           ])
+          (R "c_go")
+          [R "bce", R "bcn"]
+          (stLoadArr (R "bcfn") OFF_E_A (R "bce") 20 ++
+           [ .addi64 (R "bcn1") (R "bcn") (R "c1") ])
+          [R "bcfn", R "bcn1"]
+      , .ops
+          ([ .addi64 (R "chd") (.proj "csp" 0) (R "c0")
+           , .addi64 (R "nargs") (.proj "csp" 1) (R "c0")
+           ] ++
+           stLoadArr (R "chd_tg") OFF_E_TAG (R "chd") 30 ++
+           stLoadArr (R "ccid") OFF_E_A (R "chd") 40 ++
+           stLoadArr (R "clvls") OFF_E_B (R "chd") 50 ++
+           [ .cmpi64 (R "ch_cst") .eq (R "chd_tg") (R "c2")
+           , .cmpi64 (R "ch_cap") .ult (R "ccid") (R "ccap")
+           , .andi1 (R "ch_ok") (R "ch_cst") (R "ch_cap")
+           , .selectI64 (R "sccid") (R "ch_ok") (R "ccid") (R "c0")
+           ] ++
+           stLoadArr (R "cdef") OFF_C_DEF (R "sccid") 60 ++
+           [ .cmpi64 (R "is_ctor") .eq (R "cdef") (R "c4")
+           , .andi1 (R "ctor_ok") (R "ch_ok") (R "is_ctor")
+           ])
+      , .ifI64 (R "res") (R "ctor_ok")
+          [ .ops (stLoadArr (R "cty") OFF_C_TY (R "sccid") 160)
+          , .whileI64 "cpi" [R "cty", R "c0"]
+              [R "pe", R "pn"]
+              (stLoadArr (R "ptg") OFF_E_TAG (R "pe") 170 ++
+               [ .cmpi64 (R "p_pi") .eq (R "ptg") (R "c5")
+               , .cmpi64 (R "p_lt") .ult (R "pn") (R "c128")
+               , .andi1 (R "p_go") (R "p_pi") (R "p_lt")
+               ])
+              (R "p_go")
+              [R "bpe", R "bpn"]
+              (stLoadArr (R "bpcod") OFF_E_B (R "bpe") 180 ++
+               [ .addi64 (R "bpn1") (R "bpn") (R "c1") ])
+              [R "bpcod", R "bpn1"]
+          , .whileI64 "crt" [(.proj "cpi" 0), R "c0"]
+              [R "re", R "rn"]
+              (stLoadArr (R "rtg") OFF_E_TAG (R "re") 190 ++
+               [ .cmpi64 (R "r_app") .eq (R "rtg") (R "c3")
+               , .cmpi64 (R "r_lt") .ult (R "rn") (R "c128")
+               , .andi1 (R "r_go") (R "r_app") (R "r_lt")
+               ])
+              (R "r_go")
+              [R "bre", R "brn"]
+              (stLoadArr (R "brfn") OFF_E_A (R "bre") 200 ++
+               [ .addi64 (R "brn1") (R "brn") (R "c1") ])
+              [R "brfn", R "brn1"]
+          , .ops
+              (stLoadArr (R "rhd_tg") OFF_E_TAG (.proj "crt" 0) 210 ++
+               stLoadArr (R "scid") OFF_E_A (.proj "crt" 0) 220 ++
+               [ .cmpi64 (R "r_cst") .eq (R "rhd_tg") (R "c2")
+               , .cmpi64 (R "r_cap") .ult (R "scid") (R "ccap")
+               , .andi1 (R "r_ok") (R "r_cst") (R "r_cap")
+               , .selectI64 (R "sscid") (R "r_ok") (R "scid") (R "c0")
+               ] ++
+               stLoadArr (R "is_st") OFF_C_STRUCT (R "sscid") 120 ++
+               stLoadArr (R "is_prp") OFF_C_ISPROP (R "sscid") 130 ++
+               stLoadArr (R "np") OFF_C_IND_NP (R "sscid") 140 ++
+               stLoadArr (R "sfp") OFF_C_SFIELDS (R "sscid") 150 ++
+               stLoadArr (R "os_tg") OFF_E_TAG (R "otherSide") 225 ++
+               [ .callI64 (R "nf") "tlean_k_pool_len" [R "st", R "sfp"]
+               , .addi64 (R "tot") (R "np") (R "nf")
+               , .cmpi64 (R "st1") .eq (R "is_st") (R "c1")
+               , .cmpi64 (R "prp0") .eq (R "is_prp") (R "c0")
+               , .cmpi64 (R "c_tot") .eq (R "nargs") (R "tot")
+               , .cmpi64 (R "os_srt") .eq (R "os_tg") (R "c1")
+               , .cmpi64 (R "os_lam") .eq (R "os_tg") (R "c4")
+               , .cmpi64 (R "os_pi") .eq (R "os_tg") (R "c5")
+               , .ori1 (R "os_sl") (R "os_srt") (R "os_lam")
+               , .ori1 (R "os_bad") (R "os_sl") (R "os_pi")
+               , .selectI64 (R "os_not_slp") (R "os_bad") (R "c0") (R "c1")
+               , .cmpi64 (R "os_ok0") .eq (R "os_not_slp") (R "c1")
+               , .andi1 (R "k1") (R "r_ok") (R "st1")
+               , .andi1 (R "k2") (R "prp0") (R "c_tot")
+               , .andi1 (R "k3") (R "k1") (R "k2")
+               , .andi1 (R "st_pre") (R "k3") (R "os_ok0")
+               ])
+          , .ifI64 (R "r_st") (R "st_pre")
+              [ .whileI64 "ocsp" [R "otherSide", R "c0"]
+                  [R "oce", R "ocn"]
+                  (stLoadArr (R "octg") OFF_E_TAG (R "oce") 330 ++
+                   [ .cmpi64 (R "oc_app") .eq (R "octg") (R "c3")
+                   , .cmpi64 (R "oc_lt") .ult (R "ocn") (R "c64")
+                   , .andi1 (R "oc_go") (R "oc_app") (R "oc_lt")
+                   ])
+                  (R "oc_go")
+                  [R "boce", R "bocn"]
+                  (stLoadArr (R "bocfn") OFF_E_A (R "boce") 340 ++
+                   [ .addi64 (R "bocn1") (R "bocn") (R "c1") ])
+                  [R "bocfn", R "bocn1"]
+              , .ops
+                  (stLoadArr (R "ochd_tg") OFF_E_TAG (.proj "ocsp" 0) 350 ++
+                   stLoadArr (R "ochd_cid") OFF_E_A (.proj "ocsp" 0) 360 ++
+                   [ .cmpi64 (R "oc_cst") .eq (R "ochd_tg") (R "c2")
+                   , .cmpi64 (R "oc_same") .eq (R "ochd_cid") (R "ccid")
+                   , .andi1 (R "both_ctor") (R "oc_cst") (R "oc_same")
+                   , .selectI64 (R "not_bc_i") (R "both_ctor") (R "c0") (R "c1")
+                   , .cmpi64 (R "not_bc") .eq (R "not_bc_i") (R "c1")
+                   ])
+              , .ifI64 (R "r_nbc") (R "not_bc")
+                  [ .ops
+                      [ .callI64 (R "oty") "tlean_k_infer_type_fast" [R "st", R "otherSide", R "c64"]
+                      , .cmpi64 (R "oty_ok") .ugt (R "oty") (R "c0")
+                      ]
+                  , .ifI64 (R "r_oty") (R "oty_ok")
+                      [ .ops [ .callI64 (R "otw") "tlean_k_whnf" [R "st", R "oty", R "c64"] ]
+                      , .whileI64 "osp" [R "otw", R "c0"]
+                          [R "oe", R "on"]
+                          (stLoadArr (R "otg") OFF_E_TAG (R "oe") 70 ++
+                           [ .cmpi64 (R "o_app") .eq (R "otg") (R "c3")
+                           , .cmpi64 (R "o_lt") .ult (R "on") (R "c64")
+                           , .andi1 (R "o_go") (R "o_app") (R "o_lt")
+                           ])
+                          (R "o_go")
+                          [R "boe", R "bon"]
+                          (stLoadArr (R "bofn") OFF_E_A (R "boe") 80 ++
+                           [ .addi64 (R "bon1") (R "bon") (R "c1") ])
+                          [R "bofn", R "bon1"]
+                      , .ops
+                          ([ .addi64 (R "ohd") (.proj "osp" 0) (R "c0")
+                           , .addi64 (R "onargs") (.proj "osp" 1) (R "c0")
+                           ] ++
+                           stLoadArr (R "ohd_tg") OFF_E_TAG (R "ohd") 90 ++
+                           stLoadArr (R "ohd_cid") OFF_E_A (R "ohd") 100 ++
+                           stLoadArr (R "olvls") OFF_E_B (R "ohd") 110 ++
+                           [ .cmpi64 (R "oh_cst") .eq (R "ohd_tg") (R "c2")
+                           , .cmpi64 (R "oh_scid") .eq (R "ohd_cid") (R "scid")
+                           , .cmpi64 (R "o_np") .eq (R "onargs") (R "np")
+                           , .andi1 (R "oh_12") (R "oh_cst") (R "oh_scid")
+                           , .andi1 (R "cmatch") (R "oh_12") (R "o_np")
+                           ])
+                      , .ifI64 (R "r_cm") (R "cmatch")
+                      [ .whileI64 "ul" [R "clvls", R "olvls", R "c1"]
+                          [R "up1", R "up2", R "uok"]
+                          [ .cmpi64 (R "u1_nz") .ugt (R "up1") (R "c0")
+                          , .cmpi64 (R "u2_nz") .ugt (R "up2") (R "c0")
+                          , .cmpi64 (R "uok1") .eq (R "uok") (R "c1")
+                          , .andi1 (R "u12") (R "u1_nz") (R "u2_nz")
+                          , .andi1 (R "u_go") (R "u12") (R "uok1")
+                          ]
+                          (R "u_go")
+                          [R "bup1", R "bup2", R "buok"]
+                          (stLoadArr (R "uv1") OFF_P_VAL (R "bup1") 230 ++
+                           stLoadArr (R "un1") OFF_P_NEXT (R "bup1") 240 ++
+                           stLoadArr (R "uv2") OFF_P_VAL (R "bup2") 250 ++
+                           stLoadArr (R "un2") OFF_P_NEXT (R "bup2") 260 ++
+                           [ .callI64 (R "ueq") "tlean_k_u_eq" [R "st", R "uv1", R "uv2"] ])
+                          [R "un1", R "un2", R "ueq"]
+                      , .ops
+                          [ .cmpi64 (R "ul_e1") .eq (.proj "ul" 0) (R "c0")
+                          , .cmpi64 (R "ul_e2") .eq (.proj "ul" 1) (R "c0")
+                          , .cmpi64 (R "ul_ok1") .eq (.proj "ul" 2) (R "c1")
+                          , .andi1 (R "ul_e12") (R "ul_e1") (R "ul_e2")
+                          , .andi1 (R "ul_ok") (R "ul_e12") (R "ul_ok1")
+                          ]
+                      , .ifI64 (R "r_ul") (R "ul_ok")
+                          [ .whileI64 "fld" [R "ctorSide", R "nf", R "c1"]
+                              [R "cur_c", R "rem", R "fok"]
+                              [ .cmpi64 (R "rem_nz") .ugt (R "rem") (R "c0")
+                              , .cmpi64 (R "fok1") .eq (R "fok") (R "c1")
+                              , .andi1 (R "fld_go") (R "rem_nz") (R "fok1")
+                              ]
+                              (R "fld_go")
+                              [R "bcur", R "brem", R "bfok"]
+                              ([ .subi64 (R "fi") (R "brem") (R "c1") ] ++
+                               stLoadArr (R "nxt_c") OFF_E_A (R "bcur") 270 ++
+                               stLoadArr (R "farg") OFF_E_B (R "bcur") 280 ++
+                               [ .callI64 (R "pe_fld") "tlean_k_alloc_e" [R "st", R "c9", R "scid", R "fi", R "otherSide"]
+                               , .callI64 (R "feq") "tlean_k_is_def_eq" [R "st", R "farg", R "pe_fld", R "fuel"]
+                               ])
+                              [R "nxt_c", R "fi", R "feq"]
+                          , .ops [ .cmpi64 (R "fld_ok") .eq (.proj "fld" 2) (R "c1") ]
+                          , .ifI64 (R "r_fld") (R "fld_ok")
+                              [ .whileI64 "prm" [(.proj "fld" 0), R "otw", R "np", R "c1"]
+                                  [R "pc", R "po", R "prem", R "pok"]
+                                  [ .cmpi64 (R "prem_nz") .ugt (R "prem") (R "c0")
+                                  , .cmpi64 (R "pok1") .eq (R "pok") (R "c1")
+                                  , .andi1 (R "prm_go") (R "prem_nz") (R "pok1")
+                                  ]
+                                  (R "prm_go")
+                                  [R "bpc", R "bpo", R "bprem", R "bpok"]
+                                  (stLoadArr (R "npc") OFF_E_A (R "bpc") 290 ++
+                                   stLoadArr (R "ac") OFF_E_B (R "bpc") 300 ++
+                                   stLoadArr (R "npo") OFF_E_A (R "bpo") 310 ++
+                                   stLoadArr (R "ao") OFF_E_B (R "bpo") 320 ++
+                                   [ .callI64 (R "peq") "tlean_k_is_def_eq" [R "st", R "ac", R "ao", R "fuel"]
+                                   , .subi64 (R "prem1") (R "bprem") (R "c1")
+                                   ])
+                                  [R "npc", R "npo", R "prem1", R "peq"]
+                              ]
+                              (.proj "prm" 3)
+                              []
+                              (R "c0")
+                          ]
+                          (R "r_fld")
+                          []
+                          (R "c0")
+                      ]
+                      (R "r_ul")
+                      []
+                      (R "c0")
+                  ]
+                  (R "r_cm")
+                  []
+                  (R "c0")
+              ]
+              (R "r_oty")
+              []
+              (R "c0")
+          ]
+          (R "r_nbc")
+          []
+          (R "c0")
+      ]
+      (R "r_st")
+      []
+      (R "c0")
+      ]
+    retVal := R "res"
+  }
+
 /-- Check structural + WHNF + proof-irrelevance + function-eta definitional equality. -/
 def lowerKernelIsDefEq : MLIRFunc :=
   { name := "tlean_k_is_def_eq"
@@ -2130,7 +2379,21 @@ def lowerKernelIsDefEq : MLIRFunc :=
                       ]
                       (R "r_eta")
                   , .ops [ .cmpi64 (R "r_str_ok") .eq (R "r_str") (R "c1") ]
-                  , .ifI64 (R "r_pi_chk") (R "r_str_ok")
+                  , .ifI64 (R "r_seta_chk") (R "r_str_ok")
+                      []
+                      (R "c1")
+                      [ .ops [ .callI64 (R "se1") "tlean_k_try_struct_eta" [R "st", R "w1", R "w2", R "f1"]
+                             , .cmpi64 (R "se1_ok") .eq (R "se1") (R "c1")
+                             ]
+                      , .ifI64 (R "r_se") (R "se1_ok")
+                          []
+                          (R "c1")
+                          [ .ops [ .callI64 (R "se2") "tlean_k_try_struct_eta" [R "st", R "w2", R "w1", R "f1"] ] ]
+                          (R "se2")
+                      ]
+                      (R "r_se")
+                  , .ops [ .cmpi64 (R "r_seta_ok") .eq (R "r_seta_chk") (R "c1") ]
+                  , .ifI64 (R "r_pi_chk") (R "r_seta_ok")
                       []
                       (R "c1")
                       [ .whileI64 "pihd" [R "w1", R "c0"]
@@ -3542,6 +3805,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelEInst
   , lowerKernelESubstU
   , lowerKernelWhnf
+  , lowerKernelTryStructEta
   , lowerKernelIsDefEq
   , lowerKernelInferType
   , lowerKernelInferTypeFast
