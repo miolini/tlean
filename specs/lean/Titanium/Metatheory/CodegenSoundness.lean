@@ -624,10 +624,20 @@ theorem heap_mvar_ty_before_inst : OFF_S_MVAR_TY + S_MVAR_CAP <= OFF_S_MVAR_INST
 theorem heap_mvar_inst_before_nloc : OFF_S_MVAR_INST + S_MVAR_CAP <= OFF_S_MVAR_NLOC := by decide
 theorem heap_mvar_nloc_before_save : OFF_S_MVAR_NLOC + S_MVAR_CAP <= OFF_S_MVAR_SAVE := by decide
 theorem heap_mvar_inst_before_save : OFF_S_MVAR_INST + S_MVAR_CAP <= OFF_S_MVAR_SAVE := by decide
-theorem heap_mvar_save_within_cap : OFF_S_MVAR_SAVE + 8 * S_MVAR_CAP <= K_HEAP_WORDS := by decide
+theorem heap_mvar_save_within_cap :
+    OFF_S_MVAR_SAVE + surfaceInstanceDepth * S_MVAR_CAP <= K_HEAP_WORDS := by decide
 
 /-- `isDefEq` memoization arrays are pairwise disjoint after mvar save and fit within `K_HEAP_WORDS`. -/
-theorem heap_mvar_save_before_deq : OFF_S_MVAR_SAVE + 8 * S_MVAR_CAP <= OFF_DEQ_E1 := by decide
+theorem heap_mvar_save_before_deq :
+    OFF_S_MVAR_SAVE + surfaceInstanceDepth * S_MVAR_CAP <= OFF_DEQ_E1 := by decide
+
+theorem instanceSaveIndex (depth slot : Nat)
+    (hd : depth < surfaceInstanceDepth) (hs : slot < S_MVAR_CAP) :
+    OFF_S_MVAR_SAVE + (depth * S_MVAR_CAP + slot) < OFF_DEQ_E1 := by
+  have h := Nat.mul_le_mul_right S_MVAR_CAP (Nat.succ_le_of_lt hd)
+  rw [Nat.succ_mul] at h
+  have := heap_mvar_save_before_deq
+  omega
 theorem heap_deq_e1_before_e2 : OFF_DEQ_E1 + DEQ_CAP <= OFF_DEQ_E2 := by decide
 theorem heap_deq_e2_before_clen : OFF_DEQ_E2 + DEQ_CAP <= OFF_DEQ_CLEN := by decide
 theorem heap_deq_clen_before_res : OFF_DEQ_CLEN + DEQ_CAP <= OFF_DEQ_RES := by decide

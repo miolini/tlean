@@ -745,12 +745,18 @@ for neg in tests/negative/*.lean; do
 done
 
 echo "=== Gate 7b: Native ./build/tlean drop-in Lean 4 CLI & .lean differential tests ==="
+run_expect_rc 0 ./build/tlean tests/positive/round_tuple.lean
+run_expect_rc 1 ./build/tlean tests/negative/round_tuple_nonproduct.lean
+run_expect_rc 1 ./build/tlean tests/negative/round_tuple_tail.lean
+run_expect_rc 1 bash -c 'printf "def t : Nat × Nat := (1,2⟩\n" | ./build/tlean --stdin'
+run_expect_rc 1 bash -c 'printf "def t := (1,)\n" | ./build/tlean --stdin'
 long_input=generated/tests/LongInput.lean
 printf '%65536sdef afterLimit : Nat := 1\n' '' > "$long_input"
 run_expect_rc 0 lean -DwarningAsError=true "$long_input"
 run_expect_rc 0 ./build/tlean "$long_input"
 run_expect_rc 0 bash -c 'printf "import LongInput\n#check afterLimit\n" | ./build/tlean -I generated/tests --stdin'
 printf 'theorem invalidTail : False := True.intro\n' >> "$long_input"
+run_expect_rc 0 bash -c 'printf "import LongInput\n" | ./build/tlean -I generated/tests --stdin | grep -Fx generated/tests/LongInput.lean'
 run_expect_rc 1 lean -DwarningAsError=true "$long_input"
 run_expect_rc 1 ./build/tlean "$long_input"
 run_expect_rc 1 bash -c './build/tlean --stdin < generated/tests/LongInput.lean'
@@ -887,6 +893,9 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
   RIEMANN_STD="$(lean +leanprover/lean4:v4.33.1 --print-libdir 2>/dev/null || lean --print-libdir)"
   RIEMANN_LP="data/riemann_proof/src:$(ls -d data/riemann_proof/.lake/packages/*/.lake/build/lib/lean | tr '\n' ':'):$RIEMANN_STD"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Logic.ExistsUnique\ndef singleNat : Prop := ∃! n : ℕ, n = 0\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Logic.ExistsUnique\ndef badUnique : Prop := ∃! n : ℕ, n + 1\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Topology.Algebra.InfiniteSum.Defs\nimport Mathlib.Topology.Instances.Real.Lemmas\nnoncomputable def series (f : ℕ → ℝ) : ℝ := ∑\\x27 n, f n\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Complex.Basic\n#check @Complex\n#check @Real\n#check @Complex.re\n#check @NeZero\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.NumberTheory.LSeries.RiemannZeta\nimport Mathlib.NumberTheory.LSeries.DirichletContinuation\nimport Mathlib.NumberTheory.DirichletCharacter.Basic\n#check @riemannZeta\n#check @HurwitzZeta.hurwitzZeta\n#check @Complex\n#check @Real\n#check @Complex.re\n#check @NeZero\n#check @DirichletCharacter\n#check @DirichletCharacter.LFunction\n#check @DirichletCharacter.IsPrimitive\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Algebra.BigOperators.Group.Finset.Defs\nimport Mathlib.Order.Interval.Finset.Nat\ndef sum1 (m : ℕ) (f : ℕ → ℕ) : ℕ := ∑ n ∈ Finset.Icc 1 m, f n\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"

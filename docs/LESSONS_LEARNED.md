@@ -163,3 +163,7 @@
 ## 2026-12-20 - Truncated Lean source
 
 The stream and import readers stopped at 65536 bytes and passed the prefix to the lexer. A valid prefix hid a rejected theorem. Both readers now reserve a probe byte and require the loop's end flag. Gate 7b exercises a declaration after the old boundary, an invalid suffix, and overflow by one byte.
+
+## 2026-12-20 - Instance search and product notation
+
+Increasing recursive instance search depth from 8 to 10 caused the live complex Module example to fail. Keep the depth separate from the local projection limit and use the same constant for the save area bounds. Gate 7b checks Module synthesis. Parenthesized tuples share the expected-type constructor parser with angle brackets, but only products can use round delimiters. Negative fixtures check conjunctions, wrong arity and mixed delimiters.

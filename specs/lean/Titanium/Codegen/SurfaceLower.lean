@@ -1563,7 +1563,16 @@ def lowerSurfLex : MLIRFunc :=
                , .ori1 (R "is_ist") (R "a1") (R "a2")
                , .cmpi64 (R "is_ap") .eq (R "b") (R "c39")
                , .ori1 (R "a3") (R "is_ist") (R "is_dig")
-               , .ori1 (R "is_ico") (R "a3") (R "is_ap")
+               , .constI64 (R "question") 63
+               , .cmpi64 (R "isQuestion") .eq (R "b") (R "question")
+               , .cmpi64 (R "isBang") .eq (R "b") (R "c33")
+               , .cmpi64 (R "nextEq") .eq (R "b1") (R "c61")
+               , .selectI64 (R "allowBang") (R "nextEq") (R "c0") (R "c1")
+               , .cmpi64 (R "notEq") .eq (R "allowBang") (R "c1")
+               , .andi1 (R "bangSuffix") (R "isBang") (R "notEq")
+               , .ori1 (R "punct") (R "isQuestion") (R "bangSuffix")
+               , .ori1 (R "other") (R "a3") (R "is_ap")
+               , .ori1 (R "is_ico") (R "other") (R "punct")
                -- Next char identStart (for dotted ident `False.elim`, `ZMod.χ₄`, `GaloisCohomology₂`)
                , .cmpi64 (R "nu1") .ugt (R "b1") (R "c64")
                , .cmpi64 (R "nu2") .ult (R "b1") (R "c91")
@@ -1880,9 +1889,27 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "uk23") (R "u_nrm") (R "c90u") (R "uk22")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
-                                           , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "uk23", R "c0"]
+                                           -- The suffixes in ∑' and ∃! belong to the operator.
+                                           , .cmpi64 (R "has3") .ult (R "bp3") (R "len")
+                                           , .selectI64 (R "sp3") (R "has3") (R "bp3") (R "c0")
+                                           , .gepI8 (R "p3u") (R "buf") (R "sp3")
+                                           , .loadI8Ptr (R "b3u8") (R "p3u")
+                                           , .extui8to64 (R "b3u") (R "b3u8")
+                                           , .selectI64 (R "suffix") (R "has3") (R "b3u") (R "c0")
+                                           , .cmpi64 (R "prime") .eq (R "suffix") (R "c39")
+                                           , .cmpi64 (R "bang") .eq (R "suffix") (R "c33")
+                                           , .andi1 (R "tsum") (R "u_sum") (R "prime")
+                                           , .andi1 (R "unique") (R "u_ex") (R "bang")
+                                           , .ori1 (R "four") (R "tsum") (R "unique")
+                                           , .constI64 (R "sumKind") 93
+                                           , .constI64 (R "uniqueKind") 94
+                                           , .selectI64 (R "suffixKind") (R "tsum") (R "sumKind") (R "uniqueKind")
+                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "uk23")
+                                           , .addi64 (R "bp4u") (R "bp3") (R "c1")
+                                           , .selectI64 (R "uend") (R "four") (R "bp4u") (R "uadv2")
+                                           , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "finalKind", R "c0"]
                                            ] ++
-                                           stStoreSurf S_LX_POS (R "uadv2") 290)
+                                           stStoreSurf S_LX_POS (R "uend") 290)
                                       ]
                                       (R "c0")
                                       [ .ifI64 (R "rm0d") (R "is_dig")
@@ -2044,7 +2071,12 @@ def lowerSurfLex : MLIRFunc :=
                                                                   , .selectI64 (R "tk1s") (R "is_gt0") (R "c71t") (R "tk1r")
                                                                   , .selectI64 (R "tk1t") (R "p_at") (R "c75t") (R "tk1s")
                                                                   , .selectI64 (R "tk1u") (R "p_ca") (R "c82t") (R "tk1t")
-                                                                  , .selectI64 (R "tk2or1") (R "is_two") (R "tk2j") (R "tk1u")
+                                                                  -- Preserve quotation splices as a distinct token.
+                                                                  , .constI64 (R "dollar") 36
+                                                                  , .constI64 (R "splice") 95
+                                                                  , .cmpi64 (R "isDollar") .eq (R "b") (R "dollar")
+                                                                  , .selectI64 (R "tk1v") (R "isDollar") (R "splice") (R "tk1u")
+                                                                  , .selectI64 (R "tk2or1") (R "is_two") (R "tk2j") (R "tk1v")
                                                                   , .selectI64 (R "tkf") (R "is_iff3") (R "c64") (R "tk2or1")
                                                                   , .addi64 (R "bp3_a") (R "bp") (R "c3")
                                                                   , .selectI64 (R "np2or1") (R "is_two") (R "bp2") (R "bp1")
