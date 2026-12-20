@@ -408,8 +408,8 @@ def OFF_S_FIELD_HASH : Nat := 77770100
 def OFF_S_FIELD_TY : Nat := 77770200
 def OFF_S_FIELD_SOFF : Nat := 77770300
 def OFF_S_FIELD_SLEN : Nat := 77770400
-def OFF_S_SUBGOAL_MV : Nat := 77770500
-def OFF_S_SUBGOAL_TY : Nat := 77770700
+def OFF_S_SUBGOAL_MV : Nat := 664000000
+def OFF_S_SUBGOAL_TY : Nat := 664000256
 
 /-- `@tlean_k_init_prelude(%st) -> i64` -/
 def lowerKInitPrelude : MLIRFunc :=
@@ -1729,8 +1729,14 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "join") (R "lattice") (R "joinEnd")
                , .ori1 (R "latOp") (R "meet") (R "join")
                , .ori1 (R "latQuot") (R "latOp") (R "isQuot")
+               , .constI64 (R "eqSecond") 137, .constI64 (R "eqThird") 131
+               , .cmpi64 (R "eq2") .eq (R "b1") (R "eqSecond")
+               , .cmpi64 (R "eq3") .eq (R "b2") (R "eqThird")
+               , .andi1 (R "eq23") (R "eq2") (R "eq3")
+               , .andi1 (R "equiv") (R "b_226") (R "eq23")
+               , .ori1 (R "mathOp") (R "latQuot") (R "equiv")
                , .ori1 (R "other3") (R "u_len3b") (R "u_3new")
-               , .ori1 (R "u_len3") (R "other3") (R "latQuot")
+               , .ori1 (R "u_len3") (R "other3") (R "mathOp")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_len2") (R "u_2a") (R "u_2b")
@@ -1915,7 +1921,9 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "uk23") (R "isQuot") (R "qKind") (R "ukNorm")
                                            , .constI64 (R "meetKind") 98
                                            , .selectI64 (R "lat1") (R "meet") (R "meetKind") (R "uk23")
-                                           , .selectI64 (R "lat2") (R "join") (R "c99") (R "lat1")
+                                           , .selectI64 (R "latJoin") (R "join") (R "c99") (R "lat1")
+                                           , .constI64 (R "equivKind") 100
+                                           , .selectI64 (R "lat2") (R "equiv") (R "equivKind") (R "latJoin")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.

@@ -1825,3 +1825,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 ff117d1d2d01668e5600d08b8ec355789de672c0c1521a0bc7bc89dc14b5767b passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including joinChain, meetBeforeJoin, generators, pairSet and rejection of mixedSet and wrongJoin. The reduced GensModel passed in the working build. Main remains unverified.
 - Commit scope covers lattice and collection syntax, elaboration, proofs and regression cases.
+
+## 2026-12-20 - Task 147 - Multiplicative equivalences and bounded instance search
+- Distinguish ≃* from →*. Match nested receiver projections before resolving their dependent arguments. Keep twelve nested proof frames for ordinary search and permit sixteen for multiplication. Retry a failed top-level multiplication search with generic unary candidates first only when the kernel error flag is clear.
+- [PROVED: Lean 4] projectionDescent, equivOperator, unaryCandidatePartition, alternateSearch, proofSearchCapacity, retryCondition, savedAssignmentsBeforeSubgoals and instanceSubgoalIndex. Audit passed with 315 Kernel, 628 Frontend, 305 Metatheory, 1002 Codegen lowering and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 70bb77cfa89f9daeed317576a794d90704d04a770ee987ee9d49920174ee6b5b passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including equivProduct, quotientEquiv, projectionKernel, testHom and missingMul. A working build accepted the reduced GamEModel. Main exited 1. Its diagnostic build reached the 16777216 level limit in GmRank.
+- Commit scope covers operator parsing, instance order and storage, method projections, bounds and differential tests.

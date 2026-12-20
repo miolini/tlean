@@ -631,8 +631,24 @@ theorem heap_imp_before_ol_memo :
 /-- Each of the twelve subgoal frames holds sixteen entries. -/
 theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + surfaceInstanceDepth * 16 <= OFF_S_SUBGOAL_TY := by decide
 
+theorem savedAssignmentsBeforeSubgoals :
+    OFF_S_MVAR_SAVE + surfaceInstanceDepth * S_MVAR_CAP <= OFF_S_SUBGOAL_MV := by decide
+
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
+/-- Successful instance search and kernel errors both preclude the fallback. -/
+theorem alternateSearch (first err depth next : Nat) (h : first ≠ 0 ∨ err ≠ 0 ∨ depth ≠ 0) :
+    (if depth = 0 ∧ err = 0 ∧ first = 0 then next else first) = first := by
+  apply ite_eq_right
+  rintro ⟨rfl, rfl, rfl⟩
+  simp at h
+
+
+/-- A candidate moved to the preferred pass is still considered in exactly one pass. -/
+theorem unaryCandidatePartition (rigid unary matchesHead : Bool) :
+    let preferred := (rigid || unary) && matchesHead
+    (preferred = true ∨ preferred = false) ∧ ¬(preferred = true ∧ preferred = false) := by
+  cases rigid <;> cases unary <;> cases matchesHead <;> decide
 
 /-- Lattice chains combine the first two operands before processing the rest. -/
 theorem latticeFoldStep {α : Type} (op : α → α → α) (x y : α) (zs : List α) :
@@ -649,6 +665,15 @@ theorem piBinderRequiresColon (closed typed : Bool) (h : (closed && typed) = tru
 /-- Descending into two applications spends one unit of the class-head bound. -/
 theorem classHeadDescent (n : Nat) (h : 0 < n) : n - 1 < n :=
   Nat.sub_lt h (Nat.zero_lt_succ 0)
+
+/-- A deeper projection comparison still strictly decreases the search bound. -/
+theorem projectionDescent (fuel : Nat) (h : 2 < fuel) : fuel - 1 < fuel :=
+  classHeadDescent fuel (Nat.lt_trans (by decide : 0 < 2) h)
+
+/-- The arrow alone cannot select a multiplicative equivalence. -/
+theorem equivOperator (arrow equiv star : Bool) (h : ((arrow || equiv) && star) = true)
+    (he : equiv = true) : equiv && star = true := by
+  cases star <;> simp_all
 
 /-- Both paths require a successful comparison of the resolved receiver type. -/
 theorem receiverComparison (fixed defEq unify : Bool) :
@@ -673,10 +698,22 @@ theorem additiveChainStep {α : Type} (combine : α → Bool × α → α) (firs
 
 theorem instanceSubgoalIndex (d i : Nat) (hd : d < surfaceInstanceDepth) (hi : i < 16) :
     OFF_S_SUBGOAL_MV + (d * 16 + i) < OFF_S_SUBGOAL_TY ∧
-    OFF_S_SUBGOAL_TY + (d * 16 + i) < OFF_S_OPEN_DOT_H := by
+    OFF_S_SUBGOAL_TY + (d * 16 + i) < OFF_DEQ_E1 := by
   unfold surfaceInstanceDepth at hd
-  unfold OFF_S_SUBGOAL_MV OFF_S_SUBGOAL_TY OFF_S_OPEN_DOT_H
+  unfold OFF_S_SUBGOAL_MV OFF_S_SUBGOAL_TY OFF_DEQ_E1
   omega
+
+/-- The regular proof limit stays at twelve. Multiplication may use the full storage. -/
+theorem proofSearchCapacity (order d : Nat) :
+    let limit := if 2 < d then (if order = 0 then 12 else surfaceInstanceDepth) else 10
+    limit ≤ surfaceInstanceDepth ∧ (order = 0 → limit ≤ 12) := by
+  by_cases ho : order = 0 <;> by_cases hd : 2 < d <;> simp [ho, hd, surfaceInstanceDepth]
+
+/-- Only a failed top-level multiplication search with no kernel error may retry. -/
+theorem retryCondition (mul : Bool) (err depth first : Nat) :
+    ((((depth == 0) && (err == 0)) && (first == 0)) && mul) = true ↔
+      depth = 0 ∧ err = 0 ∧ first = 0 ∧ mul = true := by
+  simp [and_assoc]
 
 /-- A nested proof candidate can use the remaining frames without shrinking its budget. -/
 theorem nestedInstanceBudget (d : Nat) (hd : d < surfaceInstanceDepth) :
@@ -760,7 +797,8 @@ theorem heap_deq_res_within_cap : OFF_DEQ_RES + DEQ_CAP <= K_HEAP_WORDS := by de
 theorem scratch_open_disjoint :
     S_NO_IMPL ≠ S_NOPEN ∧ S_NOPEN ≠ S_OPEN_IN_ACTIVE ∧
     S_OPEN_IN_ACTIVE ≠ S_OPEN_IN_SAVED ∧
-    OFF_S_SUBGOAL_TY + surfaceInstanceDepth * 16 <= OFF_S_OPEN_DOT_H ∧
+    OFF_S_SUBGOAL_TY + surfaceInstanceDepth * 16 <= OFF_DEQ_E1 ∧
+    OFF_S_FIELD_SLEN + 100 <= OFF_S_OPEN_DOT_H ∧
     OFF_S_OPEN_DOT_H + S_OPEN_CAP <= OFF_S_IAP_SCRATCH := by decide
 
 /-- Expanded token and string buffers are pairwise disjoint after `DEQ` and fit within `K_HEAP_WORDS`. -/
