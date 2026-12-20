@@ -3367,6 +3367,7 @@ def lowerSurfDotProj : MLIRFunc :=
           , .constI64 (R "ccap") C_CAP
           , .constI64 (R "nf") 9999999
           , .callI64 (R "sc_dp") "tlean_surf_sync_ctx" [R "st"]
+          , .callI64 (R "baseReady") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
           , .callI64 (R "bt_r") "tlean_surf_infer_m" [R "st", R "e_base", R "c32"]
           , .callI64 (R "bt") "tlean_surf_zonk" [R "st", R "bt_r", R "c32"]
           ]
@@ -3482,9 +3483,27 @@ def lowerSurfDotProj : MLIRFunc :=
                [ .cmpi64 (R "is_pi0") .eq (R "ct0_tg") (R "c5") ])
           , .ifI64 (R "r_app0") (R "is_pi0")
               [ .ops
-                  [ .callI64 (R "uok0") "tlean_surf_unify" [R "st", R "ct0_dom", R "bt", R "c32"]
-                  , .cmpi64 (R "u0_good") .eq (R "uok0") (R "c1")
-                  ]
+                      [ .callI64 (R "shape") "tlean_surf_unify_class_head" [R "st", R "ct0_dom", R "bt", R "c2"]
+                      , .cmpi64 (R "aligned") .eq (R "shape") (R "c1") ]
+                  , .ifI64 (R "refined") (R "aligned")
+                      [ .ops
+                          [ .callI64 (R "readyArgs") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
+                          , .callI64 (R "domain") "tlean_surf_zonk" [R "st", R "ct0_dom", R "f512_dp"] ] ]
+                      (R "domain") [] (R "ct0_dom")
+                  , .ops
+                      [ .callI64 (R "leftZ") "tlean_surf_zonk" [R "st", R "bt", R "f512_dp"]
+                      , .callI64 (R "rightZ") "tlean_surf_zonk" [R "st", R "refined", R "f512_dp"]
+                      , .callI64 (R "hasL") "tlean_surf_has_mvar" [R "st", R "leftZ", R "nf", R "f512_dp"]
+                      , .callI64 (R "hasR") "tlean_surf_has_mvar" [R "st", R "rightZ", R "nf", R "f512_dp"]
+                      , .cmpi64 (R "groundL") .eq (R "hasL") (R "c0")
+                      , .cmpi64 (R "groundR") .eq (R "hasR") (R "c0")
+                      , .andi1 (R "fixedDom") (R "groundL") (R "groundR") ]
+                  , .ifI64 (R "uok0") (R "fixedDom")
+                      [ .ops [ .callI64 (R "defEqDom") "tlean_k_is_def_eq" [R "st", R "leftZ", R "rightZ", R "f512_dp"] ] ]
+                      (R "defEqDom")
+                      [ .ops [ .callI64 (R "unifyDom") "tlean_surf_unify" [R "st", R "rightZ", R "leftZ", R "c32"] ] ]
+                      (R "unifyDom")
+                  , .ops [ .cmpi64 (R "u0_good") .eq (R "uok0") (R "c1") ]
               , .ifI64 (R "r_ug0") (R "u0_good")
                   [ .ops [ .callI64 (R "app_e0") "tlean_k_alloc_e" [R "st", R "c3", R "r_bi0", R "e_base", R "c0"] ] ]
                   (R "app_e0")

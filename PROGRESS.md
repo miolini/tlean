@@ -1793,3 +1793,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 12a5e697aa89e789b9b69e4346ff9396f266ed8ada32c34b2c31fae1e93428db passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Staged specs and tests passed isolated make verify through Stage 3. Gate 7b accepted quotientComm and rejected missingComm. Working prefix through StatementGroup line 66 passed. GmRank remained unresolved.
 - Commit scope covers instance search order and positive and negative quotient tests.
+
+## 2026-12-20 - Task 143 - Ground method receiver comparisons
+- Resolve ready arguments and substitute assignments before comparing receiver and method domain. Use kernel definitional equality on ground types and unification otherwise.
+- [PROVED: Lean 4] receiverComparison characterizes the branch condition. Audit passed with 315 Kernel, 628 Frontend, 294 Metatheory, 998 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 216010034ed7ed6297ce340a36b771c55c8232d1e9bdc92c8d301f7e1b4c5bb4 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Gate 7b accepted the nested quotient and rejected the incorrect ambient group. The concrete triple-unit kernel test is slower with eager resolution.
+- Commit scope covers method receivers and two regression tests.

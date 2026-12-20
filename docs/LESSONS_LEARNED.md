@@ -213,3 +213,7 @@ A subgroup term used as a lambda domain requires coercion to its carrier type. R
 ## 2026-12-20 - Quotient instance search
 
 Unifying a quotient instance before resolving its parent class expanded projections during candidate selection. Compare application heads first when there are subgoals. After solving them, compare the instantiated candidate with the original goal. Gate 7b distinguishes a commutative quotient from an arbitrary quotient by a normal subgroup.
+
+## 2026-12-20 - Compare resolved method receiver types
+
+Structural unification of the power map with the range method consumed the remaining expression slots on a generic quotient. Resolve ready instances, substitute assignments on both sides and use kernel definitional equality for ground types. Keep unification for remaining metavariables. Gate 7b rejects a range with the wrong ambient group.

@@ -625,6 +625,12 @@ theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 theorem classHeadDescent (n : Nat) (h : 0 < n) : n - 1 < n :=
   Nat.sub_lt h (Nat.zero_lt_succ 0)
 
+/-- Both paths require a successful comparison of the resolved receiver type. -/
+theorem receiverComparison (fixed defEq unify : Bool) :
+    (if fixed then defEq else unify) = true ↔
+      (fixed = true ∧ defEq = true) ∨ (fixed = false ∧ unify = true) := by
+  cases fixed <;> simp
+
 /-- The four self-host token columns follow the structure field table. -/
 theorem selfHostTokenColumns :
     SH_SFIELD_DEF_TE + SH_SFIELD_CAP ≤ SH_TOK_KIND ∧
