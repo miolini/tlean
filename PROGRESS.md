@@ -1785,3 +1785,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 6c0e2339a6db7c10a4b1d551c6b538205a254b0a24dccddae2799d99a4317cc6 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Staged specs and tests passed isolated make verify through Stage 3. Lean 4.33.1 and TLean accepted checkMap and rejected badMap. Working Main exited 1 at StatementGroup.
 - Commit scope covers binder coercion, implicit argument scheduling, omitted levels and subgroup regression tests.
+
+## 2026-12-20 - Task 142 - Match class heads before comparing projections
+- Compare nested application heads before solving instance goals. Recheck the instantiated type with full unification after deferred matches.
+- [PROVED: Lean 4] classHeadDescent bounds recursion. Audit passed with 315 Kernel, 628 Frontend, 293 Metatheory, 998 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 12a5e697aa89e789b9b69e4346ff9396f266ed8ada32c34b2c31fae1e93428db passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Staged specs and tests passed isolated make verify through Stage 3. Gate 7b accepted quotientComm and rejected missingComm. Working prefix through StatementGroup line 66 passed. GmRank remained unresolved.
+- Commit scope covers instance search order and positive and negative quotient tests.

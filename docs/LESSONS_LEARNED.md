@@ -209,3 +209,7 @@ A full Mathlib import followed by StatementGroup through QuotCyclic left only 46
 ## 2026-12-20 - Subgroups in binder domains
 
 A subgroup term used as a lambda domain requires coercion to its carrier type. Resolve ready instances before inspecting the annotation and use the existing coercion path for applied types. Leave unresolved instance arguments pending for expected types. Gate 7b pairs a quotient map from a subgroup with an invalid Bool ascription.
+
+## 2026-12-20 - Quotient instance search
+
+Unifying a quotient instance before resolving its parent class expanded projections during candidate selection. Compare application heads first when there are subgoals. After solving them, compare the instantiated candidate with the original goal. Gate 7b distinguishes a commutative quotient from an arbitrary quotient by a normal subgroup.

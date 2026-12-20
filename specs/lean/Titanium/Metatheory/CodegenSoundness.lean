@@ -621,6 +621,10 @@ theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + surfaceInstanceDepth * 16 <= 
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- Descending into two applications spends one unit of the class-head bound. -/
+theorem classHeadDescent (n : Nat) (h : 0 < n) : n - 1 < n :=
+  Nat.sub_lt h (Nat.zero_lt_succ 0)
+
 /-- The four self-host token columns follow the structure field table. -/
 theorem selfHostTokenColumns :
     SH_SFIELD_DEF_TE + SH_SFIELD_CAP ≤ SH_TOK_KIND ∧

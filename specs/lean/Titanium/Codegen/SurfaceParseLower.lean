@@ -2385,9 +2385,18 @@ def lowerSurfUnifyClassHead : MLIRFunc :=
                    stLoadSPArr (R "carg") OFF_E_B (R "bc") 180 ++
                    stLoadSPArr (R "gfn") OFF_E_A (R "bg") 190 ++
                    stLoadSPArr (R "garg") OFF_E_B (R "bg") 200 ++
-                   [ .callI64 (R "uok") "tlean_surf_unify" [R "st", R "carg", R "garg", R "f64"]
-                   , .cmpi64 (R "u1") .eq (R "uok") (R "c1")
-                   ])
+                   stLoadSPArr (R "cat") OFF_E_TAG (R "carg") 210 ++
+                   stLoadSPArr (R "gat") OFF_E_TAG (R "garg") 220 ++
+                   [ .cmpi64 (R "caApp") .eq (R "cat") (R "c3")
+                   , .cmpi64 (R "gaApp") .eq (R "gat") (R "c3")
+                   , .andi1 (R "apps") (R "caApp") (R "gaApp")
+                   , .cmpi64 (R "canDescend") .ugt (R "fuel") (R "c0")
+                   , .andi1 (R "descend") (R "apps") (R "canDescend") ])
+              , .ifI64 (R "uok") (R "descend")
+                  [] (R "c0")
+                  [ .ops [ .callI64 (R "leaf") "tlean_surf_unify" [R "st", R "carg", R "garg", R "f64"] ] ]
+                  (R "leaf")
+              , .ops [ .cmpi64 (R "u1") .eq (R "uok") (R "c1") ]
               , .ifI64 (R "nok") (R "u1")
                   [] (R "c1")
                   [ .ops
@@ -2945,18 +2954,19 @@ def lowerSurfSynthBounded : MLIRFunc :=
                               [R "bbi_i1", R "ncterm", R "ncty", R "n_nsub", R "naok"]
                           , .ops
                               [ .cmpi64 (R "iab_ok2") .eq (.proj "iab" 4) (R "c1")
-                              , .callI64 (R "iu") "tlean_surf_unify" [R "st", (.proj "iab" 2), R "gty", R "f64"]
-                              , .cmpi64 (R "iu1") .eq (R "iu") (R "c1")
-                              , .cmpi64 (R "iu0") .eq (R "iu") (R "c0")
                               , .cmpi64 (R "has_sg_u") .ugt (.proj "iab" 3) (R "c0")
-                              , .andi1 (R "try_uch0") (R "iab_ok2") (R "iu0")
-                              , .andi1 (R "try_uch") (R "try_uch0") (R "has_sg_u")
-                              ]
+                              , .andi1 (R "try_uch") (R "iab_ok2") (R "has_sg_u") ]
                           , .ifI64 (R "uch_res") (R "try_uch")
                               [ .ops [ .callI64 (R "uch_v") "tlean_surf_unify_class_head" [R "st", (.proj "iab" 2), R "gty", R "c2"] ] ]
                               (R "uch_v") [] (R "c0")
+                          , .ops [ .cmpi64 (R "matched") .eq (R "uch_res") (R "c1") ]
+                          , .ifI64 (R "iu") (R "matched")
+                              [] (R "c0")
+                              [ .ops [ .callI64 (R "full") "tlean_surf_unify" [R "st", (.proj "iab" 2), R "gty", R "f64"] ] ]
+                              (R "full")
                           , .ops
-                              [ .cmpi64 (R "uch_ok") .eq (R "uch_res") (R "c1")
+                              [ .cmpi64 (R "iu1") .eq (R "iu") (R "c1")
+                              , .cmpi64 (R "uch_ok") .eq (R "uch_res") (R "c1")
                               , .ori1 (R "iu_any") (R "iu1") (R "uch_ok")
                               , .andi1 (R "u_both") (R "iab_ok2") (R "iu_any")
                               ]
