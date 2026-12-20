@@ -1729,3 +1729,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR ba4c7b4843183363fa134bc75966011cec90eba51381af991954a8d065e256fd passed verification, lowering and native compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. The new Mathlib probes are native acceptance and rejection tests. Official Lean with only ZMod.Basic and Tactic.NormNum left Odd goals open. The working TLean accepted the original StatementGroup prefix through resMap and rejected the prefix through GamE. Main remains unverified.
 - Commit scope covers surface decisions, import storage, monoid homomorphism notation, bounds and tests.
+
+## 2026-12-20 - Task 135 - Elaborate quotient notation
+- Lex ⧸ and elaborate a quotient via the existing implicit argument resolver. Require the projection and an instance.
+- [PROVED: Lean 4] Existing CodegenSoundness proofs rebuilt. Staged audit passed (315 Kernel, 628 Frontend, 285 Metatheory, 994 constructive Codegen, 77 boundary, 0 unsafe). No general parser correctness claim.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR a32348a53ad3dfcd9e4020b5cce76d16c9d64fd5f82d2dae06388ee5d9a2844c passed verification, lowering and native compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Native tests accepted a subgroup quotient and rejected a missing instance. The working binary accepted the original StatementGroup prefix through GamE (line 28). No complete Main result.
+- Commit scope covers the quotient token, projection elaboration, traceability and tests.

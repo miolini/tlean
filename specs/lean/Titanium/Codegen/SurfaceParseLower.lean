@@ -7387,8 +7387,31 @@ def lowerSurfParseEq : MLIRFunc :=
           , .andi1 (R "is_prp_q0") (R "has_exp_q") (R "is_srt_q")
           , .andi1 (R "is_prp_q") (R "is_prp_q0") (R "is_u0_q")
           , .selectI64 (R "lhs_exp_q") (R "is_prp_q") (R "c0") (R "exp")
-          , .callI64 (R "lhs") "tlean_surf_parse_add" [R "st", R "lhs_exp_q", R "d1"]
-          , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+          , .callI64 (R "left") "tlean_surf_parse_add" [R "st", R "lhs_exp_q", R "d1"]
+          , .callI64 (R "next") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+          , .constI64 (R "quotTk") 97
+          , .cmpi64 (R "hasQuot") .eq (R "next") (R "quotTk")
+          ])
+      , .ifI64 (R "lhs") (R "hasQuot")
+          [ .ops
+              [ .callI64 (R "advanceQ") "tlean_surf_bump" [R "st"]
+              , .callI64 (R "divisor") "tlean_surf_parse_add" [R "st", R "c0", R "d1"]
+              , .constI64 (R "quotHash") (surfHashBytes [72, 97, 115, 81, 117, 111, 116, 105, 101, 110, 116, 46, 81, 117, 111, 116, 105, 101, 110, 116])
+              , .callI64 (R "qi") "tlean_surf_lookup_sym" [R "st", R "quotHash"]
+              , .constI64 (R "noSym") 9999999
+              , .cmpi64 (R "qOk") .ult (R "qi") (R "noSym") ]
+          , .ifI64 (R "quot") (R "qOk")
+              [ .ops
+                  (stLoadSPArr (R "qcid") OFF_S_SYM_CID (R "qi") 4100 ++
+                   stLoadSPArr (R "qnu") OFF_S_SYM_NUNIV (R "qi") 4110 ++
+                   [ .callI64 (R "qexpr") "tlean_surf_apply_implicit_const"
+                       [R "st", R "qcid", R "qnu", R "left", R "divisor", R "c2"] ])
+              ] (R "qexpr")
+              [ .ops (stStoreSP S_ERR (R "c1") 4120) ] (R "c0")
+          ] (R "quot") [] (R "left")
+      , .ops
+          ([
+            .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
           , .cmpi64 (R "is_eq") .eq (R "k0") (R "c41")
           , .cmpi64 (R "is_ne") .eq (R "k0") (R "c63")
           , .cmpi64 (R "is_lt") .eq (R "k0") (R "c70")

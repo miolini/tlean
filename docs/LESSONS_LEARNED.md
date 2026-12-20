@@ -175,3 +175,7 @@ Registering a declaration by its short name caused a local Id to collide with an
 ## 2026-12-20 - Certificate construction and the axiom audit
 
 The generated decision procedure must inspect the goal before unfolding Nat.Coprime to a gcd equality. It builds a proof using the imported lemmas and stops on equal non-unit arguments, zero without a unit argument, missing lemmas or exhausted fuel. Gate 7b rejects a non-coprime pair and a reversed successor inequality. String concatenation for temporary register names introduced a propext dependency. Numbered temporary registers pass the constructive axiom check.
+
+## 2026-12-20 - Quotient notation
+
+The source parser needs the whole three-byte UTF-8 sequence for ⧸. Resolve HasQuotient.Quotient through the imported symbol table. Gate 7b checks a subgroup quotient and rejects a quotient with no instance.

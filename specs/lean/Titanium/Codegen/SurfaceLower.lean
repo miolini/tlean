@@ -1714,7 +1714,13 @@ def lowerSurfLex : MLIRFunc :=
                , .ori1 (R "u_3abcd") (R "u_3ab") (R "u_3cd")
                , .ori1 (R "u_len3a") (R "u_3abcd") (R "u_3ef")
                , .ori1 (R "u_len3b") (R "u_len3a") (R "u_lar")
-               , .ori1 (R "u_len3") (R "u_len3b") (R "u_3new")
+               , .constI64 (R "qSecond") 167, .constI64 (R "qThird") 184
+               , .cmpi64 (R "q2") .eq (R "b1") (R "qSecond")
+               , .cmpi64 (R "q3") .eq (R "b2") (R "qThird")
+               , .andi1 (R "q23") (R "q2") (R "q3")
+               , .andi1 (R "isQuot") (R "b_226") (R "q23")
+               , .ori1 (R "other3") (R "u_len3b") (R "u_3new")
+               , .ori1 (R "u_len3") (R "other3") (R "isQuot")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_len2") (R "u_2a") (R "u_2b")
@@ -1894,7 +1900,9 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "uk20") (R "u_rfl") (R "c86u") (R "uk19")
                                            , .selectI64 (R "uk21") (R "u_subp") (R "c87u") (R "uk20")
                                            , .selectI64 (R "uk22") (R "u_int") (R "c88u") (R "uk21")
-                                           , .selectI64 (R "uk23") (R "u_nrm") (R "c90u") (R "uk22")
+                                           , .selectI64 (R "ukNorm") (R "u_nrm") (R "c90u") (R "uk22")
+                                           , .constI64 (R "qKind") 97
+                                           , .selectI64 (R "uk23") (R "isQuot") (R "qKind") (R "ukNorm")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.
