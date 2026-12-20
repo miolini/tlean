@@ -168,6 +168,17 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem subgroupMembershipHead (subgroup carrier inst : Expr) :
+    peelApp 2 (.app (.app subgroup carrier) inst) = some subgroup := rfl
+
+theorem subgroupCarrierAssignment (subgroup inst hole member : Expr) (h : hole = member) :
+    Expr.app (.app subgroup hole) inst = .app (.app subgroup member) inst := by
+  rw [h]
+
+theorem subgroupMembershipFailure (prior matched : Bool) :
+    (prior || !matched) = false ↔ prior = false ∧ matched = true := by
+  cases prior <;> cases matched <;> decide
+
 theorem simpTableBounds (count : Nat) (room : count < S_SIMP_CAP) :
     S_VAR_END < S_NSIMP ∧ S_NSIMP < OFF_S_NS ∧
     OFF_S_TMP_U + S_UNIV_CAP ≤ OFF_S_SIMP ∧

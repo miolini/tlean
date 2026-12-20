@@ -9967,7 +9967,38 @@ def lowerSurfParseEq : MLIRFunc :=
                            , .callI64 (R "elemSort") "tlean_surf_sort_level" [R "st", R "elemTyM"]
                            , .callI64 (R "rty_m0") "tlean_surf_infer_m" [R "st", R "rhs_m", R "f32"]
                            , .callI64 (R "rty_mz") "tlean_surf_zonk" [R "st", R "rty_m0", R "f32"]
-                           , .callI64 (R "contSort") "tlean_surf_sort_level" [R "st", R "rty_mz"] ] ++
+                           , .callI64 (R "containerHead") "tlean_k_app_head" [R "st", R "rty_mz"] ] ++
+                           stLoadSPArr (R "containerKey") OFF_S_C_NAME_HASH (R "containerHead") 8320 ++
+                           stLoadSPArr (R "subgroupContTag") OFF_E_TAG (R "rty_mz") 8330 ++
+                           stLoadSPArr (R "contFn") OFF_E_A (R "rty_mz") 8340 ++
+                           [ .constI64 (R "subgroupKey") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112])
+                           , .cmpi64 (R "isSubgroup") .eq (R "containerKey") (R "subgroupKey")
+                           , .cmpi64 (R "hasGroup") .eq (R "subgroupContTag") (R "c3")
+                           , .andi1 (R "groupSet") (R "isSubgroup") (R "hasGroup")
+                           , .selectI64 (R "groupFn") (R "groupSet") (R "contFn") (R "c0") ] ++
+                           stLoadSPArr (R "groupFnTag") OFF_E_TAG (R "groupFn") 8350 ++
+                           stLoadSPArr (R "groupArg") OFF_E_B (R "groupFn") 8360 ++
+                           [ .cmpi64 (R "hasCarrier") .eq (R "groupFnTag") (R "c3")
+                           , .selectI64 (R "groupType") (R "hasCarrier") (R "groupArg") (R "c0") ] ++
+                           stLoadSPArr (R "groupTag") OFF_E_TAG (R "groupType") 8370 ++
+                           stLoadSPArr (R "groupId") OFF_E_A (R "groupType") 8380 ++
+                           [ .cmpi64 (R "groupConst") .eq (R "groupTag") (R "c2")
+                           , .constI64 (R "mv_bm") (S_MVAR_BASE - 1)
+                           , .constI64 (R "mv_em") (S_MVAR_BASE + S_MVAR_CAP)
+                           , .cmpi64 (R "aboveBase") .ugt (R "groupId") (R "mv_bm")
+                           , .cmpi64 (R "belowEnd") .ult (R "groupId") (R "mv_em")
+                           , .andi1 (R "inSlots") (R "aboveBase") (R "belowEnd")
+                           , .andi1 (R "groupHole") (R "groupConst") (R "inSlots") ])
+                      , .ifI64 (R "groupSolved") (R "groupHole")
+                          [ .ops [ .callI64 (R "fitGroup") "tlean_surf_unify" [R "st", R "groupType", R "elemTyM", R "f32"] ] ]
+                          (R "fitGroup") [] (R "c1")
+                      , .ops
+                          ([ .cmpi64 (R "groupFailed") .eq (R "groupSolved") (R "c0")
+                           , .selectI64 (R "groupErr") (R "groupFailed") (R "c1") (R "c0") ] ++
+                           stLoadSP (R "oldGroupErr") S_ERR 8390 ++
+                           [ .ori64 (R "newGroupErr") (R "groupErr") (R "oldGroupErr") ] ++
+                           stStoreSP S_ERR (R "newGroupErr") 8400 ++
+                           [ .callI64 (R "contSort") "tlean_surf_sort_level" [R "st", R "rty_mz"] ] ++
                            stLoadSPArr (R "elemTag") OFF_U_TAG (R "elemSort") 3810 ++
                            stLoadSPArr (R "contTag") OFF_U_TAG (R "contSort") 3820 ++
                            stLoadSPArr (R "elemLvl") OFF_U_A (R "elemSort") 3830 ++

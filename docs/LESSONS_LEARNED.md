@@ -397,3 +397,7 @@ Dotted receiver syntax keeps the binder name in the same token as the field. Che
 ### Task 187. Register checked simp facts for exact goals
 
 Attribute syntax does not establish the proposition. Only store facts after checking the declaration. Bound the table and compare the goal with the stored type before applying a fact.
+
+### Task 188. Infer subgroup carriers from membership before leaving binder scope
+
+A subgroup may contain an unresolved carrier even after parsing its explicit arguments. Constrain that carrier while the local element type is available, propagate unification failure and retain instance checking.
