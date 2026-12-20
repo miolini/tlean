@@ -205,3 +205,7 @@ The native project audit reached its 524288-token limit on the combined specs. T
 ## 2026-12-20 - Universe allocation across declarations
 
 A full Mathlib import followed by StatementGroup through QuotCyclic left only 466 universe slots. The next declaration reached 4194304 and set K_ERR. Smaller tests did not exercise that cumulative load. The level arrays now follow the final cache and use offsets derived from U_CAP. The allocator retains its strict capacity test and error branch.
+
+## 2026-12-20 - Subgroups in binder domains
+
+A subgroup term used as a lambda domain requires coercion to its carrier type. Resolve ready instances before inspecting the annotation and use the existing coercion path for applied types. Leave unresolved instance arguments pending for expected types. Gate 7b pairs a quotient map from a subgroup with an invalid Bool ascription.

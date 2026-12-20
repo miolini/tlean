@@ -1777,3 +1777,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 7a2f771a9548d2d3e8546066551109c5d4480bc11221e384d1012a8d97243 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including signed cast and subtraction negatives. A concurrent earlier run collided on a temporary test path. Working frontend with expanded universe storage accepted StatementGroup through line 61. Main remains unverified.
 - Commit scope covers the arithmetic rules and storage needed to check them in the full import context.
+
+## 2026-12-20 - Task 141 - Coerce applied binder domains
+- Resolve ready instances before binder coercion and defer unready implicit arguments. Use a Type default for leading parameter sorts. This is a heuristic for omitted levels.
+- [PROVED: Lean 4] sortPrefixStep bounds the scan. Audit passed with 315 Kernel, 628 Frontend, 292 Metatheory, 998 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 6c0e2339a6db7c10a4b1d551c6b538205a254b0a24dccddae2799d99a4317cc6 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Staged specs and tests passed isolated make verify through Stage 3. Lean 4.33.1 and TLean accepted checkMap and rejected badMap. Working Main exited 1 at StatementGroup.
+- Commit scope covers binder coercion, implicit argument scheduling, omitted levels and subgroup regression tests.

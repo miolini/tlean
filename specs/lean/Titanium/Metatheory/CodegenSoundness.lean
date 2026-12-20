@@ -618,6 +618,9 @@ theorem heap_imp_before_ol_memo :
 /-- Each of the twelve subgoal frames holds sixteen entries. -/
 theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + surfaceInstanceDepth * 16 <= OFF_S_SUBGOAL_TY := by decide
 
+/-- Advancing past a parameter sort stays inside the declaration's universe count. -/
+theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
+
 /-- The four self-host token columns follow the structure field table. -/
 theorem selfHostTokenColumns :
     SH_SFIELD_DEF_TE + SH_SFIELD_CAP ≤ SH_TOK_KIND ∧
