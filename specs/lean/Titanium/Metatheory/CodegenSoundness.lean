@@ -577,34 +577,34 @@ theorem mvar_base_matches_spec : S_MVAR_BASE = Titanium.Frontend.mvarBase := rfl
 /-- Transitive `.olean` import depth limit accommodates deep Mathlib DAGs (>= 256). -/
 theorem imp_max_depth_deep_dag : 256 <= S_IMP_MAX_DEPTH := by decide
 
-/-- The level arena follows all expression and frontend caches. -/
+/-- The level arena follows the expression tags and frontend caches. -/
 theorem heap_level_arrays :
-    OFF_E_A + E_CAP ≤ OFF_U_TAG ∧
+    OFF_E_TAG + E_CAP ≤ OFF_U_TAG ∧
     OFF_ZK_RES + ZK_CAP ≤ OFF_U_TAG ∧
     678000000 ≤ OFF_U_TAG ∧
     OFF_U_TAG + U_CAP ≤ OFF_U_A ∧ OFF_U_A + U_CAP ≤ OFF_U_B ∧
-    OFF_U_B + U_CAP ≤ OFF_U_DEF ∧ OFF_U_DEF + U_CAP ≤ OFF_E_B := by decide
+    OFF_U_B + U_CAP ≤ OFF_U_DEF ∧ OFF_U_DEF + U_CAP ≤ OFF_E_A := by decide
 
 /-- Every successful allocation indexes four separate in-bounds words. -/
 theorem levelSlotBounds (i : Nat) (hi : i < U_CAP) :
     OFF_U_TAG + i < OFF_U_A ∧ OFF_U_A + i < OFF_U_B ∧
-    OFF_U_B + i < OFF_U_DEF ∧ OFF_U_DEF + i < OFF_E_B := by
+    OFF_U_B + i < OFF_U_DEF ∧ OFF_U_DEF + i < OFF_E_A := by
   exact ⟨Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _,
     Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _⟩
 
-/-- The first two expression columns precede the pool. The other four follow levels. -/
+/-- Expression tags precede the pool. All five payload and cache arrays follow levels. -/
 theorem heap_expression_arrays :
-    OFF_E_TAG + E_CAP ≤ OFF_E_A ∧ OFF_E_A + E_CAP ≤ OFF_P_VAL ∧
-    OFF_U_DEF + U_CAP ≤ OFF_E_B ∧ OFF_E_B + E_CAP ≤ OFF_E_C ∧
+    OFF_E_TAG + E_CAP ≤ OFF_P_VAL ∧ OFF_E_A + E_CAP ≤ OFF_E_B ∧
+    OFF_U_DEF + U_CAP ≤ OFF_E_A ∧ OFF_E_B + E_CAP ≤ OFF_E_C ∧
     OFF_E_C + E_CAP ≤ OFF_E_DEF ∧ OFF_E_DEF + E_CAP ≤ OFF_E_TY_CACHE ∧
     OFF_E_TY_CACHE + E_CAP ≤ K_HEAP_WORDS := by decide
 
 theorem expressionSlotBounds (i : Nat) (hi : i < E_CAP) :
-    OFF_E_TAG + i < OFF_E_A ∧ OFF_E_A + i < OFF_P_VAL ∧
+    OFF_E_TAG + i < OFF_P_VAL ∧ OFF_E_A + i < OFF_E_B ∧
     OFF_E_B + i < OFF_E_C ∧ OFF_E_C + i < OFF_E_DEF ∧
     OFF_E_DEF + i < OFF_E_TY_CACHE ∧ OFF_E_TY_CACHE + i < K_HEAP_WORDS := by
-  exact ⟨Nat.add_lt_add_left hi _,
-    Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi _) heap_expression_arrays.2.1,
+  exact ⟨Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi _) heap_expression_arrays.1,
+    Nat.add_lt_add_left hi _,
     Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _,
     Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _⟩
 

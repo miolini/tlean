@@ -297,3 +297,7 @@ A method with a receiver, a second explicit type and two instance parameters can
 ## 2026-12-20 - Remainders with different moduli
 
 An equality modulo a larger number transfers to a divisor when the given residue is below the smaller modulus. Use Nat.dvd_refl and Nat.dvd_add to build evidence of divisibility, then Nat.mod_mod_of_dvd and congrArg to transfer the equality. Keep the local proof when the moduli agree. Check a non-divisor and a compatible pair of residues as negative examples.
+
+## 2026-12-20 - Expression pressure across source imports
+
+An isolated field test passed while the same declarations following the entire group module failed. The diagnostic counters reached exactly 201326592 allocated expression slots during a projection. Moving the first payload after the universe arena leaves room to grow the tag column without overlapping the pool. Exercise the complete import chain when diagnosing allocation failures. The new layout still has a finite capacity.

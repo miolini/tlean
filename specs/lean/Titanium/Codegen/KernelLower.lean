@@ -37,10 +37,10 @@ def OFF_U_A : Nat := OFF_U_TAG + U_CAP
 def OFF_U_B : Nat := OFF_U_A + U_CAP
 def OFF_U_DEF : Nat := OFF_U_B + U_CAP
 
-def E_CAP : Nat := 201326592
+def E_CAP : Nat := 260046848
 def OFF_E_TAG : Nat := 96000000
-def OFF_E_A : Nat := OFF_E_TAG + E_CAP
-def OFF_E_B : Nat := OFF_U_DEF + U_CAP
+def OFF_E_A : Nat := OFF_U_DEF + U_CAP
+def OFF_E_B : Nat := OFF_E_A + E_CAP
 def OFF_E_C : Nat := OFF_E_B + E_CAP
 def OFF_E_DEF : Nat := OFF_E_C + E_CAP
 def OFF_E_TY_CACHE : Nat := OFF_E_DEF + E_CAP
