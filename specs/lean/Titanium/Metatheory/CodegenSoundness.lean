@@ -615,6 +615,8 @@ theorem heap_inst_head_before_mvar : OFF_S_INST_HEAD_FIRST + C_CAP <= OFF_S_MVAR
 /-- Metavariable value, type, instance-flag, and save arrays are pairwise disjoint and fit in `K_HEAP_WORDS`. -/
 theorem heap_mvar_val_before_ty : OFF_S_MVAR_VAL + S_MVAR_CAP <= OFF_S_MVAR_TY := by decide
 theorem heap_mvar_ty_before_inst : OFF_S_MVAR_TY + S_MVAR_CAP <= OFF_S_MVAR_INST := by decide
+theorem heap_mvar_inst_before_nloc : OFF_S_MVAR_INST + S_MVAR_CAP <= OFF_S_MVAR_NLOC := by decide
+theorem heap_mvar_nloc_before_save : OFF_S_MVAR_NLOC + S_MVAR_CAP <= OFF_S_MVAR_SAVE := by decide
 theorem heap_mvar_inst_before_save : OFF_S_MVAR_INST + S_MVAR_CAP <= OFF_S_MVAR_SAVE := by decide
 theorem heap_mvar_save_within_cap : OFF_S_MVAR_SAVE + 8 * S_MVAR_CAP <= K_HEAP_WORDS := by decide
 

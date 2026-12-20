@@ -871,7 +871,7 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 bash -c 'printf "import Mathlib.Init\n" | ./build/tlean -I data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean -I data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean --stdin >/dev/null'
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
   RIEMANN_STD="$(lean +leanprover/lean4:v4.33.1 --print-libdir 2>/dev/null || lean --print-libdir)"
-  RIEMANN_LP="$(ls -d data/riemann_proof/.lake/packages/*/.lake/build/lib/lean | tr '\n' ':'):$RIEMANN_STD"
+  RIEMANN_LP="data/riemann_proof/src:$(ls -d data/riemann_proof/.lake/packages/*/.lake/build/lib/lean | tr '\n' ':'):$RIEMANN_STD"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Complex.Basic\n#check @Complex\n#check @Real\n#check @Complex.re\n#check @NeZero\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.NumberTheory.LSeries.RiemannZeta\nimport Mathlib.NumberTheory.LSeries.DirichletContinuation\nimport Mathlib.NumberTheory.DirichletCharacter.Basic\n#check @riemannZeta\n#check @HurwitzZeta.hurwitzZeta\n#check @Complex\n#check @Real\n#check @Complex.re\n#check @NeZero\n#check @DirichletCharacter\n#check @DirichletCharacter.LFunction\n#check @DirichletCharacter.IsPrimitive\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Algebra.BigOperators.Group.Finset.Defs\nimport Mathlib.Order.Interval.Finset.Nat\ndef sum1 (m : ℕ) (f : ℕ → ℕ) : ℕ := ∑ n ∈ Finset.Icc 1 m, f n\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
@@ -902,6 +902,9 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   fi
   if [ -f data/riemann_proof/src/Formalism/Statement.lean ]; then
     run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean data/riemann_proof/src/Formalism/Statement.lean >/dev/null"
+  fi
+  if [ -f data/riemann_proof/src/Formalism/StatementOC.lean ]; then
+    run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean data/riemann_proof/src/Formalism/StatementOC.lean >/dev/null"
   fi
   run_expect_rc 1 bash -c "printf 'import Mathlib.Data.Complex.Basic\n#check @NonExistentMathlibSymbolXYZ\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   if [ -d data/riemann_proof/src ]; then
