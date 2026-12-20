@@ -475,6 +475,7 @@ def lowerKInitPrelude : MLIRFunc :=
            , .constI64 (R "kcz") SCID_NAT_ZERO
            , .constI64 (R "kcs") SCID_NAT_SUCC
            , .constI64 (R "kca") SCID_NAT_ADD
+           , .constI64 (R "kcm") SCID_NAT_MUL
            , .constI64 (R "kcstr") SCID_STR
            , .constI64 (R "kceq") SCID_EQ
            ] ++
@@ -482,6 +483,7 @@ def lowerKInitPrelude : MLIRFunc :=
            stStoreSArr K_NAT_ZERO_CID (R "c0") (R "kcz") 70 ++
            stStoreSArr K_NAT_SUCC_CID (R "c0") (R "kcs") 80 ++
            stStoreSArr K_NAT_ADD_CID (R "c0") (R "kca") 90 ++
+           stStoreSArr K_NAT_MUL_CID (R "c0") (R "kcm") 94 ++
            stStoreSArr K_STR_CID (R "c0") (R "kcstr") 100 ++
            stStoreSArr K_EQ_CID (R "c0") (R "kceq") 110 ++
            -- Register Nat (1), Nat.zero (2), Nat.succ (3), Nat.add (4), String (5)

@@ -168,6 +168,21 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem checkedNatBinaryExact (mul : Bool) (a b n : Nat) :
+    checkedNatBinary mul a b = some n ↔
+      (if mul then a * b else a + b) = n ∧ n < 2^64 := by
+  unfold checkedNatBinary
+  dsimp only
+  split <;> simp_all <;> omega
+
+theorem checkedNatProductBound (a b : Nat) (hb : 0 < b) :
+    a ≤ (2^64 - 1) / b ↔ a * b < 2^64 := by
+  rw [Nat.le_div_iff_mul_le hb]
+  omega
+
+theorem checkedNatSumBound (a b : Nat) (hb : b < 2^64) :
+    a ≤ 2^64 - 1 - b ↔ a + b < 2^64 := by omega
+
 /-- In the advancing copy pass, the next destination never overtakes unread input. -/
 theorem retainWriteBound (dst src : Nat) (h : dst ≤ src) (live : Bool) :
     dst + (if live then 1 else 0) ≤ src + 1 := by

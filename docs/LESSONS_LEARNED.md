@@ -417,3 +417,7 @@ An identifier after apply can supply a function argument or start the next tacti
 ### Task 192. Reclaim transient expressions at typed declaration boundaries
 
 Elaboration and type inference each allocate large transient graphs. Mark only the reachable suffix, preserve payloads and force type and equality caches to miss after a relocation. Run all declaration checks on the moved roots. Derive the self-hosted emitter argument count from the model path list to avoid omitting provenance inputs.
+
+### Task 193. Reduce natural multiplication within the literal range
+
+A primitive operation over natural numbers cannot use wrapping arithmetic. Test products on either side of the word limit, including zero and the first overflowing square.

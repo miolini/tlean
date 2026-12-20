@@ -2193,3 +2193,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 e2b2ab7c2f743dce150e0e2650b3bc2e4aad0897b10c1a13981871fecf3feea8 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced HostCMType case passed in a diagnostic build with additional frontend changes. Full Main verification remains pending.
 - Commit scope covers typed declaration memory management, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 193 - Reduce natural multiplication within the literal range
+- Reduce natural products and leave overflowing successor, sum and product terms unreduced.
+- [PROVED: Lean 4] checkedNatBinaryExact, checkedNatProductBound, checkedNatSumBound. Audit passed for 368 Kernel, 650 Frontend, 494 Metatheory, 1042 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 696e41d2e0aebd79197173894c42dc3dbf761fc862e40d61dca591a3c761cf5e passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced cardinality proof of four elements passed. Full Main verification remains pending.
+- Commit scope covers bounded natural arithmetic, metatheory, tests and traceability.

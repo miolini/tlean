@@ -30,6 +30,7 @@ def K_BOOL_TRUE_CID : Nat := 19
 def K_NO_TY_CACHE : Nat := 20
 def K_SU_GEN : Nat := 21
 def K_ZONK_GEN : Nat := 22
+def K_NAT_MUL_CID : Nat := 23
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -1480,7 +1481,10 @@ def lowerKernelWhnf : MLIRFunc :=
                                        ([ .callI64 (R "ns_bw") "tlean_k_whnf" [R "st", R "b", R "f1"] ] ++
                                         stLoadArr (R "ns_btg") OFF_E_TAG (R "ns_bw") 910 ++
                                         stLoadArr (R "ns_bva") OFF_E_A (R "ns_bw") 920 ++
-                                        [ .cmpi64 (R "ns_blit") .eq (R "ns_btg") (R "c7") ])
+                                        [ .cmpi64 (R "litSucc") .eq (R "ns_btg") (R "c7")
+                                        , .constI64 (R "succLimit") 18446744073709551615
+                                        , .cmpi64 (R "succFits") .ult (R "ns_bva") (R "succLimit")
+                                        , .andi1 (R "ns_blit") (R "litSucc") (R "succFits") ])
                                    , .ifI64 (R "r_ns2") (R "ns_blit")
                                        [ .ops
                                            [ .addi64 (R "ns_p1") (R "ns_bva") (R "c1")
@@ -1577,12 +1581,17 @@ def lowerKernelWhnf : MLIRFunc :=
                                   (R "r_qred")
                                   [ .ops
                                       (stLoadConst (R "nadd_cid") K_NAT_ADD_CID 930 ++
+                                       stLoadConst (R "nmul_cid") K_NAT_MUL_CID 2210 ++
                                        [ .cmpi64 (R "na_nz") .ugt (R "nadd_cid") (R "c0")
+                                       , .cmpi64 (R "nm_nz") .ugt (R "nmul_cid") (R "c0")
                                        , .cmpi64 (R "na_c") .eq (R "fna_tg") (R "c2")
                                        , .cmpi64 (R "na_eq") .eq (R "fna_a") (R "nadd_cid")
-                                       , .andi1 (R "na_1") (R "fn_is_app") (R "na_nz")
-                                       , .andi1 (R "na_2") (R "na_c") (R "na_eq")
-                                       , .andi1 (R "is_nadd") (R "na_1") (R "na_2")
+                                       , .cmpi64 (R "nm_eq") .eq (R "fna_a") (R "nmul_cid")
+                                       , .andi1 (R "adding") (R "na_nz") (R "na_eq")
+                                       , .andi1 (R "multiplying") (R "nm_nz") (R "nm_eq")
+                                       , .ori1 (R "binaryNat") (R "adding") (R "multiplying")
+                                       , .andi1 (R "natApp") (R "fn_is_app") (R "na_c")
+                                       , .andi1 (R "is_nadd") (R "natApp") (R "binaryNat")
                                        ])
                                   , .ifI64 (R "r_nadd") (R "is_nadd")
                                       [ .ops
@@ -1595,11 +1604,23 @@ def lowerKernelWhnf : MLIRFunc :=
                                            stLoadArr (R "na_bva") OFF_E_A (R "na_bw") 970 ++
                                            [ .cmpi64 (R "na_alit") .eq (R "na_atg") (R "c7")
                                            , .cmpi64 (R "na_blit") .eq (R "na_btg") (R "c7")
-                                           , .andi1 (R "na_both") (R "na_alit") (R "na_blit")
+                                           , .andi1 (R "bothLits") (R "na_alit") (R "na_blit")
+                                           , .constI64 (R "maxWord") 18446744073709551615
+                                           , .cmpi64 (R "bZero") .eq (R "na_bva") (R "c0")
+                                           , .selectI64 (R "divisor") (R "bZero") (R "c1") (R "na_bva")
+                                           , .divui64 (R "mulBound") (R "maxWord") (R "divisor")
+                                           , .subi64 (R "addBound") (R "maxWord") (R "na_bva")
+                                           , .selectI64 (R "bound") (R "multiplying") (R "mulBound") (R "addBound")
+                                           , .cmpi64 (R "tooLarge") .ugt (R "na_ava") (R "bound")
+                                           , .selectI64 (R "overflow") (R "tooLarge") (R "c1") (R "c0")
+                                           , .cmpi64 (R "fits") .eq (R "overflow") (R "c0")
+                                           , .andi1 (R "na_both") (R "bothLits") (R "fits")
                                            ])
                                       , .ifI64 (R "r_na2") (R "na_both")
                                           [ .ops
-                                              [ .addi64 (R "na_sum") (R "na_ava") (R "na_bva")
+                                              [ .addi64 (R "natSum") (R "na_ava") (R "na_bva")
+                                              , .mulI64 (R "natProduct") (R "na_ava") (R "na_bva")
+                                              , .selectI64 (R "na_sum") (R "multiplying") (R "natProduct") (R "natSum")
                                               , .callI64 (R "na_lit") "tlean_k_alloc_e" [R "st", R "c7", R "na_sum", R "c0", R "c0"]
                                               ]
                                           ]
