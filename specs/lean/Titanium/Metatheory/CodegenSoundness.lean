@@ -150,6 +150,35 @@ theorem resolvedAnnotationArgument (state : Frontend.MVarState) (fuel : Nat)
 theorem explicitAnnotationPreserved (state : Frontend.MVarState) (fuel idx : Nat) :
     Frontend.zonkExpr (fuel + 1) state (.bvar idx) = .bvar idx := rfl
 
+/-- A hit requires the complete expression payload, even on a slot collision. -/
+theorem rebuildSameNode (tag a b c oldTag oldA oldB oldC : Nat)
+    (hit : ((tag == oldTag) && (a == oldA) && (b == oldB) && (c == oldC)) = true) :
+    (oldTag, oldA, oldB, oldC) = (tag, a, b, c) := by
+  simp only [Bool.and_eq_true, beq_iff_eq] at hit
+  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hit
+  rfl
+
+theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
+    OFF_EI_RES + EI_CAP ≤ OFF_REBUILD + slot ∧ OFF_REBUILD + slot < OFF_EL_E := by
+  exact ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD)
+    (by decide)⟩
+
+private def evalRebuild (next idx defined origTag origA origB origC : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_ENEXT, next), (OFF_REBUILD, idx), (OFF_E_DEF + 1, defined),
+      (OFF_E_TAG + 1, origTag), (OFF_E_A + 1, origA), (OFF_E_B + 1, origB), (OFF_E_C + 1, origC)])]
+  let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 0, 0, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 2000000 in
+theorem rebuildHitAndMiss :
+    evalRebuild 2 1 1 0 0 0 0 = 1 ∧
+    evalRebuild 2 1 1 0 0 0 1 = 2 ∧
+    evalRebuild 2 1 0 0 0 0 0 = 2 ∧
+    evalRebuild 2 3 1 0 0 0 0 = 2 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
     Expr.instantiate arg depth (Expr.lift 1 depth e) = e := by
   induction e generalizing depth with
@@ -1433,7 +1462,8 @@ theorem heap_ei_el_wh_caches_within_cap :
     OFF_EI_VAL + EI_CAP <= OFF_EI_IDX ∧
     OFF_EI_IDX + EI_CAP <= OFF_EI_GEN ∧
     OFF_EI_GEN + EI_CAP <= OFF_EI_RES ∧
-    OFF_EI_RES + EI_CAP <= OFF_EL_E ∧
+    OFF_EI_RES + EI_CAP <= OFF_REBUILD ∧
+    OFF_REBUILD + REBUILD_CAP <= OFF_EL_E ∧
     OFF_EL_E + EL_CAP <= OFF_EL_CUT ∧
     OFF_EL_CUT + EL_CAP <= OFF_EL_DEL ∧
     OFF_EL_DEL + EL_CAP <= OFF_EL_GEN ∧

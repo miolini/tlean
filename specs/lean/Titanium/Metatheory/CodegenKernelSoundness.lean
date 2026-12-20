@@ -14,10 +14,10 @@ def uEqFnEnv : List (String × MLIRFunc) :=
   [lowerKernelInit, lowerKernelAllocU, lowerKernelUEqRec].map (fun f => (f.name, f))
 
 def eInstFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelInit, lowerKernelAllocE, lowerKernelELift, lowerKernelEInst].map (fun f => (f.name, f))
+  [lowerKernelInit, lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst].map (fun f => (f.name, f))
 
 def whnfFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelAllocE, lowerKernelELift, lowerKernelEInst, lowerKernelWhnf].map (fun f => (f.name, f))
+  [lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst, lowerKernelWhnf].map (fun f => (f.name, f))
 
 def inferFnEnv : List (String × MLIRFunc) :=
   [lowerKernelInit, lowerKernelAllocU, lowerKernelAllocE, lowerKernelInferType].map (fun f => (f.name, f))
@@ -237,7 +237,7 @@ def regRecFnEnv : List (String × MLIRFunc) :=
 
 def reduceRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocE, lowerKernelPoolLen
-  , lowerKernelESubstU, lowerKernelWhnf, lowerKernelReduceRec
+  , lowerKernelRebuild, lowerKernelESubstU, lowerKernelWhnf, lowerKernelReduceRec
   ].map (fun f => (f.name, f))
 
 set_option maxRecDepth 20000 in

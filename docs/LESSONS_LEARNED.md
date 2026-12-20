@@ -341,3 +341,7 @@ Passing a whole product as the expected type for its first argument triggered a 
 ### Task 173. Infer arguments for returned equivalences and indexed annotations
 
 A returned equivalence needs an argument domain before elaborating a numeral. Project its function and infer the type before processing the argument. Resolve annotation holes only for matching type heads. Reject a Boolean supplied to ofAdd and an incompatible explicit modulus.
+
+### Task 174. Reuse identical live expressions during substitution and lifting
+
+Repeated substitutions reconstructed identical immutable nodes. A table slot only supplies a candidate. Check the id against both the live frontier and capacity and compare all four fields. A collision, undefined node or stale id goes to the allocator. The evaluator tests cover hits and all three misses.

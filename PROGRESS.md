@@ -2041,3 +2041,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 e4b3cc78fc53bbc69dc5e7c7fbb410992a59faf6d81ce42f75884df1ea97c2ed passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced equivalence and HostOrders examples passed. The staged fixture uses Units because postfix notation depends on existing working tree changes. The full diagnostic run still rejected a HostGroup instance.
 - Commit scope covers equivalence application and type annotation inference, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 174 - Reuse identical live expressions during substitution and lifting
+- Add a direct lookup table for rebuilding immutable expressions in the gap between the instantiation and lift caches. Keep the allocator and all kernel type checks unchanged.
+- [PROVED: Lean 4] rebuildSameNode, rebuildSlotBounds, rebuildHitAndMiss. Audit passed for 367 Kernel, 650 Frontend, 441 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9b693bfd3151cd35ad5f350ddad19359fe8be162087ed8354c95dee61cb81eae passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The same reduced file reached the HostGalSpec failure at expression index 30517163 instead of 49873094. This measures allocation, not elapsed time. Main remains unverified.
+- Commit scope covers kernel expression rebuilding, metatheory, evaluator tests and traceability.
