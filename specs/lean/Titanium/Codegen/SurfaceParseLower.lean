@@ -15661,6 +15661,147 @@ def lowerSurfCheckInst : MLIRFunc :=
       ]
   }
 
+private def S_RETAIN_VALUE : Nat := 77700041
+/-- No inference result escapes a completed declaration check. Restore its
+    expression frontier and invalidate every cache that can refer to the suffix. -/
+def lowerSurfReleaseCheck : MLIRFunc :=
+  { name := "tlean_surf_release_check"
+  , params := [(R "st", .ptr), (R "mark", .i64), (R "levelMark", .i64), (R "poolMark", .i64)]
+  , retTy := .i64, ops := [], retVal := R "res"
+  , stmts :=
+    [ .ops (stLoadSP (R "stop") K_ENEXT 10 ++
+            [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "limit") DEQ_CAP
+            , .constI64 (R "threshold") 500000
+            , .addi64 (R "minStop") (R "mark") (R "threshold")
+            , .cmpi64 (R "run") .ugt (R "stop") (R "minStop") ])
+    , .ifI64 (R "res") (R "run")
+      [ .ops (stLoadSP (R "gen") K_SU_GEN 308 ++
+              [ .addi64 (R "fresh") (R "gen") (R "one") ] ++
+              stStoreSP K_SU_GEN (R "fresh") 312 ++ bumpZonkGen 320)
+      , .whileI64 "flush" [R "z"] [R "u"]
+          [ .cmpi64 (R "clear") .ult (R "u") (R "stop") ] (R "clear") [R "v"]
+          (stStoreSPArr OFF_E_TY_CACHE (R "v") (R "z") 340 ++
+           [ .addi64 (R "vp") (R "v") (R "one") ]) [R "vp"]
+      , .whileI64 "clearEq" [R "z"] [R "q"]
+          [ .cmpi64 (R "clearMore") .ult (R "q") (R "limit") ] (R "clearMore") [R "r"]
+          (stStoreSPArr OFF_DEQ_RES (R "r") (R "z") 350 ++
+           [ .addi64 (R "rp") (R "r") (R "one") ]) [R "rp"]
+      , .ops (stStoreSP K_ENEXT (R "mark") 360 ++ stStoreSP K_UNEXT (R "levelMark") 364 ++ stStoreSP K_PNEXT (R "poolMark") 368)
+      ] (R "mark") [] (R "stop")
+    ]
+  }
+
+
+private def retainFields (idx : Reg) (n : Nat) : List MLIROp :=
+  stLoadSPArr (.tmp n) OFF_E_TAG idx (n+1) ++
+  stLoadSPArr (.tmp (n+4)) OFF_E_A idx (n+5) ++
+  stLoadSPArr (.tmp (n+8)) OFF_E_B idx (n+9) ++
+  stLoadSPArr (.tmp (n+12)) OFF_E_C idx (n+13) ++
+  [ .cmpi64 (.tmp (n+16)) .ugt (.tmp n) (R "two")
+  , .cmpi64 (.tmp (n+17)) .ult (.tmp n) (R "seven")
+  , .andi1 (.tmp (n+18)) (.tmp (n+16)) (.tmp (n+17))
+  , .cmpi64 (.tmp (n+19)) .eq (.tmp n) (R "six")
+  , .cmpi64 (.tmp (n+20)) .eq (.tmp n) (R "nine")
+  , .ori1 (.tmp (n+21)) (.tmp (n+19)) (.tmp (n+20)) ]
+
+private def retainMark (edge child ok : Reg) (n : Nat) : List MLIROp :=
+  [ .cmpi64 (.tmp n) .ult child (R "src")
+  , .cmpi64 (.tmp (n+1)) .ugt child (R "z")
+  , .andi1 (.tmp (n+2)) (.tmp n) (.tmp (n+1))
+  , .andi1 (.tmp (n+3)) (R "live") edge
+  , .cmpi64 (.tmp (n+4)) .ugt child (R "last")
+  , .andi1 (.tmp (n+5)) (.tmp (n+3)) (.tmp (n+2))
+  , .andi1 (.tmp (n+6)) (.tmp (n+5)) (.tmp (n+4))
+  , .selectI64 (.tmp (n+7)) (.tmp (n+6)) child (R "z")
+  , .selectI64 (.tmp (n+8)) (.tmp (n+3)) (R "one") (R "z")
+  , .cmpi64 (.tmp (n+14)) .eq (.tmp (n+8)) (R "z")
+  , .ori1 (.tmp (n+9)) (.tmp (n+14)) (.tmp (n+2))
+  , .andi1 (.tmp (n+10)) ok (.tmp (n+9)) ] ++
+  stStoreSPArr OFF_E_TY_CACHE (.tmp (n+7)) (R "one") (n+11)
+
+private def retainForward (edge child dst : Reg) (n : Nat) : List MLIROp :=
+  [ .cmpi64 (.tmp n) .ugt child (R "last")
+  , .andi1 (.tmp (n+1)) edge (.tmp n)
+  , .selectI64 (.tmp (n+2)) (.tmp (n+1)) child (R "z") ] ++
+  stLoadSPArr (.tmp (n+3)) OFF_E_TY_CACHE (.tmp (n+2)) (n+4) ++
+  [ .selectI64 dst (.tmp (n+1)) (.tmp (n+3)) child ]
+
+def lowerSurfRetainDecl : MLIRFunc :=
+  { name := "tlean_surf_retain_decl"
+  , params := [(R "st", .ptr), (R "mark", .i64), (R "ty", .i64), (R "val", .i64),
+               (R "symbols", .i64)]
+  , retTy := .i64, ops := [], retVal := R "res"
+  , stmts :=
+    [ .ops (stLoadSP (R "stop") K_ENEXT 10 ++ stLoadSP (R "ns") S_NSYMS 13 ++
+        stStoreSP S_RETAIN_VALUE (R "val") 16 ++
+        [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2, .constI64 (R "seven") 7
+        , .constI64 (R "six") 6, .constI64 (R "nine") 9, .constI64 (R "threshold") 500000
+        , .constI64 (R "limit") DEQ_CAP
+        , .cmpi64 (R "yes") .eq (R "z") (R "z")
+        , .subi64 (R "last") (R "mark") (R "one")
+        , .addi64 (R "minStop") (R "mark") (R "threshold")
+        , .cmpi64 (R "large") .ugt (R "stop") (R "minStop")
+        , .cmpi64 (R "same") .eq (R "ns") (R "symbols")
+        , .cmpi64 (R "tyOk") .ult (R "ty") (R "stop")
+        , .cmpi64 (R "valOk") .ult (R "val") (R "stop")
+        , .andi1 (R "roots") (R "tyOk") (R "valOk")
+        , .andi1 (R "worth") (R "large") (R "same")
+        , .andi1 (R "run") (R "roots") (R "worth") ])
+    , .ifI64 (R "res") (R "run")
+      [ .whileI64 "wipe" [R "mark"] [R "i"]
+          [ .cmpi64 (R "more") .ult (R "i") (R "stop") ] (R "more") [R "j"]
+          (stStoreSPArr OFF_E_TY_CACHE (R "j") (R "z") 20 ++
+           [ .addi64 (R "jp") (R "j") (R "one") ]) [R "jp"]
+      , .ops (stStoreSPArr OFF_E_TY_CACHE (R "ty") (R "one") 24 ++
+              stStoreSPArr OFF_E_TY_CACHE (R "val") (R "one") 28)
+      , .whileI64 "visit" [R "stop", R "one"] [R "k", R "status"]
+          [ .cmpi64 (R "descend") .ugt (R "k") (R "mark") ] (R "descend") [R "prev", R "valid"]
+          ([ .subi64 (R "src") (R "prev") (R "one")
+           , .cmpi64 (R "ok") .eq (R "valid") (R "one") ] ++
+           stLoadSPArr (R "flag") OFF_E_TY_CACHE (R "src") 32 ++
+           [ .cmpi64 (R "live") .eq (R "flag") (R "one") ] ++
+           retainFields (R "src") 100 ++ retainMark (.tmp 118) (.tmp 104) (R "ok") 130 ++
+           retainMark (.tmp 118) (.tmp 108) (.tmp 140) 150 ++
+           retainMark (.tmp 121) (.tmp 112) (.tmp 160) 170 ++
+           [ .selectI64 (R "newOk") (.tmp 180) (R "one") (R "z") ]) [R "src", R "newOk"]
+      , .ops [ .cmpi64 (R "dag") .eq (.proj "visit" 1) (R "one") ]
+      , .ifI64 (R "result") (R "dag")
+        [ .whileI64 "copy" [R "mark", R "mark"] [R "read", R "write"]
+            [ .cmpi64 (R "ascend") .ult (R "read") (R "stop") ] (R "ascend") [R "old", R "dst"]
+            (stLoadSPArr (R "keep") OFF_E_TY_CACHE (R "old") 40 ++
+             [ .cmpi64 (R "retained") .eq (R "keep") (R "one")
+             , .selectI64 (R "from") (R "retained") (R "old") (R "z") ] ++
+             retainFields (R "from") 200 ++
+             retainForward (.tmp 218) (.tmp 204) (R "a") 230 ++
+             retainForward (.tmp 218) (.tmp 208) (R "b") 240 ++
+             retainForward (.tmp 221) (.tmp 212) (R "c") 250 ++
+             stStoreSPArr OFF_E_TAG (R "dst") (.tmp 200) 260 ++
+             stStoreSPArr OFF_E_A (R "dst") (R "a") 264 ++
+             stStoreSPArr OFF_E_B (R "dst") (R "b") 268 ++
+             stStoreSPArr OFF_E_C (R "dst") (R "c") 272 ++
+             stStoreSPArr OFF_E_TY_CACHE (R "old") (R "dst") 276 ++
+             [ .addi64 (R "advance") (R "old") (R "one")
+             , .addi64 (R "newDst") (R "dst") (R "keep") ]) [R "advance", R "newDst"]
+        , .ops (retainForward (R "yes") (R "ty") (R "newTy") 280 ++
+                retainForward (R "yes") (R "val") (R "newVal") 290 ++
+                stStoreSP S_RETAIN_VALUE (R "newVal") 300 ++
+                stStoreSP K_ENEXT (.proj "copy" 1) 304 ++
+                stLoadSP (R "gen") K_SU_GEN 308 ++
+                [ .addi64 (R "fresh") (R "gen") (R "one") ] ++
+                stStoreSP K_SU_GEN (R "fresh") 312 ++ bumpZonkGen 320)
+        ] (R "newTy") [] (R "ty")
+      , .whileI64 "flush" [R "z"] [R "u"]
+          [ .cmpi64 (R "clear") .ult (R "u") (R "stop") ] (R "clear") [R "v"]
+          (stStoreSPArr OFF_E_TY_CACHE (R "v") (R "z") 340 ++
+           [ .addi64 (R "vp") (R "v") (R "one") ]) [R "vp"]
+      , .whileI64 "clearEq" [R "z"] [R "q"]
+          [ .cmpi64 (R "clearMore") .ult (R "q") (R "limit") ] (R "clearMore") [R "r"]
+          (stStoreSPArr OFF_DEQ_RES (R "r") (R "z") 350 ++
+           [ .addi64 (R "rp") (R "r") (R "one") ]) [R "rp"]
+      ] (R "result") [] (R "ty")
+    ]
+  }
+
 /-- `@tlean_surf_check_decl(%st) -> i64` (1=ok, 0=err) -/
 def lowerSurfCheckDecl : MLIRFunc :=
   { name := "tlean_surf_check_decl"
@@ -16416,7 +16557,8 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                   , .cmpi64 (R "has_dt") .eq (R "kd1") (R "c37")
                                   ]
                               , .ifI64 (R "r_dt2") (R "has_dt")
-                                  [ .ops
+                                      [ .ops (stLoadSP (R "beforeDecl") K_ENEXT 9100 ++ stLoadSP (R "beforeSyms") S_NSYMS 9110)
+                                  , .ops
                                       [ .callI64 (R "bmdt") "tlean_surf_bump" [R "st"]
                                       , .callI64 (R "dtyRaw") "tlean_surf_parse_expr" [R "st", R "c0", R "c0"]
                                       , .callI64 (R "dty") "tlean_surf_as_sort" [R "st", R "dtyRaw"]
@@ -16443,13 +16585,14 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                        , .callI64 (R "nwv") "tlean_k_alloc_e" [R "st", R "c4", R "wtyz", R "bwv", R "c0"]
                                        ])
                                       [R "bwi1", R "nwt", R "nwv"]
+                                  , .ops ([ .callI64 (R "closedType") "tlean_surf_retain_decl" [R "st", R "beforeDecl", .proj "dfw" 1, .proj "dfw" 2, R "beforeSyms"] ] ++ stLoadSP (R "closedVal") S_RETAIN_VALUE 13120 ++ stLoadSP (R "checkMark") K_ENEXT 13130 ++ stLoadSP (R "levelMark") K_UNEXT 13134 ++ stLoadSP (R "poolMark") K_PNEXT 13138)
                                   , .ops
-                                      ([ .callI64 (R "dsrt") "tlean_k_infer_type" [R "st", (.proj "dfw" 1), R "f128"]
+                                      ([ .callI64 (R "dsrt") "tlean_k_infer_type" [R "st", (R "closedType"), R "f128"]
                                        , .callI64 (R "dsrtw") "tlean_k_whnf" [R "st", R "dsrt", R "f32"]
                                        ] ++
                                        stLoadSPArr (R "dtg") OFF_E_TAG (R "dsrtw") 310 ++
-                                       [ .callI64 (R "dvty") "tlean_k_infer_type" [R "st", (.proj "dfw" 2), R "f128"]
-                                       , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "dvty", (.proj "dfw" 1), R "f256_cd"]
+                                       [ .callI64 (R "dvty") "tlean_k_infer_type" [R "st", (R "closedVal"), R "f128"]
+                                       , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "dvty", (R "closedType"), R "f256_cd"]
                                        , .cmpi64 (R "ds1") .eq (R "dtg") (R "c1")
                                        , .cmpi64 (R "dv_nz") .ugt (R "dvty") (R "c0")
                                        , .cmpi64 (R "deq1") .eq (R "deq") (R "c1")
@@ -16465,10 +16608,11 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                        stLoadSP (R "se_df") S_ERR 320 ++
                                        [ .cmpi64 (R "se_df0") .eq (R "se_df") (R "c0")
                                        , .andi1 (R "dok1") (R "d2m") (R "se_df0")
+                                       , .callI64 (R "frontier") "tlean_surf_release_check" [R "st", R "checkMark", R "levelMark", R "poolMark"]
                                        ] ++
                                        stStoreSPArr OFF_C_DEF (R "dcid") (R "c2") 330 ++
-                                       stStoreSPArr OFF_C_TY (R "dcid") (.proj "dfw" 1) 340 ++
-                                       stStoreSPArr OFF_C_VAL (R "dcid") (.proj "dfw" 2) 350 ++
+                                       stStoreSPArr OFF_C_TY (R "dcid") (R "closedType") 340 ++
+                                       stStoreSPArr OFF_C_VAL (R "dcid") (R "closedVal") 350 ++
                                        stStoreSPArr OFF_C_UPARAMS (R "dcid") (R "upool") 360 ++
                                        stStoreSPArr OFF_C_NPARAMS (R "dcid") (R "num_u") 370 ++
                                        [ .cmpi64 (R "d1_clt") .ult (R "dcid") (R "c2048")
@@ -17888,7 +18032,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfParseTacticExt
   , lowerSurfParseTactic
   , lowerSurfCheckInst
-  , lowerSurfCheckDecl
+  , lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfCheckDecl
   , lowerSurfAddIncDir
   , lowerSurfAddIncCstr
   , lowerSurfAddLeanPath

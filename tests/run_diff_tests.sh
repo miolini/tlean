@@ -119,6 +119,10 @@ check_tla_spec \
   specs/tla/ExprArenaSafety_Mutant.cfg specs/tla/ExprArenaSafety_Mutant.tla
 
 check_tla_spec \
+  specs/tla/DeclRetention.cfg specs/tla/DeclRetention.tla \
+  specs/tla/DeclRetention_Mutant.cfg specs/tla/DeclRetention.tla
+
+check_tla_spec \
   specs/tla/ExportCheckerSafety.cfg specs/tla/ExportCheckerSafety.tla \
   specs/tla/ExportCheckerSafety_Mutant.cfg specs/tla/ExportCheckerSafety_Mutant.tla
 
@@ -959,6 +963,8 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 bash -c "printf 'import Mathlib.NumberTheory.NumberField.CMField\\nnoncomputable section\\ndef restrictRing (L : Type) [Field L] [NumberField L] (σ : L ≃ₐ[ℚ] L) : L →+* ℂ := (σ : L →+* ℂ)\\nend\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Fintype.Basic\\ndef Slot (n : ℕ) : Type := Fin n\\ninstance (n : ℕ) : DecidableEq (Slot n) := inferInstanceAs (DecidableEq (Fin n))\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 1 bash -c "printf 'import Mathlib.Data.Fintype.Basic\\ndef Slot (n : ℕ) : Type := Fin n\\ninstance (n : ℕ) : DecidableEq (Slot n) := inferInstanceAs (DecidableEq Bool)\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.NumberTheory.NumberField.CMField\\nimport Mathlib.FieldTheory.Galois.Notation\\nimport Mathlib.RingTheory.Ideal.Pointwise\\nopen NumberField Ideal\\nopen scoped Pointwise\\ndef stableAtHole : Prop := ∀ (L : Type) [Field L] [NumberField L] (P : Ideal (𝓞 L)) [P.IsPrime] [P.LiesOver (span {(3 : ℤ)})] (σ : Gal(L/ℚ)), σ ∈ MulAction.stabilizer _ P\\ntheorem reuseStable : stableAtHole = stableAtHole := rfl\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.NumberTheory.NumberField.CMField\\nimport Mathlib.FieldTheory.Galois.Notation\\nimport Mathlib.RingTheory.Ideal.Pointwise\\nopen NumberField Ideal\\nopen scoped Pointwise\\ndef stableAtHole : Prop := ∀ (L : Type) [Field L] [NumberField L] (P : Ideal (𝓞 L)) [P.IsPrime] [P.LiesOver (span {(3 : ℤ)})] (σ : Gal(L/ℚ)), σ ∈ MulAction.stabilizer _ P\\ntheorem reuseStable : stableAtHole = False := rfl\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c 'printf "theorem applyName (p : Nat → Prop) (h : ∀ n, p n) (x : Nat) : p x := by\\n  apply h x\\n" | ./build/tlean --stdin'
   run_expect_rc 1 bash -c 'printf "theorem wrongName (p : Nat → Prop) (h : ∀ n, p n) (x y : Nat) : p y := by\\n  apply h x\\n" | ./build/tlean --stdin'
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Fintype.Basic\\ntheorem useInjective (f : Nat → Nat) (h : Function.Injective f) (x y : Nat) (p : f x = f y) : x = y := by\\n  apply h\\n  exact p\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"

@@ -168,6 +168,42 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+/-- In the advancing copy pass, the next destination never overtakes unread input. -/
+theorem retainWriteBound (dst src : Nat) (h : dst ≤ src) (live : Bool) :
+    dst + (if live then 1 else 0) ≤ src + 1 := by
+  cases live <;> simp <;> omega
+
+/-- A node reads its unchanged payload and the denotations of its expression edges.
+    Descending marking closes the roots under children. Ascending relocation maps each
+    such child before the node is decoded. -/
+theorem retainRootDenotation (live : Nat → Prop) (children : Nat → List Nat)
+    (move : Nat → Nat) (before after : Nat → Expr)
+    (decode : Nat → List Expr → Expr)
+    (closed : ∀ i, live i → ∀ j ∈ children i, live j ∧ j < i)
+    (oldNode : ∀ i, live i → before i = decode i ((children i).map before))
+    (newNode : ∀ i, live i →
+      after (move i) = decode i (((children i).map move).map after))
+    (root : Nat) (kept : live root) :
+    after (move root) = before root := by
+  induction root using Nat.strongRecOn with
+  | ind i ih =>
+    rw [newNode i kept, oldNode i kept, List.map_map]
+    apply congrArg (decode i)
+    apply List.map_congr_left
+    intro j hj
+    obtain ⟨keep, lt⟩ := closed i kept j hj
+    exact ih j lt keep
+
+theorem retainKernelJudgment (check : Expr → Expr → Bool)
+    (ty value ty' value' : Expr) (ht : ty' = ty) (hv : value' = value) :
+    check ty' value' = check ty value := by rw [ht, hv]
+
+theorem releaseCheckPrefix (root mark stop : Nat) (h : root < mark)
+    (hs : mark ≤ stop) : root < (if stop > mark + 500000 then mark else stop) := by
+  split <;> omega
+
+theorem releaseFreshCache (gen : Nat) : gen + 1 ≠ gen := by omega
+
 theorem applyArgumentBoundary (nameArg tactic : Bool) (i : Nat) :
     (nameArg && !tactic && decide (i < 32)) = true ↔
       nameArg = true ∧ tactic = false ∧ i < 32 := by

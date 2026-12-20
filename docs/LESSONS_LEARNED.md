@@ -413,3 +413,7 @@ Following the general scalar action search first exhausted the bound on additive
 ### Task 191. Apply named arguments and specialize injectivity proofs
 
 An identifier after apply can supply a function argument or start the next tactic. Test the boundary and reject an application to the wrong operand.
+
+### Task 192. Reclaim transient expressions at typed declaration boundaries
+
+Elaboration and type inference each allocate large transient graphs. Mark only the reachable suffix, preserve payloads and force type and equality caches to miss after a relocation. Run all declaration checks on the moved roots. Derive the self-hosted emitter argument count from the model path list to avoid omitting provenance inputs.
