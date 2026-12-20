@@ -652,6 +652,18 @@ theorem moduleRankBound (parent viaAlgebra localTarget : Bool) (rank : Nat) :
   · exact Nat.zero_le _
   · exact Nat.le_refl _
 
+theorem moduleRankAllTargets (parent viaAlgebra : Bool) (rank : Nat) :
+    (if viaAlgebra || parent then 0 else rank) ≤ rank := by
+  simpa [Bool.or_comm] using moduleRankBound parent viaAlgebra true rank
+
+theorem ringArrowShape (arrow plus star : Bool) :
+    (arrow && (plus && star)) = true ↔ arrow = true ∧ plus = true ∧ star = true := by
+  simp
+
+theorem coercedApplication {α β γ : Type} (f : α) (coe : α → β → γ)
+    (x : β) (g : β → γ) (h : g = coe f) : g x = coe f x :=
+  congrArg (fun k => k x) h
+
 theorem distinctResidues (x y m a b : Nat) (hx : x % m = a) (hy : y % m = b)
     (hne : a ≠ b) : x ≠ y := by
   intro h

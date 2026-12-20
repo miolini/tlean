@@ -277,3 +277,7 @@ A proof from refine can contain assigned metavariables that refer to the local c
 ## 2026-12-20 - Structure selection under new binders
 
 The context used to select a projection can lag behind the frontend after parsing more binders. Synchronize it before inferring the receiver type. Repeating inference after choosing a structure cannot repair a projection built with the wrong structure identifier. For field dimension, test the full Mathlib import because additional candidates change bounded instance search order. A candidate still has to unify and discharge its subgoals.
+
+## 2026-12-20 - Applying a returned homomorphism
+
+An implicit application can consume all parameters of a constant and leave an argument for the returned structure. Resolve ready instances, instantiate the structure and its type, then try function coercion and infer the application result. Keep the kernel check of the entire application. Test the case where the extra argument has the wrong type. Subfields also require module search through an algebra, even when their carrier is an application.
