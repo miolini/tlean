@@ -1681,3 +1681,19 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `e6eaff9e748c0cfa312bf25d11aca08b88729fbbab1cc56a29a775a74799744a`).
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`), including unmodified `Formalism/StatementU.lean`, `Formalism/ZetaNonvanishingGeneralWeights.lean`, `Formalism/ZetaNonvanishingChebyshevWeights.lean`, `Formalism/StatementFL.lean` (all `rc=0`), and `tests/positive/multi_exists_and_nat_reparse.lean`.
 - **Commit scope**: `feat(codegen): unlock StatementU, GeneralWeights, ChebyshevWeights, and StatementFL`.
+
+## 2026-12-20 - Task 130: Unlock Formalism/ZetaRealNonvanish and Formalism/DefsOC
+- **Changes**:
+  - Added lexer token `90` (`‖`, UTF-8 `[226, 128, 150]`) in `lowerSurfLex` (`specs/lean/Titanium/Codegen/SurfaceLower.lean`) and extended `lowerSurfLookupScopedLam` for scoped `𝓝` (`nhds` when `Topology` is open).
+  - Added leading implicit/instance arg mvar instantiation in `lowerSurfResolveDotted` (`specs/lean/Titanium/Codegen/SurfaceParseLower.lean`) so `volume.restrict` resolves `volume : Measure ?α` cleanly.
+  - Updated unary `-` precedence in `lowerSurfParseAtom` (`parse_pow` instead of `parse_atom`), added norm notation `‖e‖` (`Norm.norm`), and added `𝓝[≠] x` / `𝓝[s] x` (`nhdsWithin` with `Compl.compl (Singleton.singleton x)`).
+  - Extended `if-then-else` in `lowerSurfParseAtom` to support Prop `ite` (with `Decidable` synthesis and `Classical.propDecidable` fallback) and dependent `if h : c then t else e` (`dite`), preserving `Bool.rec` for `Bool` conditions.
+  - Added expected-type propagation (peeling Pi codomains without unfolding `Set`) and trailing `autoParam (Measure α) _` auto-fill (`MeasureTheory.MeasureSpace.volume`) in `lowerSurfParseApp`.
+  - Added infix `a ∈ s` (`Membership.mem s a`) in `lowerSurfParseEq` and bounded `∀ x ∈ S, body` binders in `r_fa`.
+  - Added `tests/positive/prop_ite_and_bounded_forall.lean` and Gate 7b checks for `ite`/`dite`/unary `-`/`∈`/`∀ x ∈ S`, `data/riemann_proof/src/Formalism/ZetaRealNonvanish.lean`, and `data/riemann_proof/src/Formalism/DefsOC.lean` in `tests/run_diff_tests.sh`.
+- **Verification**:
+  - `[PROVED: Lean 4]`: `Audit.lean` passed (`315` Kernel `0` axioms, `628` Frontend `0` axioms, `278` Metatheory, `980` Codegen lowering `0` axioms, `77` Codegen stdlib-boundary allowlist only, `0` unsafe).
+  - `[MODEL-CHECKED: IronTLA]`: `IronTLA 1.0.8` passed all 9 specs + anti-vacuity + mutants (`KernelEnvLifecycle`: `4864` / `30017` d=`17`; `ParallelTypeChecker`: `33` / `74` d=`10`; `InductiveKernelSafety`: `60` / `131` d=`10`; `ExprArenaSafety`: `22522` / `41847` d=`10`; `ExportCheckerSafety`: `668` / `1834` d=`7`; `NativeKernelSafety`: `14580` / `59293` d=`15`; `SelfHostSafety`: `34` / `61` d=`12`; plus `OleanLoaderSafety` and `ElaboratorSafety`).
+  - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `c1c8c9a37289e5abf2b1a1c3bac5229e70f8c60f1388af3629e4815e4d8e799b`).
+  - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`), including unmodified `Formalism/ZetaRealNonvanish.lean`, `Formalism/DefsOC.lean` (both `rc=0`), and `tests/positive/prop_ite_and_bounded_forall.lean`.
+- **Commit scope**: `feat(codegen): unlock Formalism/ZetaRealNonvanish.lean and Formalism/DefsOC.lean`.

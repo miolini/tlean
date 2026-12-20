@@ -906,7 +906,8 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   if [ -f data/riemann_proof/src/Formalism/StatementOC.lean ]; then
     run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean data/riemann_proof/src/Formalism/StatementOC.lean >/dev/null"
   fi
-  for f in StatementU.lean ZetaNonvanishingGeneralWeights.lean ZetaNonvanishingChebyshevWeights.lean StatementFL.lean; do
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Set.Basic\ndef propIteTest (n : ℕ) : ℕ := if n = 0 then 10 else 20\ndef propDiteTest (n : ℕ) : ℕ := if h : n = 0 then 0 else n\ndef negPrecTest (g : ℤ → ℤ) (x : ℤ) : ℤ := -g x\ndef memTest (S : Set ℕ) (x : ℕ) : Prop := x ∈ S\ndef bfaTest (S : Set ℕ) (P : ℕ → Prop) : Prop := ∀ x ∈ S, P x\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  for f in StatementU.lean ZetaNonvanishingGeneralWeights.lean ZetaNonvanishingChebyshevWeights.lean StatementFL.lean ZetaRealNonvanish.lean DefsOC.lean; do
     if [ -f "data/riemann_proof/src/Formalism/$f" ]; then
       run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean \"data/riemann_proof/src/Formalism/$f\" >/dev/null"
     fi

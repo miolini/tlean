@@ -1607,6 +1607,7 @@ def lowerSurfLex : MLIRFunc :=
                , .constI64 (R "c168") 168
                , .constI64 (R "c169") 169
                , .constI64 (R "c171u") 171
+               , .constI64 (R "c150u") 150
                , .cmpi64 (R "b_226") .eq (R "b") (R "c226")
                , .cmpi64 (R "b_206") .eq (R "b") (R "c206")
                , .cmpi64 (R "b_195") .eq (R "b") (R "c195")
@@ -1615,6 +1616,7 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "b1_134") .eq (R "b1") (R "c134")
                , .cmpi64 (R "b1_140") .eq (R "b1") (R "c140")
                , .cmpi64 (R "b1_130u") .eq (R "b1") (R "c130u")
+               , .cmpi64 (R "b1_128u") .eq (R "b1") (R "c128u")
                , .cmpi64 (R "b1_137") .eq (R "b1") (R "c137")
                , .cmpi64 (R "b1_159") .eq (R "b1") (R "c159")
                , .cmpi64 (R "b1_172") .eq (R "b1") (R "c172")
@@ -1645,6 +1647,7 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "b2_168") .eq (R "b2") (R "c168")
                , .cmpi64 (R "b2_169") .eq (R "b2") (R "c169")
                , .cmpi64 (R "b2_171u") .eq (R "b2") (R "c171u")
+               , .cmpi64 (R "b2_150u") .eq (R "b2") (R "c150u")
                , .andi1 (R "u_fa0") (R "b_226") (R "b1_136")
                , .andi1 (R "u_fa") (R "u_fa0") (R "b2_128")
                , .andi1 (R "u_ex") (R "u_fa0") (R "b2_131")
@@ -1674,11 +1677,14 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "u_sp0") (R "b_226") (R "b1_130u")
                , .andi1 (R "u_subp") (R "u_sp0") (R "b2_138u")
                , .andi1 (R "u_int") (R "u_fa0") (R "b2_171u")
+               , .andi1 (R "u_nrm0") (R "b_226") (R "b1_128u")
+               , .andi1 (R "u_nrm") (R "u_nrm0") (R "b2_150u")
                , .ori1 (R "u_3g") (R "u_sum") (R "u_mem")
                , .ori1 (R "u_3h") (R "u_lfl") (R "u_rfl")
                , .ori1 (R "u_3gh") (R "u_3g") (R "u_3h")
                , .ori1 (R "u_3new0") (R "u_3gh") (R "u_subp")
-               , .ori1 (R "u_3new") (R "u_3new0") (R "u_int")
+               , .ori1 (R "u_3new1") (R "u_3new0") (R "u_int")
+               , .ori1 (R "u_3new") (R "u_3new1") (R "u_nrm")
                , .ori1 (R "u_3a") (R "u_fa") (R "u_ex")
                , .ori1 (R "u_3b") (R "u_or") (R "u_and")
                , .ori1 (R "u_3c") (R "u_ar") (R "u_iff")
@@ -1848,6 +1854,7 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "c86u") 86
                                            , .constI64 (R "c87u") 87
                                            , .constI64 (R "c88u") 88
+                                           , .constI64 (R "c90u") 90
                                            , .selectI64 (R "uk1") (R "u_fa") (R "c19") (R "c39") -- 19=forall, 39=arrow
                                            , .selectI64 (R "uk2") (R "u_ex") (R "c61u") (R "uk1")
                                            , .selectI64 (R "uk3") (R "u_or") (R "c43") (R "uk2")
@@ -1870,9 +1877,10 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "uk20") (R "u_rfl") (R "c86u") (R "uk19")
                                            , .selectI64 (R "uk21") (R "u_subp") (R "c87u") (R "uk20")
                                            , .selectI64 (R "uk22") (R "u_int") (R "c88u") (R "uk21")
+                                           , .selectI64 (R "uk23") (R "u_nrm") (R "c90u") (R "uk22")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
-                                           , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "uk22", R "c0"]
+                                           , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "uk23", R "c0"]
                                            ] ++
                                            stStoreSurf S_LX_POS (R "uadv2") 290)
                                       ]
@@ -2801,9 +2809,13 @@ def lowerSurfLookupScopedLam : MLIRFunc :=
            , .constI64 (R "h_vol") (surfHashBytes [118, 111, 108, 117, 109, 101])
            , .constI64 (R "h_mt_dot") (surfHashBytes [77, 101, 97, 115, 117, 114, 101, 84, 104, 101, 111, 114, 121, 46])
            , .constI64 (R "h_mt_vol") (surfHashBytes [77, 101, 97, 115, 117, 114, 101, 84, 104, 101, 111, 114, 121, 46, 77, 101, 97, 115, 117, 114, 101, 83, 112, 97, 99, 101, 46, 118, 111, 108, 117, 109, 101])
+           , .constI64 (R "h_nhds_u") (surfHashBytes [240, 157, 147, 157])
+           , .constI64 (R "h_topo_dot") (surfHashBytes [84, 111, 112, 111, 108, 111, 103, 121, 46])
+           , .constI64 (R "h_nhds") (surfHashBytes [110, 104, 100, 115])
            , .cmpi64 (R "is_lam") .eq (R "h") (R "h_caplam")
            , .cmpi64 (R "is_pi") .eq (R "h") (R "h_pi")
            , .cmpi64 (R "is_vol") .eq (R "h") (R "h_vol")
+           , .cmpi64 (R "is_nhds") .eq (R "h") (R "h_nhds_u")
            ] ++
            stLoadSurf (R "nop") S_NOPEN 10)
       , .ifI64 (R "res") (R "is_lam")
@@ -2875,8 +2887,33 @@ def lowerSurfLookupScopedLam : MLIRFunc :=
                       (R "nf")
                   ]
                   (R "r_mtv")
-                  []
-                  (R "nf")
+                  [ .ifI64 (R "r_nhds") (R "is_nhds")
+                      [ .whileI64 "tpw" [R "c0", R "c0"]
+                          [R "i_t", R "has_tp"]
+                          [ .cmpi64 (R "ilt_t") .ult (R "i_t") (R "nop")
+                          , .cmpi64 (R "h0_t") .eq (R "has_tp") (R "c0")
+                          , .andi1 (R "go_t") (R "ilt_t") (R "h0_t")
+                          ]
+                          (R "go_t")
+                          [R "bi_t", R "bh_t"]
+                          (stLoadSArr (R "dh_t") OFF_S_OPEN_DOT_H (R "bi_t") 50 ++
+                           [ .cmpi64 (R "eq_tp") .eq (R "dh_t") (R "h_topo_dot")
+                           , .selectI64 (R "nh_t") (R "eq_tp") (R "c1") (R "bh_t")
+                           , .addi64 (R "bi1_t") (R "bi_t") (R "c1")
+                           ])
+                          [R "bi1_t", R "nh_t"]
+                      , .ops [ .cmpi64 (R "found_tp") .eq (.proj "tpw" 1) (R "c1") ]
+                      , .ifI64 (R "r_nht") (R "found_tp")
+                          [ .ops [ .callI64 (R "nh_si") "tlean_surf_lookup_sym" [R "st", R "h_nhds"] ] ]
+                          (R "nh_si")
+                          []
+                          (R "nf")
+                      ]
+                      (R "r_nht")
+                      []
+                      (R "nf")
+                  ]
+                  (R "r_nhds")
               ]
               (R "r_vol")
           ]
