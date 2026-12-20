@@ -150,6 +150,24 @@ theorem resolvedAnnotationArgument (state : Frontend.MVarState) (fuel : Nat)
 theorem explicitAnnotationPreserved (state : Frontend.MVarState) (fuel idx : Nat) :
     Frontend.zonkExpr (fuel + 1) state (.bvar idx) = .bvar idx := rfl
 
+theorem signedPowerHead (power domain exponent : Expr) :
+    peelApp 2 (.app (.app power domain) exponent) = some power := rfl
+
+theorem commutativeCandidateCoverage (ordinary hidden comm power : Bool) :
+    let first := ordinary || (hidden && (comm || power))
+    (first = true ∨ first = false) ∧
+      (hidden = false → first = ordinary) ∧
+      (hidden = true → power = true → first = true) := by
+  cases ordinary <;> cases hidden <;> cases comm <;> cases power <;> decide
+
+theorem quantifiedSubtypeArgument {α β : Type} (p : α → Prop) (f : α → β) (x : Subtype p) :
+    f (Subtype.val x) = f x.val := rfl
+
+theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
+    Expr.lift shift cutoff (.forallE dom body) =
+      .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
+  simp [Expr.lift]
+
 /-- A hit requires the complete expression payload, even on a slot collision. -/
 theorem rebuildSameNode (tag a b c oldTag oldA oldB oldC : Nat)
     (hit : ((tag == oldTag) && (a == oldA) && (b == oldB) && (c == oldC)) = true) :

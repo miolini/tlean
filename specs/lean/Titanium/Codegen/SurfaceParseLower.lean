@@ -2599,7 +2599,22 @@ def lowerSurfSynthInst : MLIRFunc :=
            , .cmpi64 (R "mulOneClass") .eq (R "nameHash") (R "mulOneName")
            , .cmpi64 (R "monoidClass") .eq (R "nameHash") (R "monoidName")
            , .ori1 (R "hasUnit") (R "mulOneClass") (R "monoidClass")
-           , .ori1 (R "unitGoal") (R "identity") (R "hasUnit") ])
+           , .constI64 (R "groupName") (surfHashBytes [71, 114, 111, 117, 112])
+           , .cmpi64 (R "groupClass") .eq (R "nameHash") (R "groupName")
+           , .ori1 (R "monoidOrGroup") (R "hasUnit") (R "groupClass")
+           , .ori1 (R "ordinaryUnit") (R "identity") (R "monoidOrGroup")
+           , .constI64 (R "powName") (surfHashBytes [80, 111, 119])
+           , .cmpi64 (R "headBound") .ult (R "headId") (R "constCap")
+           , .andi1 (R "headValid") (R "headBound") (R "symbol")
+           , .selectI64 (R "safeClass") (R "headValid") (R "headId") (R "normal")
+           , .callI64 (R "exponent") "tlean_k_app_head" [R "st", R "lit"] ] ++
+           stLoadSPArr (R "classKey") OFF_S_C_NAME_HASH (R "safeClass") 140 ++
+           stLoadSPArr (R "expKey") OFF_S_C_NAME_HASH (R "exponent") 150 ++
+           [ .constI64 (R "intName") (surfHashBytes [73, 110, 116])
+           , .cmpi64 (R "integer") .eq (R "expKey") (R "intName")
+           , .cmpi64 (R "powHit") .eq (R "classKey") (R "powName")
+           , .andi1 (R "powClass") (R "powHit") (R "integer")
+           , .ori1 (R "unitGoal") (R "ordinaryUnit") (R "powClass") ])
       , .ifI64 (R "hidden") (R "unitGoal")
           [ .ops ([ .callI64 (R "raw") "tlean_surf_arg0_raw_cid" [R "st", R "goal", R "normal"]
                  , .callI64 (R "canonical") "tlean_surf_arg0_cid" [R "st", R "goal", R "alternate", R "normal"]
@@ -3112,7 +3127,26 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .ori1 (R "scalarHint") (R "distHit") (R "commHit")
                                    , .ori1 (R "actions8") (R "actions7") (R "scalarHint")
                                    , .andi1 (R "intRank") (R "intTarget") (R "directInt")
-                                   , .ori1 (R "favored") (R "intRank") (R "actions8")
+                                   , .ori1 (R "basicRank") (R "intRank") (R "actions8")
+                                   , .constI64 (R "commName0") (surfHashBytes [67, 111, 109, 109, 77, 97, 103, 109, 97, 46, 116, 111, 95, 105, 115, 67, 111, 109, 109, 117, 116, 97, 116, 105, 118, 101]) -- CommMagma.to_isCommutative
+                                   , .cmpi64 (R "commRoute0") .eq (R "ihash") (R "commName0")
+                                   , .constI64 (R "commName1") (surfHashBytes [67, 111, 109, 109, 83, 101, 109, 105, 103, 114, 111, 117, 112, 46, 116, 111, 67, 111, 109, 109, 77, 97, 103, 109, 97]) -- CommSemigroup.toCommMagma
+                                   , .cmpi64 (R "commRoute1") .eq (R "ihash") (R "commName1")
+                                   , .ori1 (R "commRank1") (R "commRoute1") (R "commRoute0")
+                                   , .constI64 (R "commName2") (surfHashBytes [67, 111, 109, 109, 77, 111, 110, 111, 105, 100, 46, 116, 111, 67, 111, 109, 109, 83, 101, 109, 105, 103, 114, 111, 117, 112]) -- CommMonoid.toCommSemigroup
+                                   , .cmpi64 (R "commRoute2") .eq (R "ihash") (R "commName2")
+                                   , .ori1 (R "commRank2") (R "commRoute2") (R "commRank1")
+                                   , .constI64 (R "commName3") (surfHashBytes [67, 111, 109, 109, 71, 114, 111, 117, 112, 46, 116, 111, 67, 111, 109, 109, 77, 111, 110, 111, 105, 100]) -- CommGroup.toCommMonoid
+                                   , .cmpi64 (R "commRoute3") .eq (R "ihash") (R "commName3")
+                                   , .ori1 (R "commRank3") (R "commRoute3") (R "commRank2")
+                                   , .constI64 (R "zpowName") (surfHashBytes [90, 80, 111, 119, 46, 116, 111, 80, 111, 119]) -- ZPow.toPow
+                                   , .constI64 (R "divInvName") (surfHashBytes [68, 105, 118, 73, 110, 118, 77, 111, 110, 111, 105, 100, 46, 116, 111, 90, 80, 111, 119]) -- DivInvMonoid.toZPow
+                                   , .cmpi64 (R "zpowMatch") .eq (R "ihash") (R "zpowName")
+                                   , .cmpi64 (R "divInvMatch") .eq (R "ihash") (R "divInvName")
+                                   , .ori1 (R "powerRoute") (R "zpowMatch") (R "divInvMatch")
+                                   , .ori1 (R "groupRoute") (R "powerRoute") (R "commRank3")
+                                   , .andi1 (R "commPriority") (R "unitPolicy") (R "groupRoute")
+                                   , .ori1 (R "favored") (R "basicRank") (R "commPriority")
                                    , .ori1 (R "highRank") (R "toModule") (R "favored")
                                    , .selectI64 (R "rank") (R "highRank") (R "c0") (R "hsg")
                                    , .cmpi64 (R "hd_m1") .eq (R "rank") (R "hsg_want")
@@ -9061,8 +9095,16 @@ def lowerSurfParseApp : MLIRFunc :=
                                                       ]
                                                   , .ifI64 (R "barg_c") (R "ubad_ap")
                                                       [ .ops
-                                                          [ .callI64 (R "bc_try") "tlean_surf_try_nat_cast" [R "st", R "barg", R "bdom"]
-                                                          , .cmpi64 (R "bc_diff") .eq (R "bc_try") (R "barg")
+                                                          [ .constI64 (R "subtypeName") (surfHashBytes [83, 117, 98, 116, 121, 112, 101])
+                                                          , .constI64 (R "projectionName") (surfHashBytes [83, 117, 98, 116, 121, 112, 101, 46, 118, 97, 108])
+                                                          , .callI64 (R "sourceTy") "tlean_surf_zonk" [R "st", R "bag_ty", R "f32"]
+                                                          , .callI64 (R "sourceWh") "tlean_k_whnf" [R "st", R "sourceTy", R "f32"]
+                                                          , .callI64 (R "valTerm") "tlean_surf_project_structure" [R "st", R "barg", R "sourceWh", R "subtypeName", R "projectionName", R "c2"]
+                                                          , .cmpi64 (R "hasVal") .ugt (R "valTerm") (R "c0") ]
+                                                      , .ifI64 (R "bc_try") (R "hasVal") [] (R "valTerm")
+                                                          [ .ops [ .callI64 (R "otherCast") "tlean_surf_try_nat_cast" [R "st", R "barg", R "bdom"] ] ] (R "otherCast")
+                                                      , .ops [
+                                                            .cmpi64 (R "bc_diff") .eq (R "bc_try") (R "barg")
                                                           ]
                                                       , .ifI64 (R "r_ub_ap") (R "bc_diff")
                                                           [ .ops (stStoreSP S_ERR (R "c1") 275) ]
@@ -10215,7 +10257,8 @@ def lowerSurfParseExpr : MLIRFunc :=
                                       , .ifI64 (R "bty_b") (R "has_cl_b")
                                           [ .ops
                                               [ .callI64 (R "bm_clb") "tlean_surf_bump" [R "st"]
-                                              , .callI64 (R "bty_ex") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
+                                              , .callI64 (R "rawBinder") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
+                                                  , .callI64 (R "bty_ex") "tlean_surf_as_sort" [R "st", R "rawBinder"]
                                               ]
                                           ]
                                           (R "bty_ex")
@@ -10488,7 +10531,8 @@ def lowerSurfParseExpr : MLIRFunc :=
                                           [ .ifI64 (R "bty_b") (R "has_cl_b")
                                               [ .ops
                                                   [ .callI64 (R "bm_clb") "tlean_surf_bump" [R "st"]
-                                                  , .callI64 (R "bty_ex") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
+                                                  , .callI64 (R "rawBinder") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
+                                                  , .callI64 (R "bty_ex") "tlean_surf_as_sort" [R "st", R "rawBinder"]
                                                   ]
                                               ]
                                               (R "bty_ex")

@@ -345,3 +345,7 @@ A returned equivalence needs an argument domain before elaborating a numeral. Pr
 ### Task 174. Reuse identical live expressions during substitution and lifting
 
 Repeated substitutions reconstructed identical immutable nodes. A table slot only supplies a candidate. Check the id against both the live frontier and capacity and compare all four fields. A collision, undefined node or stale id goes to the allocator. The evaluator tests cover hits and all three misses.
+
+### Task 175. Prioritize group projections and check quantified subtype arguments
+
+With number field imports, synthesizing a monoid on a quotient recursed through cyclicity to get commutativity. Rank the direct projections before that route. A Pow goal has two arguments. Read its class head from the inner application and require the integer exponent before selecting the specialized order. Candidate unification and instance checks remain mandatory.

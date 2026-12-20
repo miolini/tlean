@@ -2049,3 +2049,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9b693bfd3151cd35ad5f350ddad19359fe8be162087ed8354c95dee61cb81eae passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The same reduced file reached the HostGalSpec failure at expression index 30517163 instead of 49873094. This measures allocation, not elapsed time. Main remains unverified.
 - Commit scope covers kernel expression rebuilding, metatheory, evaluator tests and traceability.
+
+## 2026-12-20 - Task 175 - Prioritize group projections and check quantified subtype arguments
+- Order instance search on hidden group carriers and integer powers. Apply sort coercions to explicitly typed bare quantifiers and check a projected subtype argument against the function domain.
+- [PROVED: Lean 4] signedPowerHead, commutativeCandidateCoverage, quantifiedSubtypeArgument, quantifiedCarrierLift. Audit passed for 367 Kernel, 650 Frontend, 445 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1aa2419da9b2f9cdea4da78c04f8c22326e14962008aaa4c7d401f6224f6ee9c passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. All 15 declarations in a reduced group fixture passed. Full Main rejected HostGroup after 77 accepted declarations.
+- Commit scope covers instance ordering, binder elaboration and subtype application, metatheory, tests and traceability.
