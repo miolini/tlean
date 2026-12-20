@@ -357,3 +357,7 @@ An intermediate field carries several instance arguments. Peeling one exposed a 
 ### Task 177. Prioritize multiplication on product and quotient aliases
 
 With all Mathlib imports, multiplication on a quotient alias exhausted both search orders during equivalence construction. Select the same priority as the existing monoid path under the same carrier guard. Preserve the ordinary fallback and all candidate checks.
+
+### Task 178. Separate lift and substitution results by recursion budget
+
+A minimum fuel threshold did not distinguish results calculated at different recursion budgets. Pack both bounded components into the comparison field, decline caching when either exceeds 32 bits and keep generation, expression, argument and error guards. The evaluator probes seed a sentinel and check both a matching key and a distinct budget.

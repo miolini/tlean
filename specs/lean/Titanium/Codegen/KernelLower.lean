@@ -764,7 +764,7 @@ def lowerKernelELift : MLIRFunc :=
           , .constI64 (R "c5") 5
           , .constI64 (R "c6") 6
           , .constI64 (R "c9") 9
-          , .constI64 (R "c16") 16
+          , .constI64 (R "radix") 4294967296
           , .cmpi64 (R "dz") .eq (R "delta") (R "c0")
           , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
@@ -775,9 +775,11 @@ def lowerKernelELift : MLIRFunc :=
           []
           (R "e")
           [ .ops
-              ([ .cmpi64 (R "lf_lt16") .ult (R "fuel") (R "c16")
-               , .selectI64 (R "l_can_ci") (R "lf_lt16") (R "c0") (R "c1")
-               , .cmpi64 (R "l_can_c") .eq (R "l_can_ci") (R "c1")
+              ([ .cmpi64 (R "smallFuel") .ult (R "fuel") (R "radix")
+               , .cmpi64 (R "smallCut") .ult (R "cutoff") (R "radix")
+               , .andi1 (R "l_can_c") (R "smallFuel") (R "smallCut")
+               , .mulI64 (R "upper") (R "fuel") (R "radix")
+               , .addi64 (R "cutKey") (R "upper") (R "cutoff")
                , .constI64 (R "lh1") 2654435761
                , .constI64 (R "lh2") 40503
                , .constI64 (R "lh3") 65537
@@ -798,7 +800,7 @@ def lowerKernelELift : MLIRFunc :=
                [ .cmpi64 (R "lg_nz") .ugt (R "el_gen") (R "c0")
                , .cmpi64 (R "lh_g") .eq (R "lcgn") (R "el_gen")
                , .cmpi64 (R "lh_e") .eq (R "lce") (R "e")
-               , .cmpi64 (R "lh_c") .eq (R "lcc") (R "cutoff")
+               , .cmpi64 (R "lh_c") .eq (R "lcc") (R "cutKey")
                , .cmpi64 (R "lh_d") .eq (R "lcd") (R "delta")
                , .cmpi64 (R "lh_r") .ugt (R "lcrs") (R "c0")
                , .andi1 (R "la1") (R "l_can_c") (R "lg_nz")
@@ -915,7 +917,7 @@ def lowerKernelELift : MLIRFunc :=
           , .ifI64 (R "lcache_miss") (R "ldo_st")
               [ .ops
                   (stStoreArr OFF_EL_E (R "lslot") (R "e") 270 ++
-                   stStoreArr OFF_EL_CUT (R "lslot") (R "cutoff") 280 ++
+                   stStoreArr OFF_EL_CUT (R "lslot") (R "cutKey") 280 ++
                    stStoreArr OFF_EL_DEL (R "lslot") (R "delta") 290 ++
                    stStoreArr OFF_EL_GEN (R "lslot") (R "el_gen") 300 ++
                    stStoreArr OFF_EL_RES (R "lslot") (R "r_bv") 310)
@@ -946,7 +948,7 @@ def lowerKernelEInst : MLIRFunc :=
           , .constI64 (R "c5") 5
           , .constI64 (R "c6") 6
           , .constI64 (R "c9") 9
-          , .constI64 (R "c16") 16
+          , .constI64 (R "radix") 4294967296
           , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
           , .ori1 (R "ret_e") (R "f0") (R "ez")
@@ -955,9 +957,11 @@ def lowerKernelEInst : MLIRFunc :=
           []
           (R "e")
           [ .ops
-              ([ .cmpi64 (R "if_lt16") .ult (R "fuel") (R "c16")
-               , .selectI64 (R "i_can_ci") (R "if_lt16") (R "c0") (R "c1")
-               , .cmpi64 (R "i_can_c") .eq (R "i_can_ci") (R "c1")
+              ([ .cmpi64 (R "smallFuel") .ult (R "fuel") (R "radix")
+               , .cmpi64 (R "smallIdx") .ult (R "idx") (R "radix")
+               , .andi1 (R "i_can_c") (R "smallFuel") (R "smallIdx")
+               , .mulI64 (R "upper") (R "fuel") (R "radix")
+               , .addi64 (R "idxKey") (R "upper") (R "idx")
                , .constI64 (R "ih1") 2654435761
                , .constI64 (R "ih2") 40503
                , .constI64 (R "ih3") 65537
@@ -979,7 +983,7 @@ def lowerKernelEInst : MLIRFunc :=
                , .cmpi64 (R "ih_g") .eq (R "icgn") (R "ei_gen")
                , .cmpi64 (R "ih_e") .eq (R "ice") (R "e")
                , .cmpi64 (R "ih_v") .eq (R "icv") (R "val")
-               , .cmpi64 (R "ih_i") .eq (R "ici") (R "idx")
+               , .cmpi64 (R "ih_i") .eq (R "ici") (R "idxKey")
                , .cmpi64 (R "ih_r") .ugt (R "icrs") (R "c0")
                , .andi1 (R "ia1") (R "i_can_c") (R "ig_nz")
                , .andi1 (R "ia2") (R "ih_g") (R "ih_e")
@@ -1102,7 +1106,7 @@ def lowerKernelEInst : MLIRFunc :=
               [ .ops
                   (stStoreArr OFF_EI_E (R "islot") (R "e") 270 ++
                    stStoreArr OFF_EI_VAL (R "islot") (R "val") 280 ++
-                   stStoreArr OFF_EI_IDX (R "islot") (R "idx") 290 ++
+                   stStoreArr OFF_EI_IDX (R "islot") (R "idxKey") 290 ++
                    stStoreArr OFF_EI_GEN (R "islot") (R "ei_gen") 300 ++
                    stStoreArr OFF_EI_RES (R "islot") (R "r_bv") 310)
               ]

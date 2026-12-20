@@ -168,6 +168,40 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+/-- Pack bounded fuel and depth without losing either component. -/
+theorem substitutionKeyExact (fuel depth fuel' depth' : Nat)
+    (d : depth < 4294967296) (d' : depth' < 4294967296)
+    (h : fuel * 4294967296 + depth = fuel' * 4294967296 + depth') :
+    fuel = fuel' ∧ depth = depth' := by omega
+
+theorem substitutionKeyFits (fuel depth : Nat)
+    (f : fuel < 4294967296) (d : depth < 4294967296) :
+    fuel * 4294967296 + depth < 2 ^ 64 := by omega
+
+/-- Seed an identifiable cache entry and observe the generated lookup on a sort. -/
+private def probeFuelKey (lift : Bool) (stored fuel : Int) : Int :=
+  let slot := if lift then (2654435761 ^^^ 65537 : Nat) % EL_CAP
+    else (2654435761 ^^^ (2 * 40503) : Nat) % EI_CAP
+  let entries := if lift then
+    [(OFF_EL_E + slot, 1), (OFF_EL_CUT + slot, stored), (OFF_EL_DEL + slot, 1),
+     (OFF_EL_GEN + slot, 1), (OFF_EL_RES + slot, 3)]
+    else
+    [(OFF_EI_E + slot, 1), (OFF_EI_IDX + slot, stored), (OFF_EI_VAL + slot, 2),
+     (OFF_EI_GEN + slot, 1), (OFF_EI_RES + slot, 3)]
+  let mem := [(Reg.named "__heap", [(K_SU_GEN, 1), (OFF_E_TAG + 1, 1)] ++ entries)]
+  let fn := if lift then lowerKernelELift else lowerKernelEInst
+  let args := if lift then [0, 1, 0, 1, fuel] else [0, 1, 2, 0, fuel]
+  (evalFuncStatefulMem 3 2 [] fn args mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 5000000 in
+theorem fuelKeyHitAndMiss :
+    probeFuelKey false 4294967296 1 = 3 ∧
+    probeFuelKey false 4294967296 2 = 1 ∧
+    probeFuelKey true 4294967296 1 = 3 ∧
+    probeFuelKey true 4294967296 2 = 1 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
 theorem hiddenMultiplicationPolicy (ordinary power mul indirect : Bool) :
     (((ordinary || power || mul) && indirect) = true ↔
      ((ordinary || power) && indirect) = true ∨ (mul = true ∧ indirect = true)) := by
