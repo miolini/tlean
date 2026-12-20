@@ -1407,7 +1407,9 @@ def lowerKernelWhnf : MLIRFunc :=
                           ]
                           (R "bres")
                           [ .ops
-                              ([ .constI64 (R "wcap") WORK_CAP ] ++
+                              ([ .constI64 (R "wcap") WORK_CAP
+                               , .cmpi64 (R "fn_same") .eq (R "fnw") (R "a")
+                               ] ++
                                stLoadConst (R "qlift_cid") K_QUOT_LIFT_CID 110 ++
                                stLoadConst (R "qmk_cid") K_QUOT_MK_CID 120)
                           , .ifI64 (R "r_app2") (R "fn_is_const")
@@ -1430,7 +1432,9 @@ def lowerKernelWhnf : MLIRFunc :=
                                            ]
                                        ]
                                        (R "ns_lit")
-                                       [ .ops [ .callI64 (R "ns_no") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                       [ .ifI64 (R "ns_no") (R "fn_same") [] (R "e")
+                                           [ .ops [ .callI64 (R "ns_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                           (R "ns_no_a") ]
                                        (R "ns_no")
                                    ]
                                    (R "r_ns2")
@@ -1440,7 +1444,9 @@ def lowerKernelWhnf : MLIRFunc :=
                                        ]
                                    , .ifI64 (R "cno_res") (R "crec_hit")
                                        [] (R "crec")
-                                       [ .ops [ .callI64 (R "cno") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                       [ .ifI64 (R "cno") (R "fn_same") [] (R "e")
+                                           [ .ops [ .callI64 (R "cno_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                           (R "cno_a") ]
                                        (R "cno")
                                    ]
                                    (R "cno_res")
@@ -1507,7 +1513,9 @@ def lowerKernelWhnf : MLIRFunc :=
                                           ]
                                       ]
                                       (R "qres")
-                                      [ .ops [ .callI64 (R "qno") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                      [ .ifI64 (R "qno") (R "fn_same") [] (R "e")
+                                          [ .ops [ .callI64 (R "qno_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                          (R "qno_a") ]
                                       (R "qno")
                                   ]
                                   (R "r_qred")
@@ -1522,7 +1530,7 @@ def lowerKernelWhnf : MLIRFunc :=
                                        ])
                                   , .ifI64 (R "r_nadd") (R "is_nadd")
                                       [ .ops
-                                          ([ .callI64 (R "na_aw") "tlean_k_whnf" [R "st", R "fna_b", R "f1"]
+                                          ([ .callI64 (R "na_aw") "tlean_k_whnf" [R "st", R "fnb", R "f1"]
                                            , .callI64 (R "na_bw") "tlean_k_whnf" [R "st", R "b", R "f1"]
                                            ] ++
                                            stLoadArr (R "na_atg") OFF_E_TAG (R "na_aw") 940 ++
@@ -1540,7 +1548,9 @@ def lowerKernelWhnf : MLIRFunc :=
                                               ]
                                           ]
                                           (R "na_lit")
-                                          [ .ops [ .callI64 (R "na_no") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                          [ .ifI64 (R "na_no") (R "fn_same") [] (R "e")
+                                              [ .ops [ .callI64 (R "na_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                              (R "na_no_a") ]
                                           (R "na_no")
                                       ]
                                       (R "r_na2")
@@ -1574,7 +1584,9 @@ def lowerKernelWhnf : MLIRFunc :=
                                                [ .ifI64 (R "r_bt") (R "is_bt")
                                                    [ .ops [ .callI64 (R "bt_res") "tlean_k_whnf" [R "st", R "fnb", R "f1"] ] ]
                                                    (R "bt_res")
-                                                   [ .ops [ .callI64 (R "br_no") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                                   [ .ifI64 (R "br_no") (R "fn_same") [] (R "e")
+                                                       [ .ops [ .callI64 (R "br_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                                       (R "br_no_a") ]
                                                    (R "br_no")
                                                ]
                                                (R "r_bt")
@@ -1586,7 +1598,9 @@ def lowerKernelWhnf : MLIRFunc :=
                                                ]
                                            , .ifI64 (R "ano_no") (R "rec_hit")
                                                [] (R "rec_try")
-                                               [ .ops [ .callI64 (R "ano_alloc") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                               [ .ifI64 (R "ano_alloc") (R "fn_same") [] (R "e")
+                                                   [ .ops [ .callI64 (R "ano_alloc_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                                   (R "ano_alloc_a") ]
                                                (R "ano_alloc")
                                            ]
                                            (R "ano_no")
