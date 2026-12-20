@@ -604,7 +604,21 @@ theorem heap_imp_before_ol_memo :
     OFF_S_IMP_HT + S_IMP_HT_CAP <= OFF_S_OL_MEMO_K := by decide
 
 /-- Subgoal metavariable and type arrays are disjoint (`128` words). -/
-theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + 128 <= OFF_S_SUBGOAL_TY := by decide
+theorem heap_subgoal_disjoint : OFF_S_SUBGOAL_MV + surfaceInstanceDepth * 16 <= OFF_S_SUBGOAL_TY := by decide
+
+theorem instanceSubgoalIndex (d i : Nat) (hd : d < surfaceInstanceDepth) (hi : i < 16) :
+    OFF_S_SUBGOAL_MV + (d * 16 + i) < OFF_S_SUBGOAL_TY ∧
+    OFF_S_SUBGOAL_TY + (d * 16 + i) < OFF_S_OPEN_DOT_H := by
+  unfold surfaceInstanceDepth at hd
+  unfold OFF_S_SUBGOAL_MV OFF_S_SUBGOAL_TY OFF_S_OPEN_DOT_H
+  omega
+
+/-- Pass zero is optional. Each ordinary priority tier still gets both head passes. -/
+theorem ordinaryInstanceSchedule (tier bit : Nat) (ht : tier < 4) (hb : bit < 2) :
+    let pass := 1 + 2 * tier + bit
+    1 ≤ pass ∧ pass < 9 ∧ (pass - 1) / 2 = tier ∧ (pass - 1) % 2 = bit := by
+  dsimp
+  omega
 
 /-- `.olean` DAG memoization does not overlap the expanded instance table. -/
 theorem heap_ol_memo_before_inst : OFF_S_OL_MEMO_GEN + S_OL_MEMO_CAP <= OFF_S_INST_CID := by decide
@@ -667,7 +681,7 @@ theorem heap_deq_res_within_cap : OFF_DEQ_RES + DEQ_CAP <= K_HEAP_WORDS := by de
 theorem scratch_open_disjoint :
     S_NO_IMPL ≠ S_NOPEN ∧ S_NOPEN ≠ S_OPEN_IN_ACTIVE ∧
     S_OPEN_IN_ACTIVE ≠ S_OPEN_IN_SAVED ∧
-    OFF_S_SUBGOAL_TY + 128 <= OFF_S_OPEN_DOT_H ∧
+    OFF_S_SUBGOAL_TY + surfaceInstanceDepth * 16 <= OFF_S_OPEN_DOT_H ∧
     OFF_S_OPEN_DOT_H + S_OPEN_CAP <= OFF_S_IAP_SCRATCH := by decide
 
 /-- Expanded token and string buffers are pairwise disjoint after `DEQ` and fit within `K_HEAP_WORDS`. -/

@@ -2386,12 +2386,61 @@ def lowerSurfUnifyClassHead : MLIRFunc :=
   }
 
 /-- Bound recursive search independently of local projection traversal. -/
-def surfaceInstanceDepth : Nat := 8
+def surfaceInstanceDepth : Nat := 10
+/-- A candidate whose conclusion ends in its most recently bound parameter
+    can match the goal's final argument without reducing that argument. -/
+def lowerSurfFinalParameter : MLIRFunc :=
+  { name := "tlean_surf_final_parameter"
+  , params := [(R "st", .ptr), (R "ty", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+    [ .ops [ .constI64 (R "zero") 0, .constI64 (R "one") 1
+           , .constI64 (R "app") 3, .constI64 (R "pi") 5, .constI64 (R "limit") 64 ]
+    , .whileI64 "strip" [R "ty", R "zero"]
+        [R "cur", R "i"]
+        (stLoadSPArr (R "tag") OFF_E_TAG (R "cur") 10 ++
+         [ .cmpi64 (R "isPi") .eq (R "tag") (R "pi")
+         , .cmpi64 (R "room") .ult (R "i") (R "limit")
+         , .andi1 (R "go") (R "isPi") (R "room") ])
+        (R "go")
+        [R "binder", R "idx"]
+        (stLoadSPArr (R "body") OFF_E_B (R "binder") 20 ++
+         [ .addi64 (R "next") (R "idx") (R "one") ])
+        [R "body", R "next"]
+    , .ops
+        (stLoadSPArr (R "kind") OFF_E_TAG (.proj "strip" 0) 30 ++
+         stLoadSPArr (R "arg") OFF_E_B (.proj "strip" 0) 40 ++
+         [ .cmpi64 (R "hasParam") .ugt (.proj "strip" 1) (R "zero")
+         , .cmpi64 (R "isApp") .eq (R "kind") (R "app")
+         , .andi1 (R "check") (R "hasParam") (R "isApp") ])
+    , .ifI64 (R "result") (R "check")
+        [ .ops
+            (stLoadSPArr (R "atg") OFF_E_TAG (R "arg") 50 ++
+             stLoadSPArr (R "aix") OFF_E_A (R "arg") 60 ++
+             [ .cmpi64 (R "isVar") .eq (R "atg") (R "zero")
+             , .cmpi64 (R "last") .eq (R "aix") (R "zero")
+             , .andi1 (R "match") (R "isVar") (R "last")
+             , .selectI64 (R "bit") (R "match") (R "one") (R "zero") ])
+        ] (R "bit") [] (R "zero")
+    ]
+  }
 
-/-- `@tlean_surf_synth_inst(%st, %goal_ty, %depth) -> i64` (`0` = fail) -/
+/-- The regular search retains its original depth. Proof instances which
+    abstract their final argument can use the two extra subgoal frames. -/
 def lowerSurfSynthInst : MLIRFunc :=
   { name := "tlean_surf_synth_inst"
-  , params := [(R "st", .ptr), (R "goal_ty", .i64), (R "depth", .i64)]
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64)]
+  , retTy := .i64
+  , ops := [ .constI64 (R "initial") 8
+           , .callI64 (R "result") "tlean_surf_synth_bounded" [R "st", R "goal", R "depth", R "initial"] ]
+  , retVal := R "result"
+  }
+
+
+/-- `@tlean_surf_synth_bounded(%st, %goal_ty, %depth, %search_depth) -> i64` (`0` = fail) -/
+def lowerSurfSynthBounded : MLIRFunc :=
+  { name := "tlean_surf_synth_bounded"
+  , params := [(R "st", .ptr), (R "goal_ty", .i64), (R "depth", .i64), (R "search_depth", .i64)]
   , retTy := .i64
   , ops := []
   , retVal := R "res"
@@ -2403,7 +2452,7 @@ def lowerSurfSynthInst : MLIRFunc :=
            , .constI64 (R "c3") 3
            , .constI64 (R "c5") 5
            , .constI64 (R "c8") 8
-           , .constI64 (R "search_depth") surfaceInstanceDepth
+           , .constI64 (R "extended") surfaceInstanceDepth
            , .constI64 (R "c16") 16
            , .constI64 (R "c64") 64
            , .constI64 (R "mv_cap_sv") S_MVAR_CAP
@@ -2650,7 +2699,7 @@ def lowerSurfSynthInst : MLIRFunc :=
                        , .selectI64 (R "sh_dom1") (R "hc_pi1") (R "hc_dom1") (R "c0")
                        ] ++
                        stLoadSPArr (R "hc_d1tg") OFF_E_TAG (R "sh_dom1") 2370 ++
-                       [ .constI64 (R "c8_pw") 8
+                       [ .constI64 (R "passLimit") 9
                        , .cmpi64 (R "hc_d1s") .eq (R "hc_d1tg") (R "c1")
                        , .andi1 (R "hc_pi01") (R "hc_pi0") (R "hc_pi1")
                        , .andi1 (R "a1_is_ty") (R "hc_pi01") (R "hc_d1s")
@@ -2661,17 +2710,26 @@ def lowerSurfSynthInst : MLIRFunc :=
                        , .selectI64 (R "g_a1_cid") (R "a1_is_ty") (R "g_a1_cid_0") (R "c0")
                        , .selectI64 (R "g_a1_raw") (R "a1_is_ty") (R "g_a1_raw_0") (R "c0")
                        ])
-                  , .whileStmts "pwi" [R "c0", R "c0"]
+                  , .ops (stLoadSPArr (R "proofClass") OFF_C_ISPROP (R "hcid") 5200 ++
+                      [ .cmpi64 (R "propClass") .eq (R "proofClass") (R "c1")
+                      , .cmpi64 (R "multi") .ugt (.proj "gh" 1) (R "c2")
+                      , .andi1 (R "preferParam") (R "propClass") (R "multi")
+                      , .selectI64 (R "beginPass") (R "preferParam") (R "c0") (R "c1")
+                      ])
+                  , .whileStmts "pwi" [R "beginPass", R "c0"]
                       [R "pass", R "pfound"]
-                      [ .cmpi64 (R "p_lt8") .ult (R "pass") (R "c8_pw")
+                      [ .cmpi64 (R "passInRange") .ult (R "pass") (R "passLimit")
                       , .cmpi64 (R "p_nf") .eq (R "pfound") (R "c0")
-                      , .andi1 (R "p_go") (R "p_lt8") (R "p_nf")
+                      , .andi1 (R "p_go") (R "passInRange") (R "p_nf")
                       ]
                       (R "p_go")
                       [R "bpass", R "bpf"]
                       [ .ops
-                          [ .shrui64 (R "hsg_want") (R "bpass") (R "c1")
-                          , .andi64 (R "pw_odd") (R "bpass") (R "c1")
+                          [ .cmpi64 (R "paramPass") .eq (R "bpass") (R "c0")
+                          , .selectI64 (R "safePass") (R "paramPass") (R "c2") (R "bpass")
+                          , .subi64 (R "ord") (R "safePass") (R "c1")
+                          , .shrui64 (R "hsg_want") (R "ord") (R "c1")
+                          , .andi64 (R "pw_odd") (R "ord") (R "c1")
                           , .cmpi64 (R "raw_want_b") .eq (R "pw_odd") (R "c0")
                           , .selectI64 (R "raw_want") (R "raw_want_b") (R "c1") (R "c0")
                           , .cmpi64 (R "g_raw_nz") .ugt (R "g_a0_raw") (R "c0")
@@ -2750,7 +2808,14 @@ def lowerSurfSynthInst : MLIRFunc :=
                                    , .selectI64 (R "raw_hit_i") (R "raw_hit") (R "c1") (R "c0")
                                    , .cmpi64 (R "pm_ok") .eq (R "raw_hit_i") (R "raw_want")
                                    , .andi1 (R "hd_m2") (R "hd_m1") (R "a0_ok")
-                                   , .andi1 (R "hd_m") (R "hd_m2") (R "pm_ok")
+                                   , .andi1 (R "usual") (R "hd_m2") (R "pm_ok")
+                                   , .selectI64 (R "regular") (R "usual") (R "c1") (R "c0")
+                                   , .andi1 (R "tryParam") (R "paramPass") (R "a0_ok")
+                                   ])
+                              , .ifI64 (R "useCandidate") (R "tryParam")
+                                  [ .ops [ .callI64 (R "paramMatch") "tlean_surf_final_parameter" [R "st", R "ity_f"] ] ]
+                                  (R "paramMatch") [] (R "regular")
+                              , .ops ([ .cmpi64 (R "hd_m") .eq (R "useCandidate") (R "c1")
                                    ])
                           , .ifI64 (R "ngf") (R "hd_m")
                               [ .ops
@@ -2874,7 +2939,8 @@ def lowerSurfSynthInst : MLIRFunc :=
                                       (R "c1")
                                       [ .ops
                                           [ .callI64 (R "styz") "tlean_surf_zonk" [R "st", R "sty", R "f512_si"]
-                                          , .callI64 (R "sres") "tlean_surf_synth_inst" [R "st", R "styz", R "depth1"]
+                                          , .selectI64 (R "subLimit") (R "paramPass") (R "extended") (R "search_depth")
+                                          , .callI64 (R "sres") "tlean_surf_synth_bounded" [R "st", R "styz", R "depth1", R "subLimit"]
                                           , .cmpi64 (R "s_ok") .ugt (R "sres") (R "c0")
                                           ]
                                       , .ifI64 (R "nsok2") (R "s_ok")
@@ -14318,6 +14384,8 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfArg0RawCid
   , lowerSurfArg0Cid
   , lowerSurfUnifyClassHead
+  , lowerSurfSynthBounded
+  , lowerSurfFinalParameter
   , lowerSurfSynthInst
   , lowerSurfResolveInstsFrom
   , lowerSurfResolveInsts

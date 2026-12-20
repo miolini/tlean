@@ -183,3 +183,7 @@ The source parser needs the whole three-byte UTF-8 sequence for ⧸. Resolve Has
 ## 2026-12-20 - Nested instance arguments
 
 An explicit Units.instCommGroupUnits term elaborated, but synthesis failed on the instance argument of Units inside CommGroup. The fallback descends up to two nested applications. Deferred arguments with metavariables still require a full type check after subgoals are resolved. Gate 7b includes a missing commutativity case to reject false matches.
+
+## 2026-12-20 - Normality synthesis
+
+Resolving IsMulCommutative for a product of unit groups fit within eight search levels. Resolving it as a subgoal of subgroup normality exhausted that budget. Try candidates that bind the final argument for multi-argument proof classes before reducing a concrete subgroup. These candidates receive up to ten frames and still pass the normal unifier and kernel. Both subgoal arrays reserve sixteen entries per frame. Gate 7b rejects the quotient map of an arbitrary subgroup without a normality proof.

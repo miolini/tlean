@@ -1745,3 +1745,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR e611a09bf0cb52b9700e446462a558c47c52c01894534c3963ab85227582783b passed verification, lowering and native compilation.
 - [DIFF-TESTED: Lean 4] Isolated make verify passed through Stage 3. Native tests accepted CommGroup (Units Int) and rejected the analogous requirement for a generic monoid. The rebuilt working TLean accepted the StatementGroup prefix through line 28, rejected a reduced GG example, and exited 1 on Main with StatementGroup first in the 22-module trace.
 - Commit scope covers nested class matching, post-synthesis validation and tests. No proof source changed.
+
+## 2026-12-20 - Task 137 - Resolve normality for the quotient map in GG
+- Added a bounded first pass for proposition class candidates whose final argument is the last bound variable. Other root searches retain depth eight.
+- [PROVED: Lean 4] instanceSubgoalIndex and ordinaryInstanceSchedule. Staged audit passed (315 Kernel, 628 Frontend, 286 Metatheory, 997 constructive Codegen, 77 boundary, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR 434e3551eed5a9d6a695a481453398f815ac92a6fcf50789910449fea314d25d passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3, including the quotient kernel and missing normality tests. The working build with pre-existing edits accepted the original Mathlib import and StatementGroup prefix through GG (line 31). This does not establish Main.
+- Commit scope covers bounded search, its arithmetic lemmas, regression tests and traceability.
