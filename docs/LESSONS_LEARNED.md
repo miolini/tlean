@@ -305,3 +305,7 @@ An isolated field test passed while the same declarations following the entire g
 ### Task 164. Preserve the identity carrier and check the rewrite occurrence
 
 Normalizing a carrier before forming an OfNat obligation can hide the named product needed for instance search. Preserve the original carrier for one and bound the extra search to aliases with fixed universe parameters. Definitional equality alone cannot show that a named rewrite changed the target. Compare the transformed term against a control substitution, check conversion and compose the equivalences. Gate 7b rejects unrelated rewrites and a false right side. Resolving every annotation early caused a slowdown on nested quotients in the working frontend. Follow up with a narrower trigger for signed expressions.
+
+### Task 165. Reproduce local field failures with the same imported instances
+
+A small import set let addition on an abstract field succeed. With all of Mathlib loaded, unrelated candidates consumed the search budget. Rank the local additive projections before fallback candidates and still check their premises. Replay the section binder tokens through the declaration parser. Test incomplete inverse exponents, mixed closing delimiters and references after scope exit. Limit early instance resolution in ascriptions to signed terms. The broader trigger stalled on nested quotient ascriptions in GmRank.

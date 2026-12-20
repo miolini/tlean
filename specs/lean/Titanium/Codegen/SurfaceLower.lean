@@ -397,6 +397,10 @@ def S_NS_BASE : Nat := 77700037
 def S_NS_CAP : Nat := 256
 def OFF_S_NS : Nat := 77701000
 def OFF_S_NS_OPEN : Nat := OFF_S_NS + S_NS_CAP
+def S_VAR_START : Nat := 77700038
+def S_VAR_END : Nat := 77700039
+def OFF_S_NS_VAR_START : Nat := OFF_S_NS_OPEN + S_NS_CAP
+def OFF_S_NS_VAR_END : Nat := OFF_S_NS_VAR_START + S_NS_CAP
 def OFF_S_OPEN_DOT_H : Nat := 77770900
 def OFF_S_MVAR_VAL : Nat := 663100000
 def OFF_S_MVAR_TY : Nat := 663140000
@@ -1753,10 +1757,27 @@ def lowerSurfLex : MLIRFunc :=
                , .ori1 (R "otherSymbols") (R "mathOp") (R "bracket")
                , .ori1 (R "mathSymbols") (R "otherSymbols") (R "scalar")
                , .ori1 (R "other3") (R "u_len3b") (R "u_3new")
-               , .ori1 (R "u_len3") (R "other3") (R "mathSymbols")
+               , .constI64 (R "adL") 174, .constI64 (R "adR") 175
+               , .constI64 (R "supPrefix") 129, .constI64 (R "supMinus") 187
+               , .constI64 (R "supOne") 185
+               , .cmpi64 (R "adLeft") .eq (R "b2") (R "adL")
+               , .cmpi64 (R "adRight") .eq (R "b2") (R "adR")
+               , .andi1 (R "adOpen") (R "u_ang0") (R "adLeft")
+               , .andi1 (R "adClose") (R "u_ang0") (R "adRight")
+               , .cmpi64 (R "supSecond") .eq (R "b1") (R "supPrefix")
+               , .cmpi64 (R "supThird") .eq (R "b2") (R "supMinus")
+               , .andi1 (R "supBoth") (R "supSecond") (R "supThird")
+               , .andi1 (R "invMinus") (R "b_226") (R "supBoth")
+               , .cmpi64 (R "supEnd") .eq (R "b1") (R "supOne")
+               , .andi1 (R "invOne") (R "b_194") (R "supEnd")
+               , .ori1 (R "adPair") (R "adOpen") (R "adClose")
+               , .ori1 (R "adSymbols") (R "adPair") (R "invMinus")
+               , .ori1 (R "base3") (R "other3") (R "mathSymbols")
+               , .ori1 (R "u_len3") (R "base3") (R "adSymbols")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
-               , .ori1 (R "u_len2") (R "u_2a") (R "u_2b")
+               , .ori1 (R "base2") (R "u_2a") (R "u_2b")
+               , .ori1 (R "u_len2") (R "base2") (R "invOne")
                , .ori1 (R "is_spec_utf8") (R "u_len3") (R "u_len2")
                -- Exclude special UTF-8 operators/lambda right after `.`
                , .ori1 (R "nb2_op0") (R "b2_136") (R "b2_134")
@@ -1946,7 +1967,13 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "withLeft") (R "leftBracket") (R "lbKind") (R "equivOrLat")
                                            , .selectI64 (R "brOrLat") (R "rightBracket") (R "rbKind") (R "withLeft")
                                            , .constI64 (R "scalarKind") 103
-                                           , .selectI64 (R "lat2") (R "scalar") (R "scalarKind") (R "brOrLat")
+                                           , .selectI64 (R "scalarOrBr") (R "scalar") (R "scalarKind") (R "brOrLat")
+                                           , .constI64 (R "adOpenKind") 104, .constI64 (R "adCloseKind") 105
+                                           , .constI64 (R "invKind") 106, .constI64 (R "oneKind") 107
+                                           , .selectI64 (R "adK1") (R "adOpen") (R "adOpenKind") (R "scalarOrBr")
+                                           , .selectI64 (R "adK2") (R "adClose") (R "adCloseKind") (R "adK1")
+                                           , .selectI64 (R "adK3") (R "invMinus") (R "invKind") (R "adK2")
+                                           , .selectI64 (R "lat2") (R "invOne") (R "oneKind") (R "adK3")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.

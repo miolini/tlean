@@ -636,6 +636,46 @@ theorem savedAssignmentsBeforeSubgoals :
 
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
+theorem sectionFrameLayout :
+    S_VAR_END < OFF_S_NS ∧ OFF_S_NS_OPEN + S_NS_CAP ≤ OFF_S_NS_VAR_START ∧
+    OFF_S_NS_VAR_START + S_NS_CAP ≤ OFF_S_NS_VAR_END ∧
+    OFF_S_NS_VAR_END + S_NS_CAP ≤ OFF_S_UNIV_HASH := by decide
+
+theorem sectionTokenBound (start stop : Nat) (h : stop ≤ S_TOK_CAP) :
+    (if start + 1 < stop then start + 1 else 0) < S_TOK_CAP := by
+  split
+  · exact Nat.lt_of_lt_of_le (by assumption) h
+  · decide
+
+theorem sectionReplay (start stop body : Nat) (h : start < stop) :
+    (if start = stop then body else start) = start ∧
+    (if stop = stop then body else stop) = body := by
+  simp [Nat.ne_of_lt h]
+
+theorem sectionBinderPrefix {α : Type} (params decl : List α) :
+    (params ++ decl).drop params.length = decl := by simp
+
+theorem postfixTokens (a b c : Nat) :
+    (a = 226 ∧ b = 159 ∧ (c = 174 ∨ c = 175)) →
+    ¬ (a = 226 ∧ b = 129 ∧ c = 187) := by
+  rintro ⟨_, rfl, _⟩ ⟨_, h, _⟩
+  contradiction
+
+theorem postfixInversion {α : Type} (inv : α → α) (x : α) (suffix : Nat)
+    (h : suffix = 107) :
+    (if suffix = 107 then some (inv x) else none) = some (inv x) := by simp [h]
+
+theorem adjoinCollection {α β γ : Type} (adjoin : α → β → γ)
+    (base : α) (parsed expected : β) (h : parsed = expected) :
+    adjoin base parsed = adjoin base expected := congrArg (adjoin base) h
+
+theorem latticeUniverse (u : Nat) : (u + 1) - 1 = u := by simp
+
+theorem additiveParentPath (noRaw isParent prior : Bool) :
+    (noRaw && (prior || isParent)) = true ↔
+      noRaw = true ∧ (prior = true ∨ isParent = true) := by
+  simp
+
 
 theorem unfoldedIffRewrite (p expanded q : Prop) (unfolded : p = expanded)
     (rule : expanded ↔ q) : p ↔ q := by
