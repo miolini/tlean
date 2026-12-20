@@ -745,6 +745,21 @@ for neg in tests/negative/*.lean; do
 done
 
 echo "=== Gate 7b: Native ./build/tlean drop-in Lean 4 CLI & .lean differential tests ==="
+long_input=generated/tests/LongInput.lean
+printf '%65536sdef afterLimit : Nat := 1\n' '' > "$long_input"
+run_expect_rc 0 lean -DwarningAsError=true "$long_input"
+run_expect_rc 0 ./build/tlean "$long_input"
+run_expect_rc 0 bash -c 'printf "import LongInput\n#check afterLimit\n" | ./build/tlean -I generated/tests --stdin'
+printf 'theorem invalidTail : False := True.intro\n' >> "$long_input"
+run_expect_rc 1 lean -DwarningAsError=true "$long_input"
+run_expect_rc 1 ./build/tlean "$long_input"
+run_expect_rc 1 bash -c './build/tlean --stdin < generated/tests/LongInput.lean'
+run_expect_rc 1 bash -c 'printf "import LongInput\n" | ./build/tlean -I generated/tests --stdin'
+printf '%1048576s' '' > "$long_input"
+run_expect_rc 0 ./build/tlean "$long_input"
+printf ' ' >> "$long_input"
+run_expect_rc 1 ./build/tlean "$long_input"
+run_expect_rc 1 bash -c 'printf "import LongInput\n" | ./build/tlean -I generated/tests --stdin'
 run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "0.1.6" ]'
 run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "0.1.6" ]'
 run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-0.1.6"'

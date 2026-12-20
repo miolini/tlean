@@ -2,6 +2,9 @@ import Titanium.Codegen.SurfaceLower
 
 namespace Titanium.Codegen
 
+/-- Each reader reserves one extra byte to distinguish a full input from overflow. -/
+def surfaceSourceBytes : Nat := 1048576
+
 private def R (s : String) : Reg := Reg.named s
 
 private def stLoadSP (dst : Reg) (idx : Nat) (tid : Nat) : List MLIROp :=
@@ -12953,7 +12956,7 @@ def lowerSurfImportMod : MLIRFunc :=
            , .constI64 (R "c108") 108
            , .constI64 (R "c110") 110
            , .constI64 (R "c1024") 1024
-           , .constI64 (R "c65536") 65536
+           , .constI64 (R "sourceLimit") (surfaceSourceBytes + 1)
            , .constI64 (R "imp_cap") S_IMP_CAP
            , .constI64 (R "imp_max_dep") S_IMP_MAX_DEPTH
            , .callI64 (R "ist_lu") "tlean_surf_imp_lookup" [R "st", R "mh"]
@@ -13185,11 +13188,11 @@ def lowerSurfImportMod : MLIRFunc :=
                   [ .ops
                       [ .callExtern (R "fp_open") "fopen" [R "pbuf", R "p_rb"] [.ptr, .ptr] .ptr
                       , .callVoidExtern "free" [R "pbuf"] [.ptr]
-                      , .callExtern (R "fbuf") "calloc" [R "c65536", R "c1"] [.i64, .i64] .ptr
+                      , .callExtern (R "fbuf") "calloc" [R "sourceLimit", R "c1"] [.i64, .i64] .ptr
                       ]
                   , .whileStmts "frd" [R "c0", R "c0"]
                       [R "flen", R "feof"]
-                      [ .cmpi64 (R "fltb") .ult (R "flen") (R "c65536")
+                      [ .cmpi64 (R "fltb") .ult (R "flen") (R "sourceLimit")
                       , .cmpi64 (R "fe0") .eq (R "feof") (R "c0")
                       , .andi1 (R "fgo") (R "fltb") (R "fe0")
                       ]
@@ -13229,7 +13232,9 @@ def lowerSurfImportMod : MLIRFunc :=
                        stStoreSP S_TOK_BASE (R "sv_nt") 180 ++
                        [ .callI64 (R "lx_ok") "tlean_surf_lex" [R "st", R "fbuf", (.proj "frd" 0)]
                        , .callVoidExtern "free" [R "fbuf"] [.ptr]
-                       , .cmpi64 (R "lx1") .eq (R "lx_ok") (R "c1")
+                       , .cmpi64 (R "lexed") .eq (R "lx_ok") (R "c1")
+                       , .cmpi64 (R "complete") .eq (.proj "frd" 1) (R "c1")
+                       , .andi1 (R "lx1") (R "lexed") (R "complete")
                        ])
                   , .ifI64 (R "r_lx") (R "lx1")
                       [ .ops (stStoreSP S_POS (R "sv_nt") 190)
@@ -13372,14 +13377,14 @@ def lowerCheckLeanStreamArgs : MLIRFunc :=
       [ .ops
           ([ .constI64 (R "sz") K_HEAP_WORDS
            , .constI64 (R "c8") 8
-           , .constI64 (R "c65536") 65536
+           , .constI64 (R "sourceLimit") (surfaceSourceBytes + 1)
            , .constI64 (R "c0") 0
            , .constI64 (R "c1") 1
            , .constI64 (R "c2") 2
            , .constI64 (R "c45") 45
            , .constI64 (R "c73") 73
            , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
-           , .callExtern (R "buf") "calloc" [R "c65536", R "c1"] [.i64, .i64] .ptr
+           , .callExtern (R "buf") "calloc" [R "sourceLimit", R "c1"] [.i64, .i64] .ptr
            , .callI64 (R "init1") "tlean_k_init" [R "st"]
            , .callI64 (R "init2") "tlean_k_init_prelude" [R "st"]
            ] ++
@@ -13444,7 +13449,7 @@ def lowerCheckLeanStreamArgs : MLIRFunc :=
           ]
       , .whileStmts "rd" [R "c0", R "c0"]
           [R "len", R "eof"]
-          [ .cmpi64 (R "lt_b") .ult (R "len") (R "c65536")
+          [ .cmpi64 (R "lt_b") .ult (R "len") (R "sourceLimit")
           , .cmpi64 (R "e0") .eq (R "eof") (R "c0")
           , .andi1 (R "go") (R "lt_b") (R "e0")
           ]
@@ -13484,7 +13489,9 @@ def lowerCheckLeanStreamArgs : MLIRFunc :=
           [R "nlen", R "neof"]
       , .ops
           [ .callI64 (R "lx_ok") "tlean_surf_lex" [R "st", R "buf", (.proj "rd" 0)]
-          , .cmpi64 (R "lx1") .eq (R "lx_ok") (R "c1")
+          , .cmpi64 (R "lexed") .eq (R "lx_ok") (R "c1")
+          , .cmpi64 (R "complete") .eq (.proj "rd" 1) (R "c1")
+          , .andi1 (R "lx1") (R "lexed") (R "complete")
           ]
       , .ifI64 (R "chk_rc") (R "lx1")
           [ .ops (stStoreSP S_POS (R "c0") 10 ++ stStoreSP S_ERR (R "c0") 20)

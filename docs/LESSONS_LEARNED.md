@@ -159,3 +159,7 @@
   - `[PROVED: Lean 4]` heap-disjointness and range proofs in `specs/lean/Titanium/Metatheory/CodegenSoundness.lean` (`mvar_cid_disjoint`, `mvar_range_below_sentinel`, `heap_subgoal_disjoint`, `heap_inst_head_before_mvar`, `heap_mvar_*`, `heap_deq_*`).
   - `[DIFF-TESTED: Lean 4]` positive/negative fixtures `tests/positive/riemann_statements_elab.lean` and `tests/negative/bad_riemann_statements_elab.lean` in `tests/run_diff_tests.sh`.
   - `[DIFF-TESTED: Lean 4]` live Mathlib check confirming all 4 statements of `data/riemann_proof/src/Statements.lean` (`RiemannZetaZerosOnLine`, `DirichletLNonvanishingRightOfHalf`, `DirichletLZerosOnLine`, `PrimitiveDirichletLZerosOnLine`) pass together (`ALL_4_TOGETHER_RC=0`).
+
+## 2026-12-20 - Truncated Lean source
+
+The stream and import readers stopped at 65536 bytes and passed the prefix to the lexer. A valid prefix hid a rejected theorem. Both readers now reserve a probe byte and require the loop's end flag. Gate 7b exercises a declaration after the old boundary, an invalid suffix, and overflow by one byte.

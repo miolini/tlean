@@ -1697,3 +1697,11 @@
   - `[VERIFIED-IR: LLVM 23]`: `mlir-opt --verify-diagnostics`, `mlir-translate --mlir-to-llvmir`, `opt -passes=verify`, and `clang -O2 -Werror` clean (`generated/tlean_kernel.mlir` SHA-256 `c1c8c9a37289e5abf2b1a1c3bac5229e70f8c60f1388af3629e4815e4d8e799b`).
   - `[DIFF-TESTED: Lean 4]`: `make verify` passed all Gates 0-8 (`=== ALL SDD GATES PASSED ===`, `Stage 1 == Stage 2 == Stage 3`), including unmodified `Formalism/ZetaRealNonvanish.lean`, `Formalism/DefsOC.lean` (both `rc=0`), and `tests/positive/prop_ite_and_bounded_forall.lean`.
 - **Commit scope**: `feat(codegen): unlock Formalism/ZetaRealNonvanish.lean and Formalism/DefsOC.lean`.
+
+## 2026-12-20 - Task 131 - Reject truncated source inputs
+- Raised the file, stdin and source import limit to 1 MiB plus a probe byte. Gate 7b now checks invalid suffixes past 64 KiB, a late declaration and overflow. Of 175187 project Lean files, 212 reached the old limit. The largest was 913995 bytes.
+- [PROVED: Lean 4] `surfaceReadEnd` proves the arithmetic condition for observing the end marker. Audit passed on the isolated change (315 Kernel, 628 Frontend, 279 Metatheory, 981 constructive Codegen, 77 boundary, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] 1.0.8 distinct/total/depth at repository bounds, with mutants caught. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 (MaxPtrs 6, MaxImportDepth 2, MaxExprNodes 4). Its mutant violated NoOutOfBoundsDeref using the six shared invariants.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR e1febfd032f89210ba07a52758485e447c92c2220289a039e5704966bb85bcc7 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Clean staged snapshot passed make verify through Stage 3. Working tree with pre-existing edits failed the Module synthesis test. TLean accepts Statements.lean but rejects Formalism/GammaFactorNonvanishing/RhOfRight.lean and Main.lean in both builds. The proof remains unverified.
+- Commit scope covers the two readers, bound lemma, regression checks and documentation.

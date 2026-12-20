@@ -8,6 +8,12 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+/-- A bounded read observes the end marker exactly when the input fits.
+The marker occupies the iteration immediately after the last byte. -/
+theorem surfaceReadEnd (bytes : Nat) :
+    bytes < min (bytes + 1) (surfaceSourceBytes + 1) ↔ bytes ≤ surfaceSourceBytes := by
+  omega
+
 private def kernelFnEnv : List (String × MLIRFunc) :=
   [("tlean_level_max", lowerLevelMax), ("tlean_level_imax", lowerLevelIMax)]
 
