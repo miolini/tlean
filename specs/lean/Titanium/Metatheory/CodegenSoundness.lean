@@ -637,6 +637,25 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+theorem remainderAtDivisor (x n m r : Nat) (hd : m ∣ n) (h : x % n = r)
+    (hr : r < m) : x % m = r := by
+  exact (Nat.mod_mod_of_dvd x hd).symm.trans
+    ((congrArg (fun t => t % m) h).trans (Nat.mod_eq_of_lt hr))
+
+theorem divisorLoopStep (m n : Nat) (h : m ∣ n) : m ∣ n + m :=
+  Nat.dvd_add h (Nat.dvd_refl m)
+
+theorem divisorLoopProgress (m i n : Nat) (hm : 0 < m) (hi : i < n)
+    (hd : m ∣ n) (hs : m ∣ i) : i < i + m ∧ i + m ≤ n := by
+  have h := Nat.le_of_dvd (Nat.sub_pos_of_lt hi) (Nat.dvd_sub hd hs)
+  omega
+
+theorem distinctRemaindersAtDivisor (x y m n a b : Nat) (hd : m ∣ n)
+    (hx : x % m = a) (hy : y % n = b) (hb : b < m) (hne : a ≠ b) : x ≠ y := by
+  intro h
+  exact hne (hx.symm.trans ((congrArg (fun t => t % m) h).trans
+    (remainderAtDivisor y n m b hd hy hb)))
+
 theorem trailingInstanceStep (pos arity binder tag : Nat)
     (h : pos < 32 ∧ pos < arity ∧ tag = 5 ∧ binder = 2) :
     pos * 2 + 1 < 64 ∧ pos + 1 ≤ arity ∧ tag = 5 ∧ binder = 2 := by

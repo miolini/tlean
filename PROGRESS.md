@@ -1945,3 +1945,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 f54a68f08c31b781febd1333806100f2e4796bbbf59043c1c2748aa8170c764d passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including the arithmetic Frobenius, unit projection and dot method tests with invalid counterparts. The Mathlib diagnostic excerpt passed through LayerEFGTwo. The working tree Main.lean run failed in StatementField.lean. A diagnostic run with the imports exhausted the expression arena in LayerFrob.
 - Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 162 - Transport natural number residues to smaller moduli
+- Parse trailing discard patterns in obtain. Build proofs using Nat.dvd_add and Nat.mod_mod_of_dvd for small literal moduli, with an explicit bound on the divisibility loop.
+- [PROVED: Lean 4] remainderAtDivisor, divisorLoopStep, divisorLoopProgress and distinctRemaindersAtDivisor. Audit passed for 315 Kernel, 628 Frontend, 364 Metatheory, 1015 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1318ee18e5c89d007c1ab82f3c1c368b800785617938010e459686540b06a190 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including remSmall and remDiff and rejection of remWrong and remFail. A diagnostic excerpt of both HostHyp implications passed. Main.lean remains blocked at the expression allocation bound.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.

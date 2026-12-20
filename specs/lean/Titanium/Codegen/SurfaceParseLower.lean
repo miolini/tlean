@@ -11296,8 +11296,13 @@ def lowerSurfTacObtain : MLIRFunc :=
                   (R "more") [R "count", R "prior"]
                   [ .callI64 (R "skipComma") "tlean_surf_bump" [R "st"]
                   , .callI64 (R "name") "tlean_surf_peek_val_at" [R "st", R "c0"]
-                  , .callI64 (R "consume") "tlean_surf_expect" [R "st", R "c1"]
-                  , .callI64 (R "cons") "tlean_k_pool_cons" [R "st", R "name", R "prior"]
+                  , .callI64 (R "pat") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                  , .constI64 (R "dash") 67
+                  , .cmpi64 (R "discard") .eq (R "pat") (R "dash")
+                  , .selectI64 (R "expected") (R "discard") (R "dash") (R "c1")
+                  , .callI64 (R "consume") "tlean_surf_expect" [R "st", R "expected"]
+                  , .selectI64 (R "binder") (R "discard") (R "c0") (R "name")
+                  , .callI64 (R "cons") "tlean_k_pool_cons" [R "st", R "binder", R "prior"]
                   , .addi64 (R "inc") (R "count") (R "c1") ]
                   [R "inc", R "cons"]
               , .ops
@@ -12221,6 +12226,140 @@ def lowerSurfResidue : MLIRFunc :=
       ]
   }
 
+/-- Transport a small literal remainder to a divisor of the original modulus. -/
+def lowerSurfReduceMod : MLIRFunc :=
+  { name := "tlean_surf_reduce_mod"
+  , params := [(R "st", .ptr), (R "x", .i64), (R "mod", .i64), (R "b", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "c2") 2
+           , .constI64 (R "c3") 3
+           , .constI64 (R "c4") 4
+           , .constI64 (R "c7") 7
+           , .constI64 (R "nf") 9999999
+           , .constI64 (R "fuel") 128
+           , .constI64 (R "cap") 64
+           , .constI64 (R "modId") SCID_NAT_MOD
+           , .constI64 (R "natId") SCID_NAT
+           , .callI64 (R "index") "tlean_surf_residue" [R "st", R "x", R "c0"]
+           , .cmpi64 (R "found") .ugt (R "index") (R "c0") ] ++
+           stLoadSP (R "count") S_NLOC 10 ++
+           [ .subi64 (R "slot") (R "count") (R "index")
+           , .selectI64 (R "ix") (R "found") (R "slot") (R "c0") ] ++
+           stLoadSPArr (R "tx") OFF_S_LOC_TY (R "ix") 20 ++
+           stLoadSPArr (R "eqFn") OFF_E_A (R "tx") 30 ++
+           [ .selectI64 (R "safeFn") (R "found") (R "eqFn") (R "c0") ] ++
+           stLoadSPArr (R "lhs") OFF_E_B (R "safeFn") 40 ++
+           stLoadSPArr (R "source") OFF_E_B (R "lhs") 50 ++
+           stLoadSPArr (R "size") OFF_E_A (R "source") 60 ++
+           stLoadSPArr (R "rawRem") OFF_E_B (R "tx") 70 ++
+           [ .selectI64 (R "remainder") (R "found") (R "rawRem") (R "c0") ] ++
+           stLoadSPArr (R "original") OFF_E_A (R "remainder") 80 ++
+           stLoadSPArr (R "mn") OFF_E_A (R "mod") 90 ++
+           stLoadSPArr (R "mt") OFF_E_TAG (R "mod") 100 ++
+           stLoadSPArr (R "bn") OFF_E_A (R "b") 110 ++
+           stLoadSPArr (R "bt") OFF_E_TAG (R "b") 120 ++
+           [ .cmpi64 (R "positive") .ugt (R "mn") (R "c0")
+           , .selectI64 (R "divisor") (R "positive") (R "mn") (R "c1")
+           , .divui64 (R "factor") (R "size") (R "divisor")
+           , .remui64 (R "rem") (R "size") (R "divisor")
+           , .cmpi64 (R "multiple") .eq (R "rem") (R "c0")
+           , .cmpi64 (R "small") .ult (R "size") (R "cap")
+           , .cmpi64 (R "nonzero") .ugt (R "factor") (R "c0")
+           , .cmpi64 (R "same") .eq (R "original") (R "bn")
+           , .cmpi64 (R "below") .ult (R "bn") (R "mn")
+           , .cmpi64 (R "litM") .eq (R "mt") (R "c7")
+           , .cmpi64 (R "litB") .eq (R "bt") (R "c7")
+           , .andi1 (R "literals") (R "litM") (R "litB")
+           , .andi1 (R "bounded") (R "small") (R "nonzero")
+           , .andi1 (R "match") (R "same") (R "below")
+           , .andi1 (R "data") (R "literals") (R "match")
+           , .andi1 (R "valid") (R "multiple") (R "bounded")
+           , .andi1 (R "hit") (R "data") (R "valid")
+           , .andi1 (R "known") (R "hit") (R "found") ] ++
+           tacticSymbol "reduce" "reduceFound" [78, 97, 116, 46, 109, 111, 100, 95, 109, 111, 100, 95, 111, 102, 95, 100, 118, 100] 130 ++
+           tacticSymbol "dvdAdd" "addFound" [78, 97, 116, 46, 100, 118, 100, 95, 97, 100, 100] 140 ++
+           tacticSymbol "dvdRefl" "reflFound" [78, 97, 116, 46, 100, 118, 100, 95, 114, 101, 102, 108] 150 ++
+               tacticSymbol "ltSelf" "ltSelfFound" [78, 97, 116, 46, 108, 116, 95, 115, 117, 99, 99, 95, 115, 101, 108, 102] 670 ++
+               tacticSymbol "ltStep" "ltStepFound" [78, 97, 116, 46, 108, 116, 95, 115, 117, 99, 99, 95, 111, 102, 95, 108, 116] 680 ++
+               tacticSymbol "modLt" "modLtFound" [78, 97, 116, 46, 109, 111, 100, 95, 101, 113, 95, 111, 102, 95, 108, 116] 690 ++
+           [ .andi1 (R "theorems") (R "ltSelfFound") (R "ltStepFound")
+           , .andi1 (R "lemmas") (R "modLtFound") (R "reduceFound")
+           , .andi1 (R "symbols") (R "theorems") (R "lemmas")
+           , .andi1 (R "divisibility") (R "addFound") (R "reflFound")
+           , .andi1 (R "available") (R "symbols") (R "divisibility")
+           , .andi1 (R "ready") (R "available") (R "known") ])
+      , .ifI64 (R "result") (R "ready")
+              [ .ops
+                  ([ .constI64 (R "symId") SCID_EQ_SYMM
+                   , .constI64 (R "trId") SCID_EQ_TRANS
+                   , .constI64 (R "caId") SCID_CONGR_ARG
+                   , .callI64 (R "one") "tlean_k_alloc_u" [R "st", R "c1", R "c0", R "c0"]
+                   , .callI64 (R "us") "tlean_k_pool_cons" [R "st", R "one", R "c0"]
+                   , .callI64 (R "uu") "tlean_k_pool_cons" [R "st", R "one", R "us"]
+                   , .callI64 (R "nat") "tlean_k_alloc_e" [R "st", R "c2", R "natId", R "c0", R "c0"]
+                   , .callI64 (R "mop") "tlean_k_alloc_e" [R "st", R "c2", R "modId", R "c0", R "c0"]
+                   , .callI64 (R "sym") "tlean_k_alloc_e" [R "st", R "c2", R "symId", R "us", R "c0"]
+                   , .callI64 (R "trans") "tlean_k_alloc_e" [R "st", R "c2", R "trId", R "us", R "c0"]
+                   , .callI64 (R "cong") "tlean_k_alloc_e" [R "st", R "c2", R "caId", R "uu", R "c0"]
+                   , .callI64 (R "z") "tlean_k_alloc_e" [R "st", R "c0", R "c0", R "c0", R "c0"]
+                   , tacticApp "remZ0" "mop" "z"
+                   , tacticApp "remZ" "remZ0" "mod"
+                   , .callI64 (R "remFn") "tlean_k_alloc_e" [R "st", R "c4", R "nat", R "remZ", R "c0"]
+                   , .subi64 (R "idx") (R "index") (R "c1")
+                   , .callI64 (R "h") "tlean_k_alloc_e" [R "st", R "c0", R "idx", R "c0", R "c0"]
+                   , .callI64 (R "lemma") "tlean_k_alloc_e" [R "st", R "c2", R "reduce", R "c0", R "c0"]
+                   , .callI64 (R "refl") "tlean_k_alloc_e" [R "st", R "c2", R "dvdRefl", R "c0", R "c0"]
+                   , .callI64 (R "add") "tlean_k_alloc_e" [R "st", R "c2", R "dvdAdd", R "c0", R "c0"]
+                   , tacticApp "base" "refl" "mod", tacticApp "step0" "add" "mod" ])
+              , .whileI64 "multiples" [R "mn", R "base"] [R "value", R "dvd"]
+                  [ .cmpi64 (R "again") .ult (R "value") (R "size") ]
+                  (R "again") [R "n", R "proof"]
+                  [ .callI64 (R "num") "tlean_k_alloc_e" [R "st", R "c7", R "n", R "c0", R "c0"]
+                  , tacticApp "step1" "step0" "num", tacticApp "step2" "step1" "mod"
+                  , tacticApp "step3" "step2" "proof", tacticApp "step4" "step3" "base"
+                  , .addi64 (R "next") (R "n") (R "mn") ]
+                  [R "next", R "step4"]
+              , .ops
+                  ([ tacticApp "red1" "lemma" "mod", tacticApp "red2" "red1" "source"
+                   , tacticApp "red3" "red2" "x"
+                   , .callI64 (R "red") "tlean_k_alloc_e" [R "st", R "c3", R "red3", .proj "multiples" 1, R "c0"]
+                   , tacticApp "mx" "mop" "x", tacticApp "src" "mx" "source", tacticApp "dst" "mx" "mod"
+                   , tacticApp "mo" "mop" "src", tacticApp "nested" "mo" "mod"
+                   , tacticApp "mb0" "mop" "b", tacticApp "rhs" "mb0" "mod"
+                   , tacticApp "s0" "sym" "nat", tacticApp "s1" "s0" "nested"
+                   , tacticApp "s2" "s1" "dst", tacticApp "rev" "s2" "red"
+                   , tacticApp "cA" "cong" "nat", tacticApp "cB" "cA" "nat"
+                   , tacticApp "cX" "cB" "src", tacticApp "cY" "cX" "b"
+                   , tacticApp "cF" "cY" "remFn", tacticApp "sameRem" "cF" "h"
+                   , tacticApp "t0" "trans" "nat", tacticApp "t1" "t0" "dst"
+                   , tacticApp "t2" "t1" "nested", tacticApp "t3" "t2" "rhs"
+                   , tacticApp "t4" "t3" "rev", tacticApp "mid" "t4" "sameRem"
+                      , .callI64 (R "s") "tlean_k_alloc_e" [R "st", R "c2", R "ltSelf", R "c0", R "c0"]
+                       , .callI64 (R "step") "tlean_k_alloc_e" [R "st", R "c2", R "ltStep", R "c0", R "c0"]
+                       , .callI64 (R "ml") "tlean_k_alloc_e" [R "st", R "c2", R "modLt", R "c0", R "c0"]
+                       , tacticApp "start" "s" "b"
+                       , .addi64 (R "first") (R "bn") (R "c1") ])
+                  , .whileI64 "grow" [R "first", R "start"]
+                      [R "k", R "p"] [ .cmpi64 (R "more") .ult (R "k") (R "mn") ]
+                      (R "more") [R "v", R "pf"]
+                      ([ .callI64 (R "lit") "tlean_k_alloc_e" [R "st", R "c7", R "v", R "c0", R "c0"]
+                       , tacticApp "up0" "step" "b"
+                       , tacticApp "up1" "up0" "lit"
+                       , tacticApp "up" "up1" "pf"
+                       , .addi64 (R "inc") (R "v") (R "c1") ])
+                      [R "inc", R "up"]
+                  , .ops [ tacticApp "mb" "ml" "b", tacticApp "mm" "mb" "mod"
+                         , .callI64 (R "mr") "tlean_k_alloc_e" [R "st", R "c3", R "mm", (.proj "grow" 1), R "c0"] ]
+              , .ops [ tacticApp "u2" "t1" "rhs", tacticApp "u3" "u2" "b"
+                     , tacticApp "u4" "u3" "mid", tacticApp "done" "u4" "mr" ] ]
+          (R "done") [] (R "c0")
+      ]
+  }
+
 /-- Produce a proof of x ≠ y by transporting equal remainders along x = y.
     A literal right operand below the modulus uses Nat.mod_eq_of_lt. -/
 def lowerSurfModNe : MLIRFunc :=
@@ -12307,7 +12446,10 @@ def lowerSurfModNe : MLIRFunc :=
                , .selectI64 (R "a") (R "aOk") (R "aV") (R "c0") ] ++
                stLoadSPArr (R "an") OFF_E_A (R "a") 610 ++
                stLoadSPArr (R "mn") OFF_E_A (R "mod") 620 ++
-               [ .callI64 (R "j") "tlean_surf_residue" [R "st", R "y", R "mod"]
+               [ .callI64 (R "direct") "tlean_surf_residue" [R "st", R "y", R "mod"]
+               , .callI64 (R "anyY") "tlean_surf_residue" [R "st", R "y", R "c0"]
+               , .cmpi64 (R "sameMod") .ugt (R "direct") (R "c0")
+               , .selectI64 (R "j") (R "sameMod") (R "direct") (R "anyY")
                , .cmpi64 (R "knownY") .ugt (R "j") (R "c0")
                , .subi64 (R "sy") (R "count") (R "j")
                , .selectI64 (R "iy") (R "knownY") (R "sy") (R "c0") ] ++
@@ -12340,7 +12482,15 @@ def lowerSurfModNe : MLIRFunc :=
                , .andi1 (R "ready6") (R "ready5") (R "ltStepFound")
                , .andi1 (R "ready7") (R "ready6") (R "modLtFound")
                , .andi1 (R "ready8") (R "ready7") (R "injFound")
-               , .andi1 (R "ready") (R "ready8") (R "neZeroFound") ])
+               , .andi1 (R "canTry") (R "ready8") (R "neZeroFound")
+               , .andi1 (R "needsProof") (R "canTry") (R "knownY") ])
+          , .ifI64 (R "derived") (R "needsProof")
+              [ .ifI64 (R "proofY") (R "sameMod")
+                  [] (R "c1")
+                  [ .ops [ .callI64 (R "smaller") "tlean_surf_reduce_mod" [R "st", R "y", R "mod", R "b"] ] ] (R "smaller") ]
+              (R "proofY") [] (R "c1")
+          , .ops [ .cmpi64 (R "validY") .ugt (R "derived") (R "c0")
+                 , .andi1 (R "ready") (R "canTry") (R "validY") ]
           , .ifI64 (R "proof") (R "ready")
               [ .ops
                   ([ .constI64 (R "symId") SCID_EQ_SYMM
@@ -12384,7 +12534,10 @@ def lowerSurfModNe : MLIRFunc :=
                    , tacticApp "mid4" "mid3" "rev"
                    , tacticApp "mid" "mid4" "same" ])
               , .ifI64 (R "py") (R "knownY")
-                  [ .ops [ .callI64 (R "hy") "tlean_k_alloc_e" [R "st", R "c0", R "j", R "c0", R "c0"] ] ] (R "hy")
+                  [ .ifI64 (R "evidence") (R "sameMod")
+                      [ .ops [ .callI64 (R "hy") "tlean_k_alloc_e" [R "st", R "c0", R "j", R "c0", R "c0"] ] ] (R "hy")
+                      [ .ops [ .callI64 (R "lifted") "tlean_k_e_lift" [R "st", R "derived", R "c0", R "c1", R "fuel"] ] ] (R "lifted") ]
+                  (R "evidence")
                   [ .ops
                       ([ .callI64 (R "s") "tlean_k_alloc_e" [R "st", R "c2", R "ltSelf", R "c0", R "c0"]
                        , .callI64 (R "step") "tlean_k_alloc_e" [R "st", R "c2", R "ltStep", R "c0", R "c0"]
@@ -12949,7 +13102,16 @@ def lowerSurfTacDecision : MLIRFunc :=
                                               , .callI64 (R "za1") "tlean_k_alloc_e" [R "st", R "c3", R "zac", R "a2", R "c0"]
                                               ]
                                           ] (R "za1")
-                                          [ .ops (stStoreSP S_ERR (R "c1") 610) ] (R "c0")
+                                          [ .ops [ .constI64 (R "modId") SCID_NAT_MOD
+                                                 , .cmpi64 (R "modHead") .eq (R "ahc") (R "modId")
+                                                 , .andi1 (R "isMod") (R "ap1") (R "modHead") ]
+                                          , .ifI64 (R "reduceMod") (R "isMod")
+                                              [ .ops [ .callI64 (R "reduced") "tlean_surf_reduce_mod" [R "st", R "a1", R "a2", R "g_b"] ] ]
+                                              (R "reduced") [] (R "c0")
+                                          , .ops [ .cmpi64 (R "noProof") .eq (R "reduceMod") (R "c0") ]
+                                          , .ifI64 (R "checked") (R "noProof")
+                                              [ .ops (stStoreSP S_ERR (R "c1") 610) ] (R "c0") [] (R "reduceMod") ]
+                                          (R "checked")
                                       ] (R "r_za")
                                   ] (R "r_z")
                               ] (R "r_ring")
@@ -16086,6 +16248,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfTacNatPrime
   , lowerSurfTacCoprime
   , lowerSurfResidue
+  , lowerSurfReduceMod
   , lowerSurfModNe
   , lowerSurfLeSucc
   , lowerSurfTacDecision
