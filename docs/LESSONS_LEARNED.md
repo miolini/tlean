@@ -333,3 +333,7 @@ When comparing two lambda bodies, solving a predicate from a partial application
 ### Task 171. Infer carrier universes after preceding local arguments
 
 An initial natural number argument gave the wrong universe for the field in a later parameter. Scan through instances without consuming tokens. Advance past a local value only when its token and scope are known. Match the domain by its de Bruijn index and bound the scan by the binder metadata width.
+
+### Task 172. Check set predicates and applications of ring homomorphisms
+
+Passing a whole product as the expected type for its first argument triggered a failed unification. Defer the first hint on a direct comma and check components using the constructor. A ring homomorphism can project through MonoidHom before application. Keep the projected function subject to domain checking and reject an argument of the wrong type.

@@ -118,6 +118,24 @@ theorem carrierPositionBound (bs : List Bool) (limit : bs.length < 32) :
 theorem leadingCarrierIndex (n : Nat) :
     Expr.lift n 0 (.bvar 0) = .bvar n := by simp [Expr.lift]
 
+theorem setBuilderApplication (env : Env) (dom predicate value : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam dom predicate) value) =
+    whnf (fuel + 1) env (Expr.instantiate value 0 predicate) :=
+  constructorFieldBeta env dom predicate value fuel
+
+theorem setBuilderMembership {α : Type} (predicate : α → Prop) (x : α) :
+    (fun y => predicate y) x ↔ predicate x := Iff.rfl
+
+theorem tupleHintDeferred (dropped sort : Bool) :
+    ((dropped || sort) || true) = true := by simp
+
+theorem carrierHintDeferred (member : Bool) :
+    (true && (member || true)) = true := by simp
+
+theorem ringHomProjectionOrder (forget mul fn hom x : Expr) :
+    Expr.app ([forget, mul, fn].foldl (fun acc proj => .app proj acc) hom) x =
+    .app (.app fn (.app mul (.app forget hom))) x := rfl
+
 theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
     Expr.instantiate arg depth (Expr.lift 1 depth e) = e := by
   induction e generalizing depth with
