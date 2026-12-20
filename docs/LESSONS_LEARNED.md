@@ -421,3 +421,7 @@ Elaboration and type inference each allocate large transient graphs. Mark only t
 ### Task 193. Reduce natural multiplication within the literal range
 
 A primitive operation over natural numbers cannot use wrapping arithmetic. Test products on either side of the word limit, including zero and the first overflowing square.
+
+### Task 194. Reuse structurally identical live universe levels
+
+Level normalization repeatedly rebuilt identical nodes. A lookup must validate all fields and reject stale identifiers after a rollback. The evaluator tests cover cache collisions and undefined entries.

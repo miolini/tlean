@@ -168,6 +168,35 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem rebuildLevelPayload (t a b t' a' b' : Nat)
+    (hit : ((t == t') && (a == a') && (b == b')) = true) :
+    (t, a, b) = (t', a', b') := by
+  simp only [Bool.and_eq_true, beq_iff_eq] at hit
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hit
+  rfl
+
+theorem levelRebuildBounds (i : Nat) (h : i < LEVEL_REBUILD_CAP) :
+    OFF_E_TY_CACHE + E_CAP ≤ OFF_LEVEL_REBUILD + i ∧
+    OFF_LEVEL_REBUILD + i < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 :=
+  ⟨Nat.le_add_right _ _, Nat.add_lt_add_left h OFF_LEVEL_REBUILD, by decide⟩
+
+private def evalLevelRebuild (next idx defined origTag origA origB : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_UNEXT, next), (OFF_LEVEL_REBUILD, idx), (OFF_U_DEF + 1, defined),
+      (OFF_U_TAG + 1, origTag), (OFF_U_A + 1, origA), (OFF_U_B + 1, origB)])]
+  let funcs := [lowerKernelAllocU, lowerKernelRebuildLevel].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuildLevel [0, 0, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 3000000 in
+theorem rebuildLevelHitAndMiss :
+    evalLevelRebuild 2 1 1 0 0 0 = 1 ∧
+    evalLevelRebuild 2 1 1 0 0 1 = 2 ∧
+    evalLevelRebuild 2 1 1 1 0 0 = 2 ∧
+    evalLevelRebuild 2 1 0 0 0 0 = 2 ∧
+    evalLevelRebuild 2 3 1 0 0 0 = 2 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 theorem checkedNatBinaryExact (mul : Bool) (a b n : Nat) :
     checkedNatBinary mul a b = some n ↔
       (if mul then a * b else a + b) = n ∧ n < 2^64 := by
@@ -1226,7 +1255,7 @@ theorem expressionSlotBounds (i : Nat) (hi : i < E_CAP) :
   exact ⟨Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi _) heap_expression_arrays.1,
     Nat.add_lt_add_left hi _,
     Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _,
-    Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _⟩
+    Nat.add_lt_add_left hi _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi OFF_E_TY_CACHE) (by decide)⟩
 
 /-- Expanded kernel `P` arena does not overlap symbol tables. -/
 theorem heap_p_before_sym : OFF_P_NEXT + P_CAP <= OFF_S_SYM_HASH := by decide
