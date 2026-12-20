@@ -637,6 +637,21 @@ theorem savedAssignmentsBeforeSubgoals :
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
 
+/-- A function coercion may satisfy a failed argument check only after checking the resulting arrow. -/
+theorem functionArgumentCheck (wanted converted actual matchesTy : Bool) :
+    (wanted && converted && actual && matchesTy) = true ↔
+      wanted = true ∧ converted = true ∧ actual = true ∧ matchesTy = true := by
+  simp [and_assoc]
+
+/-- A single parameter cannot be skipped by the membership binder rule. -/
+theorem membershipParameter (last prior : Nat) (inst : Bool) :
+    (if inst && false then prior else last) = last := by simp
+
+/-- Bracket delimiters differ only in the third UTF-8 byte. -/
+theorem bracketKinds (third : Nat) :
+    (if third = 133 then 101 else if third = 134 then 102 else 0) = 101 ↔ third = 133 := by
+  split <;> simp_all <;> split <;> decide
+
 /-- Rechecking an implicit application after coercion requires a matching type. -/
 theorem implicitCastCheck (direct rechecked : Bool) :
     (if direct then true else rechecked) = true ↔ direct = true ∨ rechecked = true := by
