@@ -4179,7 +4179,11 @@ def lowerSurfDotProj : MLIRFunc :=
           (R "res1")
       , .ops [ .cmpi64 (R "tryTag") .eq (R "regularProj") (R "c0") ]
       , .ifI64 (R "res") (R "tryTag")
-          [ .ops [ .callI64 (R "tagProj") "tlean_surf_tag_projection" [R "st", R "e_base", R "bt", R "sfx_off", R "sfx_len"] ] ]
+          [ .ops [ .callI64 (R "parentProj") "tlean_surf_parent_proj" [R "st", R "scid0", R "e_base", R "sfx_off", R "sfx_len"]
+                 , .cmpi64 (R "gotParent") .ugt (R "parentProj") (R "c0") ]
+          , .ifI64 (R "tagProj") (R "gotParent") [] (R "parentProj")
+              [ .ops [ .callI64 (R "tagOnly") "tlean_surf_tag_projection" [R "st", R "e_base", R "bt", R "sfx_off", R "sfx_len"] ] ]
+              (R "tagOnly") ]
           (R "tagProj") [] (R "regularProj")
       ]
   }
@@ -7963,7 +7967,10 @@ def lowerSurfParseAtom : MLIRFunc :=
                                                       ]
                                                       (R "r_sym_fin")
                                                       [ .ops
-                                                          [ .callI64 (R "dot_e") "tlean_surf_resolve_dotted" [R "st", R "bm7"]
+                                                          [ .callI64 (R "rawDot") "tlean_surf_resolve_dotted" [R "st", R "bm7"]
+                                                          , .callI64 (R "inherited") "tlean_surf_parent_local" [R "st", R "c0", R "c0", R "id_so", R "id_sl"]
+                                                          , .cmpi64 (R "ordinary") .ugt (R "rawDot") (R "c0")
+                                                          , .selectI64 (R "dot_e") (R "ordinary") (R "rawDot") (R "inherited")
                                                           , .cmpi64 (R "dot_ok") .ugt (R "dot_e") (R "c0")
                                                           ]
                                                       , .ifI64 (R "r_dotf") (R "dot_ok")
@@ -17235,12 +17242,12 @@ def lowerSurfPosPattern : MLIRFunc :=
 
 /-- Find the newest registration for a unary pattern below an exclusive
     cursor. Passing the returned index back as cursor visits older rules. -/
-def lowerSurfPosLookup : MLIRFunc :=
-  { name := "tlean_surf_pos_lookup"
+def lowerSurfRegistryLookup (fn : String) (count keys : Nat) : MLIRFunc :=
+  { name := fn
   , params := [(R "st", .ptr), (R "head", .i64), (R "cursor", .i64)]
   , retTy := .i64, ops := [], retVal := R "slot"
   , stmts :=
-      [ .ops (stLoadSP (R "count") S_NPOS 10 ++
+      [ .ops (stLoadSP (R "count") count 10 ++
             [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "cap") S_POS_CAP
             , .cmpi64 (R "tooLarge") .ugt (R "cursor") (R "cap")
             , .cmpi64 (R "pastEnd") .ugt (R "cursor") (R "count")
@@ -17252,12 +17259,15 @@ def lowerSurfPosLookup : MLIRFunc :=
           , .andi1 (R "go") (R "more") (R "missing") ]
           (R "go") [R "end", R "prior"]
           ([ .subi64 (R "prev") (R "end") (R "one") ] ++
-           stLoadSPArr (R "key") OFF_S_POS_HEAD (R "prev") 20 ++
+           stLoadSPArr (R "key") keys (R "prev") 20 ++
            [ .cmpi64 (R "same") .eq (R "key") (R "head")
            , .selectI64 (R "hit") (R "same") (R "prev") (R "prior") ])
           [R "prev", R "hit"]
       , .ops [ .addi64 (R "slot") (.proj "scan" 1) (R "z") ] ]
   }
+
+def lowerSurfPosLookup : MLIRFunc :=
+  lowerSurfRegistryLookup "tlean_surf_pos_lookup" S_NPOS OFF_S_POS_HEAD
 
 /-- Index the checked record by its pattern head. Store the declaration
     ID so the closure stays rooted in the retained kernel environment. -/
@@ -17306,6 +17316,174 @@ def lowerSurfPosRegister : MLIRFunc :=
                   , .andi1 (R "registered") (R "latest") (R "same")
                   , .selectI64 (R "ok") (R "registered") (R "one") (R "z") ]) ]
           (R "ok") [] (R "z") ]
+  }
+
+def S_PARENT_LOCAL : Nat := 77700043
+def S_PARENT_TYPE : Nat := 77700044
+def S_NPARENT : Nat := 77700045
+def OFF_S_CHILD : Nat := OFF_S_POS_DECL + S_POS_CAP
+def OFF_S_PARENT : Nat := OFF_S_CHILD + S_POS_CAP
+
+/-- Build the conventional toParent field from the final identifier component. -/
+def lowerSurfParentField : MLIRFunc :=
+  { name := "tlean_surf_parent_field"
+  , params := [(R "st", .ptr), (R "parent", .i64), (R "off", .i64), (R "len", .i64)]
+  , retTy := .i64, ops := [], retVal := R "res"
+  , stmts :=
+      [ .ops ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+              , .constI64 (R "dot") 46, .constI64 (R "mul") 131
+              , .constI64 (R "t") 116, .constI64 (R "o") 111
+              , .constI64 (R "seed") (surfHashBytes [116, 111])
+              , .constI64 (R "cap") S_STR_CAP ] ++
+              stLoadSP (R "start") S_STR_LEN 10 ++ stLoadSP (R "locals") S_NLOC 20)
+      , .whileI64 "suffix" [R "z", R "z"] [R "i", R "begin"]
+          [ .cmpi64 (R "more") .ult (R "i") (R "len") ] (R "more") [R "j", R "prior"]
+          ([ .addi64 (R "addr") (R "off") (R "j") ] ++
+           stLoadSPArr (R "byte") OFF_S_STR_BUF (R "addr") 30 ++
+           [ .addi64 (R "next") (R "j") (R "one")
+           , .cmpi64 (R "sep") .eq (R "byte") (R "dot")
+           , .selectI64 (R "first") (R "sep") (R "next") (R "prior") ])
+          [R "next", R "first"]
+      , .ops [ .subi64 (R "size") (R "len") (.proj "suffix" 1)
+             , .addi64 (R "total") (R "size") (R "two")
+             , .addi64 (R "end") (R "start") (R "total")
+             , .cmpi64 (R "fits") .ult (R "end") (R "cap")
+             , .cmpi64 (R "nonempty") .ugt (R "size") (R "z")
+             , .andi1 (R "valid") (R "fits") (R "nonempty") ]
+      , .ifI64 (R "res") (R "valid")
+          [ .ops [ .callI64 (R "pt") "tlean_surf_push_str_byte" [R "st", R "t"]
+                 , .callI64 (R "po") "tlean_surf_push_str_byte" [R "st", R "o"] ]
+          , .whileI64 "copy" [.proj "suffix" 1, R "seed"] [R "k", R "h"]
+              [ .cmpi64 (R "left") .ult (R "k") (R "len") ] (R "left") [R "idx", R "hash"]
+              ([ .addi64 (R "pos") (R "off") (R "idx") ] ++
+               stLoadSPArr (R "b") OFF_S_STR_BUF (R "pos") 40 ++
+               [ .callI64 (R "pb") "tlean_surf_push_str_byte" [R "st", R "b"]
+               , .mulI64 (R "hm") (R "hash") (R "mul")
+               , .addi64 (R "hn") (R "hm") (R "b")
+               , .addi64 (R "inc") (R "idx") (R "one") ])
+              [R "inc", R "hn"]
+          , .ops ([ .callI64 (R "type") "tlean_k_alloc_e" [R "st", R "two", R "parent", R "z", R "z"]
+                  , .callI64 (R "push") "tlean_surf_push_loc" [R "st", .proj "copy" 1, R "type"]
+                  , .addi64 (R "base") (R "locals") (R "one") ] ++
+                  stStoreSP S_PARENT_LOCAL (R "base") 50 ++
+                  stStoreSP S_PARENT_TYPE (R "parent") 60 ++
+                  stStoreSPArr OFF_S_FIELD_HASH (R "z") (.proj "copy" 1) 70 ++
+                  stStoreSPArr OFF_S_FIELD_TY (R "z") (R "type") 80 ++
+                  stStoreSPArr OFF_S_FIELD_SOFF (R "z") (R "start") 90 ++
+                  stStoreSPArr OFF_S_FIELD_SLEN (R "z") (R "total") 100) ]
+          (R "parent") [] (R "z") ]
+  }
+
+/-- One monomorphic structure parent. Consume the clause only on success. -/
+def lowerSurfParent : MLIRFunc :=
+  { name := "tlean_surf_parent"
+  , params := [(R "st", .ptr)]
+  , retTy := .i64, ops := [], retVal := R "res"
+  , stmts :=
+      [ .ops ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+              , .constI64 (R "whereK") 16, .constI64 (R "cap") S_SYM_CAP
+              , .constI64 (R "ext") (surfHashBytes [101, 120, 116, 101, 110, 100, 115])
+              , .callI64 (R "token") "tlean_surf_peek_val_at" [R "st", R "z"]
+              , .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "one"]
+              , .callI64 (R "stop") "tlean_surf_peek_kind_at" [R "st", R "two"]
+              , .cmpi64 (R "extends") .eq (R "token") (R "ext")
+              , .cmpi64 (R "ident") .eq (R "kind") (R "one")
+              , .cmpi64 (R "where") .eq (R "stop") (R "whereK")
+              , .andi1 (R "prefix") (R "extends") (R "ident")
+              , .andi1 (R "clause") (R "prefix") (R "where") ])
+      , .ifI64 (R "res") (R "clause")
+          [ .ops (stLoadSP (R "pos") S_POS 10 ++
+                  [ .addi64 (R "idx") (R "pos") (R "one")
+                  , .callI64 (R "hash") "tlean_surf_peek_val_at" [R "st", R "one"] ] ++
+                  stLoadSPArr (R "off") OFF_S_TOK_SOFF (R "idx") 20 ++
+                  stLoadSPArr (R "len") OFF_S_TOK_SLEN (R "idx") 30 ++
+                  [ .callI64 (R "sym") "tlean_surf_lookup_sym_open" [R "st", R "hash", R "off", R "len"]
+                  , .cmpi64 (R "found") .ult (R "sym") (R "cap")
+                  , .selectI64 (R "safe") (R "found") (R "sym") (R "z") ] ++
+                  stLoadSPArr (R "raw") OFF_S_SYM_CID (R "safe") 40 ++
+                  [ .cmpi64 (R "range") .ult (R "raw") (R "cap")
+                  , .andi1 (R "ok") (R "range") (R "found")
+                  , .selectI64 (R "cid") (R "ok") (R "raw") (R "z") ] ++
+                  stLoadSPArr (R "ctor") OFF_S_CLASS_CTOR (R "cid") 50 ++
+                  stLoadSPArr (R "args") OFF_S_SYM_NARGS (R "cid") 60 ++
+                  stLoadSPArr (R "levels") OFF_C_NPARAMS (R "cid") 70 ++
+                  [ .ori64 (R "params") (R "args") (R "levels")
+                  , .cmpi64 (R "mono") .eq (R "params") (R "z")
+                  , .cmpi64 (R "record") .ugt (R "ctor") (R "z")
+                  , .andi1 (R "supported") (R "mono") (R "record")
+                  , .andi1 (R "valid") (R "ok") (R "supported") ])
+          , .ifI64 (R "parent") (R "valid")
+              [ .ops [ .callI64 (R "a") "tlean_surf_bump" [R "st"]
+                     , .callI64 (R "b") "tlean_surf_bump" [R "st"]
+                     , .callI64 (R "p") "tlean_surf_parent_field" [R "st", R "cid", R "off", R "len"]
+                     , .cmpi64 (R "failed") .eq (R "p") (R "z") ]
+              , .ifI64 (R "guard") (R "failed") [ .ops (stStoreSP S_ERR (R "one") 80) ]
+                  (R "z") [] (R "one") ]
+              (R "p") [] (R "z") ]
+          (R "parent") [] (R "z") ]
+  }
+
+/-- Accept only a checked projection lambda for the requested parent. -/
+def lowerSurfInherited : MLIRFunc :=
+  { name := "tlean_surf_inherited"
+  , params := [(R "st", .ptr), (R "parent", .i64), (R "off", .i64), (R "len", .i64)]
+  , retTy := .i64, ops := [], retVal := R "res"
+  , stmts :=
+      [ .ops [ .constI64 (R "z") 0, .constI64 (R "four") 4, .constI64 (R "nine") 9
+             , .constI64 (R "cap") S_SYM_CAP
+             , .cmpi64 (R "active") .ugt (R "parent") (R "z") ]
+      , .ifI64 (R "res") (R "active")
+          [ .ops (stLoadSPArr (R "name") OFF_S_C_NAME_HASH (R "parent") 10 ++
+                  [ .callI64 (R "field") "tlean_surf_hash_join" [R "st", R "name", R "off", R "len"]
+                  , .callI64 (R "sym") "tlean_surf_lookup_sym" [R "st", R "field"]
+                  , .cmpi64 (R "found") .ult (R "sym") (R "cap") ])
+          , .ifI64 (R "fieldId") (R "found")
+              [ .ops (stLoadSPArr (R "cid") OFF_S_SYM_CID (R "sym") 20 ++
+                      [ .cmpi64 (R "range") .ult (R "cid") (R "cap")
+                      , .selectI64 (R "safe") (R "range") (R "cid") (R "z") ] ++
+                      stLoadSPArr (R "val") OFF_C_VAL (R "safe") 30 ++
+                      stLoadSPArr (R "tag") OFF_E_TAG (R "val") 40 ++
+                      stLoadSPArr (R "raw") OFF_E_B (R "val") 50 ++
+                      [ .cmpi64 (R "lam") .eq (R "tag") (R "four")
+                      , .selectI64 (R "body") (R "lam") (R "raw") (R "z") ] ++
+                      stLoadSPArr (R "kind") OFF_E_TAG (R "body") 60 ++
+                      stLoadSPArr (R "owner") OFF_E_A (R "body") 70 ++
+                      [ .cmpi64 (R "proj") .eq (R "kind") (R "nine")
+                      , .cmpi64 (R "same") .eq (R "owner") (R "parent")
+                      , .andi1 (R "owned") (R "proj") (R "same")
+                      , .selectI64 (R "id") (R "owned") (R "safe") (R "z") ]) ]
+              (R "id") [] (R "z") ]
+          (R "fieldId") [] (R "z") ]
+  }
+
+/-- Resolve an inherited field either under the structure telescope or
+through the first projection of a checked child structure. -/
+def lowerSurfParentProj (localField : Bool) : MLIRFunc :=
+  { name := if localField then "tlean_surf_parent_local" else "tlean_surf_parent_proj"
+  , params := [(R "st", .ptr), (R "child", .i64), (R "base", .i64), (R "off", .i64), (R "len", .i64)]
+  , retTy := .i64, ops := [], retVal := R "res"
+  , stmts :=
+      [ .ops ([ .constI64 (R "z") 0, .constI64 (R "two") 2, .constI64 (R "three") 3
+              , .constI64 (R "nine") 9, .constI64 (R "cap") S_POS_CAP ] ++
+              (if localField then stLoadSP (R "parent") S_PARENT_TYPE 10 else
+                stLoadSP (R "count") S_NPARENT 10 ++
+                [ .callI64 (R "slot") "tlean_surf_parent_lookup" [R "st", R "child", R "count"]
+                , .cmpi64 (R "found") .ult (R "slot") (R "cap")
+                , .selectI64 (R "safe") (R "found") (R "slot") (R "z") ] ++
+                stLoadSPArr (R "raw") OFF_S_PARENT (R "safe") 20 ++
+                [ .selectI64 (R "parent") (R "found") (R "raw") (R "z") ]) ++
+              [ .callI64 (R "field") "tlean_surf_inherited" [R "st", R "parent", R "off", R "len"]
+              , .cmpi64 (R "hit") .ugt (R "field") (R "z") ])
+      , .ifI64 (R "res") (R "hit")
+          [ .ops ((if localField then
+                      stLoadSP (R "n") S_NLOC 30 ++ stLoadSP (R "idx") S_PARENT_LOCAL 40 ++
+                      [ .subi64 (R "db") (R "n") (R "idx")
+                      , .callI64 (R "receiver") "tlean_k_alloc_e" [R "st", R "z", R "db", R "z", R "z"] ]
+                    else
+                      [ .callI64 (R "receiver") "tlean_k_alloc_e" [R "st", R "nine", R "child", R "z", R "base"] ]) ++
+                  [ .callI64 (R "fn") "tlean_k_alloc_e" [R "st", R "two", R "field", R "z", R "z"]
+                  , .callI64 (R "app") "tlean_k_alloc_e" [R "st", R "three", R "fn", R "receiver", R "z"] ]) ]
+          (R "app") [] (R "z") ]
   }
 
 /-- `@tlean_surf_check_decl(%st) -> i64` (1=ok, 0=err) -/
@@ -18227,7 +18405,15 @@ def lowerSurfCheckDecl : MLIRFunc :=
                               ]
                               (R "r_dt2")
                               -- inductive / structure / class
-                              [ .ops
+                              [ .ops [ .ori64 (R "parParams") (R "nbinders") (R "num_u")
+                                     , .cmpi64 (R "monoChild") .eq (R "parParams") (R "c0")
+                                     , .andi1 (R "mayExtend") (R "is_st") (R "monoChild") ]
+                              , .ifI64 (R "parentId") (R "mayExtend")
+                                  [ .ops [ .callI64 (R "parentRaw") "tlean_surf_parent" [R "st"] ] ]
+                                  (R "parentRaw") [] (R "c0")
+                              , .ops [ .cmpi64 (R "hasParent") .ugt (R "parentId") (R "c0")
+                                     , .selectI64 (R "initialFields") (R "hasParent") (R "c1") (R "c0") ]
+                              , .ops
                                   [ .callI64 (R "ki") "tlean_surf_peek_kind_at" [R "st", R "c0"]
                                   , .cmpi64 (R "has_it") .eq (R "ki") (R "c37")
                                   ]
@@ -18264,7 +18450,7 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                   [R "bwi1", R "nwacc"]
                               , .ifI64 (R "in_rc_fin") (R "is_st_cls")
                                   -- structure / class: parse fields `fname : fty`, build C.mk, check_ind, and if class emit projections
-                                  [ .whileStmts "sfp" [R "c0"]
+                                  [ .whileStmts "sfp" [R "initialFields"]
                                       [R "nfld"]
                                       [ .callI64 (R "fk0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
                                       , .callI64 (R "fk1") "tlean_surf_peek_kind_at" [R "st", R "c1"]
@@ -18291,7 +18477,9 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                            , .cmpi64 (R "unresolved") .eq (R "fieldResolved") (R "c0")
                                            , .selectI64 (R "fieldFailure") (R "unresolved") (R "c1") (R "fieldHoles") ] ++
                                            stLoadSP (R "fieldErr") S_ERR 6800 ++
-                                           [ .ori64 (R "combinedErr") (R "fieldErr") (R "fieldFailure") ] ++
+                                           [ .callI64 (R "conflict") "tlean_surf_inherited" [R "st", R "parentId", R "fsoff", R "fslen"]
+                                           , .ori64 (R "parseErr") (R "fieldErr") (R "fieldFailure")
+                                           , .ori64 (R "combinedErr") (R "parseErr") (R "conflict") ] ++
                                            stStoreSP S_ERR (R "combinedErr") 6810 ++
                                            stStoreSPArr OFF_S_FIELD_HASH (R "bnf") (R "fh") 1530 ++
                                            stStoreSPArr OFF_S_FIELD_TY (R "bnf") (R "fty") 1540 ++
@@ -18302,6 +18490,7 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                            ])
                                       ]
                                       [R "bnf1"]
+                                  , .ops (stStoreSP S_PARENT_TYPE (R "c0") 6820 ++ stStoreSP S_PARENT_LOCAL (R "c0") 6830)
                                   , .ops
                                       [ .addi64 (R "nfields") (.proj "sfp" 0) (R "c0")
                                       , .callI64 (R "sc_hd") "tlean_k_alloc_e" [R "st", R "c2", R "dcid", R "upool", R "c0"]
@@ -18485,8 +18674,21 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                       (.proj "cfp" 1)
                                       [ .ops [ .selectI64 (R "st_rc") (R "st_all") (R "c1") (R "c0") ] ]
                                       (R "st_rc")
+                                  , .ops (stLoadSP (R "usedParents") S_NPARENT 6840 ++
+                                          [ .constI64 (R "parentCap") S_POS_CAP
+                                          , .cmpi64 (R "checkedChild") .eq (R "cls_ok") (R "c1")
+                                          , .andi1 (R "publishParent") (R "checkedChild") (R "hasParent")
+                                          , .cmpi64 (R "room") .ult (R "usedParents") (R "parentCap") ])
+                                  , .ifI64 (R "registered") (R "publishParent")
+                                      [ .ifI64 (R "savedParent") (R "room")
+                                          [ .ops ([ .addi64 (R "newCount") (R "usedParents") (R "c1") ] ++
+                                                  stStoreSPArr OFF_S_CHILD (R "usedParents") (R "dcid") 6850 ++
+                                                  stStoreSPArr OFF_S_PARENT (R "usedParents") (R "parentId") 6860 ++
+                                                  stStoreSP S_NPARENT (R "newCount") 6870) ]
+                                          (R "c1") [] (R "c0") ]
+                                      (R "savedParent") [] (R "cls_ok")
                                   ]
-                                  (R "cls_ok")
+                                  (R "registered")
                                   -- inductive: existing | ctor : ... loop
                                   [ .whileStmts "ct" [R "c0", R "c0"]
                                       [R "nc", R "cpool"]
@@ -19569,7 +19771,9 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfParseTacticExt
   , lowerSurfParseTactic
   , lowerSurfCheckInst
-  , lowerSurfWhereField, lowerSurfWhereHom, lowerSurfWhereRecord, lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfPosPattern, lowerSurfPosLookup, lowerSurfPosRegister, lowerSurfCheckDecl
+  , lowerSurfWhereField, lowerSurfWhereHom, lowerSurfWhereRecord, lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfPosPattern, lowerSurfPosLookup, lowerSurfPosRegister
+  , lowerSurfRegistryLookup "tlean_surf_parent_lookup" S_NPARENT OFF_S_CHILD
+  , lowerSurfParentField, lowerSurfParent, lowerSurfInherited, lowerSurfParentProj true, lowerSurfParentProj false, lowerSurfCheckDecl
   , lowerSurfAddIncDir
   , lowerSurfAddIncCstr
   , lowerSurfAddLeanPath

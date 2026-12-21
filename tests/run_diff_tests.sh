@@ -758,6 +758,10 @@ done
 
 echo "=== Gate 7b: Native ./build/tlean drop-in Lean 4 CLI & .lean differential tests ==="
 run_expect_rc 0 ./build/tlean tests/positive/round_tuple.lean
+run_expect_rc 0 ./build/tlean tests/positive/parent_field.lean
+run_expect_rc 1 ./build/tlean tests/negative/parent_nat.lean
+run_expect_rc 1 ./build/tlean tests/negative/parent_reversed.lean
+run_expect_rc 1 ./build/tlean tests/negative/parent_duplicate.lean
 run_expect_rc 1 ./build/tlean tests/negative/round_tuple_nonproduct.lean
 run_expect_rc 1 ./build/tlean tests/negative/round_tuple_tail.lean
 run_expect_rc 1 bash -c 'printf "def t : Nat × Nat := (1,2⟩\n" | ./build/tlean --stdin'

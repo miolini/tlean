@@ -501,3 +501,7 @@ Attribute syntax requires an actual checked closure. Test the registered success
 ### Task 215. Elaborate unary quoted Nat positivity matches
 
 Checking just the type of a reflected expression loses its proposition. Require the unary positivity theorem to match the quoted application. Test wrong conclusions, invalid splices and missing assertions. The first Stage 2 comparison failed. Both corrected runs passed with unchanged Stage 1 MLIR.
+
+### Task 216. Resolve inherited fields of monomorphic structures
+
+Parent projections use a local index while parsing fields and a child projection after checking. Test both scopes, a non-record parent, repeated field and reversed proof. Repeated all gates after correcting the quoted expression emitter.

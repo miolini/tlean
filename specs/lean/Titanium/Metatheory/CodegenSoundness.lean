@@ -78,6 +78,28 @@ theorem posRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
   unfold S_POS_CAP at *
   omega
 
+theorem parentRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
+    OFF_S_POS_DECL + i < OFF_S_CHILD ∧
+    OFF_S_CHILD + i < OFF_S_PARENT ∧
+    OFF_S_PARENT + i < OFF_U_TAG := by
+  unfold OFF_S_PARENT OFF_S_CHILD OFF_S_POS_DECL OFF_S_POS_HEAD OFF_U_TAG
+  unfold S_POS_CAP at *
+  omega
+
+theorem parentBinderIndex (outer fields inner : Nat) :
+    outer + 1 + fields + inner - (outer + 1) = fields + inner := by omega
+
+theorem inheritedFieldInstantiation (child field : Nat) (receiver : Expr) :
+    Expr.instantiate (.proj child 0 receiver) 0 (.app (.const field []) (.bvar 0)) =
+      .app (.const field []) (.proj child 0 receiver) := by
+  simp [Expr.instantiate, lift_zero]
+
+theorem inheritedFieldProjection (child parent index : Nat) (receiver : Expr) :
+    Expr.instantiate (.proj child 0 receiver) 0 (.proj parent index (.bvar 0)) =
+      .proj parent index (.proj child 0 receiver) := by
+  simp [Expr.instantiate, lift_zero]
+
+
 
 /-- The final argument of an instantiated direct binder is exactly its replacement. -/
 theorem projectedResultArgument (fn arg : Expr) :
