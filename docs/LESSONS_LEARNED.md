@@ -429,3 +429,7 @@ Level normalization repeatedly rebuilt identical nodes. A lookup must validate a
 ### Task 195. Infer membership for applied Set carriers
 
 Instance search exhausted its bound on sets of ring homomorphisms. A head match alone cannot justify choosing an instance. Infer and compare the entire candidate type.
+
+### Task 196. Resolve applied multiplicative aliases and tag projections
+
+A carrier alias can hide both an instance and a projection. Check the expanded carrier for definitional equality and validate the resulting application.

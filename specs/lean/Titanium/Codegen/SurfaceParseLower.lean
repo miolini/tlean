@@ -2727,16 +2727,56 @@ private def fieldProjections : List Nat :=
   , surfHashBytes [65, 100, 100, 67, 111, 109, 109, 77, 111, 110, 111, 105, 100, 46, 116, 111, 65, 100, 100, 77, 111, 110, 111, 105, 100] -- AddCommMonoid.toAddMonoid
   ]
 
+def lowerSurfTransportGoal : MLIRFunc :=
+  { name := "tlean_surf_transport_goal"
+  , params := [(R "st", .ptr), (R "goal", .i64)]
+  , retTy := .i64, ops := [], retVal := R "instanceGoal"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "initial") 8, .constI64 (R "normal") 0
+           , .constI64 (R "alternate") 1, .constI64 (R "two") 2, .constI64 (R "app") 3 ] ++
+           stLoadSPArr (R "goalTag") OFF_E_TAG (R "goal") 10 ++
+           stLoadSPArr (R "headArg") OFF_E_A (R "goal") 20 ++
+           stLoadSPArr (R "lastArg") OFF_E_B (R "goal") 30 ++
+           [ .cmpi64 (R "application") .eq (R "goalTag") (R "app")
+           , .selectI64 (R "lit") (R "application") (R "lastArg") (R "normal")
+           , .selectI64 (R "fn") (R "application") (R "headArg") (R "normal") ] ++
+           stLoadSPArr (R "ft") OFF_E_TAG (R "fn") 40 ++
+           stLoadSPArr (R "tag") OFF_E_TAG (R "lit") 50 ++
+           [ .cmpi64 (R "named") .eq (R "ft") (R "two")
+           , .cmpi64 (R "appliedType") .eq (R "tag") (R "app")
+           , .andi1 (R "tryTransport") (R "named") (R "appliedType") ])
+      , .ifI64 (R "instanceGoal") (R "tryTransport")
+          [ .ops ([ .callI64 (R "aliasBody") "tlean_k_delta_app" [R "st", R "lit", R "initial"]
+                  , .callI64 (R "aliasHead") "tlean_k_app_head" [R "st", R "aliasBody"]
+                  , .constI64 (R "capAlias") S_SYM_CAP
+                  , .cmpi64 (R "knownAlias") .ult (R "aliasHead") (R "capAlias")
+                  , .selectI64 (R "aliasIndex") (R "knownAlias") (R "aliasHead") (R "normal") ] ++
+                  stLoadSPArr (R "aliasName") OFF_S_C_NAME_HASH (R "aliasIndex") 430 ++
+                  [ .constI64 (R "multKey") (surfHashBytes [77, 117, 108, 116, 105, 112, 108, 105, 99, 97, 116, 105, 118, 101])
+                  , .cmpi64 (R "multAlias") .eq (R "aliasName") (R "multKey") ])
+          , .ifI64 (R "selectedGoal") (R "multAlias")
+              [ .ops [ .constI64 (R "comparisonDepth") 128
+                     , .callI64 (R "sameAlias") "tlean_k_is_def_eq" [R "st", R "lit", R "aliasBody", R "comparisonDepth"]
+                     , .callI64 (R "expanded") "tlean_k_rebuild" [R "st", R "app", R "fn", R "aliasBody", R "normal"]
+                     , .cmpi64 (R "validAlias") .eq (R "sameAlias") (R "alternate")
+                     , .selectI64 (R "selected") (R "validAlias") (R "expanded") (R "goal") ] ]
+              (R "selected") [] (R "goal")
+          ] (R "selectedGoal") [] (R "goal")
+      ]
+  }
+
 /-- `@tlean_surf_synth_bounded(%st, %goal_ty, %depth, %search_depth, %order) -> i64` (`0` = fail) -/
 def lowerSurfSynthBounded : MLIRFunc :=
   { name := "tlean_surf_synth_bounded"
-  , params := [(R "st", .ptr), (R "goal_ty", .i64), (R "depth", .i64), (R "search_depth", .i64), (R "order", .i64)]
+  , params := [(R "st", .ptr), (R "inputGoal", .i64), (R "depth", .i64), (R "search_depth", .i64), (R "order", .i64)]
   , retTy := .i64
   , ops := []
   , retVal := R "res"
   , stmts :=
       [ .ops
           ([ .constI64 (R "c0") 0
+           , .callI64 (R "goal_ty") "tlean_surf_transport_goal" [R "st", R "inputGoal"]
            , .constI64 (R "c1") 1
            , .constI64 (R "c2") 2
            , .constI64 (R "c3") 3
@@ -3854,7 +3894,7 @@ def lowerSurfDotProj : MLIRFunc :=
           []
           (R "nf")
       , .ops [ .cmpi64 (R "m0_found") .ult (R "msi0") (R "nf") ]
-      , .ifI64 (R "res") (R "m0_found")
+      , .ifI64 (R "regularProj") (R "m0_found")
           [ .ops
               (stLoadSPArr (R "mcid0") OFF_S_SYM_CID (R "msi0") 1050 ++
                stLoadSPArr (R "mnu0") OFF_S_SYM_NUNIV (R "msi0") 1055 ++
@@ -4124,6 +4164,10 @@ def lowerSurfDotProj : MLIRFunc :=
           (R "c0")
           ]
           (R "res1")
+      , .ops [ .cmpi64 (R "tryTag") .eq (R "regularProj") (R "c0") ]
+      , .ifI64 (R "res") (R "tryTag")
+          [ .ops [ .callI64 (R "tagProj") "tlean_surf_tag_projection" [R "st", R "e_base", R "bt", R "sfx_off", R "sfx_len"] ] ]
+          (R "tagProj") [] (R "regularProj")
       ]
   }
 
@@ -4821,6 +4865,60 @@ def lowerSurfProjectStructure : MLIRFunc :=
           (R "out") [] (R "z")
       ]
   }
+
+def lowerSurfTagProjection : MLIRFunc :=
+  { name := "tlean_surf_tag_projection"
+  , params := [(R "st", .ptr), (R "term", .i64), (R "ty", .i64), (R "off", .i64), (R "len", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "app") 3
+             , .constI64 (R "depth") 128
+             , .constI64 (R "mul") (surfHashBytes [77, 117, 108, 116, 105, 112, 108, 105, 99, 97, 116, 105, 118, 101])
+             , .constI64 (R "add") (surfHashBytes [65, 100, 100, 105, 116, 105, 118, 101])
+             , .constI64 (R "toAdd") (surfHashBytes [77, 117, 108, 116, 105, 112, 108, 105, 99, 97, 116, 105, 118, 101, 46, 116, 111, 65, 100, 100])
+             , .constI64 (R "toMul") (surfHashBytes [65, 100, 100, 105, 116, 105, 118, 101, 46, 116, 111, 77, 117, 108])
+             , .callI64 (R "h1") "tlean_surf_hash_join" [R "st", R "mul", R "off", R "len"]
+             , .callI64 (R "h2") "tlean_surf_hash_join" [R "st", R "add", R "off", R "len"]
+             , .cmpi64 (R "isAdd") .eq (R "h1") (R "toAdd")
+             , .cmpi64 (R "isMul") .eq (R "h2") (R "toMul")
+             , .ori1 (R "valid") (R "isAdd") (R "isMul") ]
+      , .ifI64 (R "result") (R "valid")
+          [ .ops [ .selectI64 (R "owner") (R "isAdd") (R "mul") (R "add")
+                 , .selectI64 (R "field") (R "isAdd") (R "toAdd") (R "toMul")
+                 , .callI64 (R "direct") "tlean_surf_structure_args" [R "st", R "ty", R "owner", R "field", R "one"]
+                 , .cmpi64 (R "hit") .ugt (R "direct") (R "z") ]
+          , .ifI64 (R "eqv") (R "hit") [] (R "direct")
+              [ .ops (stLoadSPArr (R "tagApp") OFF_E_TAG (R "ty") 10 ++
+                      stLoadSPArr (R "tagFn") OFF_E_A (R "ty") 20 ++
+                      stLoadSPArr (R "tagArg") OFF_E_B (R "ty") 30 ++
+                      [ .cmpi64 (R "appliedTag") .eq (R "tagApp") (R "app")
+                      , .selectI64 (R "safeFn") (R "appliedTag") (R "tagFn") (R "z") ] ++
+                      stLoadSPArr (R "fnTag") OFF_E_TAG (R "safeFn") 40 ++
+                      stLoadSPArr (R "fnBody") OFF_E_B (R "safeFn") 50 ++
+                      [ .constI64 (R "lam") 4
+                      , .cmpi64 (R "beta") .eq (R "fnTag") (R "lam") ])
+              , .ifI64 (R "alias") (R "beta")
+                  [ .ops [ .callI64 (R "reduced") "tlean_k_e_inst" [R "st", R "fnBody", R "tagArg", R "z", R "depth"] ] ]
+                  (R "reduced")
+                  [ .ops [ .callI64 (R "unfolded") "tlean_k_delta_app" [R "st", R "ty", R "depth"] ] ]
+                  (R "unfolded")
+              , .ops [ .callI64 (R "through") "tlean_surf_structure_args" [R "st", R "alias", R "owner", R "field", R "one"] ] ]
+              (R "through")
+          , .ops [ .cmpi64 (R "found") .ugt (R "eqv") (R "z") ]
+          , .ifI64 (R "value") (R "found")
+              [ .ops [ .callI64 (R "eqvTy") "tlean_surf_infer_m" [R "st", R "eqv", R "depth"]
+                     , .constI64 (R "equiv") (surfHashBytes [69, 113, 117, 105, 118])
+                     , .constI64 (R "toFun") (surfHashBytes [69, 113, 117, 105, 118, 46, 116, 111, 70, 117, 110])
+                     , .constI64 (R "two") 2
+                     , .callI64 (R "fn") "tlean_surf_project_structure" [R "st", R "eqv", R "eqvTy", R "equiv", R "toFun", R "two"]
+                     , .cmpi64 (R "ok") .ugt (R "fn") (R "z")
+                     , .callI64 (R "applied") "tlean_k_alloc_e" [R "st", R "app", R "fn", R "term", R "z"]
+                     , .selectI64 (R "out") (R "ok") (R "applied") (R "z") ] ]
+              (R "out") [] (R "z")
+          ] (R "value") [] (R "z")
+      ]
+  }
+
 
 /-- Recover a function through two imported projections. Check the intermediate
     structure by inference before applying its own projection. -/
@@ -17985,7 +18083,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfArg0RawCid
   , lowerSurfArg0Cid
   , lowerSurfUnifyClassHead
-  , lowerSurfSynthBounded
+  , lowerSurfTransportGoal, lowerSurfSynthBounded
   , lowerSurfFinalParameter
   , lowerSurfSynthInst
   , lowerSurfPointwise
@@ -18003,7 +18101,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfSingleBinder
   , lowerSurfTryCoeFun
   , lowerSurfEquivFunction
-  , lowerSurfStructureArgs, lowerSurfProjectStructure
+  , lowerSurfStructureArgs, lowerSurfProjectStructure, lowerSurfTagProjection
   , lowerSurfApplyImplicitConst
   , lowerSurfApplyThree
   , lowerSurfApplyAtLevel

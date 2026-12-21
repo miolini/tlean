@@ -168,6 +168,18 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem transportGoalCarrier (head carrier expanded : Expr) (h : carrier = expanded) :
+    Expr.app head carrier = Expr.app head expanded := by rw [h]
+
+theorem tagEquivApplication (field f value : Expr) :
+    peelApp 2 (.app (.app field f) value) = some field := rfl
+
+theorem transportAliasIndex (id : Nat) :
+    (if id < S_SYM_CAP then id else 0) < S_SYM_CAP := by
+  split
+  · assumption
+  · decide
+
 theorem structureSpineApplication (args : List Expr) (proj receiver : Expr) :
     peelApp (args.length + 1)
       (.app (args.foldr (fun x f => .app f x) proj) receiver) = some proj :=
