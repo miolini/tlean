@@ -1433,7 +1433,12 @@ def lowerSurfEmitTok : MLIRFunc :=
                , .selectI64 (R "v3") (R "aZ") (R "h_In") (R "v2")
                , .selectI64 (R "v4") (R "aQ") (R "h_Rt") (R "v3")
                , .selectI64 (R "v5") (R "aTop") (R "h_Top") (R "v4")
-               , .selectI64 (R "rval") (R "aBot") (R "h_Bot") (R "v5")
+               , .selectI64 (R "v6") (R "aBot") (R "h_Bot") (R "v5")
+               , .constI64 (R "h_uEN") (surfHashBytes [226, 132, 149, 226, 136, 158])
+               , .constI64 (R "h_EN") (surfHashBytes [69, 78, 97, 116])
+               , .cmpi64 (R "mEN") .eq (R "val") (R "h_uEN")
+               , .andi1 (R "aEN") (R "is_id_t") (R "mEN")
+               , .selectI64 (R "rval") (R "aEN") (R "h_EN") (R "v6")
                ] ++
                stStoreSArr OFF_S_TOK_KIND (R "n") (R "kind") 20 ++
                stStoreSArr OFF_S_TOK_VAL (R "n") (R "rval") 30 ++

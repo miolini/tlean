@@ -883,6 +883,19 @@ theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
   | letE _ _ _ t v b => simp [Expr.lift, Expr.instantiate, t, v, b]
   | proj _ _ _ ih => simp [Expr.lift, Expr.instantiate, ih]
 
+-- Substitution discharges the added local and preserves the outer goal.
+theorem localInstanceApplication (env : Env) (dom value goal : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam dom (Expr.lift 1 0 goal)) value) =
+      whnf (fuel + 1) env goal := by
+  rw [constructorFieldBeta, instantiateLiftedArgument]
+
+theorem extendedNatIdentifier (isIdent : Bool) (v : Nat)
+    (h : v = surfHashBytes [226, 132, 149, 226, 136, 158]) :
+    (if isIdent && (v == surfHashBytes [226, 132, 149, 226, 136, 158])
+      then surfHashBytes [69, 78, 97, 116] else v) =
+    (if isIdent then surfHashBytes [69, 78, 97, 116] else v) := by
+  simp [h]
+
 theorem etaPredicateApplication (env : Env) (dom fn arg : Expr) (fuel : Nat) :
     whnf (fuel + 2) env (.app (.lam dom (.app (Expr.lift 1 0 fn) (.bvar 0))) arg) =
       whnf (fuel + 1) env (.app fn arg) := by

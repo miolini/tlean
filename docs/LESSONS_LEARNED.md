@@ -521,3 +521,7 @@ Saving only the number of binders lost the local names and types of sibling lamb
 ### Task 220. Build inequality proofs for negation and positive difference bounds
 
 Order reversal needs strict evidence. Reject a weak inequality, a reversed difference, a negative lower bound and a zero numerator offset.
+
+### Task 221. Elaborate local instance proofs and extended natural notation
+
+Resolving a class after the local context has been popped loses the instance required by the continuation. Test the computed projection, rejection of an ill-typed unused instance and rejection outside the declaration.
