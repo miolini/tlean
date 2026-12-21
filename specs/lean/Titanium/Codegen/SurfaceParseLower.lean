@@ -10000,7 +10000,11 @@ def lowerSurfParseEq : MLIRFunc :=
                [ .cmpi64 (R "isc_el") .eq (R "tg_el") (R "c2")
                , .cmpi64 (R "isn_el") .eq (R "a_el") (R "sc_nate")
                , .andi1 (R "is_nat_el") (R "isc_el") (R "isn_el")
-               , .selectI64 (R "rhs_exp_e") (R "is_nat_el") (R "c0") (R "lty_ez")
+               , .selectI64 (R "rhs_hint") (R "is_nat_el") (R "c0") (R "lty_ez")
+                      , .constI64 (R "holeHash") (surfHashBytes [95])
+                      , .callI64 (R "rhsName") "tlean_surf_peek_val_at" [R "st", R "c0"]
+                      , .cmpi64 (R "rhsHole") .eq (R "rhsName") (R "holeHash")
+                      , .selectI64 (R "rhs_exp_e") (R "rhsHole") (R "lty_ez") (R "rhs_hint")
                , .callI64 (R "rhs") "tlean_surf_parse_add" [R "st", R "rhs_exp_e", R "d1"]
                , .callI64 (R "rty_e0") "tlean_surf_infer_m" [R "st", R "rhs", R "f32"]
                , .callI64 (R "rty_ez") "tlean_surf_zonk" [R "st", R "rty_e0", R "f32"]
@@ -10015,7 +10019,8 @@ def lowerSurfParseEq : MLIRFunc :=
                , .andi1 (R "is_mver") (R "isc_er") (R "is_mver0")
                , .cmpi64 (R "isn_er") .eq (R "a_er") (R "sc_nate")
                , .andi1 (R "is_nat_er0") (R "isc_er") (R "isn_er")
-               , .ori1 (R "er_nat_or_mv") (R "is_nat_er0") (R "is_mver")
+               , .ori1 (R "concreteOrMeta") (R "is_nat_er0") (R "is_mver")
+               , .ori1 (R "er_nat_or_mv") (R "concreteOrMeta") (R "rhsHole")
                , .selectI64 (R "er_nmv64") (R "er_nat_or_mv") (R "c1") (R "c0")
                , .cmpi64 (R "r_nonnat_e") .eq (R "er_nmv64") (R "c0")
                , .cmpi64 (R "r_nz_e") .ugt (R "rty_ew") (R "c0")
@@ -13537,8 +13542,37 @@ def lowerSurfTacCongrSubst : MLIRFunc :=
                           ] (R "rcl")
                           [ .ifI64 (R "r4") (R "is4")
                               [ .ops
-                                  [ .callI64 (R "kty") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
-                                  , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "kty", R "exp", R "f128"]
+                                  [ .callI64 (R "rawShow") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
+                                  , .callI64 (R "sgHead") "tlean_surf_app_head" [R "st", R "exp", R "c3", R "ceq"]
+                                  , .callI64 (R "skHead") "tlean_surf_app_head" [R "st", R "rawShow", R "c3", R "ceq"]
+                                  , .cmpi64 (R "sgEq") .ugt (R "sgHead") (R "c0")
+                                  , .cmpi64 (R "skEq") .ugt (R "skHead") (R "c0")
+                                  , .andi1 (R "showEq") (R "sgEq") (R "skEq") ]
+                              , .ifI64 (R "hintShow") (R "showEq")
+                                  [ .ops (stLoadSPArr (R "sgR") OFF_E_B (R "exp") 8610 ++
+                                          stLoadSPArr (R "skR") OFF_E_B (R "rawShow") 8620 ++
+                                          stLoadSPArr (R "skFn") OFF_E_A (R "rawShow") 8630 ++
+                                          stLoadSPArr (R "skTag") OFF_E_TAG (R "skR") 8640 ++
+                                          stLoadSPArr (R "skIdx") OFF_E_A (R "skR") 8650 ++
+                                          stLoadSP (R "showCount") S_NMVAR 8660 ++
+                                          [ .constI64 (R "baseShow") S_MVAR_BASE
+                                          , .subi64 (R "localShow") (R "skIdx") (R "baseShow")
+                                          , .cmpi64 (R "isSlot") .ult (R "localShow") (R "showCount")
+                                          , .cmpi64 (R "showConst") .eq (R "skTag") (R "c2")
+                                          , .andi1 (R "showHole") (R "isSlot") (R "showConst")
+                                          , .callI64 (R "matchRight") "tlean_surf_unify" [R "st", R "skR", R "sgR", R "f128"]
+                                          , .cmpi64 (R "matchedRight") .eq (R "matchRight") (R "c1")
+                                          , .andi1 (R "useRight") (R "showHole") (R "matchedRight")
+                                          , .callI64 (R "filledShow") "tlean_k_alloc_e" [R "st", R "c3", R "skFn", R "sgR", R "c0"]
+                                          , .selectI64 (R "choiceShow") (R "useRight") (R "filledShow") (R "rawShow") ]) ]
+                                  (R "choiceShow") [] (R "rawShow")
+                              , .ops
+                                  [ .callI64 (R "matchShow") "tlean_surf_unify" [R "st", R "hintShow", R "exp", R "f128"]
+                                  , .callI64 (R "solveShow") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
+                                  , .callI64 (R "kty") "tlean_surf_zonk" [R "st", R "hintShow", R "f128"]
+                                  , .callI64 (R "showGoal") "tlean_surf_zonk" [R "st", R "exp", R "f128"]
+                                  , .callI64 (R "syncShow") "tlean_surf_sync_ctx" [R "st"]
+                                  , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "kty", R "showGoal", R "f128"]
                                   , .cmpi64 (R "deq1") .eq (R "deq") (R "c1")
                                   ]
                               , .ifI64 (R "rsh") (R "deq1")

@@ -445,3 +445,7 @@ Application parsing consumed the next declaration attribute as an argument. Chec
 ### Task 199. Defer open expected types until arguments are known
 
 An early result hint could assign a placeholder before parsing a dependent argument. Wait for the argument, then use the expected goal for missing exact parameters.
+
+### Task 200. Infer equality placeholders from the active goal
+
+The type of a placeholder could trigger an incorrect reparse of a natural operand. Preserve the expected carrier and check both endpoints.

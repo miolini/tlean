@@ -168,6 +168,12 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem showEqualityHole {α : Sort u} (x x' y : α)
+    (left : x = x') (proof : x' = y) : x = y := left.trans proof
+
+theorem keepLeftCarrier (hole natural isMeta : Bool) (h : hole = true) :
+    ((natural || isMeta) || hole) = true := by simp [h]
+
 theorem deferOpenTarget (variableResult carrier openGoal : Bool) :
     (variableResult && (carrier || openGoal)) = true ↔
       variableResult = true ∧ (carrier = true ∨ openGoal = true) := by simp
