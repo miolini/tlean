@@ -8918,7 +8918,10 @@ def lowerSurfParseApp : MLIRFunc :=
                                                            , .constI64 (R "coeEp") (surfHashBytes [67, 111, 101, 83, 111, 114, 116, 46, 99, 111, 101])
                                                            , .cmpi64 (R "carrierEp") .eq (R "nameEp") (R "coeEp")
                                                            , .ori1 (R "elementEp") (R "memberEp") (R "carrierEp")
-                                                           , .andi1 (R "simpleEp") (R "varEp") (R "elementEp")
+                                                           , .callI64 (R "openTarget") "tlean_surf_has_mvar" [R "st", R "expw_ip", R "nf_ep", R "f32"]
+                                                     , .cmpi64 (R "unresolvedTarget") .eq (R "openTarget") (R "c1")
+                                                     , .ori1 (R "deferTarget") (R "elementEp") (R "unresolvedTarget")
+                                                     , .andi1 (R "simpleEp") (R "varEp") (R "deferTarget")
                                                            , .selectI64 (R "epFlag") (R "simpleEp") (R "c0") (R "c1")
                                                            , .cmpi64 (R "complexEp") .eq (R "epFlag") (R "c1")
                                                            , .andi1 (R "do_ep_ip") (R "earlyResult") (R "complexEp")
@@ -14979,7 +14982,16 @@ def lowerSurfParseTactic : MLIRFunc :=
                           ] (R "r_asm")
                           -- 3. exact
                           [ .ifI64 (R "r3") (R "is_ex")
-                              [ .ops [ .callI64 (R "exv") "tlean_surf_parse_expr" [R "st", R "exp", R "d1"] ] ] (R "exv")
+                          [ .ops [ .callI64 (R "exv") "tlean_surf_parse_expr" [R "st", R "exp", R "d1"]
+                                 , .constI64 (R "exDepth") 256, .constI64 (R "anyEx") 9999999
+                                 , .callI64 (R "openEx") "tlean_surf_has_mvar" [R "st", R "exv", R "anyEx", R "exDepth"]
+                                 , .cmpi64 (R "needsEx") .eq (R "openEx") (R "c1") ]
+                          , .ifI64 (R "doneEx") (R "needsEx")
+                              [ .ops [ .callI64 (R "exType") "tlean_surf_infer_m" [R "st", R "exv", R "exDepth"]
+                                     , .callI64 (R "exFit") "tlean_surf_unify" [R "st", R "exType", R "exp", R "exDepth"]
+                                     , .callI64 (R "exTerm") "tlean_surf_zonk" [R "st", R "exv", R "exDepth"] ] ]
+                              (R "exTerm") [] (R "exv")
+                          ] (R "doneEx")
                               -- 4. intro x1 x2 ...
                               [ .ifI64 (R "r4") (R "is_in")
                                   [ .ifI64 (R "r_in") (R "has_exp")

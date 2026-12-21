@@ -441,3 +441,7 @@ Reducing an alias too early selected an operation on its representation. Keep th
 ### Task 198. Stop application parsing at declaration attributes
 
 Application parsing consumed the next declaration attribute as an argument. Check the bracket in all three argument paths.
+
+### Task 199. Defer open expected types until arguments are known
+
+An early result hint could assign a placeholder before parsing a dependent argument. Wait for the argument, then use the expected goal for missing exact parameters.

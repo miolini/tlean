@@ -168,6 +168,12 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem deferOpenTarget (variableResult carrier openGoal : Bool) :
+    (variableResult && (carrier || openGoal)) = true ↔
+      variableResult = true ∧ (carrier = true ∨ openGoal = true) := by simp
+
+theorem exactResolvedGoal {P Q : Prop} (h : P = Q) (proof : P) : Q := Eq.mp h proof
+
 theorem attributeStopsApplication (canStart atSign bracket : Bool) :
     (if atSign && bracket then false else canStart) = true ↔
       canStart = true ∧ ¬ (atSign = true ∧ bracket = true) := by
