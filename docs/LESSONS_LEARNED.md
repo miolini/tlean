@@ -489,3 +489,7 @@ A terminal return uses Pure.pure with the expected result type. Test reduction a
 ### Task 211. Isolate the Stage 2 run fixture in a unique directory
 
 On macOS a mktemp template with a .lean suffix left the X characters literal. Concurrent suites collided on the same file. Create a private directory with mktemp -d and remove it after checking the exact output.
+
+### Task 212. Defer unresolved instance arguments after result unification
+
+An early instance loop in the working tree attempted goals containing unsolved arguments. StatementFL failed with that loop. Use the context-aware ready pass before parsing explicit arguments. Retain strict resolution at the declaration boundary.

@@ -179,6 +179,19 @@ theorem quotedHashStep (base byte weight suffix : Nat) :
   rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_comm 131 weight, Nat.add_assoc,
       Nat.add_comm (byte * weight)]
 
+/-- A speculative instance search is confined to the new call's range.
+    Unresolved arguments remain for the strict pass. -/
+theorem readyCallRange (start index limit : Nat) (hasMVar : Bool)
+    (ready : (decide (start ≤ index) && decide (index < limit) && !hasMVar) = true) :
+    start ≤ index ∧ index < limit ∧ hasMVar = false := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at ready
+  exact ⟨ready.1.1, ready.1.2, ready.2⟩
+
+theorem readyCallContext (created current : Nat) :
+    (if created < current then created else current) ≤ current ∧
+    (if created < current then created else current) ≤ created := by
+  split <;> omega
+
 /-- A terminal return introduces no bind. The instance and the result type
     are precisely the two implicit arguments following the type constructor. -/
 theorem doReturnPure {m : Type → Type} [i : Pure m] {α : Type} (x : α) :

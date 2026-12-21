@@ -9257,8 +9257,15 @@ def lowerSurfParseApp : MLIRFunc :=
                                                               , .cmpi64 (R "ret_hmv") .eq (R "hmv_ret") (R "c1")
                                                               ]
                                                           , .ifI64 (R "r_uep") (R "ret_hmv")
-                                                              [ .ops [ .callI64 (R "uok_ep") "tlean_surf_unify" [R "st", (.proj "ep_pl" 0), R "exp", R "f32"] ] ]
-                                                              (R "c1") [] (R "c0")
+                                                              [ .ops
+                                                                  ([ .callI64 (R "uok_ep") "tlean_surf_unify" [R "st", (.proj "ep_pl" 0), R "exp", R "f32"]
+                                                                   , .cmpi64 (R "uok_ep1") .eq (R "uok_ep") (R "c1")
+                                                                   ])
+                                                              , .ifI64 (R "r_ep_ri") (R "uok_ep1")
+                                                                  [ .ops [ .callI64 (R "ep_ready") "tlean_surf_resolve_insts_from" [R "st", R "callStart", R "c2"] ] ]
+                                                                  (R "ep_ready") [] (R "c0")
+                                                              ]
+                                                              (R "r_ep_ri") [] (R "c0")
                                                           , .ops [ .callI64 (R "ct_dom_z") "tlean_surf_zonk" [R "st", R "ct_dom", R "f32"] ]
                                                           ]
                                                           (R "ct_dom_z") [] (R "adom_fb")
