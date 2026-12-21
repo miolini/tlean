@@ -179,6 +179,20 @@ theorem quotedHashStep (base byte weight suffix : Nat) :
   rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_comm 131 weight, Nat.add_assoc,
       Nat.add_comm (byte * weight)]
 
+/-- A terminal return introduces no bind. The instance and the result type
+    are precisely the two implicit arguments following the type constructor. -/
+theorem doReturnPure {m : Type → Type} [i : Pure m] {α : Type} (x : α) :
+    @Pure.pure m i α x = (do return x : m α) := rfl
+
+theorem doReturnSpine (op m i a x : Expr) :
+    peelApp 4 (.app (.app (.app (.app op m) i) a) x) = some op := rfl
+
+theorem doMatchAction {m : Type → Type} [Monad m] {α β : Type}
+    (x : Option α) (base : m β) (step : α → m β) :
+    Option.casesOn (motive := fun _ => m β) x base step =
+      (do match x with | none => base | some a => step a : m β) := by
+  cases x <;> rfl
+
 theorem quotedUnaryApplication (name : Lean.Name) (arg : Lean.Expr) :
     Lean.Expr.app (Lean.Expr.const name []) arg = Lean.mkApp (Lean.mkConst name) arg := rfl
 

@@ -10698,6 +10698,66 @@ def lowerSurfOptionMatch : MLIRFunc :=
           (R "value") [ .ops (stStoreSP S_ERR (R "one") 130) ] (R "z") ]
   }
 
+/-- A single return needs an expected monadic application. Resolve the
+    instance before elaborating its argument with the result type. -/
+def lowerSurfDoAction : MLIRFunc :=
+  { name := "tlean_surf_do_action"
+  , params := [(R "st", .ptr), (R "exp", .i64), (R "depth", .i64)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "nf") 9999999
+           , .constI64 (R "returnKey") (surfHashBytes [114, 101, 116, 117, 114, 110])
+           , .constI64 (R "matchKey") (surfHashBytes [109, 97, 116, 99, 104])
+           , .constI64 (R "pureKey") (surfHashBytes [80, 117, 114, 101, 46, 112, 117, 114, 101])
+           , .constI64 (R "classKey") (surfHashBytes [80, 117, 114, 101])
+           , .callI64 (R "skip") "tlean_surf_bump" [R "st"]
+           , .callI64 (R "k") "tlean_surf_peek_kind_at" [R "st", R "z"]
+           , .callI64 (R "v") "tlean_surf_peek_val_at" [R "st", R "z"]
+           , .callI64 (R "pi") "tlean_surf_lookup_sym" [R "st", R "pureKey"]
+           , .callI64 (R "ci") "tlean_surf_lookup_sym" [R "st", R "classKey"]
+           , .cmpi64 (R "p") .ult (R "pi") (R "nf")
+           , .cmpi64 (R "c") .ult (R "ci") (R "nf")
+           , .andi1 (R "found") (R "p") (R "c") ] ++
+           stLoadSPArr (R "tag") OFF_E_TAG (R "exp") 10 ++
+           [ .cmpi64 (R "ap") .eq (R "tag") (R "app")
+           , .cmpi64 (R "word") .eq (R "k") (R "one")
+           , .cmpi64 (R "ret") .eq (R "v") (R "returnKey")
+           , .cmpi64 (R "mat") .eq (R "v") (R "matchKey")
+           , .ori1 (R "keyword") (R "ret") (R "mat")
+           , .andi1 (R "syntaxOK") (R "word") (R "keyword")
+           , .andi1 (R "shape") (R "ap") (R "found")
+           , .andi1 (R "valid") (R "shape") (R "syntaxOK") ])
+      , .ifI64 (R "out") (R "valid")
+          [ .ops
+              (stLoadSPArr (R "pc") OFF_S_SYM_CID (R "pi") 20 ++
+               stLoadSPArr (R "cc") OFF_S_SYM_CID (R "ci") 30 ++
+               stLoadSPArr (R "m") OFF_E_A (R "exp") 40 ++
+               stLoadSPArr (R "a") OFF_E_B (R "exp") 50 ++
+               [ .callI64 (R "us") "tlean_k_pool_cons" [R "st", R "z", R "z"]
+               , .callI64 (R "uv") "tlean_k_pool_cons" [R "st", R "z", R "us"]
+               , .callI64 (R "class") "tlean_k_alloc_e" [R "st", R "two", R "cc", R "uv", R "z"]
+               , .callI64 (R "goal") "tlean_k_alloc_e" [R "st", R "app", R "class", R "m", R "z"]
+               , .callI64 (R "inst") "tlean_surf_synth_inst" [R "st", R "goal", R "z"]
+               , .cmpi64 (R "ok") .ugt (R "inst") (R "z") ])
+          , .ifI64 (R "action") (R "ok")
+              [ .ifI64 (R "term") (R "ret")
+                  [ .ops
+                      [ .callI64 (R "eat") "tlean_surf_bump" [R "st"]
+                      , .callI64 (R "value") "tlean_surf_parse_expr" [R "st", R "a", R "depth"]
+                      , .callI64 (R "pure") "tlean_k_alloc_e" [R "st", R "two", R "pc", R "uv", R "z"]
+                      , .callI64 (R "pm") "tlean_k_alloc_e" [R "st", R "app", R "pure", R "m", R "z"]
+                      , .callI64 (R "pmi") "tlean_k_alloc_e" [R "st", R "app", R "pm", R "inst", R "z"]
+                      , .callI64 (R "pma") "tlean_k_alloc_e" [R "st", R "app", R "pmi", R "a", R "z"]
+                      , .callI64 (R "result") "tlean_k_alloc_e" [R "st", R "app", R "pma", R "value", R "z"] ] ]
+                  (R "result")
+                  [ .ops [ .callI64 (R "branch") "tlean_surf_option_match" [R "st", R "exp", R "depth"] ] ]
+                  (R "branch") ]
+              (R "term") [ .ops (stStoreSP S_ERR (R "one") 60) ] (R "z") ]
+          (R "action") [ .ops (stStoreSP S_ERR (R "one") 70) ] (R "z") ]
+  }
+
 
 /-- `@tlean_surf_parse_expr(%st, %exp, %depth) -> i64` -/
 def lowerSurfParseExpr : MLIRFunc :=
@@ -10741,9 +10801,12 @@ def lowerSurfParseExpr : MLIRFunc :=
            , .cmpi64 (R "is_fn") .eq (R "k0") (R "c17")
            , .cmpi64 (R "plainLet") .eq (R "k0") (R "c18")
            , .constI64 (R "letIKey") (surfHashBytes [108, 101, 116, 73])
+           , .constI64 (R "doKey") (surfHashBytes [100, 111])
            , .constI64 (R "matchKey") (surfHashBytes [109, 97, 116, 99, 104])
            , .callI64 (R "firstName") "tlean_surf_peek_val_at" [R "st", R "c0"]
            , .cmpi64 (R "isName") .eq (R "k0") (R "c1")
+           , .cmpi64 (R "doWord") .eq (R "firstName") (R "doKey")
+           , .andi1 (R "isDo") (R "isName") (R "doWord")
            , .cmpi64 (R "matchWord") .eq (R "firstName") (R "matchKey")
            , .andi1 (R "isMatch") (R "isName") (R "matchWord")
            , .cmpi64 (R "isLetIName") .eq (R "firstName") (R "letIKey")
@@ -10752,7 +10815,10 @@ def lowerSurfParseExpr : MLIRFunc :=
            ] ++
            stLoadSP (R "saved_nloc") S_NLOC 10)
       , .ifI64 (R "res") (R "dok")
-          [ .ifI64 (R "choice") (R "isMatch")
+          [ .ifI64 (R "doOrOther") (R "isDo")
+              [ .ops [ .callI64 (R "action") "tlean_surf_do_action" [R "st", R "exp", R "d1"] ] ]
+              (R "action")
+              [ .ifI64 (R "choice") (R "isMatch")
               [ .ops [ .callI64 (R "matched") "tlean_surf_option_match" [R "st", R "exp", R "d1"] ] ]
               (R "matched")
               [ .ifI64 (R "r_fn") (R "is_fn")
@@ -11660,7 +11726,8 @@ def lowerSurfParseExpr : MLIRFunc :=
               (R "r_lt")
           ]
               (R "r_fn") ]
-          (R "choice")
+              (R "choice") ]
+          (R "doOrOther")
           [ .ops (stStoreSP S_ERR (R "c1") 210) ]
           (R "c0")
       ]
@@ -18979,7 +19046,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfParseProduct
   , lowerSurfMeet, lowerSurfJoin
   , lowerSurfParseEq
-  , lowerSurfOptionMatch, lowerSurfParseExpr
+  , lowerSurfOptionMatch, lowerSurfDoAction, lowerSurfParseExpr
   , lowerSurfSkipTacSep
   , lowerSurfIsTacStart
   , lowerSurfEEq

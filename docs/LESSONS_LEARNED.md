@@ -481,3 +481,7 @@ The positivity evaluator's result depends on its optional order parameter. Speci
 ### Task 209. Check typed splices in unary constant quotations
 
 The runtime representation of a quotation alone cannot determine the splice domain. Inspect the quoted type before reducing it to Expr. Reject raw expressions and unrelated quoted types.
+
+### Task 210. Elaborate single return and Option match actions in do blocks
+
+A terminal return uses Pure.pure with the expected result type. Test reduction against both Option constructors and reject a mismatched element or branch.
