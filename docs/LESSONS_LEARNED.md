@@ -477,3 +477,7 @@ A quoted identifier must denote a resolved constant. Validate the spelling again
 ### Task 208. Check positivity extension fields and dependent Option matches
 
 The positivity evaluator's result depends on its optional order parameter. Specialize a lifted motive at each constructor and test that a proof for the empty case cannot be used in the other branch.
+
+### Task 209. Check typed splices in unary constant quotations
+
+The runtime representation of a quotation alone cannot determine the splice domain. Inspect the quoted type before reducing it to Expr. Reject raw expressions and unrelated quoted types.

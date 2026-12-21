@@ -6470,10 +6470,149 @@ def lowerSurfAppHead : MLIRFunc :=
       ]
   }
 
+/-- Recover the lookup key of a quoted Name.str chain from interned bytes. -/
+def lowerSurfQuotedName : MLIRFunc :=
+  { name := "tlean_surf_quoted_name"
+  , params := [(R "st", .ptr), (R "name", .i64), (R "anon", .i64), (R "str", .i64), (R "fuel", .i64)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "app") 3
+           , .constI64 (R "lit") 8, .constI64 (R "mask") 255, .constI64 (R "dot") 46
+           , .constI64 (R "seed") 5381, .constI64 (R "factor") 131, .constI64 (R "limit") STRING_EDGE_CAP
+           , .cmpi64 (R "room") .ugt (R "fuel") (R "z")
+           , .callI64 (R "head") "tlean_k_app_head" [R "st", R "name"] ] ++
+           stLoadSPArr (R "tag") OFF_E_TAG (R "name") 10 ++
+           [ .cmpi64 (R "isApp") .eq (R "tag") (R "app")
+           , .cmpi64 (R "isStr") .eq (R "head") (R "str")
+           , .andi1 (R "shape") (R "isApp") (R "isStr")
+           , .andi1 (R "go") (R "room") (R "shape") ])
+      , .ifI64 (R "out") (R "go")
+          [ .ops
+              (stLoadSPArr (R "prefix") OFF_E_A (R "name") 20 ++
+               stLoadSPArr (R "text") OFF_E_B (R "name") 30 ++
+               stLoadSPArr (R "pre") OFF_E_B (R "prefix") 40 ++
+               stLoadSPArr (R "partTag") OFF_E_TAG (R "text") 50 ++
+               stLoadSPArr (R "part") OFF_E_A (R "text") 60 ++
+               stLoadSPArr (R "pTag") OFF_E_TAG (R "prefix") 70 ++
+               [ .cmpi64 (R "prefixApp") .eq (R "pTag") (R "app")
+               , .cmpi64 (R "string") .eq (R "partTag") (R "lit")
+               , .andi1 (R "valid") (R "prefixApp") (R "string") ])
+          , .ifI64 (R "hash") (R "valid")
+              [ .ops [ .callI64 (R "pHead") "tlean_k_app_head" [R "st", R "pre"]
+                     , .cmpi64 (R "root") .eq (R "pHead") (R "anon") ]
+              , .ifI64 (R "base") (R "root") [] (R "seed")
+                  [ .ops [ .subi64 (R "less") (R "fuel") (R "one")
+                         , .callI64 (R "h") "tlean_surf_quoted_name" [R "st", R "pre", R "anon", R "str", R "less"]
+                         , .mulI64 (R "prod") (R "h") (R "factor")
+                         , .addi64 (R "sep") (R "prod") (R "dot")
+                         , .cmpi64 (R "known") .ugt (R "h") (R "z")
+                         , .selectI64 (R "stem") (R "known") (R "sep") (R "z") ] ] (R "stem")
+              , .whileI64 "decode" [R "part", R "one", R "z"]
+                  [R "cur", R "weight", R "sum"]
+                  [ .subi64 (R "index") (R "cur") (R "one")
+                  , .cmpi64 (R "more") .ult (R "index") (R "limit") ]
+                  (R "more") [R "node", R "w", R "acc"]
+                  ([ .subi64 (R "slot") (R "node") (R "one") ] ++
+                   stLoadSPArr (R "encoded") OFF_STRING_EDGE (R "slot") 80 ++
+                   [ .subi64 (R "pair") (R "encoded") (R "one")
+                   , .shrui64 (R "parent") (R "pair") (R "lit")
+                   , .andi64 (R "byte") (R "pair") (R "mask")
+                   , .mulI64 (R "delta") (R "byte") (R "w")
+                   , .addi64 (R "total") (R "acc") (R "delta")
+                   , .mulI64 (R "power") (R "w") (R "factor") ])
+                  [R "parent", R "power", R "total"]
+              , .ops [ .mulI64 (R "scale") (R "base") (.proj "decode" 1)
+                     , .addi64 (R "key") (R "scale") (.proj "decode" 2)
+                     , .cmpi64 (R "complete") .eq (.proj "decode" 0) (R "z")
+                     , .cmpi64 (R "recognized") .ugt (R "base") (R "z")
+                     , .andi1 (R "ok") (R "complete") (R "recognized")
+                     , .selectI64 (R "result") (R "ok") (R "key") (R "z") ] ]
+              (R "result") [] (R "z") ]
+          (R "hash") [] (R "z") ]
+  }
+
+/-- A splice into a unary quotation must carry a quoted constant type matching the domain. -/
+def lowerSurfQuoteSplice : MLIRFunc :=
+  { name := "tlean_surf_quote_splice"
+  , params := [(R "st", .ptr), (R "fn", .i64), (R "quoted", .i64), (R "anon", .i64),
+               (R "str", .i64), (R "const", .i64), (R "q", .i64), (R "nil", .i64)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "pi") 5, .constI64 (R "fuel") 128
+           , .constI64 (R "nf") 9999999, .constI64 (R "cap") C_CAP
+           , .constI64 (R "appKey") (surfHashBytes [76, 101, 97, 110, 46, 69, 120, 112, 114, 46, 97, 112, 112])
+           , .callI64 (R "ai") "tlean_surf_lookup_sym" [R "st", R "appKey"]
+           , .callI64 (R "skip") "tlean_surf_bump" [R "st"]
+           , .callI64 (R "name") "tlean_surf_peek_val_at" [R "st", R "z"]
+           , .callI64 (R "read") "tlean_surf_expect" [R "st", R "one"]
+           , .callI64 (R "db") "tlean_surf_lookup_loc" [R "st", R "name"]
+           , .cmpi64 (R "local") .ult (R "db") (R "nf")
+           , .cmpi64 (R "found") .ult (R "ai") (R "nf")
+           , .andi1 (R "known") (R "local") (R "found") ] ++
+           stLoadSPArr (R "ft") OFF_C_TY (R "fn") 10 ++
+           stLoadSPArr (R "tag") OFF_E_TAG (R "ft") 20 ++
+           [ .cmpi64 (R "arrow") .eq (R "tag") (R "pi")
+           , .andi1 (R "go") (R "known") (R "arrow") ])
+      , .ifI64 (R "out") (R "go")
+          [ .ops
+              (stLoadSPArr (R "appId") OFF_S_SYM_CID (R "ai") 30 ++
+               stLoadSPArr (R "domain") OFF_E_A (R "ft") 40 ++
+               [ .callI64 (R "arg") "tlean_k_alloc_e" [R "st", R "z", R "db", R "z", R "z"]
+               , .callI64 (R "ty") "tlean_surf_infer_m" [R "st", R "arg", R "fuel"]
+               , .callI64 (R "head") "tlean_k_app_head" [R "st", R "ty"] ] ++
+               stLoadSPArr (R "tt") OFF_E_TAG (R "ty") 50 ++
+               stLoadSPArr (R "raw") OFF_E_B (R "ty") 60 ++
+               stLoadSPArr (R "dt") OFF_E_TAG (R "domain") 70 ++
+               stLoadSPArr (R "dc") OFF_E_A (R "domain") 80 ++
+               stLoadSPArr (R "du") OFF_E_B (R "domain") 90 ++
+               [ .cmpi64 (R "qHead") .eq (R "head") (R "q")
+               , .cmpi64 (R "typeApp") .eq (R "tt") (R "app")
+               , .andi1 (R "isQ") (R "qHead") (R "typeApp")
+               , .cmpi64 (R "closed") .eq (R "dt") (R "two")
+               , .cmpi64 (R "mono") .eq (R "du") (R "z")
+               , .cmpi64 (R "bounded") .ult (R "dc") (R "cap")
+               , .andi1 (R "simple") (R "closed") (R "mono")
+               , .andi1 (R "symbol") (R "simple") (R "bounded")
+               , .andi1 (R "shape") (R "isQ") (R "symbol") ])
+          , .ifI64 (R "checked") (R "shape")
+              [ .ops
+                  (stLoadSPArr (R "domainKey") OFF_S_C_NAME_HASH (R "dc") 100 ++
+                   stLoadSPArr (R "aTag") OFF_E_TAG (R "raw") 110 ++
+                   stLoadSPArr (R "aa") OFF_E_A (R "raw") 120 ++
+                   stLoadSPArr (R "ab") OFF_E_B (R "raw") 130 ++
+                   [ .cmpi64 (R "applied") .eq (R "aTag") (R "app")
+                   , .selectI64 (R "pre") (R "applied") (R "aa") (R "z")
+                   , .selectI64 (R "us") (R "applied") (R "ab") (R "z") ] ++
+                   stLoadSPArr (R "preTag") OFF_E_TAG (R "pre") 140 ++
+                   stLoadSPArr (R "payload") OFF_E_B (R "pre") 150 ++
+                   [ .cmpi64 (R "hasName") .eq (R "preTag") (R "app")
+                   , .selectI64 (R "part") (R "hasName") (R "payload") (R "z")
+                   , .callI64 (R "key") "tlean_surf_quoted_name" [R "st", R "part", R "anon", R "str", R "fuel"]
+                   , .callI64 (R "ch") "tlean_k_app_head" [R "st", R "raw"]
+                   , .callI64 (R "eq") "tlean_k_is_def_eq" [R "st", R "us", R "nil", R "fuel"]
+                   , .cmpi64 (R "constant") .eq (R "ch") (R "const")
+                   , .cmpi64 (R "empty") .eq (R "eq") (R "one")
+                   , .cmpi64 (R "matches") .eq (R "key") (R "domainKey")
+                   , .cmpi64 (R "nz") .ugt (R "key") (R "z")
+                   , .andi1 (R "resolved") (R "matches") (R "nz")
+                   , .andi1 (R "valid") (R "constant") (R "empty")
+                   , .andi1 (R "ok") (R "resolved") (R "valid") ])
+              , .ifI64 (R "expr") (R "ok")
+                  [ .ops [ .callI64 (R "op") "tlean_k_alloc_e" [R "st", R "two", R "appId", R "z", R "z"]
+                         , .callI64 (R "stem") "tlean_k_alloc_e" [R "st", R "app", R "op", R "quoted", R "z"]
+                         , .callI64 (R "full") "tlean_k_alloc_e" [R "st", R "app", R "stem", R "arg", R "z"] ] ]
+                  (R "full") [] (R "z") ]
+              (R "expr") [] (R "z") ]
+          (R "checked") [] (R "z") ]
+  }
+
 /-- Quote the canonical name of a resolved monomorphic global. -/
 def lowerSurfQuoteGlobal : MLIRFunc :=
   { name := "tlean_surf_quote_global"
-  , params := [(R "st", .ptr)]
+  , params := [(R "st", .ptr), (R "typeMode", .i64)]
   , retTy := .i64
   , ops := []
   , retVal := R "out"
@@ -6487,7 +6626,7 @@ def lowerSurfQuoteGlobal : MLIRFunc :=
           , .callI64 (R "symbol") "tlean_surf_peek_val_at" [R "st", R "z"]
           , .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "z"]
           , .callI64 (R "token") "tlean_surf_bump" [R "st"]
-          , .callI64 (R "close") "tlean_surf_expect" [R "st", R "rp"]
+          , .callI64 (R "nextKind") "tlean_surf_peek_kind_at" [R "st", R "z"]
           , .callI64 (R "local") "tlean_surf_lookup_loc" [R "st", R "symbol"]
           , .callI64 (R "si") "tlean_surf_lookup_sym" [R "st", R "symbol"]
           , .cmpi64 (R "id") .eq (R "kind") (R "one")
@@ -6531,6 +6670,7 @@ def lowerSurfQuoteGlobal : MLIRFunc :=
                stLoadSPArr (R "c2") OFF_S_SYM_CID (R "index2") 80 ++
                stLoadSPArr (R "c3") OFF_S_SYM_CID (R "index3") 90 ++
                stLoadSPArr (R "c4") OFF_S_SYM_CID (R "index4") 100 ++
+               stLoadSPArr (R "qid") OFF_S_SYM_CID (R "index5") 105 ++
                [ .constI64 (R "bound") C_CAP
                , .constI64 (R "seed") 5381, .constI64 (R "factor") 131
                , .cmpi64 (R "inRange") .ult (R "cid") (R "bound")
@@ -6543,7 +6683,8 @@ def lowerSurfQuoteGlobal : MLIRFunc :=
                , .selectI64 (R "bad") (R "over") (R "one") (R "z")
                , .cmpi64 (R "inside") .eq (R "bad") (R "z")
                , .andi1 (R "span") (R "nonempty") (R "inside")
-               , .andi1 (R "valid") (R "mono") (R "span")
+               , .andi1 (R "monomorphic") (R "mono") (R "span")
+               , .andi1 (R "valid") (R "monomorphic") (R "inRange")
                , .cmpi64 (R "isNat") .eq (R "cid") (R "nat") ])
           , .ifI64 (R "term") (R "valid")
               [ .ops
@@ -6591,8 +6732,28 @@ def lowerSurfQuoteGlobal : MLIRFunc :=
                   , .callI64 (R "nil") "tlean_k_alloc_e" [R "st", R "two", R "c4", R "us", R "z"]
                   , .callI64 (R "empty") "tlean_k_alloc_e" [R "st", R "app", R "nil", R "level", R "z"]
                   , .callI64 (R "namedConst") "tlean_k_alloc_e" [R "st", R "app", R "const", R "name", R "z"]
-                  , .callI64 (R "quoted") "tlean_k_alloc_e" [R "st", R "app", R "namedConst", R "empty", R "z"] ] ]
-              (R "quoted") [ .ops (stStoreSP S_ERR (R "one") 120) ] (R "z") ]
+                  , .callI64 (R "quoted") "tlean_k_alloc_e" [R "st", R "app", R "namedConst", R "empty", R "z"]
+                  , .constI64 (R "splice") 95
+                  , .cmpi64 (R "asType") .eq (R "typeMode") (R "one")
+                  , .cmpi64 (R "hasArg") .eq (R "nextKind") (R "splice") ]
+              , .ifI64 (R "value") (R "asType")
+                  [ .ops (stLoadSPArr (R "ty") OFF_C_TY (R "cid") 160 ++
+                          stLoadSPArr (R "tyTag") OFF_E_TAG (R "ty") 170 ++
+                          [ .cmpi64 (R "sort") .eq (R "tyTag") (R "one")
+                          , .callI64 (R "Q") "tlean_k_alloc_e" [R "st", R "two", R "qid", R "z", R "z"]
+                          , .callI64 (R "applied") "tlean_k_alloc_e" [R "st", R "app", R "Q", R "quoted", R "z"]
+                          , .selectI64 (R "quotedType") (R "sort") (R "applied") (R "z") ]) ]
+                  (R "quotedType")
+                  [ .ifI64 (R "unary") (R "hasArg")
+                      [ .ops [ .callI64 (R "spliceTerm") "tlean_surf_quote_splice"
+                                 [R "st", R "cid", R "quoted", R "c0", R "c1", R "c2", R "qid", R "empty"] ] ]
+                      (R "spliceTerm") [] (R "quoted") ]
+                  (R "unary")
+              , .ops [ .callI64 (R "close") "tlean_surf_expect" [R "st", R "rp"]
+                     , .cmpi64 (R "failed") .eq (R "value") (R "z") ]
+              , .ifI64 (R "validated") (R "failed")
+                  [ .ops (stStoreSP S_ERR (R "one") 190) ] (R "z") [] (R "value") ]
+              (R "validated") [ .ops (stStoreSP S_ERR (R "one") 120) ] (R "z") ]
           (R "term") [ .ops (stStoreSP S_ERR (R "one") 130) ] (R "z") ]
   }
 
@@ -7381,7 +7542,11 @@ def lowerSurfParseAtom : MLIRFunc :=
                                            stLoadSP (R "no_impl") S_NO_IMPL 5 ++
                                            stStoreSP S_NO_IMPL (R "c0") 7)
                                       , .ops [ .constI64 (R "qKey") (surfHashBytes [113])
-                                             , .cmpi64 (R "qWord") .eq (R "v0") (R "qKey") ]
+                                             , .constI64 (R "typeKey") (surfHashBytes [81])
+                                             , .cmpi64 (R "isTermQ") .eq (R "v0") (R "qKey")
+                                             , .cmpi64 (R "isTypeQ") .eq (R "v0") (R "typeKey")
+                                             , .selectI64 (R "typeMode") (R "isTypeQ") (R "c1") (R "c0")
+                                             , .ori1 (R "qWord") (R "isTermQ") (R "isTypeQ") ]
                                       , .ifI64 (R "quoteFlag") (R "qWord")
                                           [ .ops [ .callI64 (R "qNext") "tlean_surf_peek_kind_at" [R "st", R "c0"]
                                                  , .callI64 (R "qLoc") "tlean_surf_lookup_loc" [R "st", R "v0"]
@@ -7395,7 +7560,7 @@ def lowerSurfParseAtom : MLIRFunc :=
                                           (R "qFlag") [] (R "c0")
                                       , .ops [ .cmpi64 (R "useQuote") .eq (R "quoteFlag") (R "c1") ]
                                       , .ifI64 (R "quoteOrId") (R "useQuote")
-                                          [ .ops [ .callI64 (R "quotedGlobal") "tlean_surf_quote_global" [R "st"] ] ]
+                                          [ .ops [ .callI64 (R "quotedGlobal") "tlean_surf_quote_global" [R "st", R "typeMode"] ] ]
                                           (R "quotedGlobal")
                                           [ .ifI64 (R "rlc") (R "is_hole")
                                           [ .ops
@@ -18804,7 +18969,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfSubsetHint
   , lowerSurfMatchResult
   , lowerSurfAppHead
-  , lowerSurfQuoteGlobal, lowerSurfParseAtom
+  , lowerSurfQuotedName, lowerSurfQuoteSplice, lowerSurfQuoteGlobal, lowerSurfParseAtom
   , lowerSurfSkipAtom
   , lowerSurfTrailingInstances
   , lowerSurfParseApp

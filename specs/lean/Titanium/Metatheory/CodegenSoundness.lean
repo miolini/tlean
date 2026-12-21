@@ -169,6 +169,19 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem quotedByteRecovery (parent b : Nat) (hb : b < 256) :
+    (parent * 256 + b + 1 - 1) / 256 = parent ∧
+    (parent * 256 + b + 1 - 1) % 256 = b := by omega
+
+theorem quotedHashStep (base byte weight suffix : Nat) :
+    (base * 131 + byte) * weight + suffix =
+    base * (weight * 131) + (suffix + byte * weight) := by
+  rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_comm 131 weight, Nat.add_assoc,
+      Nat.add_comm (byte * weight)]
+
+theorem quotedUnaryApplication (name : Lean.Name) (arg : Lean.Expr) :
+    Lean.Expr.app (Lean.Expr.const name []) arg = Lean.mkApp (Lean.mkConst name) arg := rfl
+
 theorem optionDependentMatch {α : Type u} (P : Option α → Sort v) (x : Option α)
     (d : P none) (f : ∀ a, P (some a)) :
     Option.casesOn (motive := P) x d f = (match (motive := (y : Option α) → P y) x with
