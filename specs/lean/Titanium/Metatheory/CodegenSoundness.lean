@@ -168,6 +168,15 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem taggedProductChoice (mul applied tagged retry : Bool) (ty reduced rhs : Expr) :
+    (if retry then rhs else if mul && applied then
+      if tagged then ty else reduced else reduced) =
+    (if retry then rhs else if mul && applied && tagged then ty else reduced) := by
+  cases retry <;> cases mul <;> cases applied <;> cases tagged <;> rfl
+
+theorem taggedProductSpine (op carrier inst x y : Expr) :
+    peelApp 4 (.app (.app (.app (.app op carrier) inst) x) y) = some op := rfl
+
 theorem homFieldApplication (map a b : Expr) :
     peelApp 2 (.app (.app map a) b) = some map := rfl
 

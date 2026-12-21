@@ -9523,6 +9523,7 @@ def lowerSurfArithmeticStep : MLIRFunc :=
            ] ++
            stLoadSPArr (R "tg_n") OFF_E_TAG (R "ltywn") 50 ++
            stLoadSPArr (R "a_n") OFF_E_A (R "ltywn") 60 ++
+           stLoadSPArr (R "mulCarrierTag") OFF_E_TAG (R "ltyzn") 740 ++
            [ .cmpi64 (R "isc_n") .eq (R "tg_n") (R "c2")
            , .cmpi64 (R "ge_mvn") .ugt (R "a_n") (R "mv_bn")
            , .cmpi64 (R "lt_mvn") .ult (R "a_n") (R "mv_en")
@@ -9573,7 +9574,25 @@ def lowerSurfArithmeticStep : MLIRFunc :=
           []
           (R "lhs")
       , .ops
-          [ .selectI64 (R "ty_nf") (R "reparse_n") (R "rtywn") (R "ltywn")
+          [ .constI64 (R "starToken") 68
+          , .cmpi64 (R "isProduct") .eq (R "op") (R "starToken")
+          , .cmpi64 (R "isApplied") .eq (R "mulCarrierTag") (R "c3")
+          , .andi1 (R "keepProduct") (R "isProduct") (R "isApplied")
+          ]
+      , .ifI64 (R "productCarrier") (R "keepProduct")
+          [ .ops
+              ([ .callI64 (R "carrierBody") "tlean_k_delta_app" [R "st", R "ltyzn", R "f32_n"]
+               , .callI64 (R "carrierHead") "tlean_k_app_head" [R "st", R "carrierBody"]
+               , .constI64 (R "symbolCap") S_SYM_CAP
+               , .cmpi64 (R "validHead") .ult (R "carrierHead") (R "symbolCap")
+               , .selectI64 (R "carrierIndex") (R "validHead") (R "carrierHead") (R "c0") ] ++
+               stLoadSPArr (R "carrierHash") OFF_S_C_NAME_HASH (R "carrierIndex") 780 ++
+               [ .constI64 (R "tagHash") (surfHashBytes [77, 117, 108, 116, 105, 112, 108, 105, 99, 97, 116, 105, 118, 101])
+               , .cmpi64 (R "tagMatch") .eq (R "carrierHash") (R "tagHash")
+               , .selectI64 (R "tagType") (R "tagMatch") (R "ltyzn") (R "ltywn") ]) ]
+          (R "tagType") [] (R "ltywn")
+      , .ops
+          [ .selectI64 (R "ty_nf") (R "reparse_n") (R "rtywn") (R "productCarrier")
           , .selectI64 (R "rep_n64") (R "reparse_n") (R "c0") (R "c1")
           , .cmpi64 (R "not_rep_n") .eq (R "rep_n64") (R "c1")
           , .andi1 (R "use_nat_n") (R "is_nat_n") (R "not_rep_n")

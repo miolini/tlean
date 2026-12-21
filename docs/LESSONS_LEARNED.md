@@ -457,3 +457,7 @@ A finished inner rewrite consumed a tactic belonging to the enclosing proof. Che
 ### Task 202. Elaborate multiplicative homomorphism fields and additive map laws
 
 A function field alone does not prove a homomorphism. Check the identity and product fields too, including a mutation that sends one to zero.
+
+### Task 203. Preserve multiplicative tags when elaborating products
+
+Normalizing through a multiplicative tag can select multiplication on the representation instead of transported addition. Restrict the carrier choice to multiplication on tagged aliases and test both taggedSum and StatementOC.

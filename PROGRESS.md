@@ -2273,3 +2273,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d1f2bd48b33ede23273fe23a76306a09610d25848ff1894d5ddb93cac8117c49 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
 - Commit scope covers identityMap regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 203 - Preserve multiplicative tags when elaborating products
+- Inspect the unfolded head of an applied left operand type before choosing a multiplication instance. Keep the original alias for Multiplicative.
+- [PROVED: Lean 4] taggedProductChoice, taggedProductSpine. Audit passed for 368 Kernel, 650 Frontend, 516 Metatheory, 1053 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 12ff88255e6d22c2571a74b1e0c22ef052a197f8efc88909148ce7c0350c22d3 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers taggedSum regression coverage, metatheory, tests and traceability.
