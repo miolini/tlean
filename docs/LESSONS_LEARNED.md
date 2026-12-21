@@ -461,3 +461,7 @@ A function field alone does not prove a homomorphism. Check the identity and pro
 ### Task 203. Preserve multiplicative tags when elaborating products
 
 Normalizing through a multiplicative tag can select multiplication on the representation instead of transported addition. Restrict the carrier choice to multiplication on tagged aliases and test both taggedSum and StatementOC.
+
+### Task 205. Elaborate exhaustive nondependent Option matches
+
+A match needs a checked eliminator application. Check both branch types, require exhaustive patterns and lift the expected result under the new binder. Compare nested matches and malformed alternatives against Lean.

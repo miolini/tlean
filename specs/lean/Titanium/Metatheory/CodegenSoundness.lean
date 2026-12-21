@@ -168,6 +168,15 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem optionMatchElim {α : Type u} {β : Sort v} (x : Option α) (base : β) (branch : α → β) :
+    Option.elim x base branch = (match x with
+      | none => base
+      | some a => branch a) := by
+  cases x <;> rfl
+
+theorem optionMatchSpine (op dom target x base branch : Expr) :
+    peelApp 5 (.app (.app (.app (.app (.app op dom) target) x) base) branch) = some op := rfl
+
 theorem taggedProductChoice (mul applied tagged retry : Bool) (ty reduced rhs : Expr) :
     (if retry then rhs else if mul && applied then
       if tagged then ty else reduced else reduced) =
