@@ -169,6 +169,21 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem optionDependentMatch {α : Type u} (P : Option α → Sort v) (x : Option α)
+    (d : P none) (f : ∀ a, P (some a)) :
+    Option.casesOn (motive := P) x d f = (match (motive := (y : Option α) → P y) x with
+      | none => d
+      | some a => f a) := by
+  cases x <;> rfl
+
+theorem extensionFieldSpine (ctor field : Expr) :
+    peelApp 1 (.app ctor field) = some ctor := rfl
+
+theorem extensionFieldScopes (u a z p e : Expr) (x : Expr) :
+    Expr.instantiate x 0 (.app (.app (.app (.app u a) z) p) e) =
+      .app (.app (.app (.app (Expr.instantiate x 0 u) (Expr.instantiate x 0 a))
+        (Expr.instantiate x 0 z)) (Expr.instantiate x 0 p)) (Expr.instantiate x 0 e) := rfl
+
 theorem quoteNameSpine (str path component : Expr) :
     peelApp 2 (.app (.app str path) component) = some str := rfl
 

@@ -3032,8 +3032,20 @@ def lowerSurfLookupSymOpen : MLIRFunc :=
               (R "nf")
           , .ops [ .cmpi64 (R "rop_miss") .eq (R "r_op") (R "nf") ]
           , .ifI64 (R "r_op2") (R "rop_miss")
-              [ .ops [ .callI64 (R "lam_si") "tlean_surf_lookup_scoped_lam" [R "st", R "h"] ] ]
-              (R "lam_si")
+              [ .ops [ .constI64 (R "noneWord") (surfHashBytes [110, 111, 110, 101])
+                     , .constI64 (R "someWord") (surfHashBytes [115, 111, 109, 101])
+                     , .constI64 (R "noneKey") (surfHashBytes [79, 112, 116, 105, 111, 110, 46, 110, 111, 110, 101])
+                     , .constI64 (R "someKey") (surfHashBytes [79, 112, 116, 105, 111, 110, 46, 115, 111, 109, 101])
+                     , .cmpi64 (R "none") .eq (R "h") (R "noneWord")
+                     , .cmpi64 (R "some") .eq (R "h") (R "someWord")
+                     , .ori1 (R "optionCtor") (R "none") (R "some")
+                     , .selectI64 (R "qualified") (R "none") (R "noneKey") (R "someKey") ]
+              , .ifI64 (R "alias") (R "optionCtor")
+                  [ .ops [ .callI64 (R "ctor") "tlean_surf_lookup_sym" [R "st", R "qualified"] ] ]
+                  (R "ctor")
+                  [ .ops [ .callI64 (R "lam_si") "tlean_surf_lookup_scoped_lam" [R "st", R "h"] ] ]
+                  (R "lam_si") ]
+              (R "alias")
               []
               (R "r_op")
           ]

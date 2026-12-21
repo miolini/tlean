@@ -2311,3 +2311,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 45c2702e853c89678c11deb19491ba2c370a0a18103cc0f193005df4a372b331 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The probes compare Nat quotation to explicit construction and reject unknown names and incorrect equalities. Main remains unverified.
 - Commit scope covers constant quotation, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 208 - Check positivity extension fields and dependent Option matches
+- Apply the imported PositivityExt constructor to its checked eval field. Use Option.casesOn to specialize the result type in each branch. Resolve exported Option constructors after local lookup.
+- [PROVED: Lean 4] optionDependentMatch, extensionFieldSpine, extensionFieldScopes. Audit passed for 368 Kernel, 650 Frontend, 530 Metatheory, 1060 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 11c41c9b341066db39729afb666248fefd3dbf57d89789acedc849badbff8eda passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Tested dependentChoice and an evaluator with two error branches, with mutated result types rejected. Positivity registration and Qq pattern execution remain unsupported. Main remains unverified.
+- Commit scope covers record fields and dependent matching, metatheory, tests and traceability.

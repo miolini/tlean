@@ -473,3 +473,7 @@ Both literal paths discarded every byte, so reflexivity accepted distinct string
 ### Task 207. Quote closed monomorphic global constants
 
 A quoted identifier must denote a resolved constant. Validate the spelling against the canonical name and test the resulting expression against explicit Name.str and Expr.const applications.
+
+### Task 208. Check positivity extension fields and dependent Option matches
+
+The positivity evaluator's result depends on its optional order parameter. Specialize a lifted motive at each constructor and test that a proof for the empty case cannot be used in the other branch.
