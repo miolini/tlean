@@ -2225,3 +2225,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d89ddc670614df8501221925453126d88a92e85174b415734ca330700d094534 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
 - Commit scope covers unwrapAdd and taggedProduct regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 197 - Preserve carrier aliases for additive instance search
+- Preserve an applied left operand type when resolving addition and prioritize additive parent projections on aliases.
+- [PROVED: Lean 4] additiveProjectionRanking, additiveOperandCarrier. Audit passed for 368 Kernel, 650 Frontend, 504 Metatheory, 1048 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1589d8503a6dec7c989c80a07e7278af3791bd4cd5b65f678f84965730d9f7c8 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers plusAt and plusAtDef regression coverage, metatheory, tests and traceability.

@@ -3165,7 +3165,20 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .ori1 (R "localHits4") (R "localHits3") (R "oneHit4") ] ++
                                    projectionOps (R "localHits4") 6000 fieldProjections ++
                                    [ .cmpi64 (R "noRaw") .eq (R "g_a0_raw") (R "c0")
-                                   , .andi1 (R "localPath") (R "noRaw") (R "localProjections")
+                                   , .andi1 (R "localChain") (R "noRaw") (R "localProjections")
+                                   , .constI64 (R "addKey0") (surfHashBytes [65, 100, 100, 83, 101, 109, 105, 103, 114, 111, 117, 112, 46, 116, 111, 65, 100, 100])
+                                   , .cmpi64 (R "addHit0") .eq (R "ihash") (R "addKey0")
+                                   , .constI64 (R "addKey1") (surfHashBytes [65, 100, 100, 77, 111, 110, 111, 105, 100, 46, 116, 111, 65, 100, 100, 83, 101, 109, 105, 103, 114, 111, 117, 112])
+                                   , .cmpi64 (R "addHit1") .eq (R "ihash") (R "addKey1")
+                                   , .ori1 (R "addPath1") (R "addHit0") (R "addHit1")
+                                   , .constI64 (R "addKey2") (surfHashBytes [65, 100, 100, 67, 111, 109, 109, 77, 111, 110, 111, 105, 100, 46, 116, 111, 65, 100, 100, 77, 111, 110, 111, 105, 100])
+                                   , .cmpi64 (R "addHit2") .eq (R "ihash") (R "addKey2")
+                                   , .ori1 (R "addPath2") (R "addPath1") (R "addHit2")
+                                   , .constI64 (R "addKey3") (surfHashBytes [65, 100, 100, 67, 111, 109, 109, 71, 114, 111, 117, 112, 46, 116, 111, 65, 100, 100, 67, 111, 109, 109, 77, 111, 110, 111, 105, 100])
+                                   , .cmpi64 (R "addHit3") .eq (R "ihash") (R "addKey3")
+                                   , .ori1 (R "addPath3") (R "addPath2") (R "addHit3")
+                                   , .andi1 (R "aliasPathAdd") (R "aliasGoal") (R "addPath3")
+                                   , .ori1 (R "localPath") (R "localChain") (R "aliasPathAdd")
                                    , .ori1 (R "units01") (R "oneHit0") (R "oneHit1")
                                    , .ori1 (R "units23") (R "oneHit2") (R "oneHit3")
                                    , .ori1 (R "unitChain") (R "units01") (R "units23")
@@ -9735,7 +9748,11 @@ def lowerSurfParseAdd : MLIRFunc :=
                    ] ++
                    stLoadSPArr (R "tg_p") OFF_E_TAG (R "ltywp") 30 ++
                    stLoadSPArr (R "a_p") OFF_E_A (R "ltywp") 40 ++
-                   [ .cmpi64 (R "isc_p") .eq (R "tg_p") (R "c2")
+                   stLoadSPArr (R "carrierTag") OFF_E_TAG (R "ltyzp") 740 ++
+                   [ .constI64 (R "carrierApp") 3
+                   , .cmpi64 (R "isAppliedCarrier") .eq (R "carrierTag") (R "carrierApp")
+                   , .selectI64 (R "addCarrier") (R "isAppliedCarrier") (R "ltyzp") (R "ltywp")
+                   , .cmpi64 (R "isc_p") .eq (R "tg_p") (R "c2")
                    , .cmpi64 (R "ge_mvp") .ugt (R "a_p") (R "mv_bp")
                    , .cmpi64 (R "lt_mvp") .ult (R "a_p") (R "mv_ep")
                    , .andi1 (R "is_mvp0") (R "ge_mvp") (R "lt_mvp")
@@ -9832,7 +9849,7 @@ def lowerSurfParseAdd : MLIRFunc :=
                       [ .callI64 (R "rhs_p") "tlean_surf_parse_join" [R "st", R "ltywp", R "d1"]
                       , .constI64 (R "c_addc") SCID_ADD
                       , .constI64 (R "c_addf") SCID_ADD_ADD
-                      , .callI64 (R "pa2") "tlean_surf_synth_poly_op" [R "st", R "c_addc", R "c_addf", R "ltywp", R "lhs", R "rhs_p", R "c1"]
+                      , .callI64 (R "pa2") "tlean_surf_synth_poly_op" [R "st", R "c_addc", R "c_addf", R "addCarrier", R "lhs", R "rhs_p", R "c1"]
                       ]
                   ]
                   (R "pa2")

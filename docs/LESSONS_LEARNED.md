@@ -433,3 +433,7 @@ Instance search exhausted its bound on sets of ring homomorphisms. A head match 
 ### Task 196. Resolve applied multiplicative aliases and tag projections
 
 A carrier alias can hide both an instance and a projection. Check the expanded carrier for definitional equality and validate the resulting application.
+
+### Task 197. Preserve carrier aliases for additive instance search
+
+Reducing an alias too early selected an operation on its representation. Keep the alias through synthesis so its additive group determines addition. Preserving unreduced operand types across all arithmetic broke StatementOC. Limit the change to addition on applied carriers.

@@ -168,6 +168,13 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem additiveProjectionRanking (localChain aliasGoal direct : Bool) :
+    (localChain || (aliasGoal && direct)) = true ↔
+      localChain = true ∨ (aliasGoal = true ∧ direct = true) := by simp
+
+theorem additiveOperandCarrier (f ty reduced x y : Expr) (same : ty = reduced) :
+    Expr.app (.app (.app f ty) x) y = .app (.app (.app f reduced) x) y := by rw [same]
+
 theorem transportGoalCarrier (head carrier expanded : Expr) (h : carrier = expanded) :
     Expr.app head carrier = Expr.app head expanded := by rw [h]
 
