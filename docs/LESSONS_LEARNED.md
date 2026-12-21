@@ -465,3 +465,7 @@ Normalizing through a multiplicative tag can select multiplication on the repres
 ### Task 205. Elaborate exhaustive nondependent Option matches
 
 A match needs a checked eliminator application. Check both branch types, require exhaustive patterns and lift the expected result under the new binder. Compare nested matches and malformed alternatives against Lean.
+
+### Task 206. Distinguish source and imported string literals by their bytes
+
+Both literal paths discarded every byte, so reflexivity accepted distinct strings. Use the same exact interning table on both paths. Probe through collisions and reject unequal strings including proper prefixes.

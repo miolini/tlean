@@ -67,6 +67,7 @@ def main (args : List String) : IO UInt32 := do
   let tlaIndSpec ← IO.FS.readFile "specs/tla/InductiveKernelSafety.tla"
   let tlaArenaSpec ← IO.FS.readFile "specs/tla/ExprArenaSafety.tla"
   let tlaRetentionSpec ← IO.FS.readFile "specs/tla/DeclRetention.tla"
+  let tlaStringPoolSpec ← IO.FS.readFile "specs/tla/StringPool.tla"
   let tlaExportSpec ← IO.FS.readFile "specs/tla/ExportCheckerSafety.tla"
   let tlaNativeKernelSpec ← IO.FS.readFile "specs/tla/NativeKernelSafety.tla"
   let tlaSelfHostSpec ← IO.FS.readFile "specs/tla/SelfHostSafety.tla"
@@ -74,7 +75,7 @@ def main (args : List String) : IO UInt32 := do
   let tlaElabSpec ← IO.FS.readFile "specs/tla/ElaboratorSafety.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
-    surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaExportSpec
+    surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExportSpec
     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir

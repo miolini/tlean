@@ -6838,7 +6838,7 @@ def lowerSurfParseAtom : MLIRFunc :=
               [ .ifI64 (R "r2") (R "is_str")
                   [ .ops
                       [ .callI64 (R "bm2") "tlean_surf_bump" [R "st"]
-                      , .callI64 (R "estr") "tlean_k_alloc_e" [R "st", R "c8", R "c0", R "c0", R "c0"]
+                      , .callI64 (R "estr") "tlean_k_alloc_e" [R "st", R "c8", R "v0", R "c0", R "c0"]
                       ]
                   ]
                   (R "estr")

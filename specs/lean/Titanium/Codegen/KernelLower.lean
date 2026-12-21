@@ -133,7 +133,9 @@ def OFF_ZK_RES : Nat := 676786432
 
 def OFF_LEVEL_REBUILD : Nat := OFF_E_TY_CACHE + E_CAP
 def LEVEL_REBUILD_CAP : Nat := 65536
-def K_HEAP_WORDS : Nat := OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP
+def OFF_STRING_EDGE : Nat := OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP
+def STRING_EDGE_CAP : Nat := 16777216
+def K_HEAP_WORDS : Nat := OFF_STRING_EDGE + STRING_EDGE_CAP
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off

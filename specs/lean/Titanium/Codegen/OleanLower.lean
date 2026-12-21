@@ -651,6 +651,61 @@ def lowerOleanListLen : MLIRFunc :=
       ]
   }
 
+/-- Read a tagged, NUL-terminated Lean String using its byte size, including embedded zeros. -/
+def lowerOleanStringLiteral : MLIRFunc :=
+  { name := "tlean_olean_string_literal"
+  , params := [(R "st", .ptr), (R "buf", .ptr), (R "base", .i64), (R "hdr", .i64), (R "len", .i64), (R "raw", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "out"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "z") 0, .constI64 (R "one") 1
+          , .constI64 (R "seven") 7, .constI64 (R "eight") 8
+          , .constI64 (R "header") 32, .constI64 (R "str") 249
+          , .callI64 (R "off") "tlean_olean_deref" [R "base", R "hdr", R "len", R "raw"]
+          , .cmpi64 (R "live") .ugt (R "off") (R "z")
+          , .cmpi64 (R "inside") .ult (R "off") (R "len")
+          , .subi64 (R "room") (R "len") (R "off")
+          , .cmpi64 (R "space") .ugt (R "room") (R "header")
+          , .andi1 (R "ptr") (R "live") (R "inside")
+          , .andi1 (R "valid") (R "ptr") (R "space") ]
+      , .ifI64 (R "out") (R "valid")
+          [ .ops
+              [ .addi64 (R "tagAt") (R "off") (R "seven")
+              , .gepI8 (R "tp") (R "buf") (R "tagAt")
+              , .loadI8Ptr (R "tb") (R "tp"), .extui8to64 (R "tag") (R "tb")
+              , .cmpi64 (R "string") .eq (R "tag") (R "str")
+              , .addi64 (R "szAt") (R "off") (R "eight")
+              , .callI64 (R "size") "tlean_olean_u64" [R "buf", R "szAt"]
+              , .subi64 (R "n") (R "size") (R "one")
+              , .subi64 (R "available") (R "room") (R "header")
+              , .cmpi64 (R "fits") .ult (R "n") (R "available")
+              , .andi1 (R "ok") (R "string") (R "fits")
+              , .addi64 (R "data") (R "off") (R "header") ]
+          , .ifI64 (R "expr") (R "ok")
+              [ .whileStmts "scan" [R "z", R "z"]
+                  [R "i", R "id"]
+                  [ .cmpi64 (R "more") .ult (R "i") (R "n") ] (R "more")
+                  [R "j", R "prior"]
+                  [ .ops
+                      [ .addi64 (R "at") (R "data") (R "j")
+                      , .gepI8 (R "p") (R "buf") (R "at")
+                      , .loadI8Ptr (R "b") (R "p"), .extui8to64 (R "byte") (R "b")
+                      , .callI64 (R "node") "tlean_surf_string_step" [R "st", R "prior", R "byte"]
+                      , .addi64 (R "next") (R "j") (R "one") ] ]
+                  [R "next", R "node"]
+              , .ops [ .addi64 (R "last") (R "data") (R "n")
+                     , .gepI8 (R "lp") (R "buf") (R "last")
+                     , .loadI8Ptr (R "lb") (R "lp"), .extui8to64 (R "endByte") (R "lb")
+                     , .cmpi64 (R "terminated") .eq (R "endByte") (R "z") ]
+              , .ifI64 (R "result") (R "terminated")
+                  [ .ops [ .callI64 (R "lit") "tlean_k_alloc_e" [R "st", R "eight", .proj "scan" 1, R "z", R "z"] ] ]
+                  (R "lit") [] (R "z") ]
+              (R "result") [] (R "z") ]
+          (R "expr") [] (R "z") ]
+  }
+
 /-- `@tlean_olean_decode_expr(%st, %buf, %base, %hdr_sz, %flen, %raw, %depth) -> i64` (`0` if invalid) -/
 def lowerOleanDecodeExpr : MLIRFunc :=
   { name := "tlean_olean_decode_expr"
@@ -803,10 +858,13 @@ def lowerOleanDecodeExpr : MLIRFunc :=
                                                   , .callI64 (R "lval_r") "tlean_olean_u64" [R "buf", R "lv_o"]
                                                   , .cmpi64 (R "is_natl") .eq (R "ltag") (R "c0")
                                                   , .shrui64 (R "nval_l") (R "lval_r") (R "c1")
-                                                  , .selectI64 (R "ktg_l") (R "is_natl") (R "c7") (R "c8")
-                                                  , .selectI64 (R "ka_l") (R "is_natl") (R "nval_l") (R "c0")
-                                                  , .callI64 (R "e_lit") "tlean_k_alloc_e" [R "st", R "ktg_l", R "ka_l", R "c0", R "c0"]
-                                                  ]
+                                                  , .cmpi64 (R "stringLit") .eq (R "ltag") (R "c1") ]
+                                              , .ifI64 (R "e_lit") (R "is_natl")
+                                                  [ .ops [ .callI64 (R "numberLit") "tlean_k_alloc_e" [R "st", R "c7", R "nval_l", R "c0", R "c0"] ] ]
+                                                  (R "numberLit")
+                                                  [ .ifI64 (R "textLit") (R "stringLit")
+                                                      [ .ops [ .callI64 (R "textExpr") "tlean_olean_string_literal" [R "st", R "buf", R "base", R "hdr_sz", R "flen", R "lval_r"] ] ]
+                                                      (R "textExpr") [] (R "c0") ] (R "textLit")
                                               ]
                                               (R "e_lit")
                                               []
@@ -2643,7 +2701,7 @@ def oleanLowerFuncs : List MLIRFunc :=
   , lowerOleanDecodeLevelList
   , lowerOleanDecodeNameList
   , lowerOleanListLen
-  , lowerOleanDecodeExpr
+  , lowerOleanStringLiteral, lowerOleanDecodeExpr
   , lowerOleanExtractBinfo
   , lowerOleanLoadConst
   , lowerOleanNameToPath

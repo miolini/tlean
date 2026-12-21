@@ -2295,3 +2295,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 84c2dbfc31745075d08a66f4b5ef86391a9801e62619f187a50e5a4513b0c914 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Lean 4.33.1 and TLean agree on six Option probes. The inner Qq match and full Main verification remain pending.
 - Commit scope covers casesMaybe regression coverage, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 206 - Distinguish source and imported string literals by their bytes
+- Intern exact prefix and byte pairs for source and imported strings. Validate imported string bounds and terminators. Reject unsupported source escapes. Include the model path in both emitters.
+- [PROVED: Lean 4] stringEdgeBounds, stringKeyWidth, stringEdgeInjective, stringEdgeStable, stringEdgeAccept, stringByteBounds. Audit passed for 368 Kernel, 650 Frontend, 524 Metatheory, 1058 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 fe7fb8c4ae7acafffddf0900506fa57de8e5f3a07baa2ed18ee6e204dc40b473 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A Lean 4.33.1 module defining a string agreed with the matching source literal and rejected a different one. Main remains unverified.
+- Commit scope covers literal identity, model provenance, metatheory, tests and traceability.

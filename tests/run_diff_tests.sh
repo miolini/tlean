@@ -123,6 +123,10 @@ check_tla_spec \
   specs/tla/DeclRetention_Mutant.cfg specs/tla/DeclRetention.tla
 
 check_tla_spec \
+  specs/tla/StringPool.cfg specs/tla/StringPool.tla \
+  specs/tla/StringPool_Mutant.cfg specs/tla/StringPool.tla
+
+check_tla_spec \
   specs/tla/ExportCheckerSafety.cfg specs/tla/ExportCheckerSafety.tla \
   specs/tla/ExportCheckerSafety_Mutant.cfg specs/tla/ExportCheckerSafety_Mutant.tla
 
@@ -887,6 +891,10 @@ run_expect_rc 1 bash -c "./build/tlean --check-olean \"$TMP_OL/bad.olean\" >/dev
 run_expect_rc 1 bash -c "./build/tlean --inspect-olean \"$TMP_OL/bad.olean\" >/dev/null"
 run_expect_rc 1 bash -c "./build/tlean --verify-olean-kernel \"$TMP_OL/bad.olean\" >/dev/null"
 rm -rf "$TMP_OL"
+run_expect_rc 0 bash -c 'printf "%s\n" "theorem equalBytes : \"é\" = \"é\" := rfl" | ./build/tlean --stdin'
+run_expect_rc 1 bash -c 'printf "%s\n" "theorem unequalBytes : \"a\" = \"b\" := rfl" | ./build/tlean --stdin'
+run_expect_rc 1 bash -c 'printf "%s\n" "theorem prefixBytes : \"ab\" = \"abc\" := rfl" | ./build/tlean --stdin'
+run_expect_rc 1 bash -c 'printf "%s\n" "theorem emptyBytes : \"\" = \"a\" := rfl" | ./build/tlean --stdin'
 if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean ]; then
   run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "\[tlean\] olean check: OK"'
   run_expect_rc 0 bash -c './build/tlean --inspect-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "ver=2 imports=8315 "'

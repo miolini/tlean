@@ -1455,6 +1455,50 @@ def lowerSurfEmitTok : MLIRFunc :=
       ]
   }
 
+/-- Intern an exact prefix and byte pair. Empty strings use id zero. -/
+def lowerSurfStringStep : MLIRFunc :=
+  { name := "tlean_surf_string_step"
+  , params := [(R "st", .ptr), (R "parent", .i64), (R "byte", .i64)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "result"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "radix") 256
+          , .constI64 (R "cap") STRING_EDGE_CAP, .constI64 (R "mask") (STRING_EDGE_CAP - 1)
+          , .constI64 (R "prime") 2654435761
+          , .mulI64 (R "hi") (R "parent") (R "radix")
+          , .addi64 (R "packed") (R "hi") (R "byte")
+          , .addi64 (R "key") (R "packed") (R "one")
+          , .mulI64 (R "p") (R "parent") (R "prime")
+          , .xori64 (R "mix") (R "p") (R "byte")
+          , .mulI64 (R "start") (R "mix") (R "prime") ]
+      , .whileStmts "probe" [R "z", R "z"]
+          [R "count", R "id"]
+          [ .cmpi64 (R "more") .ult (R "count") (R "cap")
+          , .cmpi64 (R "missing") .eq (R "id") (R "z")
+          , .andi1 (R "go") (R "more") (R "missing") ]
+          (R "go") [R "i", R "unused"]
+          [ .ops
+              ([ .addi64 (R "offset") (R "start") (R "i")
+               , .andi64 (R "slot") (R "offset") (R "mask")
+               , .addi64 (R "next") (R "i") (R "one")
+               , .addi64 (R "index") (R "slot") (R "one") ] ++
+               stLoadSArr (R "prior") OFF_STRING_EDGE (R "slot") 10 ++
+               [ .cmpi64 (R "free") .eq (R "prior") (R "z")
+               , .cmpi64 (R "equal") .eq (R "prior") (R "key")
+               , .ori1 (R "accept") (R "free") (R "equal")
+               , .selectI64 (R "found") (R "accept") (R "index") (R "z")
+               , .selectI64 (R "entry") (R "free") (R "key") (R "prior") ] ++
+               stStoreSArr OFF_STRING_EDGE (R "slot") (R "entry") 20) ]
+          [R "next", R "found"]
+      , .ops [ .cmpi64 (R "ok") .ugt (.proj "probe" 1) (R "z") ]
+      , .ifI64 (R "result") (R "ok") [] (.proj "probe" 1)
+          [ .ops (stStoreSurf K_ERR (R "one") 30 ++ stStoreSurf S_LX_ERR (R "one") 40) ]
+          (R "z") ]
+  }
+
+
 /-- `@tlean_surf_lex(%st, %buf, %len) -> i64` (1=ok, 0=err) -/
 def lowerSurfLex : MLIRFunc :=
   { name := "tlean_surf_lex"
@@ -1901,9 +1945,35 @@ def lowerSurfLex : MLIRFunc :=
                                    stStoreSurf S_LX_POS (R "np5") 260 ++
                                    stStoreSurf S_LX_MODE (R "nm5") 270)
                               , .ifI64 (R "rm5q") (R "is_dq")
-                                  [ .ops [ .callI64 (R "et5") "tlean_surf_emit_tok" [R "st", R "c3", R "c0"] ] ]
+                                  [ .ops [ .callI64 (R "et5") "tlean_surf_emit_tok" [R "st", R "c3", R "bv"] ] ]
                                   (R "c0")
-                                  []
+                                  [ .ops
+                                      ([ .constI64 (R "invalidByte") 256
+                                       , .constI64 (R "esc0") 110, .constI64 (R "byte0") 10
+                                       , .cmpi64 (R "case0") .eq (R "b1") (R "esc0")
+                                       , .selectI64 (R "dec0") (R "case0") (R "byte0") (R "invalidByte")
+                                       , .constI64 (R "esc1") 114, .constI64 (R "byte1") 13
+                                       , .cmpi64 (R "case1") .eq (R "b1") (R "esc1")
+                                       , .selectI64 (R "dec1") (R "case1") (R "byte1") (R "dec0")
+                                       , .constI64 (R "esc2") 116, .constI64 (R "byte2") 9
+                                       , .cmpi64 (R "case2") .eq (R "b1") (R "esc2")
+                                       , .selectI64 (R "dec2") (R "case2") (R "byte2") (R "dec1")
+                                       , .constI64 (R "esc3") 92, .constI64 (R "byte3") 92
+                                       , .cmpi64 (R "case3") .eq (R "b1") (R "esc3")
+                                       , .selectI64 (R "dec3") (R "case3") (R "byte3") (R "dec2")
+                                       , .constI64 (R "esc4") 34, .constI64 (R "byte4") 34
+                                       , .cmpi64 (R "case4") .eq (R "b1") (R "esc4")
+                                       , .selectI64 (R "dec4") (R "case4") (R "byte4") (R "dec3")
+                                       , .constI64 (R "esc5") 39, .constI64 (R "byte5") 39
+                                       , .cmpi64 (R "case5") .eq (R "b1") (R "esc5")
+                                       , .selectI64 (R "dec5") (R "case5") (R "byte5") (R "dec4")
+                                       , .selectI64 (R "decoded") (R "is_bs") (R "dec5") (R "b")
+                                       , .cmpi64 (R "validByte") .ult (R "decoded") (R "invalidByte")
+                                       , .selectI64 (R "safeByte") (R "validByte") (R "decoded") (R "c0")
+                                       , .callI64 (R "prefixId") "tlean_surf_string_step" [R "st", R "bv", R "safeByte"] ] ++
+                                       stStoreSurf S_LX_VAL (R "prefixId") 7320)
+                                  , .ifI64 (R "escapeStatus") (R "validByte") [] (R "c0")
+                                      [ .ops (stStoreSurf S_LX_ERR (R "c1") 7330) ] (R "c0") ]
                                   (R "c0")
                               ]
                               (R "c0")
@@ -2057,7 +2127,7 @@ def lowerSurfLex : MLIRFunc :=
                                                   , .cmpi64 (R "is_ha0") .eq (R "b") (R "c35")
                                                   ]
                                               , .ifI64 (R "rm0q") (R "is_q0")
-                                                  [ .ops (stStoreSurf S_LX_POS (R "bp1") 360 ++ stStoreSurf S_LX_MODE (R "c5") 370) ]
+                                                  [ .ops (stStoreSurf S_LX_POS (R "bp1") 360 ++ stStoreSurf S_LX_MODE (R "c5") 370 ++ stStoreSurf S_LX_VAL (R "c0") 7310) ]
                                                   (R "c0")
                                                   [ .ifI64 (R "rm0lc") (R "is_lc0")
                                                       [ .ops (stStoreSurf S_LX_POS (R "bp2") 380 ++ stStoreSurf S_LX_MODE (R "c1") 390) ]
@@ -3133,7 +3203,7 @@ def surfaceLexFuncs : List MLIRFunc :=
   , lowerSurfClassify
   , lowerSurfPushStrByte
   , lowerSurfEmitTok
-  , lowerSurfLex
+  , lowerSurfStringStep, lowerSurfLex
   , lowerSurfPeekKindAt
   , lowerSurfPeekValAt
   , lowerSurfBump

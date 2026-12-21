@@ -168,6 +168,34 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem stringEdgeBounds (slot : Nat) (h : slot < STRING_EDGE_CAP) :
+    OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP ≤ OFF_STRING_EDGE + slot ∧
+    OFF_STRING_EDGE + slot < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 :=
+  ⟨Nat.le_add_right _ _, Nat.add_lt_add_left h OFF_STRING_EDGE, by decide⟩
+
+theorem stringKeyWidth (parent byte : Nat) (hp : parent ≤ STRING_EDGE_CAP) (hb : byte < 256) :
+    0 < parent * 256 + byte + 1 ∧ parent * 256 + byte + 1 < 2^64 := by
+  unfold STRING_EDGE_CAP at hp
+  omega
+
+theorem stringEdgeInjective (p q b c : Nat) (hb : b < 256) (hc : c < 256)
+    (h : p * 256 + b + 1 = q * 256 + c + 1) : p = q ∧ b = c := by
+  omega
+
+theorem stringEdgeStable (prior key : Nat) (h : prior ≠ 0) :
+    (if prior = 0 then key else prior) = prior := by simp [h]
+
+theorem stringEdgeAccept (prior key : Nat) (h : prior = 0 ∨ prior = key) :
+    (if prior = 0 then key else prior) = key := by
+  cases h with
+  | inl h => simp [h]
+  | inr h => simp [h]
+
+theorem stringByteBounds (off size len j : Nat) (h : off + 32 < len)
+    (hs : size - 1 < len - off - 32) (hj : j ≤ size - 1) :
+    off + 32 + j < len := by omega
+
+
 theorem optionMatchElim {α : Type u} {β : Sort v} (x : Option α) (base : β) (branch : α → β) :
     Option.elim x base branch = (match x with
       | none => base
@@ -260,7 +288,7 @@ theorem rebuildLevelPayload (t a b t' a' b' : Nat)
 theorem levelRebuildBounds (i : Nat) (h : i < LEVEL_REBUILD_CAP) :
     OFF_E_TY_CACHE + E_CAP ≤ OFF_LEVEL_REBUILD + i ∧
     OFF_LEVEL_REBUILD + i < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 :=
-  ⟨Nat.le_add_right _ _, Nat.add_lt_add_left h OFF_LEVEL_REBUILD, by decide⟩
+  ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_LEVEL_REBUILD) (by decide), by decide⟩
 
 private def evalLevelRebuild (next idx defined origTag origA origB : Int) : Int :=
   let mem : List (Reg × List (Nat × Int)) :=
