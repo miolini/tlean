@@ -2281,3 +2281,9 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 12ff88255e6d22c2571a74b1e0c22ef052a197f8efc88909148ce7c0350c22d3 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
 - Commit scope covers taggedSum regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 204 - Locate the remaining Main import failure
+- Rebuilt the workspace binary at 1f9fc15 with the pre-existing local frontend changes. With the project source tree and Lean 4.33.1 dependency libraries on LEAN_PATH, `./build/tlean data/riemann_proof/src/Main.lean` exited 1 after 3h26m35s. The first reported path in build/riemann-main.log is Formalism/SharpRestriction/RamificationFrobenius/TotientGaloisClasses/EvalFrameOrd.lean. The proof tree was unchanged. Main remains unverified.
+- A separate diagnostic build reported 141 successful typed declaration checks through natCard_GG, including HostDecomp, before rejecting the positivity extension. The workspace binary also accepted the reduced input through natCard_GG and rejected it with evalFrameOrd appended.
+- [DIFF-TESTED: Lean 4] Isolated probes against the project's Lean 4.33.1 accepted a PositivityExt identity function in both checkers. Only Lean accepted the probes for an extension body using throwError, Option pattern matching and Qq quotation. Supporting the attribute alone will not elaborate the body.
+- Log-only commit. The preceding isolated specification checks, Audit, IronTLA metrics, LLVM verification and regression results are in Task 203. No new specification or model changes.
