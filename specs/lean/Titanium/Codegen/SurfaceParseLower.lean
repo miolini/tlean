@@ -12082,6 +12082,45 @@ def lowerSurfUnfoldIff : MLIRFunc :=
       ]
   }
 
+/-- Select a candidate subapplication without crossing binder scopes. -/
+def lowerSurfRewriteTarget : MLIRFunc :=
+  { name := "tlean_surf_rewrite_target"
+  , params := [(R "st", .ptr), (R "term", .i64), (R "pattern", .i64), (R "closed", .i64), (R "fuel", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          (stLoadSPArr (R "tag") OFF_E_TAG (R "term") 10 ++
+           stLoadSPArr (R "fn") OFF_E_A (R "term") 20 ++
+           stLoadSPArr (R "arg") OFF_E_B (R "term") 30 ++
+           [ .constI64 (R "zero") 0, .constI64 (R "one") 1, .constI64 (R "app") 3
+           , .constI64 (R "check") 128
+           , .cmpi64 (R "valid") .ugt (R "fuel") (R "zero")
+           , .cmpi64 (R "application") .eq (R "tag") (R "app")
+           , .andi1 (R "go") (R "valid") (R "application") ])
+      , .ifI64 (R "result") (R "go")
+          [ .ops [ .callI64 (R "want") "tlean_k_app_head" [R "st", R "pattern"]
+                 , .callI64 (R "have") "tlean_k_app_head" [R "st", R "term"]
+                 , .cmpi64 (R "same") .eq (R "want") (R "have")
+                 , .cmpi64 (R "known") .ugt (R "want") (R "zero")
+                 , .andi1 (R "candidate") (R "known") (R "same")
+                 , .cmpi64 (R "exact") .eq (R "closed") (R "one") ]
+          , .ifI64 (R "hit") (R "candidate")
+              [ .ifI64 (R "fit") (R "exact")
+                  [ .ops [ .callI64 (R "eq") "tlean_k_is_def_eq" [R "st", R "term", R "pattern", R "check"] ] ]
+                  (R "eq") [] (R "one") ] (R "fit") [] (R "zero")
+          , .ops [ .cmpi64 (R "use") .eq (R "hit") (R "one") ]
+          , .ifI64 (R "found") (R "use") [] (R "term")
+              [ .ops [ .subi64 (R "next") (R "fuel") (R "one")
+                     , .callI64 (R "left") "tlean_surf_rewrite_target" [R "st", R "fn", R "pattern", R "closed", R "next"]
+                     , .cmpi64 (R "miss") .eq (R "left") (R "zero") ]
+              , .ifI64 (R "pick") (R "miss")
+                  [ .ops [ .callI64 (R "right") "tlean_surf_rewrite_target" [R "st", R "arg", R "pattern", R "closed", R "next"] ] ]
+                  (R "right") [] (R "left")
+              ] (R "pick")
+          ] (R "found") [] (R "zero")
+      ]
+  }
+
 /-- `@tlean_surf_tac_rw_loop(%st, %goal, %depth, %is_simp) -> i64` -/
 def lowerSurfTacRwLoop : MLIRFunc :=
   { name := "tlean_surf_tac_rw_loop"
@@ -12155,7 +12194,11 @@ def lowerSurfTacRwLoop : MLIRFunc :=
                    stLoadSPArr (R "goalFn") OFF_E_A (R "goal") 7230 ++
                    stLoadSPArr (R "goalLhs") OFF_E_B (R "goalFn") 7240 ++
                    [ .selectI64 (R "pattern") (R "is_rev") (R "ruleRhs") (R "ruleLhs")
-                   , .callI64 (R "ruleMatch") "tlean_surf_unify" [R "st", R "pattern", R "goalLhs", R "f128"]
+                   , .constI64 (R "rwDepth") 12
+                       , .callI64 (R "subterm") "tlean_surf_rewrite_target" [R "st", R "goalLhs", R "pattern", R "c0", R "rwDepth"]
+                       , .cmpi64 (R "nested") .ugt (R "subterm") (R "c0")
+                       , .selectI64 (R "target") (R "nested") (R "subterm") (R "goalLhs")
+                       , .callI64 (R "ruleMatch") "tlean_surf_unify" [R "st", R "pattern", R "target", R "f128"]
                    , .callI64 (R "solvedArgs") "tlean_surf_resolve_insts_from" [R "st", R "rwStart", R "c1"]
                    , .callI64 (R "concrete") "tlean_surf_zonk" [R "st", .proj "specialize" 0, R "f128"]
                    , .callI64 (R "holes") "tlean_surf_has_mvar" [R "st", R "concrete", R "allVars", R "f128"]
@@ -12194,7 +12237,11 @@ def lowerSurfTacRwLoop : MLIRFunc :=
                           stLoadSPArr (R "targetLeft") OFF_E_B (R "partialEq") 7350 ++
                           [ .callI64 (R "sameLeft") "tlean_k_is_def_eq" [R "st", R "targetLeft", R "src", R "f128"]
                           , .cmpi64 (R "leftMatch") .eq (R "sameLeft") (R "c1")
-                          , .selectI64 (R "matchedLeft") (R "leftMatch") (R "targetLeft") (R "src") ]) ]
+                          , .constI64 (R "searchDepth") 12
+                         , .callI64 (R "within") "tlean_surf_rewrite_target" [R "st", R "targetLeft", R "src", R "c1", R "searchDepth"]
+                         , .cmpi64 (R "inside") .ugt (R "within") (R "c0")
+                         , .selectI64 (R "alternative") (R "inside") (R "within") (R "src")
+                         , .selectI64 (R "matchedLeft") (R "leftMatch") (R "targetLeft") (R "alternative") ]) ]
                   (R "matchedLeft") [] (R "src")
               , .ops
                   [ .callI64 (R "next_g") "tlean_surf_replace_expr" [R "st", R "redex", R "dst", R "goal", R "f64"]
@@ -12212,12 +12259,20 @@ def lowerSurfTacRwLoop : MLIRFunc :=
                       [ .ops
                           [ .callI64 (R "bmrb") "tlean_surf_bump" [R "st"]
                           , .callI64 (R "has_t") "tlean_surf_is_tac_start" [R "st"]
-                          , .cmpi64 (R "ht1_b") .eq (R "has_t") (R "c1")
+                          , .cmpi64 (R "noNext") .eq (R "has_t") (R "c0")
+                          , .ori1 (R "checkClosure") (R "noNext") (R "eqTarget") ]
+                      , .ifI64 (R "rwClose") (R "checkClosure")
+                          [ .ops [ .callI64 (R "autoClose") "tlean_surf_tac_trivial" [R "st", R "next_g"] ] ]
+                          (R "autoClose") [] (R "c0")
+                      , .ops
+                          [ .cmpi64 (R "rwOpen") .eq (R "rwClose") (R "c0")
+                          , .cmpi64 (R "another") .eq (R "has_t") (R "c1")
+                          , .andi1 (R "ht1_b") (R "rwOpen") (R "another")
                           ]
                       , .ifI64 (R "r_sub") (R "ht1_b")
                           [ .ops [ .callI64 (R "pt") "tlean_surf_parse_tactic" [R "st", R "next_g", R "d1"] ] ] (R "pt")
                           [ .ops
-                              [ .callI64 (R "tr") "tlean_surf_tac_trivial" [R "st", R "next_g"]
+                              [ .addi64 (R "tr") (R "rwClose") (R "c0")
                               , .cmpi64 (R "tr_z") .eq (R "tr") (R "c0")
                               ]
                           , .ifI64 (R "tr_e") (R "tr_z")
@@ -18225,7 +18280,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfTacRefineSubs
   , lowerSurfTacExt
   , lowerSurfUnfoldIff
-  , lowerSurfTacRwLoop
+  , lowerSurfRewriteTarget, lowerSurfTacRwLoop
   , lowerSurfTacRwAtLoop
   , lowerSurfTacRw
   , lowerSurfTacCases

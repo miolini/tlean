@@ -449,3 +449,7 @@ An early result hint could assign a placeholder before parsing a dependent argum
 ### Task 200. Infer equality placeholders from the active goal
 
 The type of a placeholder could trigger an incorrect reparse of a natural operand. Preserve the expected carrier and check both endpoints.
+
+### Task 201. Match nested rewrite operands and close completed goals
+
+A finished inner rewrite consumed a tactic belonging to the enclosing proof. Check residual equality goals before parsing a continuation. Leave other goals open for explicit continuations as required by tactics_suite.

@@ -168,6 +168,13 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem nestedRewriteMotive {α β : Sort u} (outer : β → Prop) (inner : α → β)
+    (x y : α) (h : x = y) (proof : outer (inner y)) : outer (inner x) :=
+  Eq.mpr (congrArg (fun a => outer (inner a)) h) proof
+
+theorem rewriteTacticBoundary (openGoal next : Bool) (done : openGoal = false) :
+    (openGoal && next) = false := by rw [done]; rfl
+
 theorem showEqualityHole {α : Sort u} (x x' y : α)
     (left : x = x') (proof : x' = y) : x = y := left.trans proof
 
