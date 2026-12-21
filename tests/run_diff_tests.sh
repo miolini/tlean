@@ -131,6 +131,9 @@ check_tla_spec \
   specs/tla/ExtensionRegistry_Mutant.cfg specs/tla/ExtensionRegistry.tla
 
 check_tla_spec \
+  specs/tla/HoleContext.cfg specs/tla/HoleContext.tla \
+  specs/tla/HoleContext_Mutant.cfg specs/tla/HoleContext.tla
+check_tla_spec \
   specs/tla/ExportCheckerSafety.cfg specs/tla/ExportCheckerSafety.tla \
   specs/tla/ExportCheckerSafety_Mutant.cfg specs/tla/ExportCheckerSafety_Mutant.tla
 
@@ -762,6 +765,9 @@ run_expect_rc 0 ./build/tlean tests/positive/parent_field.lean
 run_expect_rc 1 ./build/tlean tests/negative/parent_nat.lean
 run_expect_rc 1 ./build/tlean tests/negative/parent_reversed.lean
 run_expect_rc 1 ./build/tlean tests/negative/parent_duplicate.lean
+run_expect_rc 0 ./build/tlean tests/positive/refine_scoped.lean
+run_expect_rc 1 ./build/tlean tests/negative/refine_sibling.lean
+run_expect_rc 1 ./build/tlean tests/negative/have_inferred.lean
 run_expect_rc 0 ./build/tlean tests/positive/add_one_symbolic.lean
 run_expect_rc 1 ./build/tlean tests/negative/add_one_symbolic.lean
 run_expect_rc 1 ./build/tlean tests/negative/round_tuple_nonproduct.lean

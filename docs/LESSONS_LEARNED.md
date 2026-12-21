@@ -513,3 +513,7 @@ The parser used successor for adding one, while the kernel evaluated addition on
 ### Task 218. Elaborate integer casts in rational sums and nonnegativity of natural casts
 
 An omitted coercion affected the additive carrier before equality checking. Test both casts and reject strict positivity at zero, equality to zero and an unjustified equality with an integer. Repeated all gates after correcting the quoted expression emitter.
+
+### Task 219. Restore local binders for refine goals and infer anonymous have types
+
+Saving only the number of binders lost the local names and types of sibling lambda goals. Check distinct names in both branches and reject a reference to the wrong branch.

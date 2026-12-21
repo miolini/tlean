@@ -78,6 +78,24 @@ theorem posRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
   unfold S_POS_CAP at *
   omega
 
+theorem anonymousHaveBeta (v : Expr) : Expr.instantiate v 0 (.bvar 0) = v := by
+  simp [Expr.instantiate, lift_zero]
+
+theorem holeSnapshotBounds (id : Nat) (h : id < S_MVAR_CAP) :
+    OFF_S_PARENT + S_POS_CAP ≤ OFF_S_HOLE_CTX ∧ OFF_S_HOLE_CTX + id < OFF_U_TAG := by
+  unfold OFF_S_PARENT OFF_S_CHILD OFF_S_POS_DECL OFF_S_POS_HEAD OFF_S_HOLE_CTX OFF_U_TAG
+  unfold S_POS_CAP S_MVAR_CAP at *
+  omega
+
+theorem holeRestore {α : Type} (outer inner : List α) :
+    outer ++ (outer ++ inner).drop outer.length = outer ++ inner := by simp
+
+theorem holeLeave {α : Type} (outer inner : List α) :
+    (outer ++ inner).take outer.length = outer := by simp
+
+theorem holeLocalIndex (outer added j : Nat) :
+    outer + added - (outer + j + 1) = added - (j + 1) := by omega
+
 theorem castNonnegApplication {α : Type} (cast : Nat → α) (nonneg : α → Prop)
     (rule : ∀ n, nonneg (cast n)) (n : Nat) {goal : Prop}
     (unified : nonneg (cast n) = goal) : goal := unified ▸ rule n
