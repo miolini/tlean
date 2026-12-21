@@ -485,3 +485,7 @@ The runtime representation of a quotation alone cannot determine the splice doma
 ### Task 210. Elaborate single return and Option match actions in do blocks
 
 A terminal return uses Pure.pure with the expected result type. Test reduction against both Option constructors and reject a mismatched element or branch.
+
+### Task 211. Isolate the Stage 2 run fixture in a unique directory
+
+On macOS a mktemp template with a .lean suffix left the X characters literal. Concurrent suites collided on the same file. Create a private directory with mktemp -d and remove it after checking the exact output.

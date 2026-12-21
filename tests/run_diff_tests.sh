@@ -1288,13 +1288,15 @@ fi
 rm -rf "$TMP_AQ"
 run_expect_rc 0 bash -c './build/tlean_stage2 --self-test | grep -q "\[tlean\] kernel self-test: OK"'
 run_expect_rc 0 bash -c './build/tlean_stage2 --audit-project specs/lean | grep -q "\[tlean\] project audit: OK"'
-TMP_RUN=$(mktemp /tmp/tlean_stage2_run_XXXXXX.lean)
+TMP_RUN_DIR=$(mktemp -d)
+TMP_RUN="$TMP_RUN_DIR/run.lean"
 cat << 'EOF' > "$TMP_RUN"
 def add1 (x : Nat) : Nat := x + 1
 #eval add1 41
 EOF
 run_expect_rc 0 bash -c "[ \"\$(./build/tlean_stage2 --run \"$TMP_RUN\")\" = \"42\" ]"
 rm -f "$TMP_RUN"
+rmdir "$TMP_RUN_DIR"
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/kernel_typecheck.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/surface_parity.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 tests/positive/unicode_and_syntax.lean >/dev/null'
