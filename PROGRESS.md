@@ -2233,3 +2233,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1589d8503a6dec7c989c80a07e7278af3791bd4cd5b65f678f84965730d9f7c8 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
 - Commit scope covers plusAt and plusAtDef regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 198 - Stop application parsing at declaration attributes
+- Distinguish a new attribute from an explicit application by looking ahead for the opening bracket.
+- [PROVED: Lean 4] attributeStopsApplication. Audit passed for 368 Kernel, 650 Frontend, 505 Metatheory, 1048 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 763ee4281227ee6956a9649e4dd12f9a48f83adb5a62b4cdd6f1235a14e14ec7 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers firstId and nextId regression coverage, metatheory, tests and traceability.

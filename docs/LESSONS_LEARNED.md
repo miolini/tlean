@@ -437,3 +437,7 @@ A carrier alias can hide both an instance and a projection. Check the expanded c
 ### Task 197. Preserve carrier aliases for additive instance search
 
 Reducing an alias too early selected an operation on its representation. Keep the alias through synthesis so its additive group determines addition. Preserving unreduced operand types across all arithmetic broke StatementOC. Limit the change to addition on applied carriers.
+
+### Task 198. Stop application parsing at declaration attributes
+
+Application parsing consumed the next declaration attribute as an argument. Check the bracket in all three argument paths.

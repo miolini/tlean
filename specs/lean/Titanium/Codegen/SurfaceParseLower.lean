@@ -8439,7 +8439,13 @@ def lowerSurfParseApp : MLIRFunc :=
           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
           , .callI64 (R "v0") "tlean_surf_peek_val_at" [R "st", R "c0"]
           , .callI64 (R "k1") "tlean_surf_peek_kind_at" [R "st", R "c1"]
-          , .callI64 (R "k1s") "tlean_surf_can_start_atom" [R "k1"]
+          , .callI64 (R "rawK1") "tlean_surf_can_start_atom" [R "k1"]
+                   , .constI64 (R "prefixArgAt") 75, .constI64 (R "prefixArgBracket") 34
+                   , .callI64 (R "prefixArgAhead") "tlean_surf_peek_kind_at" [R "st", R "c2"]
+                   , .cmpi64 (R "prefixArgAttr") .eq (R "k1") (R "prefixArgAt")
+                   , .cmpi64 (R "attrListP") .eq (R "prefixArgAhead") (R "prefixArgBracket")
+                   , .andi1 (R "newAttrP") (R "prefixArgAttr") (R "attrListP")
+                   , .selectI64 (R "k1s") (R "newAttrP") (R "c0") (R "rawK1")
           , .cmpi64 (R "is_id") .eq (R "k0") (R "c1")
           , .cmpi64 (R "has_a1") .eq (R "k1s") (R "c1")
           , .andi1 (R "chk_sp") (R "is_id") (R "has_a1")
@@ -8822,7 +8828,13 @@ def lowerSurfParseApp : MLIRFunc :=
                                               (R "nc_mv")
                                               [ .ops
                                                   [ .callI64 (R "pk_i") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-                                                  , .callI64 (R "cs_i") "tlean_surf_can_start_atom" [R "pk_i"]
+                                                  , .callI64 (R "rawStartI") "tlean_surf_can_start_atom" [R "pk_i"]
+                   , .constI64 (R "innerArgAt") 75, .constI64 (R "innerArgBracket") 34
+                   , .callI64 (R "innerArgAhead") "tlean_surf_peek_kind_at" [R "st", R "c1"]
+                   , .cmpi64 (R "innerArgAttr") .eq (R "pk_i") (R "innerArgAt")
+                   , .cmpi64 (R "attrListI") .eq (R "innerArgAhead") (R "innerArgBracket")
+                   , .andi1 (R "newAttrI") (R "innerArgAttr") (R "attrListI")
+                   , .selectI64 (R "cs_i") (R "newAttrI") (R "c0") (R "rawStartI")
                                                   , .constI64 (R "fieldColon") 37
                                                   , .callI64 (R "afterArg") "tlean_surf_peek_kind_at" [R "st", R "c1"]
                                                   , .cmpi64 (R "nameArg") .eq (R "pk_i") (R "c1")
@@ -9227,7 +9239,13 @@ def lowerSurfParseApp : MLIRFunc :=
                                       , .whileStmts "ap" [R "fn0", R "c0", R "c1"]
                                           [R "cur", R "cnt", R "keep"]
                                           [ .callI64 (R "pk") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-                                          , .callI64 (R "cs") "tlean_surf_can_start_atom" [R "pk"]
+                                          , .callI64 (R "rawStart") "tlean_surf_can_start_atom" [R "pk"]
+                   , .constI64 (R "argAt") 75, .constI64 (R "argBracket") 34
+                   , .callI64 (R "argAhead") "tlean_surf_peek_kind_at" [R "st", R "c1"]
+                   , .cmpi64 (R "argAttr") .eq (R "pk") (R "argAt")
+                   , .cmpi64 (R "attrList") .eq (R "argAhead") (R "argBracket")
+                   , .andi1 (R "newAttr") (R "argAttr") (R "attrList")
+                   , .selectI64 (R "cs") (R "newAttr") (R "c0") (R "rawStart")
                                           , .cmpi64 (R "cs1") .eq (R "cs") (R "c1")
                                           , .cmpi64 (R "clt") .ult (R "cnt") (R "c64")
                                           , .cmpi64 (R "kp1") .eq (R "keep") (R "c1")

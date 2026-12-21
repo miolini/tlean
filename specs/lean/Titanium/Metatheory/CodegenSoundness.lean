@@ -168,6 +168,11 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem attributeStopsApplication (canStart atSign bracket : Bool) :
+    (if atSign && bracket then false else canStart) = true ↔
+      canStart = true ∧ ¬ (atSign = true ∧ bracket = true) := by
+  cases canStart <;> cases atSign <;> cases bracket <;> decide
+
 theorem additiveProjectionRanking (localChain aliasGoal direct : Bool) :
     (localChain || (aliasGoal && direct)) = true ↔
       localChain = true ∨ (aliasGoal = true ∧ direct = true) := by simp
