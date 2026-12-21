@@ -6735,7 +6735,9 @@ def lowerSurfQuoteGlobal : MLIRFunc :=
                   , .callI64 (R "quoted") "tlean_k_alloc_e" [R "st", R "app", R "namedConst", R "empty", R "z"]
                   , .constI64 (R "splice") 95
                   , .cmpi64 (R "asType") .eq (R "typeMode") (R "one")
-                  , .cmpi64 (R "hasArg") .eq (R "nextKind") (R "splice") ]
+                  , .cmpi64 (R "isSplice") .eq (R "nextKind") (R "splice")
+                  , .cmpi64 (R "whole") .eq (R "typeMode") (R "z")
+                  , .andi1 (R "hasArg") (R "isSplice") (R "whole") ]
               , .ifI64 (R "value") (R "asType")
                   [ .ops (stLoadSPArr (R "ty") OFF_C_TY (R "cid") 160 ++
                           stLoadSPArr (R "tyTag") OFF_E_TAG (R "ty") 170 ++
@@ -6749,7 +6751,10 @@ def lowerSurfQuoteGlobal : MLIRFunc :=
                                  [R "st", R "cid", R "quoted", R "c0", R "c1", R "c2", R "qid", R "empty"] ] ]
                       (R "spliceTerm") [] (R "quoted") ]
                   (R "unary")
-              , .ops [ .callI64 (R "close") "tlean_surf_expect" [R "st", R "rp"]
+              , .ops [ .cmpi64 (R "patternHead") .eq (R "typeMode") (R "two") ]
+              , .ifI64 (R "closeOk") (R "patternHead") [] (R "one")
+                  [ .ops [ .callI64 (R "closed") "tlean_surf_expect" [R "st", R "rp"] ] ] (R "closed")
+              , .ops [ .cmpi64 (R "closeOK") .eq (R "closeOk") (R "one")
                      , .cmpi64 (R "failed") .eq (R "value") (R "z") ]
               , .ifI64 (R "validated") (R "failed")
                   [ .ops (stStoreSP S_ERR (R "one") 190) ] (R "z") [] (R "value") ]
@@ -10705,6 +10710,315 @@ def lowerSurfOptionMatch : MLIRFunc :=
           (R "value") [ .ops (stStoreSP S_ERR (R "one") 130) ] (R "z") ]
   }
 
+/-- A restricted expression plan. Inputs are already checked expressions
+    in the surrounding context. Lifts cross the continuation lambdas. -/
+inductive QuotePlan where
+  | input (r : Reg) (lift : Nat := 0)
+  | bound (i : Nat)
+  | symbol (name : List Nat) (levels : Reg)
+  | text (bytes : List Nat)
+  | app (f x : QuotePlan)
+  | lam (ty body : QuotePlan)
+
+private def planNode (dst tag a b : Reg) : MLIROp :=
+  .callI64 dst "tlean_k_alloc_e" [R "st", tag, a, b, R "z"]
+
+def emitQuotePlan : QuotePlan → Nat → Nat × Reg × List MLIROp
+
+  | .input r n, i => if n == 0 then (i, r, []) else
+    (i+2, .tmp (i+1), [.constI64 (.tmp i) n,
+      .callI64 (.tmp (i+1)) "tlean_k_e_lift" [R "st", r, R "z", .tmp i, R "fuel"]])
+  | .bound n, i =>
+    (i+2, .tmp (i+1), [.constI64 (.tmp i) n, planNode (.tmp (i+1)) (R "z") (.tmp i) (R "z")])
+  | .symbol name levels, i =>
+    (i+2, .tmp (i+1), [.constI64 (.tmp i) (surfHashBytes name),
+      .callI64 (.tmp (i+1)) "tlean_surf_meta_const" [R "st", .tmp i, levels]])
+  | .text bytes, i =>
+    let (j, id, ops) := bytes.foldl (fun (k, prev, xs) b =>
+      (k+2, Reg.tmp (k+1), xs ++ [MLIROp.constI64 (.tmp k) b,
+        .callI64 (.tmp (k+1)) "tlean_surf_string_step" [R "st", prev, .tmp k]]))
+      (i, R "z", [])
+    (j+1, .tmp j, ops ++ [planNode (.tmp j) (R "lit") id (R "z")])
+  | .app f x, i =>
+    let (j, a, xs) := emitQuotePlan f i
+    let (k, b, ys) := emitQuotePlan x j
+    (k+1, .tmp k, xs ++ ys ++ [planNode (.tmp k) (R "app") a b])
+  | .lam t b, i =>
+    let (j, a, xs) := emitQuotePlan t i
+    let (k, v, ys) := emitQuotePlan b j
+    (k+1, .tmp k, xs ++ ys ++ [planNode (.tmp k) (R "lam") a v])
+
+def lowerSurfMetaConst : MLIRFunc :=
+  { name := "tlean_surf_meta_const"
+  , params := [(R "st", .ptr), (R "name", .i64), (R "levels", .i64)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+             , .constI64 (R "cap") S_SYM_CAP
+             , .callI64 (R "si") "tlean_surf_lookup_sym" [R "st", R "name"]
+             , .cmpi64 (R "known") .ult (R "si") (R "cap") ]
+      , .ifI64 (R "out") (R "known")
+          [ .ops (stLoadSPArr (R "cid") OFF_S_SYM_CID (R "si") 10 ++
+                  [planNode (R "expr") (R "two") (R "cid") (R "levels")]) ]
+          (R "expr") [ .ops (stStoreSP S_ERR (R "one") 20) ] (R "z") ]
+  }
+
+private def qp (name : List Nat) (args : List QuotePlan) (levels : String) : QuotePlan :=
+  args.foldl (fun f x => QuotePlan.app f x) (.symbol name (R levels))
+
+private def qExpr : QuotePlan := qp [76, 101, 97, 110, 46, 69, 120, 112, 114] [] "z"
+private def qBool : QuotePlan := qp [66, 111, 111, 108] [] "z"
+private def qM : QuotePlan := qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 77, 101, 116, 97, 77] [] "z"
+private def qMonad : QuotePlan := qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 105, 110, 115, 116, 77, 111, 110, 97, 100, 77, 101, 116, 97, 77] [] "z"
+private def qPure : QuotePlan :=
+  qp [65, 112, 112, 108, 105, 99, 97, 116, 105, 118, 101, 46, 116, 111, 80, 117, 114, 101] [qM, qp [77, 111, 110, 97, 100, 46, 116, 111, 65, 112, 112, 108, 105, 99, 97, 116, 105, 118, 101] [qM, qMonad] "uv"] "uv"
+private def qControl : QuotePlan :=
+  qp [105, 110, 115, 116, 77, 111, 110, 97, 100, 67, 111, 110, 116, 114, 111, 108, 84, 79, 102, 80, 117, 114, 101] [qM, qPure] "uv"
+private def qBind (a b x body : QuotePlan) : QuotePlan :=
+  qp [66, 105, 110, 100, 46, 98, 105, 110, 100] [qM, qp [77, 111, 110, 97, 100, 46, 116, 111, 66, 105, 110, 100] [qM, qMonad] "uv", a, b, x, .lam a body] "uv"
+private def qRet (a x : QuotePlan) : QuotePlan :=
+  qp [80, 117, 114, 101, 46, 112, 117, 114, 101] [qM, qPure, a, x] "uv"
+private def qDepth (a x : QuotePlan) : QuotePlan :=
+  qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 119, 105, 116, 104, 78, 101, 119, 77, 67, 116, 120, 68, 101, 112, 116, 104] [qM, qControl, qMonad, a, x, qp [66, 111, 111, 108, 46, 102, 97, 108, 115, 101] [] "z"] "us"
+private def qCompare (x y : QuotePlan) : QuotePlan :=
+  qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 119, 105, 116, 104, 82, 101, 100, 117, 99, 105, 98, 108, 101] [qM, qControl, qMonad, qBool, qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 105, 115, 68, 101, 102, 69, 113] [x, y] "z"] "us"
+private def qCond (a b yes no : QuotePlan) : QuotePlan :=
+  qp [99, 111, 110, 100] [.app qM a, b, yes, no] "u1"
+private def qApp (f x : QuotePlan) : QuotePlan := qp [76, 101, 97, 110, 46, 69, 120, 112, 114, 46, 97, 112, 112] [f, x] "z"
+private def qZeroLevel : QuotePlan := qp [76, 101, 97, 110, 46, 76, 101, 118, 101, 108, 46, 122, 101, 114, 111] [] "z"
+private def qConst (parts : List (List Nat)) (zeroLevel : Bool) : QuotePlan :=
+  let name := parts.foldl (fun n s => qp [76, 101, 97, 110, 46, 78, 97, 109, 101, 46, 115, 116, 114] [n, .text s] "z") (qp [76, 101, 97, 110, 46, 78, 97, 109, 101, 46, 97, 110, 111, 110, 121, 109, 111, 117, 115] [] "z")
+  let level := qp [76, 101, 97, 110, 46, 76, 101, 118, 101, 108] [] "z"
+  let nil := qp [76, 105, 115, 116, 46, 110, 105, 108] [level] "us"
+  let us := if zeroLevel then qp [76, 105, 115, 116, 46, 99, 111, 110, 115] [level, qZeroLevel, nil] "us" else nil
+  qp [76, 101, 97, 110, 46, 69, 120, 112, 114, 46, 99, 111, 110, 115, 116] [name, us] "z"
+
+
+private def qStrict (d : Nat) : QuotePlan := .input (R "resultType") d
+private def qFallback (d : Nat) : QuotePlan := .input (R "fallback") d
+
+/-- Bind the result of the assertion even when the success continuation
+    does not refer to the equality witness. Failure propagates in MetaM. -/
+private def qAssertInstance (d : Nat) (cls lhs rhs next : QuotePlan) : QuotePlan :=
+  let args := [qp [76, 101, 97, 110, 46, 76, 101, 118, 101, 108, 46, 115, 117, 99, 99] [qZeroLevel] "z", cls, lhs, rhs]
+  let ty := qp [80, 76, 105, 102, 116] [qp [81, 113, 46, 81, 117, 111, 116, 101, 100, 68, 101, 102, 69, 113] args "z"] "us"
+  let test := qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 119, 105, 116, 104, 68, 101, 102, 97, 117, 108, 116] [qM, qControl, qMonad, ty, qp [81, 113, 46, 97, 115, 115, 101, 114, 116, 68, 101, 102, 69, 113, 81] args "z"] "us"
+  qBind ty (qStrict d) (qDepth ty test) next
+
+/-- Match a quoted unary function applied to a fresh typed metavariable.
+    Return the instantiated argument and the success flag together before
+    leaving the fresh metavariable context. -/
+private def qUnaryTest : QuotePlan :=
+  let pair := qp [80, 114, 111, 100] [qExpr, qBool] "uv"
+  let fn : QuotePlan := .input (R "qfn") 0
+  let inferTy := qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 105, 110, 102, 101, 114, 84, 121, 112, 101] [fn] "z"
+  let domain := qp [76, 101, 97, 110, 46, 69, 120, 112, 114, 46, 98, 105, 110, 100, 105, 110, 103, 68, 111, 109, 97, 105, 110, 33] [.bound 0] "z"
+  let fresh := qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 109, 107, 70, 114, 101, 115, 104, 69, 120, 112, 114, 77, 86, 97, 114]
+    [qp [79, 112, 116, 105, 111, 110, 46, 115, 111, 109, 101] [qExpr, domain] "us", qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 118, 97, 114, 75, 105, 110, 100, 46, 110, 97, 116, 117, 114, 97, 108] [] "z", qp [76, 101, 97, 110, 46, 78, 97, 109, 101, 46, 97, 110, 111, 110, 121, 109, 111, 117, 115] [] "z"] "z"
+  let compare := qCompare (qApp fn (.bound 0)) (.bound 4)
+  let subst := qp [76, 101, 97, 110, 46, 105, 110, 115, 116, 97, 110, 116, 105, 97, 116, 101, 77, 86, 97, 114, 115] [qM, qMonad, qp [76, 101, 97, 110, 46, 77, 101, 116, 97, 46, 105, 110, 115, 116, 77, 111, 110, 97, 100, 77, 67, 116, 120, 77, 101, 116, 97, 77] [] "z", .bound 1] "z"
+  let hit := qRet pair (qp [80, 114, 111, 100, 46, 109, 107] [qExpr, qBool, .bound 0, qp [66, 111, 111, 108, 46, 116, 114, 117, 101] [] "z"] "uv")
+  let miss := qRet pair (qp [80, 114, 111, 100, 46, 109, 107] [qExpr, qBool, .bound 1, qp [66, 111, 111, 108, 46, 102, 97, 108, 115, 101] [] "z"] "uv")
+  qDepth pair (qBind qExpr pair inferTy (qBind qExpr pair fresh
+    (qBind qBool pair compare (qCond pair (.bound 0) (qBind qExpr pair subst hit) miss))))
+
+/-- Under the six locals of the order-present branch, the quoted input
+    is index 1, its type is 4 and the universe is 5. Each bind introduces
+    exactly one continuation binder. -/
+def unaryPositivePlan : QuotePlan :=
+  let pair := qp [80, 114, 111, 100] [qExpr, qBool] "uv"
+  let arg := qp [80, 114, 111, 100, 46, 102, 115, 116] [qExpr, qBool, .bound 2] "uv"
+  let pf := qApp (.input (R "qpf") 0) arg
+  let answer := qp [77, 97, 116, 104, 108, 105, 98, 46, 77, 101, 116, 97, 46, 80, 111, 115, 105, 116, 105, 118, 105, 116, 121, 46, 83, 116, 114, 105, 99, 116, 110, 101, 115, 115, 46, 112, 111, 115, 105, 116, 105, 118, 101]
+    [.bound 9, .bound 8, .bound 7, .bound 5, .bound 4, pf] "z"
+  let order := qApp (qConst [[80, 97, 114, 116, 105, 97, 108, 79, 114, 100, 101, 114]] true) (.bound 7)
+  let checkOrder := qAssertInstance 3 order (.bound 3) (qConst [[78, 97, 116], [105, 110, 115, 116, 80, 97, 114, 116, 105, 97, 108, 79, 114, 100, 101, 114]] false)
+    (qRet (qStrict 4) answer)
+  let zero := qApp (qConst [[90, 101, 114, 111]] true) (.bound 6)
+  let inst := qApp (qApp (qConst [[77, 117, 108, 90, 101, 114, 111, 67, 108, 97, 115, 115], [116, 111, 90, 101, 114, 111]] true) (.bound 6))
+    (qConst [[78, 97, 116], [105, 110, 115, 116, 77, 117, 108, 90, 101, 114, 111, 67, 108, 97, 115, 115]] false)
+  let checkZero := qAssertInstance 2 zero (.bound 5) inst checkOrder
+  let matched := qp [80, 114, 111, 100, 46, 115, 110, 100] [qExpr, qBool, .bound 0] "uv"
+  let testExpr := qBind pair (qStrict 1) qUnaryTest
+    (qCond (qStrict 2) matched checkZero (qFallback 2))
+  let testType := qDepth qBool (qCompare (.input (R "qnat") 0) (.bound 4))
+  let body := qBind qBool (qStrict 0) testType
+    (qCond (qStrict 1) (.bound 0) testExpr (qFallback 1))
+  qCond (qStrict 0) (qp [76, 101, 97, 110, 46, 76, 101, 118, 101, 108, 46, 105, 115, 90, 101, 114, 111] [.bound 5] "z") body (qFallback 0)
+
+/-- Token kinds and optional payloads for the three-discriminant
+    quotation pattern and its exhaustive fallback. -/
+def unaryPositiveTokens : List (Nat × Option Nat) :=
+  [ (1, some (surfHashBytes [109, 97, 116, 99, 104]))
+  , (1, none)
+  , (46, none)
+  , (1, none)
+  , (46, none)
+  , (1, none)
+  , (1, some (surfHashBytes [119, 105, 116, 104]))
+  , (47, none)
+  , (2, some 0)
+  , (46, none)
+  , (62, none)
+  , (1, some (surfHashBytes [113]))
+  , (30, none)
+  , (1, none)
+  , (31, none)
+  , (46, none)
+  , (62, none)
+  , (1, some (surfHashBytes [113]))
+  , (30, none)
+  , (1, none)
+  , (95, none)
+  , (1, none)
+  , (31, none)
+  , (40, none)
+  , (1, some (surfHashBytes [97, 115, 115, 101, 114, 116, 73, 110, 115, 116, 97, 110, 99, 101, 115, 67, 111, 109, 109, 117, 116, 101]))
+  , (1, some (surfHashBytes [114, 101, 116, 117, 114, 110]))
+  , (48, none)
+  , (1, some (surfHashBytes [112, 111, 115, 105, 116, 105, 118, 101]))
+  , (1, some (surfHashBytes [113]))
+  , (30, none)
+  , (1, none)
+  , (95, none)
+  , (1, none)
+  , (31, none)
+  , (47, none)
+  , (1, some (surfHashBytes [95]))
+  , (46, none)
+  , (1, some (surfHashBytes [95]))
+  , (46, none)
+  , (1, some (surfHashBytes [95]))
+  , (40, none)
+  , (1, some (surfHashBytes [116, 104, 114, 111, 119, 69, 114, 114, 111, 114]))
+  , (3, none) ]
+
+private def quoteTokenOps (n : Nat) (tokens : List (Nat × Option Nat)) : Reg × List MLIROp :=
+  let (_, ok, ops) := tokens.foldl (fun (i, prev, xs) (k, v) =>
+    let t := n + i * 10
+    let kind := [MLIROp.constI64 (.tmp t) i, .constI64 (.tmp (t+1)) k,
+      .callI64 (.tmp (t+2)) "tlean_surf_peek_kind_at" [R "st", .tmp t],
+      .cmpi64 (.tmp (t+3)) .eq (.tmp (t+2)) (.tmp (t+1)),
+      .andi1 (.tmp (t+4)) prev (.tmp (t+3))]
+    match v with
+    | none => (i+1, .tmp (t+4), xs ++ kind)
+    | some payload => (i+1, .tmp (t+8), xs ++ kind ++
+        [.constI64 (.tmp (t+5)) payload,
+         .callI64 (.tmp (t+6)) "tlean_surf_peek_val_at" [R "st", .tmp t],
+         .cmpi64 (.tmp (t+7)) .eq (.tmp (t+6)) (.tmp (t+5)),
+         .andi1 (.tmp (t+8)) (.tmp (t+4)) (.tmp (t+7))]))
+    (0, R "scoped", [])
+  (ok, ops)
+
+private def qpRead (reg : String) (pos temp : Nat) : List MLIROp :=
+  [ .constI64 (.tmp temp) pos
+  , .callI64 (R reg) "tlean_surf_peek_val_at" [R "st", .tmp temp] ]
+
+private def qpAt (pos temp : Nat) : List MLIROp :=
+  [ .constI64 (.tmp temp) pos
+  , .addi64 (.tmp (temp+1)) (R "start") (.tmp temp) ] ++
+  stStoreSP S_POS (.tmp (temp+1)) (temp+2)
+
+/-- Compare the declared proof type to ∀ x, 0 < f x in the kernel.
+    This check must precede reducing any Quoted type to Expr. -/
+def lowerSurfPositiveSignature : MLIRFunc :=
+  let predicatePlan := qp [76, 84, 46, 108, 116] [.input (R "nat") 0, qp [105, 110, 115, 116, 76, 84, 78, 97, 116] [] "z", .input (R "zero") 0,
+    .app (.input (R "fn") 0) (.bound 0)] "us"
+  let (_, goalReg, goalOps) := emitQuotePlan predicatePlan 300
+  { name := "tlean_surf_positive_signature"
+  , params := [(R "st", .ptr), (R "fName", .i64), (R "pName", .i64)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "pi") 5, .constI64 (R "num") 7
+           , .constI64 (R "fuel") 256, .constI64 (R "natCid") SCID_NAT
+           , .callI64 (R "us") "tlean_k_pool_cons" [R "st", R "z", R "z"]
+           , .callI64 (R "fn") "tlean_surf_meta_const" [R "st", R "fName", R "z"]
+           , .callI64 (R "pf") "tlean_surf_meta_const" [R "st", R "pName", R "z"]
+           , .callI64 (R "ft") "tlean_k_infer_type" [R "st", R "fn", R "fuel"]
+           , .callI64 (R "pt") "tlean_k_infer_type" [R "st", R "pf", R "fuel"]
+           , planNode (R "nat") (R "two") (R "natCid") (R "z")
+           , planNode (R "zero") (R "num") (R "z") (R "z") ] ++
+           stLoadSPArr (R "ftag") OFF_E_TAG (R "ft") 10 ++
+           stLoadSPArr (R "domain") OFF_E_A (R "ft") 20 ++
+           stLoadSPArr (R "range") OFF_E_B (R "ft") 30 ++
+           [ .cmpi64 (R "arrow") .eq (R "ftag") (R "pi")
+           , .cmpi64 (R "typed") .ugt (R "pt") (R "z")
+           , .andi1 (R "ready") (R "arrow") (R "typed") ])
+      , .ifI64 (R "out") (R "ready")
+          [ .ops (goalOps ++
+              [ planNode (R "wanted") (R "pi") (R "domain") goalReg
+              , .callI64 (R "returnsNat") "tlean_k_is_def_eq" [R "st", R "range", R "nat", R "fuel"]
+              , .callI64 (R "same") "tlean_k_is_def_eq" [R "st", R "pt", R "wanted", R "fuel"]
+              , .andi64 (R "valid") (R "same") (R "returnsNat") ]) ]
+          (R "valid") [] (R "z") ]
+  }
+
+
+def lowerSurfPositiveMatch : MLIRFunc :=
+  let (syntaxOk, syntaxOps) := quoteTokenOps 1000 unaryPositiveTokens
+  let (_, value, body) := emitQuotePlan unaryPositivePlan 2000
+  { name := "tlean_surf_positive_match"
+  , params := [(R "st", .ptr), (R "exp", .i64), (R "resultType", .i64), (R "depth", .i64)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops
+          (stLoadSP (R "start") S_POS 10 ++ stLoadSP (R "n") S_NLOC 20 ++
+           [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "lam") 4, .constI64 (R "five") 5
+           , .constI64 (R "six") 6, .constI64 (R "lit") 8, .constI64 (R "fuel") 256
+           , .constI64 (R "nf") 9999999
+           , .constI64 (R "natCid") SCID_NAT
+           , .constI64 (R "strict") (surfHashBytes [77, 97, 116, 104, 108, 105, 98, 46, 77, 101, 116, 97, 46, 80, 111, 115, 105, 116, 105, 118, 105, 116, 121, 46, 83, 116, 114, 105, 99, 116, 110, 101, 115, 115])
+           , .callI64 (R "head") "tlean_k_app_head" [R "st", R "resultType"] ] ++
+           stLoadSPArr (R "name") OFF_S_C_NAME_HASH (R "head") 30 ++
+           [ .cmpi64 (R "indexed") .eq (R "name") (R "strict")
+           , .cmpi64 (R "context") .eq (R "n") (R "six")
+           , .andi1 (R "scoped") (R "indexed") (R "context") ] ++ syntaxOps)
+      , .ifI64 (R "out") syntaxOk
+          [ .ops
+              (qpRead "un" 1 40 ++ qpRead "an" 3 41 ++ qpRead "en" 5 42 ++
+               qpRead "typeName" 13 43 ++ qpRead "fName" 19 44 ++ qpRead "binder" 21 45 ++
+               qpRead "pName" 30 46 ++ qpRead "splice" 32 47 ++
+               [ .callI64 (R "u") "tlean_surf_lookup_loc" [R "st", R "un"]
+               , .callI64 (R "a") "tlean_surf_lookup_loc" [R "st", R "an"]
+               , .callI64 (R "e") "tlean_surf_lookup_loc" [R "st", R "en"]
+               , .callI64 (R "shadow") "tlean_surf_lookup_loc" [R "st", R "binder"]
+               , .cmpi64 (R "fresh") .eq (R "shadow") (R "nf")
+               , .cmpi64 (R "level") .eq (R "u") (R "five")
+               , .cmpi64 (R "type") .eq (R "a") (R "lam")
+               , .cmpi64 (R "expr") .eq (R "e") (R "one")
+               , .cmpi64 (R "same") .eq (R "binder") (R "splice")
+               , .andi1 (R "types") (R "level") (R "type")
+               , .andi1 (R "locals") (R "types") (R "expr")
+               , .andi1 (R "bound") (R "fresh") (R "same")
+               , .andi1 (R "names") (R "locals") (R "bound")
+               , .callI64 (R "ty") "tlean_surf_meta_const" [R "st", R "typeName", R "z"]
+               , .callI64 (R "tyId") "tlean_k_app_head" [R "st", R "ty"]
+               , .cmpi64 (R "isNat") .eq (R "tyId") (R "natCid")
+               , .andi1 (R "pattern") (R "names") (R "isNat")
+               , .callI64 (R "sig") "tlean_surf_positive_signature" [R "st", R "fName", R "pName"]
+               , .cmpi64 (R "positive") .eq (R "sig") (R "one")
+               , .andi1 (R "checked") (R "pattern") (R "positive") ])
+          , .ifI64 (R "term") (R "checked")
+              [ .ops
+                  (qpAt 12 50 ++
+                   [ .callI64 (R "qnat") "tlean_surf_quote_global" [R "st", R "z"] ] ++
+                   qpAt 18 60 ++
+                   [ .callI64 (R "qfn") "tlean_surf_quote_global" [R "st", R "two"] ] ++
+                   qpAt 29 70 ++
+                   [ .callI64 (R "qpf") "tlean_surf_quote_global" [R "st", R "two"] ] ++
+                   qpAt 41 80 ++
+                   [ .callI64 (R "fallback") "tlean_surf_parse_expr" [R "st", R "exp", R "depth"]
+                   , .callI64 (R "us") "tlean_k_pool_cons" [R "st", R "z", R "z"]
+                   , .callI64 (R "uv") "tlean_k_pool_cons" [R "st", R "z", R "us"]
+                   , .callI64 (R "succ") "tlean_k_alloc_u" [R "st", R "one", R "z", R "z"]
+                   , .callI64 (R "u1") "tlean_k_pool_cons" [R "st", R "succ", R "z"] ] ++ body) ]
+              value [ .ops (stStoreSP S_ERR (R "one") 90) ] (R "z") ]
+          (R "term") [ .ops (stStoreSP S_ERR (R "one") 100) ] (R "z") ]
+  }
+
 /-- A single return needs an expected monadic application. Resolve the
     instance before elaborating its argument with the result type. -/
 def lowerSurfDoAction : MLIRFunc :=
@@ -10759,7 +11073,14 @@ def lowerSurfDoAction : MLIRFunc :=
                       , .callI64 (R "pma") "tlean_k_alloc_e" [R "st", R "app", R "pmi", R "a", R "z"]
                       , .callI64 (R "result") "tlean_k_alloc_e" [R "st", R "app", R "pma", R "value", R "z"] ] ]
                   (R "result")
-                  [ .ops [ .callI64 (R "branch") "tlean_surf_option_match" [R "st", R "exp", R "depth"] ] ]
+                  [ .ops [ .constI64 (R "comma") 46
+                         , .callI64 (R "sep") "tlean_surf_peek_kind_at" [R "st", R "two"]
+                         , .cmpi64 (R "multi") .eq (R "sep") (R "comma") ]
+                  , .ifI64 (R "branch") (R "multi")
+                      [ .ops [ .callI64 (R "quotedMatch") "tlean_surf_positive_match" [R "st", R "exp", R "a", R "depth"] ] ]
+                      (R "quotedMatch")
+                      [ .ops [ .callI64 (R "simpleMatch") "tlean_surf_option_match" [R "st", R "exp", R "depth"] ] ]
+                      (R "simpleMatch") ]
                   (R "branch") ]
               (R "term") [ .ops (stStoreSP S_ERR (R "one") 60) ] (R "z") ]
           (R "action") [ .ops (stStoreSP S_ERR (R "one") 70) ] (R "z") ]
@@ -19213,7 +19534,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfParseProduct
   , lowerSurfMeet, lowerSurfJoin
   , lowerSurfParseEq
-  , lowerSurfOptionMatch, lowerSurfDoAction, lowerSurfParseExpr
+  , lowerSurfOptionMatch, lowerSurfMetaConst, lowerSurfPositiveSignature, lowerSurfPositiveMatch, lowerSurfDoAction, lowerSurfParseExpr
   , lowerSurfSkipTacSep
   , lowerSurfIsTacStart
   , lowerSurfEEq

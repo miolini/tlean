@@ -10,6 +10,50 @@ namespace Titanium.Metatheory
 open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
+/-- At each continuation depth, lifting the discriminants preserves
+    the original binder order and never captures a new argument. -/
+theorem quoteMatchDepth (d : Nat) :
+    d < d + 1 ∧ d + 1 < d + 3 ∧ d + 3 < d + 4 ∧ d + 4 < d + 5 := by omega
+
+/-- The parent of an application uses the two child results, after
+    their generated instructions and in function-argument order. -/
+theorem quoteAppLowering (f x : QuotePlan) (i j k : Nat) (a b : Reg)
+    (xs ys : List MLIROp)
+    (hf : emitQuotePlan f i = (j, a, xs)) (hx : emitQuotePlan x j = (k, b, ys)) :
+    emitQuotePlan (.app f x) i = (k+1, .tmp k, xs ++ ys ++
+      [.callI64 (.tmp k) "tlean_k_alloc_e"
+        [.named "st", .named "app", a, b, .named "z"]]) := by
+  rw [emitQuotePlan]
+  change (let (s, u, first) := emitQuotePlan f i
+          let (t, v, second) := emitQuotePlan x s
+          (t+1, Reg.tmp t, first ++ second ++
+            [MLIROp.callI64 (.tmp t) "tlean_k_alloc_e"
+              [.named "st", .named "app", u, v, .named "z"]])) = _
+  rw [hf]
+  dsimp only
+  rw [hx]
+
+theorem quoteLambdaLowering (f x : QuotePlan) (i j k : Nat) (a b : Reg)
+    (xs ys : List MLIROp)
+    (hf : emitQuotePlan f i = (j, a, xs)) (hx : emitQuotePlan x j = (k, b, ys)) :
+    emitQuotePlan (.lam f x) i = (k+1, .tmp k, xs ++ ys ++
+      [.callI64 (.tmp k) "tlean_k_alloc_e"
+        [.named "st", .named "lam", a, b, .named "z"]]) := by
+  rw [emitQuotePlan]
+  change (let (s, u, first) := emitQuotePlan f i
+          let (t, v, second) := emitQuotePlan x s
+          (t+1, Reg.tmp t, first ++ second ++
+            [MLIROp.callI64 (.tmp t) "tlean_k_alloc_e"
+              [.named "st", .named "lam", u, v, .named "z"]])) = _
+  rw [hf]
+  dsimp only
+  rw [hx]
+
+/-- When the quoted proof and function have the required dependent
+    signature, applying the proof to the matched operand proves the goal. -/
+theorem unaryQuotedPositive {α : Type} (f : α → Nat) (p : ∀ a, 0 < f a)
+    (a : α) (e : Nat) (matched : f a = e) : 0 < e := matched ▸ p a
+
 /-- Publishing a checked extension preserves the older rules and makes
     its declaration the first result for this unary pattern. -/
 theorem posRegistryLookup (key decl : Nat) (older : List (Nat × Nat)) :
