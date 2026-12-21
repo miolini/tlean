@@ -15926,6 +15926,180 @@ def lowerSurfTacDecision : MLIRFunc :=
       ]
   }
 
+/-- Apply an order lemma through the normal implicit argument elaborator. -/
+def lowerSurfOrderLemma : MLIRFunc :=
+  { name := "tlean_surf_order_lemma"
+  , params := [(R "st", .ptr), (R "hash", .i64), (R "x", .i64), (R "y", .i64), (R "count", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops [ .constI64 (R "z") 0, .constI64 (R "cap") S_SYM_CAP
+             , .callI64 (R "si") "tlean_surf_lookup_sym" [R "st", R "hash"]
+             , .cmpi64 (R "found") .ult (R "si") (R "cap") ]
+      , .ifI64 (R "result") (R "found")
+          [ .ops (stLoadSPArr (R "cid") OFF_S_SYM_CID (R "si") 10 ++
+                  stLoadSPArr (R "nu") OFF_S_SYM_NUNIV (R "si") 20 ++
+                  [ .callI64 (R "term") "tlean_surf_apply_implicit_const"
+                      [R "st", R "cid", R "nu", R "x", R "y", R "count"] ]) ]
+          (R "term") [] (R "z") ]
+  }
+
+private def orderLemma (dst : String) (bytes : List Nat) (x y count : String) (i : Nat) : List MLIROp :=
+  [ .constI64 (.tmp i) (surfHashBytes bytes)
+  , .callI64 (R dst) "tlean_surf_order_lemma" [R "st", .tmp i, R x, R y, R count] ]
+
+/-- Read the last two arguments of a fully applied binary operation. -/
+private def orderArgs (input left right : String) (i : Nat) : List MLIROp :=
+  stLoadSPArr (.tmp i) OFF_E_A (R input) (i+1) ++
+  stLoadSPArr (R left) OFF_E_B (.tmp i) (i+6) ++
+  stLoadSPArr (R right) OFF_E_B (R input) (i+11)
+
+/-- Look for a local inequality with a given right side. In strict mode
+also require a matching left side. The consuming lemma checks both types. -/
+def lowerSurfOrderLocal : MLIRFunc :=
+  { name := "tlean_surf_order_local"
+  , params := [(R "st", .ptr), (R "left", .i64), (R "right", .i64)]
+  , retTy := .i64, ops := [], retVal := .proj "find" 1
+  , stmts :=
+      [ .ops (stLoadSP (R "n") S_NLOC 10 ++
+              [ .constI64 (R "z") 0, .constI64 (R "o") 1, .constI64 (R "four") 4
+              , .constI64 (R "fuel") 256, .constI64 (R "lt") SCID_LT_LT, .constI64 (R "le") SCID_LE_LE
+              , .cmpi64 (R "weak") .eq (R "left") (R "z")
+              , .selectI64 (R "rel") (R "weak") (R "le") (R "lt") ])
+      , .whileStmts "find" [R "z", R "z"] [R "i", R "proof"]
+          [ .cmpi64 (R "more") .ult (R "i") (R "n")
+          , .cmpi64 (R "missing") .eq (R "proof") (R "z")
+          , .andi1 (R "go") (R "more") (R "missing") ] (R "go") [R "j", R "prior"]
+          [ .ops ([ .addi64 (R "next") (R "j") (R "o")
+                  , .subi64 (R "slot") (R "n") (R "next") ] ++
+                  stLoadSPArr (R "raw") OFF_S_LOC_TY (R "slot") 20 ++
+                  [ .callI64 (R "lifted") "tlean_k_e_lift" [R "st", R "raw", R "z", R "next", R "fuel"]
+                  , .callI64 (R "ty") "tlean_surf_zonk" [R "st", R "lifted", R "fuel"]
+                  , .callI64 (R "head") "tlean_surf_app_head" [R "st", R "ty", R "four", R "rel"]
+                  , .cmpi64 (R "relation") .ugt (R "head") (R "z") ])
+          , .ifI64 (R "candidate") (R "relation")
+              [ .ops (orderArgs "ty" "a" "b" 40 ++
+                      [ .selectI64 (R "expected") (R "weak") (R "a") (R "left")
+                      , .callI64 (R "l") "tlean_k_is_def_eq" [R "st", R "a", R "expected", R "fuel"]
+                      , .callI64 (R "r") "tlean_k_is_def_eq" [R "st", R "b", R "right", R "fuel"]
+                      , .andi64 (R "both") (R "l") (R "r")
+                      , .cmpi64 (R "hit") .eq (R "both") (R "o")
+                      , .callI64 (R "var") "tlean_k_alloc_e" [R "st", R "z", R "j", R "z", R "z"]
+                      , .selectI64 (R "found") (R "hit") (R "var") (R "z") ]) ]
+              (R "found") [] (R "prior") ]
+          [R "next", R "candidate"] ]
+  }
+
+/-- Construct strict positivity certificates for small numerals, sums
+with a nonnegative first summand, and quotients of positive terms. -/
+def lowerSurfOrderPositive : MLIRFunc :=
+  { name := "tlean_surf_order_positive"
+  , params := [(R "st", .ptr), (R "x", .i64), (R "depth", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops [ .constI64 (R "z") 0, .constI64 (R "o") 1, .constI64 (R "two") 2
+             , .constI64 (R "three") 3, .constI64 (R "four") 4, .constI64 (R "lit") 7
+             , .constI64 (R "add") SCID_ADD_ADD, .constI64 (R "div") SCID_DIV_DIV
+             , .constI64 (R "ofNat") SCID_OF_NAT_OF_NAT
+             , .callI64 (R "num") "tlean_surf_app_head" [R "st", R "x", R "three", R "ofNat"]
+             , .cmpi64 (R "literal") .ugt (R "num") (R "z") ]
+      , .ifI64 (R "result") (R "literal")
+          [ .ops (orderArgs "x" "n" "inst" 10 ++
+                  stLoadSPArr (R "tag") OFF_E_TAG (R "n") 30 ++
+                  stLoadSPArr (R "value") OFF_E_A (R "n") 40 ++
+                  [ .constI64 (R "onePos") (surfHashBytes [122, 101, 114, 111, 95, 108, 116, 95, 111, 110, 101])
+                  , .constI64 (R "twoPos") (surfHashBytes [122, 101, 114, 111, 95, 108, 116, 95, 116, 119, 111])
+                  , .constI64 (R "threePos") (surfHashBytes [122, 101, 114, 111, 95, 108, 116, 95, 116, 104, 114, 101, 101])
+                  , .cmpi64 (R "nat") .eq (R "tag") (R "lit")
+                  , .cmpi64 (R "small") .ult (R "value") (R "four")
+                  , .cmpi64 (R "positive") .ugt (R "value") (R "z")
+                  , .cmpi64 (R "one") .eq (R "value") (R "o")
+                  , .cmpi64 (R "second") .eq (R "value") (R "two")
+                  , .selectI64 (R "other") (R "second") (R "twoPos") (R "threePos")
+                  , .selectI64 (R "lemma") (R "one") (R "onePos") (R "other")
+                  , .andi1 (R "range") (R "positive") (R "small")
+                  , .andi1 (R "valid") (R "range") (R "nat") ])
+          , .ifI64 (R "numProof") (R "valid")
+              [ .ops [ .callI64 (R "pf") "tlean_surf_order_lemma" [R "st", R "lemma", R "z", R "z", R "z"] ] ]
+              (R "pf") [] (R "z") ]
+          (R "numProof")
+          [ .ops [ .callI64 (R "sum") "tlean_surf_app_head" [R "st", R "x", R "four", R "add"]
+                 , .callI64 (R "quot") "tlean_surf_app_head" [R "st", R "x", R "four", R "div"]
+                 , .cmpi64 (R "isSum") .ugt (R "sum") (R "z")
+                 , .cmpi64 (R "isDiv") .ugt (R "quot") (R "z")
+                 , .ori1 (R "known") (R "isSum") (R "isDiv")
+                 , .cmpi64 (R "more") .ugt (R "depth") (R "z")
+                 , .andi1 (R "go") (R "known") (R "more") ]
+          , .ifI64 (R "composite") (R "go")
+              [ .ops (orderArgs "x" "a" "b" 60 ++ [ .subi64 (R "next") (R "depth") (R "o") ])
+              , .ifI64 (R "first") (R "isSum")
+                  [ .ops [ .callI64 (R "nn") "tlean_surf_order_local" [R "st", R "z", R "a"] ] ] (R "nn")
+                  [ .ops [ .callI64 (R "pos") "tlean_surf_order_positive" [R "st", R "a", R "next"] ] ] (R "pos")
+              , .ops [ .callI64 (R "snd") "tlean_surf_order_positive" [R "st", R "b", R "next"]
+                     , .cmpi64 (R "l") .ugt (R "first") (R "z"), .cmpi64 (R "r") .ugt (R "snd") (R "z")
+                     , .andi1 (R "both") (R "l") (R "r")
+                     , .constI64 (R "addPos") (surfHashBytes [97, 100, 100, 95, 112, 111, 115, 95, 111, 102, 95, 110, 111, 110, 110, 101, 103, 95, 111, 102, 95, 112, 111, 115])
+                     , .constI64 (R "divPos") (surfHashBytes [100, 105, 118, 95, 112, 111, 115])
+                     , .selectI64 (R "rule") (R "isSum") (R "addPos") (R "divPos") ]
+              , .ifI64 (R "out") (R "both")
+                  [ .ops [ .callI64 (R "combined") "tlean_surf_order_lemma" [R "st", R "rule", R "first", R "snd", R "two"] ] ]
+                  (R "combined") [] (R "z") ]
+              (R "out") [] (R "z") ]
+          (R "composite") ]
+  }
+
+/-- Reverse an inequality between negations. Either use a strict local
+inequality or transport a strictly positive lower bound on the difference. -/
+def lowerSurfOrderReverse : MLIRFunc :=
+  { name := "tlean_surf_order_reverse"
+  , params := [(R "st", .ptr), (R "goal", .i64)]
+  , retTy := .i64, ops := [], retVal := R "res"
+  , stmts :=
+      [ .ops [ .constI64 (R "z") 0, .constI64 (R "o") 1, .constI64 (R "two") 2
+             , .constI64 (R "three") 3, .constI64 (R "four") 4, .constI64 (R "fuel") 256
+             , .constI64 (R "lt") SCID_LT_LT, .constI64 (R "neg") SCID_NEG_NEG
+             , .constI64 (R "subCls") SCID_SUB, .constI64 (R "subOp") SCID_SUB_SUB
+             , .callI64 (R "exp") "tlean_surf_zonk" [R "st", R "goal", R "fuel"]
+             , .callI64 (R "head") "tlean_surf_app_head" [R "st", R "exp", R "four", R "lt"]
+             , .cmpi64 (R "strict") .ugt (R "head") (R "z") ]
+      , .ifI64 (R "res") (R "strict")
+          [ .ops (orderArgs "exp" "left" "right" 10 ++
+                  [ .callI64 (R "lh") "tlean_surf_app_head" [R "st", R "left", R "three", R "neg"]
+                  , .callI64 (R "rh") "tlean_surf_app_head" [R "st", R "right", R "three", R "neg"]
+                  , .cmpi64 (R "ln") .ugt (R "lh") (R "z")
+                  , .cmpi64 (R "rn") .ugt (R "rh") (R "z")
+                  , .andi1 (R "reverse") (R "ln") (R "rn") ])
+          , .ifI64 (R "result") (R "reverse")
+              [ .ops (stLoadSPArr (R "a") OFF_E_B (R "left") 30 ++
+                      stLoadSPArr (R "b") OFF_E_B (R "right") 40 ++
+                      [ .callI64 (R "direct") "tlean_surf_order_local" [R "st", R "b", R "a"]
+                      , .cmpi64 (R "hit") .ugt (R "direct") (R "z") ])
+              , .ifI64 (R "strictProof") (R "hit") [] (R "direct")
+                  [ .ops [ .callI64 (R "ty") "tlean_surf_infer_m" [R "st", R "a", R "fuel"]
+                         , .callI64 (R "diff") "tlean_surf_synth_poly_op"
+                             [R "st", R "subCls", R "subOp", R "ty", R "a", R "b", R "o"]
+                         , .callI64 (R "h") "tlean_surf_order_local" [R "st", R "z", R "diff"]
+                         , .cmpi64 (R "found") .ugt (R "h") (R "z") ]
+                  , .ifI64 (R "viaDiff") (R "found")
+                      [ .ops ([ .callI64 (R "ht") "tlean_surf_infer_m" [R "st", R "h", R "fuel"]
+                              , .callI64 (R "hz") "tlean_surf_zonk" [R "st", R "ht", R "fuel"] ] ++
+                              orderArgs "hz" "lower" "upper" 60 ++
+                              [ .callI64 (R "positive") "tlean_surf_order_positive" [R "st", R "lower", R "four"]
+                              , .cmpi64 (R "proved") .ugt (R "positive") (R "z") ])
+                      , .ifI64 (R "ordered") (R "proved")
+                          [ .ops (orderLemma "posDiff" [108, 116, 95, 111, 102, 95, 108, 116, 95, 111, 102, 95, 108, 101] "positive" "h" "two" 100 ++
+                                  orderLemma "orderedPair" [108, 116, 95, 111, 102, 95, 115, 117, 98, 95, 112, 111, 115] "posDiff" "z" "o" 110) ]
+                          (R "orderedPair") [] (R "z") ]
+                      (R "ordered") [] (R "z") ]
+                  (R "viaDiff")
+              , .ops [ .cmpi64 (R "ok") .ugt (R "strictProof") (R "z") ]
+              , .ifI64 (R "final") (R "ok")
+                  [ .ops (orderLemma "reversed" [110, 101, 103, 95, 108, 116, 95, 110, 101, 103] "strictProof" "z" "o" 120) ]
+                  (R "reversed") [] (R "z") ]
+              (R "final") [] (R "z") ]
+          (R "result") [] (R "z") ]
+  }
+
+
 /-- Find the natural argument of a cast under a nonnegativity goal.
 Elaborate Nat.cast_nonneg with the original goal as its expected type. -/
 def lowerSurfCastNonneg : MLIRFunc :=
@@ -16039,7 +16213,12 @@ def lowerSurfParseTacticExt : MLIRFunc :=
                       [ .ifI64 (R "r4") (R "is_dec")
                           [ .ifI64 (R "rdc") (R "positive")
                               [ .ops [ .callI64 (R "nonneg") "tlean_surf_cast_nonneg" [R "st", R "exp"] ] ] (R "nonneg")
-                              [ .ops [ .callI64 (R "dec") "tlean_surf_tac_decision" [R "st", R "exp", R "depth"] ] ] (R "dec") ] (R "rdc")
+                              [ .ifI64 (R "ineq") (R "is_lin")
+                                  [ .ops [ .callI64 (R "reversed") "tlean_surf_order_reverse" [R "st", R "exp"] ] ]
+                                  (R "reversed") [] (R "c0")
+                              , .ops [ .cmpi64 (R "solved") .ugt (R "ineq") (R "c0") ]
+                              , .ifI64 (R "decision") (R "solved") [] (R "ineq")
+                                  [ .ops [ .callI64 (R "dec") "tlean_surf_tac_decision" [R "st", R "exp", R "depth"] ] ] (R "dec") ] (R "decision") ] (R "rdc")
                           [ .ops
                               [ .ori1 (R "cs1") (R "is_sub") (R "is_cng")
                               , .ori1 (R "cs2") (R "is_spc") (R "is_clr")
@@ -20032,6 +20211,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfModNe
   , lowerSurfFinBound, lowerSurfSubBound, lowerSurfLeSucc
   , lowerSurfTacDecision
+  , lowerSurfOrderLemma, lowerSurfOrderLocal, lowerSurfOrderPositive, lowerSurfOrderReverse
   , lowerSurfCastNonneg, lowerSurfParseTacticExt
   , lowerSurfParseTactic
   , lowerSurfCheckInst

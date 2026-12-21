@@ -78,6 +78,21 @@ theorem posRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
   unfold S_POS_CAP at *
   omega
 
+theorem orderReverseCertificate {α : Type} (lt le : α → α → Prop) (sub : α → α → α)
+    (neg : α → α) (zero a b x : α)
+    (trans : ∀ u v w, lt u v → le v w → lt u w)
+    (difference : ∀ u v, lt zero (sub u v) → lt v u)
+    (flip : ∀ u v, lt u v → lt (neg v) (neg u))
+    (pos : lt zero x) (bound : le x (sub a b)) : lt (neg a) (neg b) :=
+  flip b a (difference a b (trans zero x (sub a b) pos bound))
+
+theorem orderPositiveCertificate {α : Type} (pos nonneg : α → Prop)
+    (add div : α → α → α) (a b c : α)
+    (sum : ∀ x y, nonneg x → pos y → pos (add x y))
+    (quot : ∀ x y, pos x → pos y → pos (div x y))
+    (ha : nonneg a) (hb : pos b) (hc : pos c) : pos (div (add a b) c) :=
+  quot _ _ (sum _ _ ha hb) hc
+
 theorem anonymousHaveBeta (v : Expr) : Expr.instantiate v 0 (.bvar 0) = v := by
   simp [Expr.instantiate, lift_zero]
 

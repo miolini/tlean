@@ -517,3 +517,7 @@ An omitted coercion affected the additive carrier before equality checking. Test
 ### Task 219. Restore local binders for refine goals and infer anonymous have types
 
 Saving only the number of binders lost the local names and types of sibling lambda goals. Check distinct names in both branches and reject a reference to the wrong branch.
+
+### Task 220. Build inequality proofs for negation and positive difference bounds
+
+Order reversal needs strict evidence. Reject a weak inequality, a reversed difference, a negative lower bound and a zero numerator offset.
