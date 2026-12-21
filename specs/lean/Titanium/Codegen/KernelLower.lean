@@ -1627,7 +1627,8 @@ def lowerKernelWhnf : MLIRFunc :=
                                   ]
                                   (R "r_qred")
                                   [ .ops
-                                      (stLoadConst (R "nadd_cid") K_NAT_ADD_CID 930 ++
+                                      (stLoadConst (R "na_succ_id") K_NAT_SUCC_CID 7880 ++
+                                       stLoadConst (R "nadd_cid") K_NAT_ADD_CID 930 ++
                                        stLoadConst (R "nmul_cid") K_NAT_MUL_CID 2210 ++
                                        [ .cmpi64 (R "na_nz") .ugt (R "nadd_cid") (R "c0")
                                        , .cmpi64 (R "nm_nz") .ugt (R "nmul_cid") (R "c0")
@@ -1672,10 +1673,23 @@ def lowerKernelWhnf : MLIRFunc :=
                                               ]
                                           ]
                                           (R "na_lit")
-                                          [ .ifI64 (R "na_no") (R "fn_same") [] (R "e")
-                                              [ .ops [ .callI64 (R "na_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
-                                              (R "na_no_a") ]
-                                          (R "na_no")
+                                          [ .ops [ .cmpi64 (R "na_one") .eq (R "na_bva") (R "c1")
+                                                 , .selectI64 (R "na_isLit") (R "na_alit") (R "c1") (R "c0")
+                                                 , .cmpi64 (R "na_symbolic") .eq (R "na_isLit") (R "c0")
+                                                 , .andi1 (R "na_rhs") (R "na_blit") (R "na_one")
+                                                 , .andi1 (R "na_lhs") (R "adding") (R "na_symbolic")
+                                                 , .andi1 (R "na_step") (R "na_lhs") (R "na_rhs")
+                                                 , .cmpi64 (R "na_enabled") .ugt (R "na_succ_id") (R "c0")
+                                                 , .andi1 (R "na_ok") (R "na_step") (R "na_enabled") ]
+                                          , .ifI64 (R "na_open") (R "na_ok")
+                                              [ .ops [ .callI64 (R "na_succ") "tlean_k_alloc_e" [R "st", R "c2", R "na_succ_id", R "c0", R "c0"]
+                                                     , .callI64 (R "na_result") "tlean_k_alloc_e" [R "st", R "c3", R "na_succ", R "na_aw", R "c0"] ] ]
+                                              (R "na_result")
+                                              [ .ifI64 (R "na_no") (R "fn_same") [] (R "e")
+                                                  [ .ops [ .callI64 (R "na_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                                  (R "na_no_a") ]
+                                              (R "na_no") ]
+                                          (R "na_open")
                                       ]
                                       (R "r_na2")
                                       ([ .ops

@@ -505,3 +505,7 @@ Checking just the type of a reflected expression loses its proposition. Require 
 ### Task 216. Resolve inherited fields of monomorphic structures
 
 Parent projections use a local index while parsing fields and a child projection after checking. Test both scopes, a non-record parent, repeated field and reversed proof. Repeated all gates after correcting the quoted expression emitter.
+
+### Task 217. Check symbolic addition by one and finite index bounds
+
+The parser used successor for adding one, while the kernel evaluated addition only for closed literals. Test a symbolic argument with right operand one and a false equality with right operand two. Check the bound under different index types. The first Stage 2 comparison lost instruction lists. Explicit arguments and separate ASCII operation names restored parity.

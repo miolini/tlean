@@ -77,6 +77,26 @@ theorem posRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
   unfold OFF_S_POS_DECL OFF_S_POS_HEAD OFF_ZK_RES ZK_CAP OFF_U_TAG S_NPOS
   unfold S_POS_CAP at *
   omega
+theorem finWeakenBound (n : Nat) (i : Fin (n - 1)) : i.val < n :=
+  Nat.lt_of_lt_of_le i.isLt (Nat.sub_le n 1)
+
+theorem finOffsetBound (n : Nat) (i : Fin (n - 1)) : i.val + 1 < n :=
+  Nat.add_lt_of_lt_sub i.isLt
+
+theorem positiveLastBound (n : Nat) (h : 0 < n) : n - 1 < n :=
+  Nat.sub_lt h Nat.zero_lt_one
+
+theorem symbolicAddOneGuard (add al bl : Bool) (b succId : Nat) :
+    symbolicAddOne add al bl b succId = true ↔
+      add = true ∧ al = false ∧ bl = true ∧ b = 1 ∧ succId ≠ 0 := by
+  simp [symbolicAddOne, and_assoc]
+
+theorem symbolicAddOneSound (a b succId : Nat) (add al bl : Bool)
+    (h : symbolicAddOne add al bl b succId = true) :
+    (if add then a + b else a * b) = Nat.succ a := by
+  obtain ⟨rfl, _, _, rfl, _⟩ := (symbolicAddOneGuard add al bl b succId).mp h
+  rfl
+
 
 theorem parentRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
     OFF_S_POS_DECL + i < OFF_S_CHILD ∧

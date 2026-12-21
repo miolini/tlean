@@ -762,6 +762,8 @@ run_expect_rc 0 ./build/tlean tests/positive/parent_field.lean
 run_expect_rc 1 ./build/tlean tests/negative/parent_nat.lean
 run_expect_rc 1 ./build/tlean tests/negative/parent_reversed.lean
 run_expect_rc 1 ./build/tlean tests/negative/parent_duplicate.lean
+run_expect_rc 0 ./build/tlean tests/positive/add_one_symbolic.lean
+run_expect_rc 1 ./build/tlean tests/negative/add_one_symbolic.lean
 run_expect_rc 1 ./build/tlean tests/negative/round_tuple_nonproduct.lean
 run_expect_rc 1 ./build/tlean tests/negative/round_tuple_tail.lean
 run_expect_rc 1 bash -c 'printf "def t : Nat × Nat := (1,2⟩\n" | ./build/tlean --stdin'
@@ -1179,6 +1181,10 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 bash -c "printf 'import Mathlib.Data.Nat.Prime.Defs\nimport Mathlib.Tactic.NormNum.Prime\ninstance bad_p4 : Fact (Nat.Prime 4) := ⟨by norm_num⟩\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Algebra.BigOperators.Group.Finset.Basic\nimport Mathlib.Data.Real.Basic\ndef test_sum (ι : Type) [Fintype ι] (w : ι → ℝ) : ℝ := ∑ i, w i\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.ENat.Basic\ndef test_top : ENat := ⊤\ndef test_bot : ENat := ⊥\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Rat.Lemmas\ndef widen (n : Nat) (i : Fin (n - 1)) : Fin n := ⟨i.1, by omega⟩\ndef offset (n : Nat) (i : Fin (n - 1)) : Fin n := ⟨i.1 + 1, by omega⟩\ndef lastIndex (n : Nat) (h : 0 < n) : Fin n := ⟨n - 1, by omega⟩\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Data.Rat.Lemmas\ndef wrong (n : Nat) (i : Fin (n - 1)) : Fin n := ⟨i.1 + 2, by omega⟩\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Data.Rat.Lemmas\ndef wrong (n : Nat) : Fin n := ⟨n - 1, by omega⟩\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Data.Rat.Lemmas\ndef wrong (n : Nat) (i : Fin n) : Fin n := ⟨i.1 + 1, by omega⟩\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.Fintype.Defs\nimport Mathlib.NumberTheory.LSeries.DirichletContinuation\nimport Mathlib.NumberTheory.DirichletCharacter.Basic\nimport Mathlib.Data.Complex.Basic\nopen Complex\ndef test_fi : Prop := ∀ (ι : Type) [Fintype ι] (N : ι → ℕ) [∀ i, NeZero (N i)] (χ : (i : ι) → DirichletCharacter ℂ (N i)) (i : ι) (s : ℂ), DirichletCharacter.LFunction (χ i) s ≠ 0\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Analysis.Analytic.Order\nimport Mathlib.Analysis.Complex.Basic\ndef ns_cc [NormedSpace ℂ ℂ] : Nat := 0\ndef test_ns_cc : Nat := ns_cc\nnoncomputable def test_ao_surf (s : ℂ) := analyticOrderAt (fun z : ℂ => z) s\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 1 bash -c "printf 'structure Phantom (α : Type) where\n  mk ::\naxiom p : Phantom Nat\ntheorem bad_se : Phantom.mk Bool = p := rfl\n' | ./build/tlean --stdin >/dev/null"
