@@ -1,3 +1,4 @@
+import Lean.Expr
 import Titanium.Metatheory.ReduceSoundness
 import Titanium.Codegen.Lower
 import Titanium.Kernel.Bytecode
@@ -167,6 +168,15 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
     Expr.lift shift cutoff (.forallE dom body) =
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
+
+theorem quoteNameSpine (str path component : Expr) :
+    peelApp 2 (.app (.app str path) component) = some str := rfl
+
+theorem quoteClosedConstant (n : Lean.Name) :
+    Lean.mkConst n [] = Lean.Expr.const n [] := rfl
+
+theorem quoteNatDenotation :
+    Lean.Expr.const (Lean.Name.str Lean.Name.anonymous "Nat") [] = Lean.mkConst ``Nat := rfl
 
 theorem stringEdgeBounds (slot : Nat) (h : slot < STRING_EDGE_CAP) :
     OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP ≤ OFF_STRING_EDGE + slot ∧

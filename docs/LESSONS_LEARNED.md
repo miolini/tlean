@@ -469,3 +469,7 @@ A match needs a checked eliminator application. Check both branch types, require
 ### Task 206. Distinguish source and imported string literals by their bytes
 
 Both literal paths discarded every byte, so reflexivity accepted distinct strings. Use the same exact interning table on both paths. Probe through collisions and reject unequal strings including proper prefixes.
+
+### Task 207. Quote closed monomorphic global constants
+
+A quoted identifier must denote a resolved constant. Validate the spelling against the canonical name and test the resulting expression against explicit Name.str and Expr.const applications.

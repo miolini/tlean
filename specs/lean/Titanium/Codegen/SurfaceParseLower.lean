@@ -6470,6 +6470,132 @@ def lowerSurfAppHead : MLIRFunc :=
       ]
   }
 
+/-- Quote the canonical name of a resolved monomorphic global. -/
+def lowerSurfQuoteGlobal : MLIRFunc :=
+  { name := "tlean_surf_quote_global"
+  , params := [(R "st", .ptr)]
+  , retTy := .i64
+  , ops := []
+  , retVal := R "out"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+          , .constI64 (R "app") 3, .constI64 (R "lit") 8, .constI64 (R "dot") 46
+          , .constI64 (R "lp") 30, .constI64 (R "rp") 31, .constI64 (R "nf") 9999999
+          , .constI64 (R "nat") SCID_NAT
+          , .callI64 (R "open") "tlean_surf_expect" [R "st", R "lp"]
+          , .callI64 (R "symbol") "tlean_surf_peek_val_at" [R "st", R "z"]
+          , .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "z"]
+          , .callI64 (R "token") "tlean_surf_bump" [R "st"]
+          , .callI64 (R "close") "tlean_surf_expect" [R "st", R "rp"]
+          , .callI64 (R "local") "tlean_surf_lookup_loc" [R "st", R "symbol"]
+          , .callI64 (R "si") "tlean_surf_lookup_sym" [R "st", R "symbol"]
+          , .cmpi64 (R "id") .eq (R "kind") (R "one")
+          , .cmpi64 (R "global") .eq (R "local") (R "nf")
+          , .cmpi64 (R "resolved") .ult (R "si") (R "nf")
+          , .andi1 (R "named") (R "id") (R "global")
+          , .andi1 (R "ready") (R "named") (R "resolved")
+          , .constI64 (R "hash0") (surfHashBytes [76, 101, 97, 110, 46, 78, 97, 109, 101, 46, 97, 110, 111, 110, 121, 109, 111, 117, 115])
+          , .callI64 (R "index0") "tlean_surf_lookup_sym" [R "st", R "hash0"]
+          , .cmpi64 (R "known0") .ult (R "index0") (R "nf")
+          , .andi1 (R "ok0") (R "ready") (R "known0")
+          , .constI64 (R "hash1") (surfHashBytes [76, 101, 97, 110, 46, 78, 97, 109, 101, 46, 115, 116, 114])
+          , .callI64 (R "index1") "tlean_surf_lookup_sym" [R "st", R "hash1"]
+          , .cmpi64 (R "known1") .ult (R "index1") (R "nf")
+          , .andi1 (R "ok1") (R "ok0") (R "known1")
+          , .constI64 (R "hash2") (surfHashBytes [76, 101, 97, 110, 46, 69, 120, 112, 114, 46, 99, 111, 110, 115, 116])
+          , .callI64 (R "index2") "tlean_surf_lookup_sym" [R "st", R "hash2"]
+          , .cmpi64 (R "known2") .ult (R "index2") (R "nf")
+          , .andi1 (R "ok2") (R "ok1") (R "known2")
+          , .constI64 (R "hash3") (surfHashBytes [76, 101, 97, 110, 46, 76, 101, 118, 101, 108])
+          , .callI64 (R "index3") "tlean_surf_lookup_sym" [R "st", R "hash3"]
+          , .cmpi64 (R "known3") .ult (R "index3") (R "nf")
+          , .andi1 (R "ok3") (R "ok2") (R "known3")
+          , .constI64 (R "hash4") (surfHashBytes [76, 105, 115, 116, 46, 110, 105, 108])
+          , .callI64 (R "index4") "tlean_surf_lookup_sym" [R "st", R "hash4"]
+          , .cmpi64 (R "known4") .ult (R "index4") (R "nf")
+          , .andi1 (R "ok4") (R "ok3") (R "known4")
+          , .constI64 (R "hash5") (surfHashBytes [81, 113, 46, 81, 117, 111, 116, 101, 100])
+          , .callI64 (R "index5") "tlean_surf_lookup_sym" [R "st", R "hash5"]
+          , .cmpi64 (R "known5") .ult (R "index5") (R "nf")
+          , .andi1 (R "ok5") (R "ok4") (R "known5") ]
+      , .ifI64 (R "out") (R "ok5")
+          [ .ops
+              (stLoadSPArr (R "cid") OFF_S_SYM_CID (R "si") 10 ++
+               stLoadSPArr (R "nu") OFF_S_SYM_NUNIV (R "si") 20 ++
+               stLoadSPArr (R "start") OFF_S_TOK_SOFF (R "token") 30 ++
+               stLoadSPArr (R "length") OFF_S_TOK_SLEN (R "token") 40 ++
+               stLoadSP (R "end") S_STR_LEN 50 ++
+               stLoadSPArr (R "c0") OFF_S_SYM_CID (R "index0") 60 ++
+               stLoadSPArr (R "c1") OFF_S_SYM_CID (R "index1") 70 ++
+               stLoadSPArr (R "c2") OFF_S_SYM_CID (R "index2") 80 ++
+               stLoadSPArr (R "c3") OFF_S_SYM_CID (R "index3") 90 ++
+               stLoadSPArr (R "c4") OFF_S_SYM_CID (R "index4") 100 ++
+               [ .constI64 (R "bound") C_CAP
+               , .constI64 (R "seed") 5381, .constI64 (R "factor") 131
+               , .cmpi64 (R "inRange") .ult (R "cid") (R "bound")
+               , .selectI64 (R "safe") (R "inRange") (R "cid") (R "z") ] ++
+               stLoadSPArr (R "canonical") OFF_S_C_NAME_HASH (R "safe") 115 ++
+               [ .cmpi64 (R "mono") .eq (R "nu") (R "z")
+               , .cmpi64 (R "nonempty") .ugt (R "length") (R "z")
+               , .addi64 (R "after") (R "start") (R "length")
+               , .cmpi64 (R "over") .ugt (R "after") (R "end")
+               , .selectI64 (R "bad") (R "over") (R "one") (R "z")
+               , .cmpi64 (R "inside") .eq (R "bad") (R "z")
+               , .andi1 (R "span") (R "nonempty") (R "inside")
+               , .andi1 (R "valid") (R "mono") (R "span")
+               , .cmpi64 (R "isNat") .eq (R "cid") (R "nat") ])
+          , .ifI64 (R "term") (R "valid")
+              [ .ops
+                  [ .callI64 (R "anon") "tlean_k_alloc_e" [R "st", R "two", R "c0", R "z", R "z"]
+                  , .callI64 (R "str") "tlean_k_alloc_e" [R "st", R "two", R "c1", R "z", R "z"] ]
+              , .ifI64 (R "name") (R "isNat")
+                  [ .ops [ .constI64 (R "N") 78, .constI64 (R "a") 97, .constI64 (R "t") 116
+                         , .callI64 (R "n1") "tlean_surf_string_step" [R "st", R "z", R "N"]
+                         , .callI64 (R "n2") "tlean_surf_string_step" [R "st", R "n1", R "a"]
+                         , .callI64 (R "n3") "tlean_surf_string_step" [R "st", R "n2", R "t"]
+                         , .callI64 (R "text") "tlean_k_alloc_e" [R "st", R "lit", R "n3", R "z", R "z"]
+                         , .callI64 (R "first") "tlean_k_alloc_e" [R "st", R "app", R "str", R "anon", R "z"]
+                         , .callI64 (R "natName") "tlean_k_alloc_e" [R "st", R "app", R "first", R "text", R "z"] ] ]
+                  (R "natName")
+                  [ .whileStmts "walk" [R "start", R "anon", R "z", R "seed"]
+                      [R "i", R "nm", R "prefix", R "key"]
+                      [ .cmpi64 (R "more") .ult (R "i") (R "after") ] (R "more")
+                      [R "j", R "part", R "bytes", R "oldKey"]
+                      [ .ops (stLoadSPArr (R "b") OFF_S_STR_BUF (R "j") 110 ++
+                              [ .mulI64 (R "scaled") (R "oldKey") (R "factor")
+                              , .addi64 (R "fullKey") (R "scaled") (R "b")
+                              , .cmpi64 (R "separator") .eq (R "b") (R "dot")
+                              , .addi64 (R "next") (R "j") (R "one") ])
+                      , .ifI64 (R "path") (R "separator")
+                          [ .ops [ .callI64 (R "component") "tlean_k_alloc_e" [R "st", R "lit", R "bytes", R "z", R "z"]
+                                 , .callI64 (R "stem") "tlean_k_alloc_e" [R "st", R "app", R "str", R "part", R "z"]
+                                 , .callI64 (R "full") "tlean_k_alloc_e" [R "st", R "app", R "stem", R "component", R "z"] ] ]
+                          (R "full") [] (R "part")
+                      , .ifI64 (R "acc") (R "separator") [] (R "z")
+                          [ .ops [ .callI64 (R "added") "tlean_surf_string_step" [R "st", R "bytes", R "b"] ] ]
+                          (R "added") ]
+                      [R "next", R "path", R "acc", R "fullKey"]
+                  , .ops [ .cmpi64 (R "exactKey") .eq (.proj "walk" 3) (R "canonical")
+                         , .andi1 (R "exactName") (R "inRange") (R "exactKey") ]
+                  , .ifI64 (R "qualified") (R "exactName")
+                      [ .ops [ .callI64 (R "last") "tlean_k_alloc_e" [R "st", R "lit", .proj "walk" 2, R "z", R "z"]
+                         , .callI64 (R "init") "tlean_k_alloc_e" [R "st", R "app", R "str", .proj "walk" 1, R "z"]
+                         , .callI64 (R "globalName") "tlean_k_alloc_e" [R "st", R "app", R "init", R "last", R "z"] ] ]
+                      (R "globalName") [ .ops (stStoreSP S_ERR (R "one") 145) ] (R "z") ]
+                  (R "qualified")
+              , .ops
+                  [ .callI64 (R "const") "tlean_k_alloc_e" [R "st", R "two", R "c2", R "z", R "z"]
+                  , .callI64 (R "level") "tlean_k_alloc_e" [R "st", R "two", R "c3", R "z", R "z"]
+                  , .callI64 (R "us") "tlean_k_pool_cons" [R "st", R "z", R "z"]
+                  , .callI64 (R "nil") "tlean_k_alloc_e" [R "st", R "two", R "c4", R "us", R "z"]
+                  , .callI64 (R "empty") "tlean_k_alloc_e" [R "st", R "app", R "nil", R "level", R "z"]
+                  , .callI64 (R "namedConst") "tlean_k_alloc_e" [R "st", R "app", R "const", R "name", R "z"]
+                  , .callI64 (R "quoted") "tlean_k_alloc_e" [R "st", R "app", R "namedConst", R "empty", R "z"] ] ]
+              (R "quoted") [ .ops (stStoreSP S_ERR (R "one") 120) ] (R "z") ]
+          (R "term") [ .ops (stStoreSP S_ERR (R "one") 130) ] (R "z") ]
+  }
+
 /-- `@tlean_surf_parse_atom(%st, %exp, %depth) -> i64` -/
 def lowerSurfParseAtom : MLIRFunc :=
   { name := "tlean_surf_parse_atom"
@@ -7254,7 +7380,24 @@ def lowerSurfParseAtom : MLIRFunc :=
                                            ] ++
                                            stLoadSP (R "no_impl") S_NO_IMPL 5 ++
                                            stStoreSP S_NO_IMPL (R "c0") 7)
-                                      , .ifI64 (R "rlc") (R "is_hole")
+                                      , .ops [ .constI64 (R "qKey") (surfHashBytes [113])
+                                             , .cmpi64 (R "qWord") .eq (R "v0") (R "qKey") ]
+                                      , .ifI64 (R "quoteFlag") (R "qWord")
+                                          [ .ops [ .callI64 (R "qNext") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                                                 , .callI64 (R "qLoc") "tlean_surf_lookup_loc" [R "st", R "v0"]
+                                                 , .callI64 (R "qSym") "tlean_surf_lookup_sym" [R "st", R "v0"]
+                                                 , .cmpi64 (R "qParen") .eq (R "qNext") (R "c30")
+                                                 , .cmpi64 (R "qFree") .eq (R "qLoc") (R "nf")
+                                                 , .cmpi64 (R "qGlobalFree") .eq (R "qSym") (R "nf")
+                                                 , .andi1 (R "qNoName") (R "qFree") (R "qGlobalFree")
+                                                 , .andi1 (R "qUse") (R "qParen") (R "qNoName")
+                                                 , .selectI64 (R "qFlag") (R "qUse") (R "c1") (R "c0") ] ]
+                                          (R "qFlag") [] (R "c0")
+                                      , .ops [ .cmpi64 (R "useQuote") .eq (R "quoteFlag") (R "c1") ]
+                                      , .ifI64 (R "quoteOrId") (R "useQuote")
+                                          [ .ops [ .callI64 (R "quotedGlobal") "tlean_surf_quote_global" [R "st"] ] ]
+                                          (R "quotedGlobal")
+                                          [ .ifI64 (R "rlc") (R "is_hole")
                                           [ .ops
                                               [ .callI64 (R "u1h") "tlean_k_alloc_u" [R "st", R "c1", R "c0", R "c0"]
                                               , .callI64 (R "t0h") "tlean_k_alloc_e" [R "st", R "c1", R "u1h", R "c0", R "c0"]
@@ -7669,7 +7812,8 @@ def lowerSurfParseAtom : MLIRFunc :=
                                       ]
                                       (R "r_nw")
                                       ]
-                                      (R "rlc")
+                                          (R "rlc") ]
+                                      (R "quoteOrId")
                                       [ .ifI64 (R "rif") (R "is_if")
                                           [ .ops
                                               [ .callI64 (R "bm_if") "tlean_surf_bump" [R "st"]
@@ -18604,7 +18748,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfSubsetHint
   , lowerSurfMatchResult
   , lowerSurfAppHead
-  , lowerSurfParseAtom
+  , lowerSurfQuoteGlobal, lowerSurfParseAtom
   , lowerSurfSkipAtom
   , lowerSurfTrailingInstances
   , lowerSurfParseApp
