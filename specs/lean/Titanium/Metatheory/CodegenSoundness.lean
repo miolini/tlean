@@ -77,6 +77,17 @@ theorem posRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
   unfold OFF_S_POS_DECL OFF_S_POS_HEAD OFF_ZK_RES ZK_CAP OFF_U_TAG S_NPOS
   unfold S_POS_CAP at *
   omega
+
+theorem castNonnegApplication {α : Type} (cast : Nat → α) (nonneg : α → Prop)
+    (rule : ∀ n, nonneg (cast n)) (n : Nat) {goal : Prop}
+    (unified : nonneg (cast n) = goal) : goal := unified ▸ rule n
+
+theorem castBeforeSum {α β : Type} (cast : α → β) (add : β → β → β)
+    (x : α) (y : β) (args : List β) :
+    List.foldl add (cast x) (y :: args) = List.foldl add (add (cast x) y) args := rfl
+
+theorem castBeforeEquality {α β : Type} (cast : α → β) (x : α) (y : β) (add : β → β → β) :
+    (y = List.foldl add (cast x) []) ↔ y = cast x := Iff.rfl
 theorem finWeakenBound (n : Nat) (i : Fin (n - 1)) : i.val < n :=
   Nat.lt_of_lt_of_le i.isLt (Nat.sub_le n 1)
 

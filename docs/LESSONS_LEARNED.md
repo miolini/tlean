@@ -509,3 +509,7 @@ Parent projections use a local index while parsing fields and a child projection
 ### Task 217. Check symbolic addition by one and finite index bounds
 
 The parser used successor for adding one, while the kernel evaluated addition only for closed literals. Test a symbolic argument with right operand one and a false equality with right operand two. Check the bound under different index types. The first Stage 2 comparison lost instruction lists. Explicit arguments and separate ASCII operation names restored parity.
+
+### Task 218. Elaborate integer casts in rational sums and nonnegativity of natural casts
+
+An omitted coercion affected the additive carrier before equality checking. Test both casts and reject strict positivity at zero, equality to zero and an unjustified equality with an integer. Repeated all gates after correcting the quoted expression emitter.
