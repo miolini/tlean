@@ -10,6 +10,30 @@ namespace Titanium.Metatheory
 open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
+/-- Publishing a checked extension preserves the older rules and makes
+    its declaration the first result for this unary pattern. -/
+theorem posRegistryLookup (key decl : Nat) (older : List (Nat × Nat)) :
+    ((key, decl) :: older).lookup key = some decl := by simp
+
+theorem posRegistryDistinct (key other decl : Nat) (older : List (Nat × Nat))
+    (h : other ≠ key) :
+    ((key, decl) :: older).lookup other = older.lookup other := by
+  have hn : (other == key) = false := by simpa using h
+  simp only [List.lookup_cons, hn]
+
+theorem posRegistryPublish (checked closure room clean : Bool) :
+    (checked && closure && (room && clean)) = true ↔
+      checked = true ∧ closure = true ∧ room = true ∧ clean = true := by
+  simp [and_assoc]
+
+theorem posRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
+    OFF_ZK_RES + ZK_CAP ≤ OFF_S_POS_HEAD ∧
+    OFF_S_POS_HEAD + i < OFF_S_POS_DECL ∧
+    OFF_S_POS_DECL + i < OFF_U_TAG ∧ S_NPOS < OFF_S_POS_HEAD := by
+  unfold OFF_S_POS_DECL OFF_S_POS_HEAD OFF_ZK_RES ZK_CAP OFF_U_TAG S_NPOS
+  unfold S_POS_CAP at *
+  omega
+
 
 /-- The final argument of an instantiated direct binder is exactly its replacement. -/
 theorem projectedResultArgument (fn arg : Expr) :

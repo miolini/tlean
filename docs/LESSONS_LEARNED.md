@@ -493,3 +493,7 @@ On macOS a mktemp template with a .lean suffix left the X characters literal. Co
 ### Task 212. Defer unresolved instance arguments after result unification
 
 An early instance loop in the working tree attempted goals containing unsolved arguments. StatementFL failed with that loop. Use the context-aware ready pass before parsing explicit arguments. Retain strict resolution at the declaration boundary.
+
+### Task 214. Register checked unary positivity extensions
+
+Attribute syntax requires an actual checked closure. Test the registered successor extension, an invalid head, an ill-typed field and a wrong record type.

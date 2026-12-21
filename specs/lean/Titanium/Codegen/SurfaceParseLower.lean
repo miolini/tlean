@@ -16850,6 +16850,143 @@ def lowerSurfRetainDecl : MLIRFunc :=
     ]
   }
 
+def S_NPOS : Nat := 77700042
+def S_POS_CAP : Nat := 4096
+def OFF_S_POS_HEAD : Nat := 677200000
+def OFF_S_POS_DECL : Nat := OFF_S_POS_HEAD + S_POS_CAP
+
+/-- Resolve a global head for a single explicit wildcard. The attribute
+    parser accepts only typed definitions, so no other declaration path
+    can consume the attribute without registering it. -/
+def lowerSurfPosPattern : MLIRFunc :=
+  { name := "tlean_surf_pos_pattern"
+  , params := [(R "st", .ptr)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "three") 3
+          , .constI64 (R "four") 4, .constI64 (R "five") 5, .constI64 (R "six") 6
+          , .constI64 (R "seven") 7, .constI64 (R "eight") 8, .constI64 (R "df") 12
+          , .constI64 (R "rb") 35, .constI64 (R "colon") 37
+          , .constI64 (R "hole") (surfHashBytes [95]), .constI64 (R "cap") S_SYM_CAP
+          , .constI64 (R "ccap") C_CAP
+          , .callI64 (R "name") "tlean_surf_peek_val_at" [R "st", R "three"]
+          , .callI64 (R "arg") "tlean_surf_peek_val_at" [R "st", R "four"]
+          , .callI64 (R "k5") "tlean_surf_peek_kind_at" [R "st", R "five"]
+          , .callI64 (R "k6") "tlean_surf_peek_kind_at" [R "st", R "six"]
+          , .callI64 (R "k7") "tlean_surf_peek_kind_at" [R "st", R "seven"]
+          , .callI64 (R "k8") "tlean_surf_peek_kind_at" [R "st", R "eight"]
+          , .callI64 (R "idx") "tlean_surf_lookup_sym" [R "st", R "name"]
+          , .cmpi64 (R "wild") .eq (R "arg") (R "hole")
+          , .cmpi64 (R "closed") .eq (R "k5") (R "rb")
+          , .cmpi64 (R "defn") .eq (R "k6") (R "df")
+          , .cmpi64 (R "id") .eq (R "k7") (R "one")
+          , .cmpi64 (R "typed") .eq (R "k8") (R "colon")
+          , .cmpi64 (R "known") .ult (R "idx") (R "cap")
+          , .andi1 (R "pattern") (R "wild") (R "closed")
+          , .andi1 (R "decl") (R "defn") (R "id")
+          , .andi1 (R "suffix") (R "decl") (R "typed")
+          , .andi1 (R "resolved") (R "pattern") (R "known")
+          , .andi1 (R "valid") (R "suffix") (R "resolved") ]
+      , .ifI64 (R "out") (R "valid")
+          [ .ops
+              (stLoadSPArr (R "cid") OFF_S_SYM_CID (R "idx") 10 ++
+               stLoadSPArr (R "nu") OFF_S_SYM_NUNIV (R "idx") 20 ++
+               [ .cmpi64 (R "bounded") .ult (R "cid") (R "ccap")
+               , .cmpi64 (R "mono") .eq (R "nu") (R "z")
+               , .andi1 (R "safe") (R "bounded") (R "mono") ])
+          , .ifI64 (R "key") (R "safe")
+              [ .ops
+                  (stLoadSPArr (R "ty") OFF_C_TY (R "cid") 30 ++
+                   stLoadSPArr (R "tag") OFF_E_TAG (R "ty") 40 ++
+                   stLoadSPArr (R "info") OFF_S_SYM_BINFO (R "cid") 50 ++
+                   stLoadSPArr (R "canonical") OFF_S_C_NAME_HASH (R "cid") 60 ++
+                   [ .andi64 (R "first") (R "info") (R "three")
+                   , .cmpi64 (R "explicitArg") .eq (R "first") (R "z")
+                   , .cmpi64 (R "fn") .eq (R "tag") (R "five")
+                   , .cmpi64 (R "global") .eq (R "name") (R "canonical")
+                   , .andi1 (R "callable") (R "fn") (R "explicitArg")
+                   , .andi1 (R "usable") (R "global") (R "callable")
+                   , .selectI64 (R "result") (R "usable") (R "cid") (R "z") ]) ]
+              (R "result") [] (R "z") ]
+          (R "key") [] (R "z") ]
+  }
+
+/-- Find the newest registration for a unary pattern below an exclusive
+    cursor. Passing the returned index back as cursor visits older rules. -/
+def lowerSurfPosLookup : MLIRFunc :=
+  { name := "tlean_surf_pos_lookup"
+  , params := [(R "st", .ptr), (R "head", .i64), (R "cursor", .i64)]
+  , retTy := .i64, ops := [], retVal := R "slot"
+  , stmts :=
+      [ .ops (stLoadSP (R "count") S_NPOS 10 ++
+            [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "cap") S_POS_CAP
+            , .cmpi64 (R "tooLarge") .ugt (R "cursor") (R "cap")
+            , .cmpi64 (R "pastEnd") .ugt (R "cursor") (R "count")
+            , .ori1 (R "invalid") (R "tooLarge") (R "pastEnd")
+            , .selectI64 (R "start") (R "invalid") (R "z") (R "cursor") ])
+      , .whileI64 "scan" [R "start", R "cap"] [R "i", R "found"]
+          [ .cmpi64 (R "more") .ugt (R "i") (R "z")
+          , .cmpi64 (R "missing") .eq (R "found") (R "cap")
+          , .andi1 (R "go") (R "more") (R "missing") ]
+          (R "go") [R "end", R "prior"]
+          ([ .subi64 (R "prev") (R "end") (R "one") ] ++
+           stLoadSPArr (R "key") OFF_S_POS_HEAD (R "prev") 20 ++
+           [ .cmpi64 (R "same") .eq (R "key") (R "head")
+           , .selectI64 (R "hit") (R "same") (R "prev") (R "prior") ])
+          [R "prev", R "hit"]
+      , .ops [ .addi64 (R "slot") (.proj "scan" 1) (R "z") ] ]
+  }
+
+/-- Index the checked record by its pattern head. Store the declaration
+    ID so the closure stays rooted in the retained kernel environment. -/
+def lowerSurfPosRegister : MLIRFunc :=
+  { name := "tlean_surf_pos_register"
+  , params := [(R "st", .ptr), (R "key", .i64), (R "decl", .i64)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops
+          (stLoadSP (R "n") S_NPOS 10 ++ stLoadSP (R "error") K_ERR 20 ++
+           stLoadSPArr (R "ty") OFF_C_TY (R "decl") 30 ++
+           stLoadSPArr (R "value") OFF_C_VAL (R "decl") 40 ++
+           stLoadSPArr (R "vt") OFF_E_TAG (R "value") 50 ++
+           stLoadSPArr (R "arg") OFF_E_B (R "value") 60 ++
+           [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "app") 3
+           , .constI64 (R "lam") 4, .constI64 (R "limit") S_POS_CAP
+           , .constI64 (R "ext") (surfHashBytes [77, 97, 116, 104, 108, 105, 98, 46, 77, 101, 116, 97, 46, 80, 111, 115, 105, 116, 105, 118, 105, 116, 121, 46, 80, 111, 115, 105, 116, 105, 118, 105, 116, 121, 69, 120, 116])
+           , .constI64 (R "mk") (surfHashBytes [77, 97, 116, 104, 108, 105, 98, 46, 77, 101, 116, 97, 46, 80, 111, 115, 105, 116, 105, 118, 105, 116, 121, 46, 80, 111, 115, 105, 116, 105, 118, 105, 116, 121, 69, 120, 116, 46, 109, 107])
+           , .callI64 (R "typeHead") "tlean_k_app_head" [R "st", R "ty"]
+           , .callI64 (R "ctor") "tlean_k_app_head" [R "st", R "value"]
+           , .cmpi64 (R "applied") .eq (R "vt") (R "app")
+           , .selectI64 (R "field") (R "applied") (R "arg") (R "z") ] ++
+           stLoadSPArr (R "ft") OFF_E_TAG (R "field") 70 ++
+           stLoadSPArr (R "tn") OFF_S_C_NAME_HASH (R "typeHead") 80 ++
+           stLoadSPArr (R "cn") OFF_S_C_NAME_HASH (R "ctor") 90 ++
+           [ .cmpi64 (R "closure") .eq (R "ft") (R "lam")
+           , .cmpi64 (R "rightType") .eq (R "tn") (R "ext")
+           , .cmpi64 (R "rightCtor") .eq (R "cn") (R "mk")
+           , .cmpi64 (R "room") .ult (R "n") (R "limit")
+           , .cmpi64 (R "clean") .eq (R "error") (R "z")
+           , .andi1 (R "record") (R "rightType") (R "rightCtor")
+           , .andi1 (R "evaluated") (R "applied") (R "closure")
+           , .andi1 (R "checked") (R "record") (R "evaluated")
+           , .andi1 (R "ready") (R "room") (R "clean")
+           , .andi1 (R "publish") (R "checked") (R "ready")
+           , .addi64 (R "next") (R "n") (R "one") ])
+      , .ifI64 (R "out") (R "publish")
+          [ .ops (stStoreSPArr OFF_S_POS_HEAD (R "n") (R "key") 100 ++
+                  stStoreSPArr OFF_S_POS_DECL (R "n") (R "decl") 110 ++
+                  stStoreSP S_NPOS (R "next") 120 ++
+                  [ .callI64 (R "slot") "tlean_surf_pos_lookup" [R "st", R "key", R "next"]
+                  , .cmpi64 (R "latest") .eq (R "slot") (R "n")
+                  , .selectI64 (R "safe") (R "latest") (R "slot") (R "z") ] ++
+                  stLoadSPArr (R "saved") OFF_S_POS_DECL (R "safe") 130 ++
+                  [ .cmpi64 (R "same") .eq (R "saved") (R "decl")
+                  , .andi1 (R "registered") (R "latest") (R "same")
+                  , .selectI64 (R "ok") (R "registered") (R "one") (R "z") ]) ]
+          (R "ok") [] (R "z") ]
+  }
+
 /-- `@tlean_surf_check_decl(%st) -> i64` (1=ok, 0=err) -/
 def lowerSurfCheckDecl : MLIRFunc :=
   { name := "tlean_surf_check_decl"
@@ -16940,7 +17077,22 @@ def lowerSurfCheckDecl : MLIRFunc :=
            , .andi1 (R "attrEnd") (R "a4") (R "a5")
            , .andi1 (R "attrKey") (R "attrStart") (R "attrName")
            , .andi1 (R "simpAttr") (R "attrKey") (R "attrEnd")
-           , .selectI64 (R "aSize") (R "simpAttr") (R "c4") (R "c0") ] ++
+           , .constI64 (R "posName") (surfHashBytes [112, 111, 115, 105, 116, 105, 118, 105, 116, 121])
+           , .constI64 (R "posSize") 6
+           , .cmpi64 (R "p0") .eq (R "aName") (R "posName")
+           , .cmpi64 (R "p1") .eq (R "aClose") (R "c1")
+           , .cmpi64 (R "p2") .eq (R "aDecl") (R "c1")
+           , .andi1 (R "p3") (R "attrStart") (R "a2")
+           , .andi1 (R "p4") (R "p3") (R "p0")
+           , .andi1 (R "p5") (R "p1") (R "p2")
+           , .andi1 (R "hasPosAttr") (R "p4") (R "p5") ])
+      , .ifI64 (R "posHead") (R "hasPosAttr")
+          [ .ops [ .callI64 (R "posKey") "tlean_surf_pos_pattern" [R "st"] ] ]
+          (R "posKey") [] (R "c0")
+      , .ops
+          ([ .cmpi64 (R "posAttr") .ugt (R "posHead") (R "c0")
+           , .selectI64 (R "posLen") (R "posAttr") (R "posSize") (R "c0")
+           , .selectI64 (R "aSize") (R "simpAttr") (R "c4") (R "posLen") ] ++
            stLoadSP (R "attrPos") S_POS 8060 ++
            [ .addi64 (R "afterAttr") (R "attrPos") (R "aSize") ] ++
            stStoreSP S_POS (R "afterAttr") 8070 ++
@@ -17692,7 +17844,15 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                           [ .ops (stStoreSPArr OFF_S_SIMP (R "countRules") (R "dcid") 8130 ++
                                                   stStoreSP S_NSIMP (R "newCount") 8140) ]
                                           (R "c1") [] (R "c0") ]
-                                      (R "recorded") [] (R "plainResult")
+                                      (R "recorded")
+                                      [ .ifI64 (R "posRC") (R "posAttr")
+                                          [ .ops [ .andi1 (R "canRegister") (R "dok1") (R "isWhere") ]
+                                          , .ifI64 (R "published") (R "canRegister")
+                                              [ .ops [ .callI64 (R "posSaved") "tlean_surf_pos_register"
+                                                         [R "st", R "posHead", R "dcid"] ] ]
+                                              (R "posSaved") [] (R "c0") ]
+                                          (R "published") [] (R "plainResult") ]
+                                      (R "posRC")
                                   ]
                                   (R "df_rc1")
                                   [ .ops
@@ -19088,7 +19248,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfParseTacticExt
   , lowerSurfParseTactic
   , lowerSurfCheckInst
-  , lowerSurfWhereField, lowerSurfWhereHom, lowerSurfWhereRecord, lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfCheckDecl
+  , lowerSurfWhereField, lowerSurfWhereHom, lowerSurfWhereRecord, lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfPosPattern, lowerSurfPosLookup, lowerSurfPosRegister, lowerSurfCheckDecl
   , lowerSurfAddIncDir
   , lowerSurfAddIncCstr
   , lowerSurfAddLeanPath

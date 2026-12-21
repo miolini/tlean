@@ -127,6 +127,10 @@ check_tla_spec \
   specs/tla/StringPool_Mutant.cfg specs/tla/StringPool.tla
 
 check_tla_spec \
+  specs/tla/ExtensionRegistry.cfg specs/tla/ExtensionRegistry.tla \
+  specs/tla/ExtensionRegistry_Mutant.cfg specs/tla/ExtensionRegistry.tla
+
+check_tla_spec \
   specs/tla/ExportCheckerSafety.cfg specs/tla/ExportCheckerSafety.tla \
   specs/tla/ExportCheckerSafety_Mutant.cfg specs/tla/ExportCheckerSafety_Mutant.tla
 
@@ -963,6 +967,11 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 bash -c "printf 'import Mathlib.NumberTheory.NumberField.CMField\\nimport Mathlib.Data.ZMod.Units\\nimport Mathlib.GroupTheory.SpecificGroups.Cyclic\\nimport Mathlib.GroupTheory.QuotientGroup.Basic\\nnoncomputable section\\nabbrev UnitFactors (e : ℕ) : Type := Units (ZMod (2 ^ (e + 2))) ⧸ Subgroup.zpowers (-1 : Units (ZMod (2 ^ (e + 2))))\\nabbrev Factors (e : ℕ) : Type := (Units ℤ × Units ℤ) × UnitFactors e\\ndef orderInProduct (e : ℕ) (g : Factors e) : Bool := orderOf g\\ndef cyclicFactor (e : ℕ) : Prop := IsCyclic (UnitFactors e)\\nend\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.NumberTheory.NumberField.CMField\\nimport Mathlib.FieldTheory.IntermediateField.Adjoin.Defs\\nnoncomputable section\\ndef closedUnder {L : Type} [Field L] [Algebra ℚ L] (f : L → L) (a : L) : Prop :=\\n  ∀ x : ℚ⟮a⟯, f x = a\\nend\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 1 bash -c "printf 'import Mathlib.NumberTheory.NumberField.CMField\\nimport Mathlib.FieldTheory.IntermediateField.Adjoin.Defs\\nnoncomputable section\\ndef closedUnder {L : Type} [Field L] [Algebra ℚ L] (f : Bool → L) (a : L) : Prop :=\\n  ∀ x : ℚ⟮a⟯, f x = a\\nend\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Tactic.Positivity.Core\\nnamespace Mathlib.Meta.Positivity\\nopen Lean Meta Qq\\n@[positivity Nat.succ _]\\ndef rejectExt : PositivityExt where\\n  eval {_u _α} _zα pα? _e := match pα? with\\n    | none => throwError \"no order\"\\n    | some _pα => throwError \"no match\"\\nend Mathlib.Meta.Positivity\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Tactic.Positivity.Core\\nnamespace Mathlib.Meta.Positivity\\nopen Lean Meta Qq\\n@[positivity Nat.zero _]\\ndef rejectExt : PositivityExt where\\n  eval {_u _α} _zα pα? _e := match pα? with\\n    | none => throwError \"no order\"\\n    | some _pα => throwError \"no match\"\\nend Mathlib.Meta.Positivity\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Tactic.Positivity.Core\\nnamespace Mathlib.Meta.Positivity\\nopen Lean Meta Qq\\n@[positivity Nat.succ _]\\ndef rejectExt : PositivityExt where\\n  eval {_u _α} _zα pα? _e := match pα? with\\n    | none => true\\n    | some _pα => throwError \"no match\"\\nend Mathlib.Meta.Positivity\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 1 bash -c "printf 'import Mathlib.Tactic.Positivity.Core\\nnamespace Mathlib.Meta.Positivity\\nopen Lean Meta Qq\\n@[positivity Nat.succ _]\\ndef wrongExtension : Nat := 0\\nend Mathlib.Meta.Positivity\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
+  run_expect_rc 0 bash -c "printf 'import Mathlib.Tactic.Positivity.Core\\nnamespace Mathlib.Meta.Positivity\\nopen Lean Meta Qq\\ndef successor (n : Nat) : Nat := n.succ\\n@[positivity Mathlib.Meta.Positivity.successor _]\\ndef rejectExt : PositivityExt where\\n  eval {_u _α} _zα pα? _e := match pα? with\\n    | none => throwError \"no order\"\\n    | some _pα => throwError \"no match\"\\nend Mathlib.Meta.Positivity\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Tactic.Positivity.Core\\nopen Lean Meta Qq\\ndef returned (n : Nat) : Lean.Meta.MetaM Nat := do return n\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 1 bash -c "printf 'import Mathlib.Tactic.Positivity.Core\\nopen Lean Meta Qq\\ndef returned (n : Nat) : Lean.Meta.MetaM Nat := do return true\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Tactic.Positivity.Core\\nopen Lean Meta Qq\\ndef rewrap (n : Nat) : Option Nat := do return n\\ntheorem rewrapEq (n : Nat) : rewrap n = some n := rfl\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
