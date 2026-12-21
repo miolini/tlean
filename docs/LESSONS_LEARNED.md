@@ -453,3 +453,7 @@ The type of a placeholder could trigger an incorrect reparse of a natural operan
 ### Task 201. Match nested rewrite operands and close completed goals
 
 A finished inner rewrite consumed a tactic belonging to the enclosing proof. Check residual equality goals before parsing a continuation. Leave other goals open for explicit continuations as required by tactics_suite.
+
+### Task 202. Elaborate multiplicative homomorphism fields and additive map laws
+
+A function field alone does not prove a homomorphism. Check the identity and product fields too, including a mutation that sends one to zero.

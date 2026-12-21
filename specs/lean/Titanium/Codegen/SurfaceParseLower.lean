@@ -12453,6 +12453,106 @@ def S_NSIMP : Nat := 77700040
 def OFF_S_SIMP : Nat := 77722000
 def S_SIMP_CAP : Nat := 32768
 
+/-- Search application arguments for an additive map independent of intervening lambdas. -/
+def lowerSurfFindAddHom : MLIRFunc :=
+  { name := "tlean_surf_find_add_hom"
+  , params := [(R "st", .ptr), (R "term", .i64), (R "binders", .i64), (R "fuel", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          (stLoadSPArr (R "tag") OFF_E_TAG (R "term") 10 ++
+           stLoadSPArr (R "fn") OFF_E_A (R "term") 20 ++
+           stLoadSPArr (R "arg") OFF_E_B (R "term") 30 ++
+           stLoadSP (R "locals") S_NLOC 40 ++
+           [ .constI64 (R "zero") 0, .constI64 (R "one") 1, .constI64 (R "app") 3
+           , .constI64 (R "lam") 4, .constI64 (R "depth") 128
+           , .cmpi64 (R "room") .ugt (R "fuel") (R "zero")
+           , .cmpi64 (R "apply") .eq (R "tag") (R "app")
+           , .cmpi64 (R "lambda") .eq (R "tag") (R "lam")
+           , .ori1 (R "eligible") (R "apply") (R "lambda")
+           , .andi1 (R "go") (R "room") (R "eligible") ])
+      , .ifI64 (R "result") (R "go")
+          [ .ops [ .subi64 (R "next") (R "fuel") (R "one")
+                 , .addi64 (R "more") (R "binders") (R "one")
+                 , .selectI64 (R "count") (R "lambda") (R "more") (R "binders")
+                 , .callI64 (R "right") "tlean_surf_find_add_hom" [R "st", R "arg", R "count", R "next"]
+                 , .cmpi64 (R "miss") .eq (R "right") (R "zero")
+                 , .andi1 (R "seek") (R "miss") (R "apply") ]
+          , .ifI64 (R "found") (R "seek")
+              [ .ops [ .callI64 (R "candidate") "tlean_surf_e_lower" [R "st", R "term", R "zero", R "binders", R "locals", R "depth"]
+                     , .cmpi64 (R "free") .ugt (R "candidate") (R "zero") ]
+              , .ifI64 (R "hit") (R "free")
+                  [ .ops ([ .callI64 (R "type") "tlean_surf_infer_m" [R "st", R "candidate", R "depth"]
+                          , .callI64 (R "head") "tlean_k_app_head" [R "st", R "type"] ] ++
+                          stLoadSPArr (R "key") OFF_S_C_NAME_HASH (R "head") 50 ++
+                          [ .constI64 (R "mapKey") (surfHashBytes [65, 100, 100, 77, 111, 110, 111, 105, 100, 72, 111, 109])
+                          , .cmpi64 (R "same") .eq (R "key") (R "mapKey")
+                          , .selectI64 (R "chosen") (R "same") (R "candidate") (R "zero") ]) ]
+                  (R "chosen") [] (R "zero")
+              , .ops [ .cmpi64 (R "absent") .eq (R "hit") (R "zero") ]
+              , .ifI64 (R "pick") (R "absent")
+                  [ .ops [ .callI64 (R "left") "tlean_surf_find_add_hom" [R "st", R "fn", R "binders", R "next"] ] ]
+                  (R "left") [] (R "hit")
+              ] (R "pick") [] (R "right")
+          ] (R "found") [] (R "zero")
+      ]
+  }
+
+/-- Derive an equality from a checked map projection and compare the entire result type. -/
+def lowerSurfSimpAddHom : MLIRFunc :=
+  { name := "tlean_surf_simp_add_hom"
+  , params := [(R "st", .ptr), (R "goal", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "zero") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "four") 4, .constI64 (R "depth") 256
+           , .constI64 (R "bound") 12, .constI64 (R "eq") SCID_EQ
+           , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+           , .callI64 (R "head") "tlean_surf_app_head" [R "st", R "goal", R "app", R "eq"]
+           , .cmpi64 (R "equality") .ugt (R "head") (R "zero") ] ++
+           stLoadSP (R "locals") S_NLOC 10)
+      , .ifI64 (R "result") (R "equality")
+          [ .ops (stLoadSPArr (R "prefix") OFF_E_A (R "goal") 20 ++
+                  stLoadSPArr (R "lhs") OFF_E_B (R "prefix") 30 ++
+                  [ .callI64 (R "map") "tlean_surf_find_add_hom" [R "st", R "lhs", R "zero", R "bound"]
+                  , .cmpi64 (R "found") .ugt (R "map") (R "zero") ])
+          , .ifI64 (R "proof") (R "found")
+              [ .ops [ .constI64 (R "src") (surfHashBytes [65, 100, 100, 77, 111, 110, 111, 105, 100, 72, 111, 109])
+                     , .constI64 (R "toZero") (surfHashBytes [65, 100, 100, 77, 111, 110, 111, 105, 100, 72, 111, 109, 46, 116, 111, 90, 101, 114, 111, 72, 111, 109])
+                     , .constI64 (R "zeroHom") (surfHashBytes [90, 101, 114, 111, 72, 111, 109])
+                     , .constI64 (R "zeroLaw") (surfHashBytes [90, 101, 114, 111, 72, 111, 109, 46, 109, 97, 112, 95, 122, 101, 114, 111, 39])
+                     , .constI64 (R "toAdd") (surfHashBytes [65, 100, 100, 77, 111, 110, 111, 105, 100, 72, 111, 109, 46, 116, 111, 65, 100, 100, 72, 111, 109])
+                     , .constI64 (R "addHom") (surfHashBytes [65, 100, 100, 72, 111, 109])
+                     , .constI64 (R "addLaw") (surfHashBytes [65, 100, 100, 72, 111, 109, 46, 109, 97, 112, 95, 97, 100, 100, 39])
+                     , .callI64 (R "ty") "tlean_surf_infer_m" [R "st", R "map", R "depth"]
+                     , .callI64 (R "zh") "tlean_surf_project_structure" [R "st", R "map", R "ty", R "src", R "toZero", R "four"]
+                     , .callI64 (R "zt") "tlean_surf_infer_m" [R "st", R "zh", R "depth"]
+                     , .callI64 (R "zp") "tlean_surf_project_structure" [R "st", R "zh", R "zt", R "zeroHom", R "zeroLaw", R "four"]
+                     , .callI64 (R "tz") "tlean_k_infer_type" [R "st", R "zp", R "depth"]
+                     , .callI64 (R "eqz") "tlean_k_is_def_eq" [R "st", R "tz", R "goal", R "depth"]
+                     , .cmpi64 (R "zeroOk") .eq (R "eqz") (R "one")
+                     , .cmpi64 (R "enough") .ugt (R "locals") (R "one") ]
+              , .ifI64 (R "candidate") (R "zeroOk") [] (R "zp")
+                  [ .ifI64 (R "add") (R "enough")
+                      [ .ops [ .callI64 (R "ah") "tlean_surf_project_structure" [R "st", R "map", R "ty", R "src", R "toAdd", R "four"]
+                             , .callI64 (R "at") "tlean_surf_infer_m" [R "st", R "ah", R "depth"]
+                             , .callI64 (R "ap") "tlean_surf_project_structure" [R "st", R "ah", R "at", R "addHom", R "addLaw", R "four"]
+                             , .callI64 (R "x") "tlean_k_alloc_e" [R "st", R "zero", R "one", R "zero", R "zero"]
+                             , .callI64 (R "y") "tlean_k_alloc_e" [R "st", R "zero", R "zero", R "zero", R "zero"]
+                             , .callI64 (R "px") "tlean_k_alloc_e" [R "st", R "app", R "ap", R "x", R "zero"]
+                             , .callI64 (R "pxy") "tlean_k_alloc_e" [R "st", R "app", R "px", R "y", R "zero"]
+                             , .callI64 (R "ta") "tlean_k_infer_type" [R "st", R "pxy", R "depth"]
+                             , .callI64 (R "eqa") "tlean_k_is_def_eq" [R "st", R "ta", R "goal", R "depth"]
+                             , .cmpi64 (R "addOk") .eq (R "eqa") (R "one")
+                             , .selectI64 (R "accepted") (R "addOk") (R "pxy") (R "zero") ] ]
+                      (R "accepted") [] (R "zero")
+                  ] (R "add")
+              ] (R "candidate") [] (R "zero")
+          ] (R "proof") [] (R "zero")
+      ]
+  }
+
 /-- `@tlean_surf_tac_rw(%st, %exp, %depth, %is_simp) -> i64` -/
 def lowerSurfTacRw : MLIRFunc :=
   let hAt := surfHashBytes [97, 116]
@@ -12551,7 +12651,11 @@ def lowerSurfTacRw : MLIRFunc :=
                                   [R "ri", R "hitRule"]
                               , .ops [ .cmpi64 (R "noRule") .eq (.proj "rules" 1) (R "c0") ]
                               , .ifI64 (R "ruleResult") (R "noRule")
-                                  [ .ops (stStoreSP S_ERR (R "c1") 10) ] (R "c0") [] (.proj "rules" 1) ]
+                                  [ .ops [ .callI64 (R "witness") "tlean_surf_simp_add_hom" [R "st", R "exp"]
+                                         , .cmpi64 (R "foundMap") .ugt (R "witness") (R "c0") ]
+                                  , .ifI64 (R "mapResult") (R "foundMap") [] (R "witness")
+                                      [ .ops (stStoreSP S_ERR (R "c1") 10) ] (R "c0") ]
+                                  (R "mapResult") [] (.proj "rules" 1) ]
                               (R "ruleResult")
                               [] (R "memProof") ] (R "memResult")
                       [] (R "tr")
@@ -15930,6 +16034,127 @@ def lowerSurfCheckInst : MLIRFunc :=
       ]
   }
 
+/-- Parse one named field against the constructor domain, with up to two explicit binders. -/
+def lowerSurfWhereField : MLIRFunc :=
+  { name := "tlean_surf_where_field"
+  , params := [(R "st", .ptr), (R "ctor", .i64), (R "field", .i64), (R "nextField", .i64), (R "count", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "lam") 4, .constI64 (R "pi") 5
+           , .constI64 (R "assign") 38, .constI64 (R "depth") 256
+           , .callI64 (R "name") "tlean_surf_peek_val_at" [R "st", R "z"]
+           , .callI64 (R "readName") "tlean_surf_expect" [R "st", R "one"]
+           , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+           , .callI64 (R "raw") "tlean_k_infer_type" [R "st", R "ctor", R "depth"]
+           , .callI64 (R "ty") "tlean_k_whnf" [R "st", R "raw", R "depth"] ] ++
+           stLoadSPArr (R "tag") OFF_E_TAG (R "ty") 10 ++
+           stLoadSPArr (R "dom") OFF_E_A (R "ty") 20 ++
+           stLoadSP (R "locals") S_NLOC 30 ++
+           stLoadSP (R "limit") S_NTOKS 40 ++
+           [ .cmpi64 (R "named") .eq (R "name") (R "field")
+           , .cmpi64 (R "isPi") .eq (R "tag") (R "pi")
+           , .cmpi64 (R "small") .ult (R "count") (R "app")
+           , .andi1 (R "valid") (R "named") (R "isPi")
+           , .andi1 (R "go") (R "valid") (R "small") ])
+      , .ifI64 (R "result") (R "go")
+          [ .whileI64 "bind" [R "z", R "dom"]
+              [R "i", R "cur"] [ .cmpi64 (R "more") .ult (R "i") (R "count") ]
+              (R "more") [R "bi", R "expected"]
+              ([ .callI64 (R "param") "tlean_surf_peek_val_at" [R "st", R "z"]
+               , .callI64 (R "readParam") "tlean_surf_expect" [R "st", R "one"] ] ++
+               stLoadSPArr (R "paramTag") OFF_E_TAG (R "expected") 50 ++
+               stLoadSPArr (R "arg") OFF_E_A (R "expected") 60 ++
+               stLoadSPArr (R "body") OFF_E_B (R "expected") 70 ++
+               [ .cmpi64 (R "arrow") .eq (R "paramTag") (R "pi")
+               , .selectI64 (R "paramTy") (R "arrow") (R "arg") (R "z")
+               , .selectI64 (R "rest") (R "arrow") (R "body") (R "z")
+               , .callI64 (R "push") "tlean_surf_push_loc" [R "st", R "param", R "paramTy"]
+               , .addi64 (R "inc") (R "bi") (R "one") ])
+              [R "inc", R "rest"]
+          , .ops ([ .callI64 (R "eq") "tlean_surf_expect" [R "st", R "assign"] ] ++
+                   stLoadSP (R "start") S_POS 80 ++
+                   [ .cmpi64 (R "last") .eq (R "nextField") (R "z")
+                   , .selectI64 (R "initial") (R "last") (R "limit") (R "start") ])
+          , .whileI64 "scan" [R "initial"] [R "idx"]
+              ([ .cmpi64 (R "inRange") .ult (R "idx") (R "limit")
+               , .selectI64 (R "safe") (R "inRange") (R "idx") (R "z") ] ++
+               stLoadSPArr (R "word") OFF_S_TOK_VAL (R "safe") 90 ++
+               stLoadSPArr (R "kind") OFF_S_TOK_KIND (R "safe") 100 ++
+               [ .cmpi64 (R "hit") .eq (R "word") (R "nextField")
+               , .cmpi64 (R "id") .eq (R "kind") (R "one")
+               , .andi1 (R "stop") (R "hit") (R "id")
+               , .selectI64 (R "step") (R "stop") (R "z") (R "one")
+               , .cmpi64 (R "seek") .eq (R "step") (R "one")
+               , .andi1 (R "advance") (R "seek") (R "inRange") ])
+              (R "advance") [R "ix"] [ .addi64 (R "succ") (R "ix") (R "one") ] [R "succ"]
+          , .ops
+              (stStoreSP S_NTOKS (.proj "scan" 0) 110 ++
+               [ .callI64 (R "value") "tlean_surf_parse_expr" [R "st", .proj "bind" 1, R "z"]
+               , .callI64 (R "ready") "tlean_surf_resolve_insts" [R "st"]
+               , .callI64 (R "resolved") "tlean_surf_zonk" [R "st", R "value", R "depth"] ] ++
+               stStoreSP S_NTOKS (R "limit") 120 ++
+               stLoadSP (R "finish") S_POS 130)
+          , .whileI64 "close" [R "count", R "resolved"]
+              [R "num", R "term"] [ .cmpi64 (R "remain") .ugt (R "num") (R "z") ]
+              (R "remain") [R "n", R "acc"]
+              ([ .subi64 (R "prev") (R "n") (R "one")
+               , .addi64 (R "localIdx") (R "locals") (R "prev") ] ++
+               stLoadSPArr (R "tyArg") OFF_S_LOC_TY (R "localIdx") 140 ++
+               [ .callI64 (R "wrapped") "tlean_k_alloc_e" [R "st", R "lam", R "tyArg", R "acc", R "z"] ])
+              [R "prev", R "wrapped"]
+          , .ops
+              [ .callI64 (R "pop") "tlean_surf_pop_locs" [R "st", R "locals"]
+              , .callI64 (R "restore") "tlean_surf_sync_ctx" [R "st"]
+              , .cmpi64 (R "complete") .eq (R "finish") (.proj "scan" 0)
+              , .ori1 (R "endOk") (R "last") (R "complete")
+              , .cmpi64 (R "solved") .eq (R "ready") (R "one")
+              , .andi1 (R "parsed") (R "endOk") (R "solved")
+              , .callI64 (R "applied") "tlean_k_alloc_e" [R "st", R "app", R "ctor", .proj "close" 1, R "z"]
+              , .selectI64 (R "out") (R "parsed") (R "applied") (R "z") ] ]
+          (R "out") [ .ops (stStoreSP S_ERR (R "one") 150) ] (R "z")
+      ]
+  }
+
+/-- Apply the imported OneHom and MonoidHom constructors in field order. -/
+def lowerSurfWhereHom : MLIRFunc :=
+  { name := "tlean_surf_where_hom"
+  , params := [(R "st", .ptr), (R "raw", .i64)]
+  , retTy := .i64, ops := [], retVal := R "out"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "four") 4, .constI64 (R "pi") 5
+           , .constI64 (R "depth") 256
+           , .constI64 (R "hom") (surfHashBytes [77, 111, 110, 111, 105, 100, 72, 111, 109])
+           , .constI64 (R "mk") (surfHashBytes [77, 111, 110, 111, 105, 100, 72, 111, 109, 46, 109, 107])
+           , .constI64 (R "unit") (surfHashBytes [79, 110, 101, 72, 111, 109])
+           , .constI64 (R "unitMk") (surfHashBytes [79, 110, 101, 72, 111, 109, 46, 109, 107])
+           , .constI64 (R "toFun") (surfHashBytes [116, 111, 70, 117, 110])
+           , .constI64 (R "mapOne") (surfHashBytes [109, 97, 112, 95, 111, 110, 101, 39])
+           , .constI64 (R "mapMul") (surfHashBytes [109, 97, 112, 95, 109, 117, 108, 39])
+           , .callI64 (R "consume") "tlean_surf_bump" [R "st"]
+           , .callI64 (R "ready") "tlean_surf_resolve_insts" [R "st"]
+           , .callI64 (R "ty") "tlean_surf_zonk" [R "st", R "raw", R "depth"]
+           , .callI64 (R "ctor") "tlean_surf_structure_args" [R "st", R "ty", R "hom", R "mk", R "four"]
+           , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+           , .callI64 (R "ctorType") "tlean_k_infer_type" [R "st", R "ctor", R "depth"] ] ++
+           stLoadSPArr (R "tag") OFF_E_TAG (R "ctorType") 10 ++
+           stLoadSPArr (R "parent") OFF_E_A (R "ctorType") 20 ++
+           [ .cmpi64 (R "isPi") .eq (R "tag") (R "pi")
+           , .cmpi64 (R "solved") .eq (R "ready") (R "one")
+           , .andi1 (R "ok") (R "isPi") (R "solved") ])
+      , .ifI64 (R "out") (R "ok")
+          [ .ops [ .callI64 (R "base") "tlean_surf_structure_args" [R "st", R "parent", R "unit", R "unitMk", R "four"]
+                 , .callI64 (R "fn") "tlean_surf_where_field" [R "st", R "base", R "toFun", R "mapOne", R "one"]
+                 , .callI64 (R "mapped") "tlean_surf_where_field" [R "st", R "fn", R "mapOne", R "mapMul", R "z"]
+                 , .callI64 (R "prefix") "tlean_k_alloc_e" [R "st", R "app", R "ctor", R "mapped", R "z"]
+                 , .callI64 (R "result") "tlean_surf_where_field" [R "st", R "prefix", R "mapMul", R "z", R "two"] ] ]
+          (R "result") [ .ops (stStoreSP S_ERR (R "one") 30) ] (R "z")
+      ]
+  }
+
 private def S_RETAIN_VALUE : Nat := 77700041
 /-- No inference result escapes a completed declaration check. Restore its
     expression frontier and invalidate every cache that can refer to the suffix. -/
@@ -16831,9 +17056,17 @@ def lowerSurfCheckDecl : MLIRFunc :=
                                       [ .callI64 (R "bmdt") "tlean_surf_bump" [R "st"]
                                       , .callI64 (R "dtyRaw") "tlean_surf_parse_expr" [R "st", R "c0", R "c0"]
                                       , .callI64 (R "dty") "tlean_surf_as_sort" [R "st", R "dtyRaw"]
-                                      , .callI64 (R "exce") "tlean_surf_expect" [R "st", R "c38"]
-                                      , .callI64 (R "dval") "tlean_surf_parse_expr" [R "st", R "dty", R "c0"]
-                                      , .callI64 (R "ri_d1") "tlean_surf_resolve_insts" [R "st"]
+                                   , .constI64 (R "whereKind") 16
+                                   , .callI64 (R "declNext") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                                   , .cmpi64 (R "isWhere") .eq (R "declNext") (R "whereKind") ]
+                               , .ifI64 (R "dval") (R "isWhere")
+                                   [ .ops [ .callI64 (R "record") "tlean_surf_where_hom" [R "st", R "dty"] ] ]
+                                   (R "record")
+                                   [ .ops [ .callI64 (R "exce") "tlean_surf_expect" [R "st", R "c38"]
+                                          , .callI64 (R "ordinary") "tlean_surf_parse_expr" [R "st", R "dty", R "c0"] ] ]
+                                   (R "ordinary")
+                               , .ops
+                                   [ .callI64 (R "ri_d1") "tlean_surf_resolve_insts" [R "st"]
                                       , .callI64 (R "dtyz") "tlean_surf_zonk" [R "st", R "dty", R "f256_cd"]
                                       , .callI64 (R "dvalz") "tlean_surf_zonk" [R "st", R "dval", R "f256_cd"]
                                       , .callI64 (R "hmt_d1") "tlean_surf_has_mvar" [R "st", R "dtyz", R "nf", R "f128"]
@@ -18282,7 +18515,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfUnfoldIff
   , lowerSurfRewriteTarget, lowerSurfTacRwLoop
   , lowerSurfTacRwAtLoop
-  , lowerSurfTacRw
+  , lowerSurfFindAddHom, lowerSurfSimpAddHom, lowerSurfTacRw
   , lowerSurfTacCases
   , lowerSurfTacElimPair
   , lowerSurfTacObtain
@@ -18301,7 +18534,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfParseTacticExt
   , lowerSurfParseTactic
   , lowerSurfCheckInst
-  , lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfCheckDecl
+  , lowerSurfWhereField, lowerSurfWhereHom, lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfCheckDecl
   , lowerSurfAddIncDir
   , lowerSurfAddIncCstr
   , lowerSurfAddLeanPath

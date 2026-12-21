@@ -168,6 +168,18 @@ theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
       .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
   simp [Expr.lift]
 
+theorem homFieldApplication (map a b : Expr) :
+    peelApp 2 (.app (.app map a) b) = some map := rfl
+
+theorem homZeroLaw {A B : Type} (f : A → B) (z : A) (w : B)
+    (law : f z = w) (P : B → Prop) (p : P w) : P (f z) :=
+  Eq.mpr (congrArg P law) p
+
+theorem homAddLaw {A B : Type} (f : A → B) (plus : A → A → A) (op : B → B → B)
+    (law : ∀ a b, f (plus a b) = op (f a) (f b)) (a b : A)
+    (P : B → Prop) (proof : P (op (f a) (f b))) : P (f (plus a b)) :=
+  Eq.mpr (congrArg P (law a b)) proof
+
 theorem nestedRewriteMotive {α β : Sort u} (outer : β → Prop) (inner : α → β)
     (x y : α) (h : x = y) (proof : outer (inner y)) : outer (inner x) :=
   Eq.mpr (congrArg (fun a => outer (inner a)) h) proof
