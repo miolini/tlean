@@ -525,3 +525,7 @@ Order reversal needs strict evidence. Reject a weak inequality, a reversed diffe
 ### Task 221. Elaborate local instance proofs and extended natural notation
 
 Resolving a class after the local context has been popped loses the instance required by the continuation. Test the computed projection, rejection of an ill-typed unused instance and rejection outside the declaration.
+
+### Task 222. Preserve integer operands and resolve reverse disequality on natural bounds
+
+An extra Int.cast on integer subtraction hid the operand from nested rewriting. Compare the numeric carrier constants before either cast path. Test a false absolute power conclusion and a false disequality.

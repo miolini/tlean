@@ -1042,7 +1042,14 @@ def lowerSurfTryNatCast : MLIRFunc :=
                , .andi1 (R "intConst") (R "ec2") (R "hasInt")
                , .andi1 (R "isInt") (R "intConst") (R "sameInt")
                , .ori1 (R "numeric") (R "e_is_nat") (R "isInt")
-               , .andi1 (R "try_c") (R "numeric") (R "t_ok")
+               , .cmpi64 (R "sameCarrier") .eq (R "ea") (R "ta")
+               , .andi1 (R "constantPair") (R "ec2") (R "tc2")
+               , .andi1 (R "sameConstant") (R "constantPair") (R "sameCarrier")
+               , .andi1 (R "identityCast") (R "sameConstant") (R "numeric")
+               , .selectI64 (R "convertFlag") (R "identityCast") (R "c0") (R "c1")
+               , .cmpi64 (R "convert") .eq (R "convertFlag") (R "c1")
+               , .andi1 (R "needsCast") (R "numeric") (R "convert")
+               , .andi1 (R "try_c") (R "needsCast") (R "t_ok")
                ])
           , .ifI64 (R "rc") (R "try_c")
               [ .ops
@@ -1106,7 +1113,8 @@ def lowerSurfTryNatCast : MLIRFunc :=
                , .cmpi64 (R "tz_nz") .ugt (R "tty_z") (R "c0")
                , .cmpi64 (R "ty_eq") .eq (R "ety_z") (R "tty_z")
                , .selectI64 (R "ty_di") (R "ty_eq") (R "c0") (R "c1")
-               , .cmpi64 (R "ty_diff") .eq (R "ty_di") (R "c1")
+               , .cmpi64 (R "distinctNodes") .eq (R "ty_di") (R "c1")
+               , .andi1 (R "ty_diff") (R "distinctNodes") (R "convert")
                ] ++
                stLoadSP (R "ntc_c") K_NO_TY_CACHE 100 ++
                [ .cmpi64 (R "ntc_0") .eq (R "ntc_c") (R "c0")
@@ -3970,15 +3978,27 @@ def lowerSurfDotProj : MLIRFunc :=
            [ .cmpi64 (R "nh0_ok") .ugt (R "hd0_nh") (R "c0")
            , .andi1 (R "hd0_ok") (R "hd0_ok1") (R "nh0_ok")
            ])
-      , .ifI64 (R "msi0") (R "hd0_ok")
+      , .ifI64 (R "basicMethod") (R "hd0_ok")
           [ .ops
               [ .callI64 (R "meth_h0") "tlean_surf_hash_join" [R "st", R "hd0_nh", R "sfx_off", R "sfx_len"]
               , .callI64 (R "msi0_l") "tlean_surf_lookup_sym" [R "st", R "meth_h0"]
               ]
           ]
           (R "msi0_l")
-          []
-          (R "nf")
+          [] (R "nf")
+      , .ops [ .constI64 (R "natLT") SCID_NAT_LT
+             , .constI64 (R "natLTName") (surfHashBytes [78, 97, 116, 46, 108, 116])
+             , .constI64 (R "reverseNe") (surfHashBytes [78, 97, 116, 46, 108, 116, 46, 110, 101, 39])
+             , .callI64 (R "fieldName") "tlean_surf_hash_join" [R "st", R "natLTName", R "sfx_off", R "sfx_len"]
+             , .cmpi64 (R "isLT") .eq (R "scid0") (R "natLT")
+             , .cmpi64 (R "isReverseNe") .eq (R "fieldName") (R "reverseNe")
+             , .cmpi64 (R "missingMethod") .eq (R "basicMethod") (R "nf")
+             , .andi1 (R "missingLT") (R "missingMethod") (R "isLT")
+             , .andi1 (R "useNat") (R "missingLT") (R "isReverseNe") ]
+      , .ifI64 (R "msi0") (R "useNat")
+          [ .ops [ .constI64 (R "neGT") (surfHashBytes [78, 97, 116, 46, 110, 101, 95, 111, 102, 95, 103, 116])
+                 , .callI64 (R "natMethod") "tlean_surf_lookup_sym" [R "st", R "neGT"] ] ]
+          (R "natMethod") [] (R "basicMethod")
       , .ops [ .cmpi64 (R "m0_found") .ult (R "msi0") (R "nf") ]
       , .ifI64 (R "regularProj") (R "m0_found")
           [ .ops

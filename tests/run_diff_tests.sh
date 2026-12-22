@@ -932,6 +932,9 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
   RIEMANN_STD="$(lean +leanprover/lean4:v4.33.1 --print-libdir 2>/dev/null || lean --print-libdir)"
   RIEMANN_LP="data/riemann_proof/src:$(ls -d data/riemann_proof/.lake/packages/*/.lake/build/lib/lean | tr '\n' ':'):$RIEMANN_STD"
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/abs_power.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/abs_power_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/lt_ne_bad.lean
   run_expect_rc 0 bash -c "printf 'import Mathlib.Data.ZMod.Basic\\ntheorem leftStep : Nat.Coprime 5 2 := by norm_num\\ntheorem rightStep : Nat.Coprime 2 3 := by norm_num\\ntheorem powerStep (n : ℕ) : Nat.Coprime 5 (2 ^ n) := Nat.Coprime.pow_right n (by norm_num)\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 1 bash -c "printf 'import Mathlib.Data.ZMod.Basic\\ntheorem compositePair : Nat.Coprime 4 6 := by norm_num\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"
   run_expect_rc 0 bash -c "printf 'import Mathlib.Init\\ntheorem liftBound {s m : ℕ} (h : s ≤ m) : s + 2 ≤ m + 2 := by omega\\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin"

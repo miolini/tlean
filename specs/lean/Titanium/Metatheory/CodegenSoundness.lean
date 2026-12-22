@@ -10,6 +10,15 @@ namespace Titanium.Metatheory
 open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
+
+theorem strictNatReverseNe (a b : Nat) (h : a < b) : b ≠ a :=
+  Nat.ne_of_gt h
+
+theorem sameNumericCarrier (numeric sameConstant enabled distinct : Bool)
+    (n : numeric = true) (s : sameConstant = true) :
+    let convert := !(sameConstant && numeric)
+    (numeric && convert && enabled, distinct && convert) = (false, false) := by
+  simp [n, s]
 /-- At each continuation depth, lifting the discriminants preserves
     the original binder order and never captures a new argument. -/
 theorem quoteMatchDepth (d : Nat) :
