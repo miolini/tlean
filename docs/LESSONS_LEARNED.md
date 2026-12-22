@@ -541,3 +541,7 @@ Parsing just one atom after negation detached the argument of an applied predica
 ### Task 229. Transport local rewrites and normalize natural casts
 
 Require a real match and check the instantiated equality in context. The wrong-site and missing-site tests reject invalid local rewrites.
+
+### Task 230. Elaborate push_cast on goals and local hypotheses
+
+Check conversion at the named hypothesis and require each requested target. Negative tests cover an unknown hypothesis and an invalid result.

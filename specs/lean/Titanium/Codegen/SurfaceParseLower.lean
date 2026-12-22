@@ -13164,7 +13164,10 @@ def lowerSurfIsTacStart : MLIRFunc :=
                   , .cmpi64 (R "m29") .eq (R "v0") (R "h29"), .cmpi64 (R "normNum") .eq (R "v0") (R "h30")
                   , .constI64 (R "castKey") (surfHashBytes [110, 111, 114, 109, 95, 99, 97, 115, 116])
                   , .cmpi64 (R "normCast") .eq (R "v0") (R "castKey")
-                  , .ori1 (R "m30") (R "normNum") (R "normCast")
+                  , .constI64 (R "pushKey") (surfHashBytes [112, 117, 115, 104, 95, 99, 97, 115, 116])
+                  , .cmpi64 (R "pushCast") .eq (R "v0") (R "pushKey")
+                  , .ori1 (R "anyCast") (R "normCast") (R "pushCast")
+                  , .ori1 (R "m30") (R "normNum") (R "anyCast")
                   , .cmpi64 (R "m31") .eq (R "v0") (R "h31"), .cmpi64 (R "m32") .eq (R "v0") (R "h32")
                   , .cmpi64 (R "m33") .eq (R "v0") (R "h33")
                   , .ori1 (R "o1") (R "m1") (R "m2"), .ori1 (R "o2") (R "m3") (R "m4")
@@ -14233,6 +14236,70 @@ def lowerSurfRewriteTarget : MLIRFunc :=
       ]
   }
 
+/-- Find a cast over an operation without crossing a binder. Return the
+    imported rule name. The rewrite elaborator still checks the instance,
+    matches the left hand side and constructs the transport proof. -/
+def lowerSurfCastRule : MLIRFunc :=
+  { name := "tlean_surf_cast_rule"
+  , params := [(R "st", .ptr), (R "term", .i64), (R "fuel", .i64)]
+  , ops := [], retTy := .i64, retVal := R "result"
+  , stmts :=
+      [ .ops (stLoadSPArr (R "tag") OFF_E_TAG (R "term") 10 ++
+              [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "app") 3
+              , .cmpi64 (R "more") .ugt (R "fuel") (R "z")
+              , .cmpi64 (R "node") .eq (R "tag") (R "app")
+              , .andi1 (R "visit") (R "more") (R "node") ])
+      , .ifI64 (R "result") (R "visit")
+          [ .ops (stLoadSPArr (R "fn") OFF_E_A (R "term") 20 ++
+                  stLoadSPArr (R "arg") OFF_E_B (R "term") 30 ++
+                  [ .callI64 (R "hd") "tlean_k_app_head" [R "st", R "term"]
+                  , .callI64 (R "op") "tlean_k_app_head" [R "st", R "arg"] ] ++
+                  stLoadSPArr (R "key") OFF_S_C_NAME_HASH (R "hd") 40 ++
+                  stLoadSPArr (R "symbol") OFF_S_C_NAME_HASH (R "op") 50 ++
+                  [ .constI64 (R "ic") (surfHashBytes [73, 110, 116, 46, 99, 97, 115, 116])
+                  , .constI64 (R "nc") (surfHashBytes [78, 97, 116, 46, 99, 97, 115, 116])
+                  , .constI64 (R "pow") (surfHashBytes [72, 80, 111, 119, 46, 104, 80, 111, 119])
+                  , .constI64 (R "sub") (surfHashBytes [72, 83, 117, 98, 46, 104, 83, 117, 98])
+                  , .constI64 (R "subOp") SCID_SUB_SUB
+                  , .constI64 (R "ofNat") SCID_OF_NAT_OF_NAT
+                  , .constI64 (R "rSub") (surfHashBytes [73, 110, 116, 46, 99, 97, 115, 116, 95, 115, 117, 98])
+                  , .constI64 (R "rPow") (surfHashBytes [73, 110, 116, 46, 99, 97, 115, 116, 95, 112, 111, 119])
+                  , .constI64 (R "rOne") (surfHashBytes [73, 110, 116, 46, 99, 97, 115, 116, 95, 111, 110, 101])
+                  , .constI64 (R "rNat") (surfHashBytes [73, 110, 116, 46, 110, 97, 116, 67, 97, 115, 116, 95, 112, 111, 119])
+                  , .cmpi64 (R "intCast") .eq (R "key") (R "ic")
+                  , .cmpi64 (R "natCast") .eq (R "key") (R "nc")
+                  , .cmpi64 (R "power") .eq (R "symbol") (R "pow")
+                  , .cmpi64 (R "subA") .eq (R "symbol") (R "sub")
+                  , .cmpi64 (R "subB") .eq (R "op") (R "subOp")
+                  , .ori1 (R "subtract") (R "subA") (R "subB")
+                  , .callI64 (R "lit") "tlean_surf_app_head" [R "st", R "arg", R "app", R "ofNat"]
+                  , .cmpi64 (R "number") .ugt (R "lit") (R "z")
+                  , .selectI64 (R "safe") (R "number") (R "arg") (R "z") ] ++
+                  stLoadSPArr (R "pre") OFF_E_A (R "safe") 60 ++
+                  stLoadSPArr (R "n") OFF_E_B (R "pre") 70 ++
+                  stLoadSPArr (R "kind") OFF_E_TAG (R "n") 80 ++
+                  stLoadSPArr (R "value") OFF_E_A (R "n") 90 ++
+                  [ .constI64 (R "literal") 7
+                  , .cmpi64 (R "natural") .eq (R "kind") (R "literal")
+                  , .cmpi64 (R "isOne") .eq (R "value") (R "one")
+                  , .andi1 (R "unit") (R "natural") (R "isOne")
+                  , .selectI64 (R "base") (R "unit") (R "rOne") (R "z")
+                  , .selectI64 (R "arith") (R "subtract") (R "rSub") (R "base")
+                  , .selectI64 (R "intRule") (R "power") (R "rPow") (R "arith")
+                  , .andi1 (R "natPower") (R "natCast") (R "power")
+                  , .selectI64 (R "natRule") (R "natPower") (R "rNat") (R "z")
+                  , .selectI64 (R "rule") (R "intCast") (R "intRule") (R "natRule")
+                  , .cmpi64 (R "found") .ugt (R "rule") (R "z") ])
+          , .ifI64 (R "choice") (R "found") [] (R "rule")
+              [ .ops [ .subi64 (R "next") (R "fuel") (R "one")
+                     , .callI64 (R "left") "tlean_surf_cast_rule" [R "st", R "fn", R "next"]
+                     , .cmpi64 (R "miss") .eq (R "left") (R "z") ]
+              , .ifI64 (R "pick") (R "miss")
+                  [ .ops [ .callI64 (R "right") "tlean_surf_cast_rule" [R "st", R "arg", R "next"] ] ]
+                  (R "right") [] (R "left") ] (R "pick") ]
+          (R "choice") [] (R "z") ]
+  }
+
 /-- `@tlean_surf_tac_rw_loop(%st, %goal, %depth, %is_simp) -> i64` -/
 def lowerSurfTacRwLoop : MLIRFunc :=
   let hPropext := surfHashBytes [112, 114, 111, 112, 101, 120, 116]
@@ -14269,8 +14336,25 @@ def lowerSurfTacRwLoop : MLIRFunc :=
                [ .constI64 (R "piTag") 5
                , .constI64 (R "allVars") 9999999
                , .constI64 (R "bound") S_SYM_CAP
-               , .callI64 (R "parsedLemma") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"]
-               , .callI64 (R "rawLemma") "tlean_surf_zonk" [R "st", R "parsedLemma", R "f128"]
+               , .cmpi64 (R "push") .eq (R "is_simp") (R "c2") ])
+          , .ifI64 (R "parsedLemma") (R "push")
+              [ .ops ([ .callI64 (R "chosen") "tlean_surf_cast_rule" [R "st", R "goal", R "f32"]
+                      , .callI64 (R "slot") "tlean_surf_lookup_sym" [R "st", R "chosen"]
+                      , .cmpi64 (R "named") .ugt (R "chosen") (R "c0")
+                      , .cmpi64 (R "imported") .ult (R "slot") (R "bound")
+                      , .andi1 (R "usable") (R "named") (R "imported")
+                      , .selectI64 (R "safeSlot") (R "usable") (R "slot") (R "c0") ] ++
+                      stLoadSPArr (R "castId") OFF_S_SYM_CID (R "safeSlot") 7900 ++
+                      stLoadSPArr (R "levels") OFF_S_SYM_NUNIV (R "safeSlot") 7910 ++
+                      [ .cmpi64 (R "poly") .eq (R "levels") (R "c1")
+                      , .callI64 (R "typeZero") "tlean_k_pool_cons" [R "st", R "c0", R "c0"]
+                      , .selectI64 (R "us") (R "poly") (R "typeZero") (R "c0")
+                      , .callI64 (R "rule") "tlean_k_alloc_e" [R "st", R "c2", R "castId", R "us", R "c0"]
+                      , .selectI64 (R "chosenRule") (R "usable") (R "rule") (R "c0") ]) ]
+              (R "chosenRule")
+              [ .ops [ .callI64 (R "manual") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"] ] ] (R "manual")
+          , .ops
+              ([ .callI64 (R "rawLemma") "tlean_surf_zonk" [R "st", R "parsedLemma", R "f128"]
                , .callI64 (R "rawType") "tlean_surf_infer_m" [R "st", R "rawLemma", R "f128"]
                , .callI64 (R "ruleId") "tlean_k_app_head" [R "st", R "rawLemma"]
                , .cmpi64 (R "inTable") .ult (R "ruleId") (R "bound")
@@ -14565,7 +14649,21 @@ def lowerSurfTacRwLoop : MLIRFunc :=
                   , .cmpi64 (R "is_cm") .eq (R "ks") (R "c46")
                   , .cmpi64 (R "is_rb") .eq (R "ks") (R "c35")
                   ]
-              , .ifI64 (R "ksub") (R "is_cm")
+              , .ifI64 (R "ksub") (R "push")
+                  [ .ops [ .callI64 (R "remaining") "tlean_surf_cast_rule" [R "st", R "next_g", R "f32"]
+                         , .cmpi64 (R "moreCasts") .ugt (R "remaining") (R "c0") ]
+                  , .ifI64 (R "tailProof") (R "moreCasts")
+                      [ .ops [ .callI64 (R "again") "tlean_surf_tac_rw_loop" [R "st", R "next_g", R "d1", R "c2"] ] ] (R "again")
+                      [ .ops [ .constI64 (R "semi") 45
+                             , .cmpi64 (R "seq") .eq (R "ks") (R "semi")
+                             , .callI64 (R "following") "tlean_surf_is_tac_start" [R "st"]
+                             , .cmpi64 (R "anotherTac") .eq (R "following") (R "c1")
+                             , .ori1 (R "cont") (R "seq") (R "anotherTac") ]
+                      , .ifI64 (R "finishCast") (R "cont")
+                          [ .ops [ .callI64 (R "resume") "tlean_surf_parse_tactic" [R "st", R "next_g", R "d1"] ] ] (R "resume")
+                          [ .ops [ .callI64 (R "trivial") "tlean_surf_tac_trivial" [R "st", R "next_g"] ] ] (R "trivial") ]
+                      (R "finishCast") ] (R "tailProof")
+                  [ .ifI64 (R "manualStep") (R "is_cm")
                   [ .ops
                       [ .callI64 (R "bmc") "tlean_surf_bump" [R "st"]
                       , .callI64 (R "nx") "tlean_surf_tac_rw_loop" [R "st", R "next_g", R "d1", R "is_simp"]
@@ -14632,7 +14730,7 @@ def lowerSurfTacRwLoop : MLIRFunc :=
                           ] (R "tr_e")
                       ] (R "r_sub")
                       [ .ops (stStoreSP S_ERR (R "c1") 110) ] (R "c0")
-                  ] (R "r_rb")
+                  ] (R "r_rb") ] (R "manualStep")
               , .ops
                   [ .callI64 (R "g1") "tlean_k_e_lift" [R "st", R "goal", R "c0", R "c1", R "f32"]
                   , .callI64 (R "s1") "tlean_k_e_lift" [R "st", R "redex", R "c0", R "c1", R "f32"]
@@ -18682,6 +18780,94 @@ def lowerSurfNatCommute : MLIRFunc :=
               (R "proof") [] (R "c0") ] (R "checked") [] (R "c0") ]
   }
 
+/-- Reduce literal casts in an application tree, retaining unchanged nodes. -/
+def lowerSurfReduceCast : MLIRFunc :=
+  { name := "tlean_surf_reduce_cast"
+  , params := [(R "st", .ptr), (R "e", .i64), (R "fuel", .i64)]
+  , ops := [], retTy := .i64, retVal := R "result"
+  , stmts :=
+      [ .ops (stLoadSPArr (R "tag") OFF_E_TAG (R "e") 10 ++
+              [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "c3") 3
+              , .constI64 (R "num") 7, .constI64 (R "limit") 128
+              , .cmpi64 (R "node") .eq (R "tag") (R "c3")
+              , .cmpi64 (R "more") .ugt (R "fuel") (R "z")
+              , .andi1 (R "walk") (R "node") (R "more") ])
+      , .ifI64 (R "result") (R "walk")
+          [ .ops (stLoadSPArr (R "fn") OFF_E_A (R "e") 20 ++
+                  stLoadSPArr (R "arg") OFF_E_B (R "e") 30 ++
+                  stLoadSPArr (R "kind") OFF_E_TAG (R "arg") 40 ++
+                  [ .callI64 (R "hd") "tlean_k_app_head" [R "st", R "e"] ] ++
+                  stLoadSPArr (R "key") OFF_S_C_NAME_HASH (R "hd") 50 ++
+                  [ .constI64 (R "cast") (surfHashBytes [78, 97, 116, 46, 99, 97, 115, 116])
+                  , .constI64 (R "ofNat") SCID_OF_NAT_OF_NAT
+                  , .callI64 (R "lit") "tlean_surf_app_head" [R "st", R "arg", R "c3", R "ofNat"]
+                  , .cmpi64 (R "number") .ugt (R "lit") (R "z")
+                  , .cmpi64 (R "raw") .eq (R "kind") (R "num")
+                  , .ori1 (R "literal") (R "number") (R "raw")
+                  , .cmpi64 (R "matches") .eq (R "key") (R "cast")
+                  , .andi1 (R "reduce") (R "literal") (R "matches") ])
+          , .ifI64 (R "reduced") (R "reduce")
+              [ .ops [ .callI64 (R "wh") "tlean_k_whnf" [R "st", R "e", R "limit"] ] ] (R "wh")
+              [ .ops [ .subi64 (R "next") (R "fuel") (R "one")
+                     , .callI64 (R "f") "tlean_surf_reduce_cast" [R "st", R "fn", R "next"]
+                     , .callI64 (R "a") "tlean_surf_reduce_cast" [R "st", R "arg", R "next"]
+                     , .cmpi64 (R "sameF") .eq (R "fn") (R "f")
+                     , .cmpi64 (R "sameA") .eq (R "arg") (R "a")
+                     , .andi1 (R "same") (R "sameF") (R "sameA") ]
+              , .ifI64 (R "tree") (R "same") [] (R "e")
+                  [ .ops [ .callI64 (R "built") "tlean_k_alloc_e" [R "st", R "c3", R "f", R "a", R "z"] ] ] (R "built") ]
+              (R "tree") ] (R "reduced") [] (R "e") ]
+  }
+
+/-- A named location introduces a checked let with the converted type.
+    A following turnstile also requests cast rewrites in the goal. -/
+def lowerSurfPushCast : MLIRFunc :=
+  { name := "tlean_surf_push_cast"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64)]
+  , ops := [], retTy := .i64, retVal := R "result"
+  , stmts :=
+      [ .ops (stLoadSP (R "nloc") S_NLOC 10 ++
+              [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "mode") 2
+              , .constI64 (R "let") 6, .constI64 (R "fuel") 128, .constI64 (R "goalToken") 110
+              , .constI64 (R "atKey") (surfHashBytes [97, 116])
+              , .callI64 (R "key") "tlean_surf_peek_val_at" [R "st", R "z"]
+              , .cmpi64 (R "atLoc") .eq (R "key") (R "atKey") ])
+      , .ifI64 (R "result") (R "atLoc")
+          [ .ops [ .callI64 (R "at") "tlean_surf_expect" [R "st", R "one"]
+                 , .callI64 (R "name") "tlean_surf_peek_val_at" [R "st", R "z"]
+                 , .callI64 (R "id") "tlean_surf_expect" [R "st", R "one"]
+                 , .callI64 (R "idx") "tlean_surf_lookup_loc" [R "st", R "name"]
+                 , .cmpi64 (R "exists") .ult (R "idx") (R "nloc") ]
+          , .ifI64 (R "local") (R "exists")
+              [ .ops [ .callI64 (R "ready") "tlean_surf_resolve_insts_from" [R "st", R "z", R "mode"]
+                     , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+                     , .callI64 (R "hyp") "tlean_k_alloc_e" [R "st", R "z", R "idx", R "z", R "z"]
+                     , .callI64 (R "ty") "tlean_k_infer_type" [R "st", R "hyp", R "fuel"]
+                     , .callI64 (R "normalized") "tlean_surf_reduce_cast" [R "st", R "ty", R "fuel"]
+                     , .callI64 (R "equal") "tlean_k_is_def_eq" [R "st", R "ty", R "normalized", R "fuel"]
+                     , .cmpi64 (R "ok") .eq (R "equal") (R "one")
+                     , .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "z"]
+                     , .cmpi64 (R "also") .eq (R "kind") (R "goalToken")
+                     , .cmpi64 (R "sameType") .eq (R "ty") (R "normalized")
+                     , .selectI64 (R "difference") (R "sameType") (R "z") (R "one")
+                     , .cmpi64 (R "changed") .eq (R "difference") (R "one")
+                     , .ori1 (R "progress") (R "also") (R "changed")
+                     , .andi1 (R "valid") (R "progress") (R "ok") ]
+              , .ifI64 (R "scoped") (R "valid")
+                  [ .ops [ .callI64 (R "bind") "tlean_surf_push_loc" [R "st", R "name", R "normalized"]
+                         , .callI64 (R "lift") "tlean_k_e_lift" [R "st", R "goal", R "z", R "one", R "fuel"]
+                         , .addi64 (R "next") (R "depth") (R "one") ]
+                  , .ifI64 (R "body") (R "also")
+                      [ .ops [ .callI64 (R "marker") "tlean_surf_bump" [R "st"]
+                             , .callI64 (R "rewritten") "tlean_surf_tac_rw_loop" [R "st", R "lift", R "next", R "mode"] ] ]
+                      (R "rewritten")
+                      [ .ops [ .callI64 (R "rest") "tlean_surf_parse_tactic" [R "st", R "lift", R "next"] ] ] (R "rest")
+                  , .ops [ .callI64 (R "pop") "tlean_surf_pop_locs" [R "st", R "nloc"]
+                         , .callI64 (R "proof") "tlean_k_alloc_e" [R "st", R "let", R "normalized", R "hyp", R "body"] ] ]
+                  (R "proof") [] (R "z") ] (R "scoped") [] (R "z") ] (R "local")
+          [ .ops [ .callI64 (R "direct") "tlean_surf_tac_rw_loop" [R "st", R "goal", R "depth", R "mode"] ] ] (R "direct") ]
+  }
+
 /-- `@tlean_surf_parse_tactic_ext(%st, %exp, %depth, %v0) -> i64` -/
 def lowerSurfParseTacticExt : MLIRFunc :=
   let hObtain := surfHashBytes [111, 98, 116, 97, 105, 110]
@@ -18743,8 +18929,12 @@ def lowerSurfParseTacticExt : MLIRFunc :=
           , .ori1 (R "is_dec") (R "basicDec") (R "positive")
           , .constI64 (R "castKey") (surfHashBytes [110, 111, 114, 109, 95, 99, 97, 115, 116])
           , .cmpi64 (R "normCast") .eq (R "v0") (R "castKey")
+          , .constI64 (R "pushKey") (surfHashBytes [112, 117, 115, 104, 95, 99, 97, 115, 116])
+          , .cmpi64 (R "pushCast") .eq (R "v0") (R "pushKey")
           ]
-      , .ifI64 (R "res") (R "normCast")
+      , .ifI64 (R "res") (R "pushCast")
+          [ .ops [ .callI64 (R "pushed") "tlean_surf_push_cast" [R "st", R "exp", R "depth"] ] ] (R "pushed")
+          [ .ifI64 (R "other") (R "normCast")
           [ .ops [ .callI64 (R "castProof") "tlean_surf_norm_cast_at" [R "st", R "exp", R "depth"] ] ] (R "castProof")
           [ .ifI64 (R "usual") (R "is_obtr")
           [ .ops
@@ -18798,7 +18988,7 @@ def lowerSurfParseTacticExt : MLIRFunc :=
                       ] (R "r4")
                   ] (R "r3")
               ] (R "r2")
-          ] (R "r1") ] (R "usual")
+          ] (R "r1") ] (R "usual") ] (R "other")
       ]
   }
 
@@ -22785,7 +22975,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfTacRefineSubs
   , lowerSurfTacExt
   , lowerSurfUnfoldIff
-  , lowerSurfRewriteShape, lowerSurfRewriteTarget, lowerSurfRewriteOccurs, lowerSurfTacRwLoop
+  , lowerSurfRewriteShape, lowerSurfRewriteTarget, lowerSurfRewriteOccurs, lowerSurfCastRule, lowerSurfTacRwLoop
   , lowerSurfTacRwAtLoop
   , lowerSurfFindAddHom, lowerSurfSimpAddHom, lowerSurfSimpZero, lowerSurfTacRw
   , lowerSurfTacNatInduction
@@ -22807,7 +22997,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfEqAlg
   , lowerSurfTacDecision
   , lowerSurfOrderLemma, lowerSurfOrderLocal, lowerSurfOrderPositive, lowerSurfOrderReverse
-  , lowerSurfNatCommute, lowerSurfNatSum, lowerSurfNatSumProof, lowerSurfNormCastAt, lowerSurfCastNonneg, lowerSurfParseTacticExt
+  , lowerSurfReduceCast, lowerSurfPushCast, lowerSurfNatCommute, lowerSurfNatSum, lowerSurfNatSumProof, lowerSurfNormCastAt, lowerSurfCastNonneg, lowerSurfParseTacticExt
   , lowerSurfParseTactic
   , lowerSurfCheckInst
   , lowerSurfWhereField, lowerSurfWhereHom, lowerSurfWhereRecord, lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfPosPattern, lowerSurfPosLookup, lowerSurfPosRegister

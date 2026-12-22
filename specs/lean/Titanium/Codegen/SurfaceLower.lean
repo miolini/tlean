@@ -1840,7 +1840,13 @@ def lowerSurfLex : MLIRFunc :=
                , .ori1 (R "adPair") (R "adOpen") (R "adClose")
                , .ori1 (R "adSymbols") (R "adPair") (R "invMinus")
                , .ori1 (R "base3") (R "other3") (R "mathSymbols")
-               , .ori1 (R "u_len3") (R "base3") (R "adSymbols")
+               , .constI64 (R "turnMid") 138, .constI64 (R "turnEnd") 162
+               , .cmpi64 (R "midOk") .eq (R "b1") (R "turnMid")
+               , .cmpi64 (R "endOk") .eq (R "b2") (R "turnEnd")
+               , .andi1 (R "tailOk") (R "midOk") (R "endOk")
+               , .andi1 (R "turnstile") (R "b_226") (R "tailOk")
+               , .ori1 (R "otherOps") (R "base3") (R "adSymbols")
+               , .ori1 (R "u_len3") (R "otherOps") (R "turnstile")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_2c") (R "u_2b") (R "u_unit")
@@ -2074,6 +2080,8 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "uk25") (R "u_unit") (R "c92u") (R "uk24")
                                            , .constI64 (R "dvdKind") 108
                                            , .selectI64 (R "uk26") (R "u_dvd") (R "dvdKind") (R "uk25")
+                                           , .constI64 (R "goalToken") 110
+                                           , .selectI64 (R "ukGoal") (R "turnstile") (R "goalToken") (R "uk26")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.
@@ -2091,7 +2099,7 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "sumKind") 93
                                            , .constI64 (R "uniqueKind") 94
                                            , .selectI64 (R "suffixKind") (R "tsum") (R "sumKind") (R "uniqueKind")
-                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "uk26")
+                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "ukGoal")
                                            , .addi64 (R "bp4u") (R "bp3") (R "c1")
                                            , .selectI64 (R "uend") (R "four") (R "bp4u") (R "uadv2")
                                            , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "finalKind", R "c0"]

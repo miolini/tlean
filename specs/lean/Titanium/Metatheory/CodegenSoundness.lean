@@ -11,6 +11,29 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+/-- A cast rule is usable backwards on a goal only with evidence for
+    the instance and the rewritten proposition. -/
+theorem castGoalTransport {α β : Type} (castFn : α → β) (op : α → α → α)
+    (op' : β → β → β) (law : ∀ x y, castFn (op x y) = op' (castFn x) (castFn y))
+    (a b : α) (P : β → Prop) (h : P (op' (castFn a) (castFn b))) :
+    P (castFn (op a b)) :=
+  Eq.subst (motive := P) (Eq.symm (law a b)) h
+
+theorem castPowerTransport {α β : Type} (f : α → β) (pow : α → Nat → α)
+    (pow' : β → Nat → β) (law : ∀ x n, f (pow x n) = pow' (f x) n)
+    (a : α) (n : Nat) (P : β → Prop) (h : P (pow' (f a) n)) :
+    P (f (pow a n)) :=
+  Eq.subst (motive := P) (Eq.symm (law a n)) h
+
+theorem castLiteralTransport {α : Type} (actual expected : α)
+    (law : actual = expected) (P : α → Prop) (h : P expected) : P actual :=
+  Eq.subst (motive := P) (Eq.symm law) h
+
+theorem castLocalConversion (n : Nat) (P : Int → Prop) (Q : Prop) (h : P (n : Int))
+    (next : P (Int.ofNat n) → Q) : Q := next h
+
+theorem turnstileBytes : 226 % 16 * 4096 + 138 % 64 * 64 + 162 % 64 = 8866 := rfl
+
 theorem unboundTacticBoundary (bound declared : Bool)
     (hb : bound = false) (hd : declared = false) :
     (if bound || declared then 1 else 0) = 0 := by
