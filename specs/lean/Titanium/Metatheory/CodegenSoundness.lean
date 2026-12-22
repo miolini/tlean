@@ -11,6 +11,74 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+theorem chainedProjection {α β γ : Type} (base : α) (first : α → Option β)
+    (second : β → Option γ) (mid : β) (h : first base = some mid) :
+    (first base).bind second = second mid := by rw [h]; rfl
+
+theorem missingProjection {α β : Type} (next : α → Option β) :
+    (none : Option α).bind next = none := rfl
+
+theorem rewriteWholeGoal {P Q : Prop} (h : P ↔ Q) (proof : Q) : P :=
+  Eq.subst (motive := fun p => p) (propext h).symm proof
+
+theorem natStrictDefinition (m n : Nat) : Nat.lt m n = Nat.le (Nat.succ m) n := rfl
+
+theorem successorDifferenceBound (x y v z : Nat)
+    (h : x.succ - v ≤ z) (e : y.succ = v + z) : x ≤ y :=
+  Nat.le_of_succ_le_succ (Nat.le_trans (Nat.sub_le_iff_le_add'.mp h) (Nat.le_of_eq e.symm))
+
+theorem strictSuccessorDifference (x y v z : Nat)
+    (h : z.succ = 1 ∨ z.succ = x.succ - v) (hp : 0 < z)
+    (e : y.succ = v + z) : ¬ x ≤ y :=
+  Nat.not_le_of_gt (Nat.lt_of_succ_lt_succ (Nat.lt_of_le_of_lt (Nat.le_of_eq e)
+    (Nat.lt_sub_iff_add_lt'.mp (Nat.lt_of_succ_le (Nat.le_of_eq
+      (Or.resolve_left h (Nat.ne_of_gt (Nat.succ_lt_succ hp))))))))
+
+theorem positiveStep (n : Nat) : 1 ≤ n + 1 := Nat.succ_le_succ (Nat.zero_le n)
+
+theorem rewriteFixedArgument {α β : Sort u} (f : α → β) (x y : α)
+    (h : x = y) : f x = f y := congrArg f h
+
+theorem applyPremises {α β : Sort u} {P : Prop} (f : α → β → P)
+    (a : α) (b : β) : P := f a b
+
+theorem caseExpression {P Q R : Prop} (term : P ∨ Q) (l : P → R) (r : Q → R) : R :=
+  Or.elim term l r
+
+theorem substFacts {α : Sort u} (P Q : α → Prop) (a b : α)
+    (h : a = b) (ha : P a) (body : P b → Q b) : Q a :=
+  Eq.subst (motive := Q) h.symm (body (Eq.subst (motive := P) h ha))
+
+theorem restoreSum (n m : Nat) (h : m ≤ n) : n = n - m + m :=
+  Eq.symm (Nat.sub_add_cancel h)
+
+theorem typedWitness {α : Sort u} {P : α → Prop} (h : ∃ x, P x)
+    {Q : Prop} (body : ∀ x, P x → Q) : Q := Exists.elim h body
+
+theorem successorArgument {α : Type} (h : α = Nat) (a : α) :
+    Nat.succ (cast h a) = cast h a + 1 := rfl
+
+theorem setSpecialize {α : Sort u} (v : α) (P : α → Prop)
+    (body : ∀ x, x = v → P x) : P v := body v rfl
+
+theorem setTransport {α : Sort u} (v x : α) (P : α → Prop)
+    (hx : x = v) (h : P v) : P x := Eq.subst (motive := P) hx.symm h
+
+theorem naturalComparison (a b : Nat) : (a ≤ b ↔ Nat.le a b) ∧ (a < b ↔ Nat.lt a b) :=
+  ⟨Iff.rfl, Iff.rfl⟩
+
+theorem nestedConstructorComma (depth : Nat) : depth + 2 ≠ 1 ∧ (depth + 2) - 1 = depth + 1 := by
+  omega
+
+theorem positiveLiteralPower (m n : Nat) : 0 < m.succ ^ n :=
+  Nat.pow_pos (Nat.succ_pos m)
+
+
+theorem literalCarrierConversion {α β : Sort u} (h : α = β) (x : α) :
+    cast h.symm (cast h x) = x := by
+  cases h
+  rfl
+
 theorem projectionPreference {α : Type} (candidate fallback : α) (priority : Bool)
     (valid : α → Prop) (hc : valid candidate) (hf : valid fallback) :
     valid (if priority then candidate else fallback) := by

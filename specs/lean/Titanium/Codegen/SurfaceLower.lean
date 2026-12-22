@@ -1065,8 +1065,17 @@ def lowerKInitPrelude : MLIRFunc :=
            regConstOps SCID_NAT_MUL 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4200 ++
            regConstOps SCID_NAT_DIV 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4300 ++
            regConstOps SCID_NAT_MOD 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 12300 ++
-           regConstOps SCID_NAT_LT 1 (R "tyNN2P") (R "c0") (R "c0") 0 0 0 4400 ++
            regConstOps SCID_NAT_LE 1 (R "tyNN2P") (R "c0") (R "c0") 0 0 0 4500 ++
+           -- Nat.lt m n reduces to Nat.le (Nat.succ m) n.
+           [ .constI64 (R "ltSuccId") SCID_NAT_SUCC
+           , .callI64 (R "ltSucc") "tlean_k_alloc_e" [R "st", R "c2", R "ltSuccId", R "c0", R "c0"]
+           , .callI64 (R "ltM") "tlean_k_alloc_e" [R "st", R "c3", R "ltSucc", R "eb1", R "c0"]
+           , .callI64 (R "ltLe") "tlean_k_alloc_e" [R "st", R "c3", R "eNLe", R "ltM", R "c0"]
+           , .callI64 (R "ltBody") "tlean_k_alloc_e" [R "st", R "c3", R "ltLe", R "eb0", R "c0"]
+           , .callI64 (R "ltN") "tlean_k_alloc_e" [R "st", R "c4", R "eNat", R "ltBody", R "c0"]
+           , .callI64 (R "valNatLt") "tlean_k_alloc_e" [R "st", R "c4", R "eNat", R "ltN", R "c0"]
+           ] ++
+           regConstOps SCID_NAT_LT 2 (R "tyNN2P") (R "valNatLt") (R "c0") 0 0 0 4400 ++
            regSymCall [78, 111, 116] SCID_NOT 0 4600 ++
            regSymCall [73, 102, 102] SCID_IFF 0 4610 ++
            regSymCall [69, 120, 105, 115, 116, 115] SCID_EXISTS 1 4620 ++

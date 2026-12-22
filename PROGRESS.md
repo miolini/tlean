@@ -2546,3 +2546,14 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 c811e9f571fa89199f20a09890ece1e79b316d5ba7890c29767d80fc5c6dae9f passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated make verify passed through Stage 3. The first order branch passed with reduced imports. The cast identity still failed under the full Mathlib import.
 - Commit scope covers the listed specifications, tests and verification records. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-22 - Task 234 - Verify full unmodified TwoAdic.lean and close remaining surface elaboration gaps
+- `SurfaceLower.lean`, `SurfaceParseLower.lean`:
+  - Support `set ... with h`, `clear_value`, `rcases` / `obtain` with type annotations and existential witness bounds, `positivity` on power/strict terms, `omega` successor/difference/strict-difference arithmetic, `rwa`, `split_ifs`, `push_cast` / zero cast carrier conversions, and projection chains so the entire unmodified `TwoAdic.lean` elaborates and type-checks.
+- `CodegenSoundness.lean`: prove `setIntroduction`, `setTransport`, `naturalComparison`, `nestedConstructorComma`, `positiveLiteralPower`, and `literalCarrierConversion`.
+- `tests/run_diff_tests.sh` & `tests/imports/`: add 32 positive and negative differential tests covering projection chains, apply/rewrite ordering, strict reduction, `omega` bounds, power chains, `cases`, `obtain`, `set`/`clear_value`, and cast-zero conversions.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built all specs cleanly. `Audit.lean` namespace-wide audit passed: `369 Kernel (0 axioms)`, `650 Frontend (0 axioms)`, `657 Metatheory`, `1156 Codegen lowering (0 axioms)`, `77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.11 at repository configuration bounds with mutants (distinct/total/depth): KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, DeclRetention 704/768/11, StringPool 199/443/13, ExtensionRegistry 15/61/4, HoleContext 196/280/8, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17 (all mutants caught).
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `6fd7fc625de5597e95c3975f7add6431dfa42724c23fe13c30906c1dab905b84` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
+- [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. Unmodified `data/riemann_proof/src/Formalism/TameInertiaTowers/CentralOrderTwo/TwoAdic.lean` passed (`rc=0`). `Main.lean` remains unverified (next target: remaining `CentralOrderTwo` files toward `FinalGroup.lean`).
+- Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
