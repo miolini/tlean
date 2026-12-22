@@ -2530,3 +2530,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 027de4591eee6110f633c0134767e01cead2b2c1c061456a30a9838106daeb5a passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated make verify passed through Stage 3. Adjusted test instance binders to satisfy the Mathlib style linter. Reduced-import tests cover the first nine declarations.
 - Commit scope covers the listed specifications, tests and verification records. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-22 - Task 232 - Check conditional case splits and local rewrite closure
+- Elaborate split_ifs with a named hypothesis and close rwa at a hypothesis using assumption.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built conditionalSplit and rewriteAtAssumption. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 636 Metatheory, 1146 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked. HoleContext at Depth = 3 reached 196/280/8. Its leak mutant violated Restored.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 7189f6766e02d7c225f826eeb0f880aadc3c4931a6bc90d4f7e174f997bde8bf passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated make verify passed through Stage 3. Tests cover split_ifs and rwa at a named hypothesis. The reduced twoAdicOrder test still failed.
+- Commit scope covers the listed specifications, tests and verification records. Main.lean remains unverified. No proof files changed.

@@ -951,6 +951,10 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/push_cast.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/push_cast_missing.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/push_cast_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/split_cond.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/split_cond_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rwa_at.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rwa_at_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/sum_bounds.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/sum_bounds_bad.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/branch_bad.lean

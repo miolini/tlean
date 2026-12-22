@@ -549,3 +549,7 @@ Check conversion at the named hypothesis and require each requested target. Nega
 ### Task 231. Resolve relative opens and elaborate conditional bounds
 
 Constructing temporary register names with String.append introduced propext. Explicit names restore constructive lowering. Negative fixtures check namespace leakage and reversed conditional branches.
+
+### Task 232. Check conditional case splits and local rewrite closure
+
+Check both branches against their transported goals. Wrong-branch and wrong-result tests require rejection.

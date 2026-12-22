@@ -30,6 +30,16 @@ theorem negativeConditionalRewrite {α : Sort u} {p : Prop} [Decidable p] (a b :
     (P : α → Prop) (hp : ¬p) (h : P b) : P (if p then a else b) :=
   Eq.subst (motive := P) (Eq.symm (ite_eq_right hp)) h
 
+theorem rewriteAtAssumption {α : Sort u} {a b : α} (P : α → Prop)
+    (h : a = b) (ha : P a) : P b :=
+  Eq.subst (motive := P) h ha
+
+theorem conditionalSplit {α : Sort u} {p : Prop} [Decidable p] (a b : α)
+    (P : α → Prop) (yes : p → P a) (no : ¬p → P b) : P (if p then a else b) :=
+  Or.elim (Classical.em p)
+    (fun h => conditionalRewrite a b P h (yes h))
+    (fun h => negativeConditionalRewrite a b P h (no h))
+
 theorem subtractFromPremise (a b x : Nat) (h : x + b = a) : x = a - b :=
   Nat.eq_sub_of_add_eq h
 
