@@ -11,6 +11,13 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+theorem projectionPreference {α : Type} (candidate fallback : α) (priority : Bool)
+    (valid : α → Prop) (hc : valid candidate) (hf : valid fallback) :
+    valid (if priority then candidate else fallback) := by
+  cases priority
+  · exact hf
+  · exact hc
+
 theorem openCheckpoint {α : Type} (prior added : List α) :
     (prior ++ added).take prior.length = prior := by simp
 

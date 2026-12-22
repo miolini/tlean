@@ -553,3 +553,7 @@ Constructing temporary register names with String.append introduced propext. Exp
 ### Task 232. Check conditional case splits and local rewrite closure
 
 Check both branches against their transported goals. Wrong-branch and wrong-result tests require rejection.
+
+### Task 233. Prefer modular ring projections for unit literals
+
+A modular order rewrite worked with One.one and failed with the corresponding literal. Check both valid and invalid results after splitting the conditional.
