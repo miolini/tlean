@@ -529,3 +529,7 @@ Resolving a class after the local context has been popped loses the instance req
 ### Task 222. Preserve integer operands and resolve reverse disequality on natural bounds
 
 An extra Int.cast on integer subtraction hid the operand from nested rewriting. Compare the numeric carrier constants before either cast path. Test a false absolute power conclusion and a false disequality.
+
+### Task 223. Check natural induction branches with the imported Nat recursor
+
+Treat branch labels and local scope as part of induction. Test an invalid base, invalid step, a missing hypothesis in the base branch and a duplicated branch label.

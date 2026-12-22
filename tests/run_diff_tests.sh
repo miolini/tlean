@@ -840,6 +840,10 @@ run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/deep_let_inst
 run_expect_rc 0 ./build/tlean tests/positive/proof_irrel_fast_infer.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/proof_irrel_fast_infer.lean >/dev/null'
 run_expect_rc 1 ./build/tlean tests/negative/bad_coefun_missing.lean
+run_expect_rc 0 env LEAN_PATH="$(lean --print-libdir)" ./build/tlean tests/positive/induction_nat.lean
+for fixture in tests/negative/induction_*_bad.lean; do
+  run_expect_rc 1 env LEAN_PATH="$(lean --print-libdir)" ./build/tlean "$fixture"
+done
 run_expect_rc 0 bash -c 'printf "import Init.Coe\nstructure Box where\n  val : Nat\ndef g1 : Box → Type := fun _ => Nat → Nat\ninstance binst : @CoeFun.{1, 1} Box g1 := ⟨fun b n => b.val + n⟩\ndef use_b (b : Box) (n : Nat) : Nat := b n\n" | LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null'
 run_expect_rc 1 bash -c 'printf "import Init.Coe\nstructure Box where\n  val : Nat\ndef use_bad (b : Box) (n : Nat) : Nat := b n\n" | LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null'
 run_expect_rc 0 bash -c 'printf "axiom Nat.pow : Nat → Nat → Nat\ndef p1 (a b : Nat) : Nat := a ^ b\ndef p2 (a b c : Nat) : Nat := a ^ b ^ c\ndef p3 (a b c : Nat) : Nat := a * b ^ c\n" | ./build/tlean --stdin >/dev/null'

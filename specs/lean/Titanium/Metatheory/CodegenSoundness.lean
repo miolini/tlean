@@ -11,6 +11,20 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+theorem natInductionCertificate (P : Nat → Prop) (base : P 0)
+    (step : ∀ n, P n → P (Nat.succ n)) (n : Nat) : P n :=
+  @Nat.rec P base step n
+
+theorem natInductionMotive.{v} (P : Nat → Sort v) (base : P 0)
+    (step : ∀ n, P n → P (Nat.succ n)) (n : Nat) :
+    @Nat.rec P base step 0 = base ∧
+    @Nat.rec P base step (Nat.succ n) = step n (@Nat.rec P base step n) :=
+  ⟨rfl, rfl⟩
+
+theorem natInductionStepBinding (x : Expr) :
+    Expr.instantiate x 0 (Expr.lift 1 1 (.bvar 0)) = x := by
+  simp [Expr.instantiate, Expr.lift, lift_zero]
+
 theorem strictNatReverseNe (a b : Nat) (h : a < b) : b ≠ a :=
   Nat.ne_of_gt h
 
