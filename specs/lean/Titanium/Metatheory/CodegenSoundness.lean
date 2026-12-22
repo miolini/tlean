@@ -2248,6 +2248,33 @@ theorem outParamReadyDeferral (isOutParam hasMVar : Bool) :
       (isOutParam = true ∨ hasMVar = false) := by
   cases isOutParam <;> cases hasMVar <;> simp
 
+/-- Soundness of the `congrArg` + `Eq.trans` + `Eq.trans` chain used for algebraic factoring. -/
+theorem eq_trans_congrArg_sound {α : Sort u} (f : α → α) {a b c d : α}
+    (h1 : b = a) (h2 : f a = c) (h3 : c = d) : f b = d :=
+  Eq.trans (Eq.trans (congrArg f h1) h2) h3
+
+/-- Constructive difference-of-squares factoring identity on `Int`. -/
+theorem int_sq_sub_one_factor (a : Int) : a * a - 1 = (a - 1) * (a + 1) := by
+  have h1 : (a - 1) * (a + 1) = a * (a + 1) - 1 * (a + 1) := Int.sub_mul a 1 (a + 1)
+  have h2 : a * (a + 1) = a * a + a * 1 := Int.mul_add a a 1
+  have h3 : 1 * (a + 1) = a + 1 := Int.one_mul (a + 1)
+  rw [h1, h2, h3]
+  omega
+
+/-- Constructive linear cancellation for `a + b = 0 -> a = -b`. -/
+theorem int_add_eq_zero_left (a b : Int) (h : a + b = 0) : a = -b := by omega
+
+/-- Constructive linear cancellation for `a - b = 0 -> a = b`. -/
+theorem int_sub_eq_zero (a b : Int) (h : a - b = 0) : a = b := by omega
+
+/-- Constructive arithmetic identities for `(-1)^2 = 1` and `1^n = 1` on `Int`. -/
+theorem int_neg_one_sq : (-1 : Int) * (-1) = 1 := by decide
+theorem int_one_pow_succ : ∀ n : Nat, (1 : Int) ^ n = 1
+  | 0 => rfl
+  | n + 1 => by
+    show (1 : Int) ^ n * 1 = 1
+    rw [int_one_pow_succ n, Int.mul_one]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

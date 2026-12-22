@@ -2475,3 +2475,17 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `e86d3c44989c4f854ee24e192e7fba87ab02940c3754b70731b21c969ede4e00` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
 - [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including `geom_odd` from `TwoAdic.lean` and Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. `Main.lean` remains unverified (next target: `sq_split` in `TwoAdic.lean`).
 - Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
+
+## 2026-12-22 - Task 227 - Support show-by, algebraic/linear/ring closers, and TwoAdic sq_split
+- `SurfaceParseLower.lean`:
+  - `lowerSurfCanStartAtom` & `lowerSurfParseApp`: remove `by` (token 56) from atom starters, keep expected types on numeric/string literals, skip the application loop after bare `by` blocks, and stop `Pi`-typed application loops when the expected type is already satisfied and the next token starts a tactic.
+  - `lowerSurfParseAtom` (`r_show`): support `show T by tac` alongside `show T from e`, resolving ready instances and zonking `T` before checking the proof term or tactic block.
+  - `lowerSurfTryLemma`: add zero-leak speculative lemma application (`S_NMVAR` and `S_ERR` always saved/restored, kernel `infer_type` + `is_def_eq` verified).
+  - `lowerSurfEqAlg` wired into `lowerSurfTacDecision`: kernel-verified equality closers for `one_pow`, `neg_one_sq`, `add_zero`/`zero_add` (both orientations), `add_sub_cancel_right`, difference-of-squares factoring (`sq_sub_sq`, `congrArg`, `mul_comm`, `Eq.trans`), and local-equality linear cancellation (`eq_neg_of_add_eq_zero_left`, `eq_neg_of_add_eq_zero_right`, `eq_of_sub_eq_zero`).
+- `CodegenSoundness.lean`: prove `eq_trans_congrArg_sound`, `int_sq_sub_one_factor`, `int_add_eq_zero_left`, `int_sub_eq_zero`, `int_neg_one_sq`, and `int_one_pow_succ`.
+- `tests/run_diff_tests.sh`: add positive tests (`showByRfl`, `nnOneSq`, `nnNegOneSq`, `nnZeroAdd`, `linAddNegL`, `linAddNegR`, `linSubEq`, `ringSqSubOne`, `ringSqSubSq`, `ringAddSubCancel`, `sq_split`) and negative rejections (`badNnOneSq`, `badLin`, `badRingSq`, `badShowBy`) to Gate 7b.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built all specs cleanly. `Audit.lean` namespace-wide audit passed: `369 Kernel (0 axioms)`, `650 Frontend (0 axioms)`, `591 Metatheory`, `1128 Codegen lowering (0 axioms)`, `77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.11 at repository configuration bounds with mutants (distinct/total/depth): KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, DeclRetention 704/768/11, StringPool 199/443/13, ExtensionRegistry 15/61/4, HoleContext 196/280/8, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17 (all mutants caught).
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `65812767a50233dc53dcb9cc77e5fa8ca2e6149d2357b74cc7ab18363d898533` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
+- [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including `sq_split` from `TwoAdic.lean` and Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. `Main.lean` remains unverified (next target: remaining lemmas in `TwoAdic.lean`).
+- Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
