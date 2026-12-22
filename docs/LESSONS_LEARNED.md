@@ -545,3 +545,7 @@ Require a real match and check the instantiated equality in context. The wrong-s
 ### Task 230. Elaborate push_cast on goals and local hypotheses
 
 Check conversion at the named hypothesis and require each requested target. Negative tests cover an unknown hypothesis and an invalid result.
+
+### Task 231. Resolve relative opens and elaborate conditional bounds
+
+Constructing temporary register names with String.append introduced propext. Explicit names restore constructive lowering. Negative fixtures check namespace leakage and reversed conditional branches.

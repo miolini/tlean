@@ -11,6 +11,38 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+theorem openCheckpoint {α : Type} (prior added : List α) :
+    (prior ++ added).take prior.length = prior := by simp
+
+theorem openCapacity (used : Nat) (nested : Bool)
+    (room : used + (if nested then 2 else 1) < S_OPEN_CAP + 1) :
+    used < S_OPEN_CAP ∧ (nested = true → used + 1 < S_OPEN_CAP) := by
+  cases nested <;> simp at * <;> omega
+
+theorem conjunctionReplay {p q : Prop} (left : p) (right : q) : p ∧ q :=
+  And.intro left right
+
+theorem conditionalRewrite {α : Sort u} {p : Prop} [Decidable p] (a b : α)
+    (P : α → Prop) (hp : p) (h : P a) : P (if p then a else b) :=
+  Eq.subst (motive := P) (Eq.symm (ite_eq_left hp)) h
+
+theorem negativeConditionalRewrite {α : Sort u} {p : Prop} [Decidable p] (a b : α)
+    (P : α → Prop) (hp : ¬p) (h : P b) : P (if p then a else b) :=
+  Eq.subst (motive := P) (Eq.symm (ite_eq_right hp)) h
+
+theorem subtractFromPremise (a b x : Nat) (h : x + b = a) : x = a - b :=
+  Nat.eq_sub_of_add_eq h
+
+theorem boundByMonotonicity (x y z d : Nat) (h : x + 1 = y + z) (hz : z ≤ d) :
+    x ≤ y + d :=
+  Nat.le_of_succ_le (Nat.le_trans (Nat.le_of_eq h) (Nat.add_le_add_left hz y))
+
+theorem boundByExpansion (x y a b d : Nat) (hx : x = a) (hy : y = a + b) :
+    x ≤ y + d :=
+  Nat.le_trans
+    (Nat.le_trans (Nat.le_trans (Nat.le_of_eq hx) (Nat.le_add_right a b)) (Nat.le_of_eq hy.symm))
+    (Nat.le_add_right y d)
+
 /-- A cast rule is usable backwards on a goal only with evidence for
     the instance and the rewritten proposition. -/
 theorem castGoalTransport {α β : Type} (castFn : α → β) (op : α → α → α)

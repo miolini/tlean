@@ -2522,3 +2522,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 47cf72516292aafeec41c50edde989b77943017fd6565333c943f40d4621dc79 passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated make verify passed through Stage 3. The first eight declarations passed with reduced imports only. An additional Mathlib lint check on the fixture flagged haveI.
 - Commit scope covers the listed specifications, tests and verification records. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-22 - Task 231 - Resolve relative opens and elaborate conditional bounds
+- Scope relative opens, replay conjunction tactics and derive bounds with checked natural number lemmas.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built openCheckpoint, conjunctionReplay, conditionalRewrite and boundByMonotonicity. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 634 Metatheory, 1145 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked. HoleContext at Depth = 3 reached 196/280/8. Its leak mutant violated Restored.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 027de4591eee6110f633c0134767e01cead2b2c1c061456a30a9838106daeb5a passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated make verify passed through Stage 3. Adjusted test instance binders to satisfy the Mathlib style linter. Reduced-import tests cover the first nine declarations.
+- Commit scope covers the listed specifications, tests and verification records. Main.lean remains unverified. No proof files changed.
