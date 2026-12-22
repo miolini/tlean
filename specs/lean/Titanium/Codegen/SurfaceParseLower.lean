@@ -8296,7 +8296,7 @@ def lowerSurfParseAtom : MLIRFunc :=
                                                   , .ifI64 (R "en_arg") (R "is_nquant")
                                                       [ .ops [ .callI64 (R "en_q") "tlean_surf_parse_expr" [R "st", R "eprp_n", R "d1"] ] ]
                                                       (R "en_q")
-                                                      [ .ops [ .callI64 (R "en_a") "tlean_surf_parse_atom" [R "st", R "eprp_n", R "d1"] ] ]
+                                                      [ .ops [ .callI64 (R "en_a") "tlean_surf_parse_eq" [R "st", R "eprp_n", R "d1", R "c0"] ] ]
                                                       (R "en_a")
                                                   , .ops
                                                       [ .constI64 (R "cNot") SCID_NOT
@@ -10378,10 +10378,10 @@ def lowerSurfParseAdd : MLIRFunc :=
       ]
   }
 
-/-- `@tlean_surf_parse_eq(%st, %exp, %depth) -> i64` -/
+/-- `@tlean_surf_parse_eq(%st, %exp, %depth, %logic) -> i64` -/
 def lowerSurfParseEq : MLIRFunc :=
   { name := "tlean_surf_parse_eq"
-  , params := [(R "st", .ptr), (R "exp", .i64), (R "depth", .i64)]
+  , params := [(R "st", .ptr), (R "exp", .i64), (R "depth", .i64), (R "logic", .i64)]
   , retTy := .i64
   , ops := []
   , retVal := R "res"
@@ -10692,7 +10692,9 @@ def lowerSurfParseEq : MLIRFunc :=
           , .cmpi64 (R "is_an") .eq (R "k1") (R "c44")
           , .cmpi64 (R "is_if") .eq (R "k1") (R "c64")
           , .ori1 (R "is_lg1") (R "is_or") (R "is_an")
-          , .ori1 (R "is_lg") (R "is_lg1") (R "is_if")
+          , .ori1 (R "logicalToken") (R "is_lg1") (R "is_if")
+          , .cmpi64 (R "allowLogic") .eq (R "logic") (R "c1")
+          , .andi1 (R "is_lg") (R "allowLogic") (R "logicalToken")
           ]
       , .ifI64 (R "res") (R "is_lg")
           [ .ops
@@ -10713,7 +10715,7 @@ def lowerSurfParseEq : MLIRFunc :=
           , .ifI64 (R "rhs2") (R "r_expr")
               [ .ops [ .callI64 (R "rhs2_e") "tlean_surf_parse_expr" [R "st", R "c0", R "d1"] ] ]
               (R "rhs2_e")
-              [ .ops [ .callI64 (R "rhs2_q") "tlean_surf_parse_eq" [R "st", R "c0", R "d1"] ] ]
+              [ .ops [ .callI64 (R "rhs2_q") "tlean_surf_parse_eq" [R "st", R "c0", R "d1", R "c1"] ] ]
               (R "rhs2_q")
           , .ops
               [ .constI64 (R "cOr") SCID_OR
@@ -12043,7 +12045,7 @@ def lowerSurfParseExpr : MLIRFunc :=
                           (.proj "piw" 1)
                           -- eq (-> expr)?
                           [ .ops
-                              [ .callI64 (R "lhs") "tlean_surf_parse_eq" [R "st", R "exp", R "d1"]
+                              [ .callI64 (R "lhs") "tlean_surf_parse_eq" [R "st", R "exp", R "d1", R "c1"]
                               , .callI64 (R "ka") "tlean_surf_peek_kind_at" [R "st", R "c0"]
                               , .cmpi64 (R "is_ar") .eq (R "ka") (R "c39")
                               , .callI64 (R "ka1") "tlean_surf_peek_kind_at" [R "st", R "c1"]

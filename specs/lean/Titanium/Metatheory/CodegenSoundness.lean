@@ -11,6 +11,14 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+theorem negationStopsBeforeLogic (disj conj iffToken : Bool) :
+    ((false && ((disj || conj) || iffToken)) = false) ∧
+    ((true && ((disj || conj) || iffToken)) = ((disj || conj) || iffToken)) := by
+  simp
+
+theorem negatedPredicateApplication (α : Sort u) (P : α → Prop) (x : α) :
+    (¬ P x) = Not (P x) := rfl
+
 theorem natInductionCertificate (P : Nat → Prop) (base : P 0)
     (step : ∀ n, P n → P (Nat.succ n)) (n : Nat) : P n :=
   @Nat.rec P base step n

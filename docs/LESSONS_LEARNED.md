@@ -533,3 +533,7 @@ An extra Int.cast on integer subtraction hid the operand from nested rewriting. 
 ### Task 223. Check natural induction branches with the imported Nat recursor
 
 Treat branch labels and local scope as part of induction. Test an invalid base, invalid step, a missing hypothesis in the base branch and a duplicated branch label.
+
+### Task 224. Parse predicate applications and relations under negation
+
+Parsing just one atom after negation detached the argument of an applied predicate. Test application, equality, conjunction and equivalence scope and reject a stronger conclusion from a negated conjunction.
