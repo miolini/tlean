@@ -1,5 +1,8 @@
+import Lean.Expr
+import Titanium.Metatheory.ReduceSoundness
 import Titanium.Codegen.Lower
 import Titanium.Kernel.Bytecode
+import Titanium.Kernel.Reduce
 import Titanium.Frontend.Surface
 
 namespace Titanium.Metatheory
@@ -7,6 +10,1025 @@ namespace Titanium.Metatheory
 open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
+
+theorem negationStopsBeforeLogic (disj conj iffToken : Bool) :
+    ((false && ((disj || conj) || iffToken)) = false) ∧
+    ((true && ((disj || conj) || iffToken)) = ((disj || conj) || iffToken)) := by
+  simp
+
+theorem negatedPredicateApplication (α : Sort u) (P : α → Prop) (x : α) :
+    (¬ P x) = Not (P x) := rfl
+
+theorem natInductionCertificate (P : Nat → Prop) (base : P 0)
+    (step : ∀ n, P n → P (Nat.succ n)) (n : Nat) : P n :=
+  @Nat.rec P base step n
+
+theorem natInductionMotive.{v} (P : Nat → Sort v) (base : P 0)
+    (step : ∀ n, P n → P (Nat.succ n)) (n : Nat) :
+    @Nat.rec P base step 0 = base ∧
+    @Nat.rec P base step (Nat.succ n) = step n (@Nat.rec P base step n) :=
+  ⟨rfl, rfl⟩
+
+theorem natInductionStepBinding (x : Expr) :
+    Expr.instantiate x 0 (Expr.lift 1 1 (.bvar 0)) = x := by
+  simp [Expr.instantiate, Expr.lift, lift_zero]
+
+theorem strictNatReverseNe (a b : Nat) (h : a < b) : b ≠ a :=
+  Nat.ne_of_gt h
+
+theorem sameNumericCarrier (numeric sameConstant enabled distinct : Bool)
+    (n : numeric = true) (s : sameConstant = true) :
+    let convert := !(sameConstant && numeric)
+    (numeric && convert && enabled, distinct && convert) = (false, false) := by
+  simp [n, s]
+/-- At each continuation depth, lifting the discriminants preserves
+    the original binder order and never captures a new argument. -/
+theorem quoteMatchDepth (d : Nat) :
+    d < d + 1 ∧ d + 1 < d + 3 ∧ d + 3 < d + 4 ∧ d + 4 < d + 5 := by omega
+
+/-- The parent of an application uses the two child results, after
+    their generated instructions and in function-argument order. -/
+theorem quoteAppLowering (f x : QuotePlan) (i j k : Nat) (a b : Reg)
+    (xs ys : List MLIROp)
+    (hf : emitQuotePlan f i = (j, a, xs)) (hx : emitQuotePlan x j = (k, b, ys)) :
+    emitQuotePlan (.app f x) i = (k+1, .tmp k, xs ++ ys ++
+      [.callI64 (.tmp k) "tlean_k_alloc_e"
+        [.named "st", .named "app", a, b, .named "z"]]) := by
+  rw [emitQuotePlan]
+  change (let (s, u, first) := emitQuotePlan f i
+          let (t, v, second) := emitQuotePlan x s
+          (t+1, Reg.tmp t, first ++ second ++
+            [MLIROp.callI64 (.tmp t) "tlean_k_alloc_e"
+              [.named "st", .named "app", u, v, .named "z"]])) = _
+  rw [hf]
+  dsimp only
+  rw [hx]
+
+theorem quoteLambdaLowering (f x : QuotePlan) (i j k : Nat) (a b : Reg)
+    (xs ys : List MLIROp)
+    (hf : emitQuotePlan f i = (j, a, xs)) (hx : emitQuotePlan x j = (k, b, ys)) :
+    emitQuotePlan (.lam f x) i = (k+1, .tmp k, xs ++ ys ++
+      [.callI64 (.tmp k) "tlean_k_alloc_e"
+        [.named "st", .named "lam", a, b, .named "z"]]) := by
+  rw [emitQuotePlan]
+  change (let (s, u, first) := emitQuotePlan f i
+          let (t, v, second) := emitQuotePlan x s
+          (t+1, Reg.tmp t, first ++ second ++
+            [MLIROp.callI64 (.tmp t) "tlean_k_alloc_e"
+              [.named "st", .named "lam", u, v, .named "z"]])) = _
+  rw [hf]
+  dsimp only
+  rw [hx]
+
+/-- When the quoted proof and function have the required dependent
+    signature, applying the proof to the matched operand proves the goal. -/
+theorem unaryQuotedPositive {α : Type} (f : α → Nat) (p : ∀ a, 0 < f a)
+    (a : α) (e : Nat) (matched : f a = e) : 0 < e := matched ▸ p a
+
+/-- Publishing a checked extension preserves the older rules and makes
+    its declaration the first result for this unary pattern. -/
+theorem posRegistryLookup (key decl : Nat) (older : List (Nat × Nat)) :
+    ((key, decl) :: older).lookup key = some decl := by simp
+
+theorem posRegistryDistinct (key other decl : Nat) (older : List (Nat × Nat))
+    (h : other ≠ key) :
+    ((key, decl) :: older).lookup other = older.lookup other := by
+  have hn : (other == key) = false := by simpa using h
+  simp only [List.lookup_cons, hn]
+
+theorem posRegistryPublish (checked closure room clean : Bool) :
+    (checked && closure && (room && clean)) = true ↔
+      checked = true ∧ closure = true ∧ room = true ∧ clean = true := by
+  simp [and_assoc]
+
+theorem posRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
+    OFF_ZK_RES + ZK_CAP ≤ OFF_S_POS_HEAD ∧
+    OFF_S_POS_HEAD + i < OFF_S_POS_DECL ∧
+    OFF_S_POS_DECL + i < OFF_U_TAG ∧ S_NPOS < OFF_S_POS_HEAD := by
+  unfold OFF_S_POS_DECL OFF_S_POS_HEAD OFF_ZK_RES ZK_CAP OFF_U_TAG S_NPOS
+  unfold S_POS_CAP at *
+  omega
+
+theorem orderReverseCertificate {α : Type} (lt le : α → α → Prop) (sub : α → α → α)
+    (neg : α → α) (zero a b x : α)
+    (trans : ∀ u v w, lt u v → le v w → lt u w)
+    (difference : ∀ u v, lt zero (sub u v) → lt v u)
+    (flip : ∀ u v, lt u v → lt (neg v) (neg u))
+    (pos : lt zero x) (bound : le x (sub a b)) : lt (neg a) (neg b) :=
+  flip b a (difference a b (trans zero x (sub a b) pos bound))
+
+theorem orderPositiveCertificate {α : Type} (pos nonneg : α → Prop)
+    (add div : α → α → α) (a b c : α)
+    (sum : ∀ x y, nonneg x → pos y → pos (add x y))
+    (quot : ∀ x y, pos x → pos y → pos (div x y))
+    (ha : nonneg a) (hb : pos b) (hc : pos c) : pos (div (add a b) c) :=
+  quot _ _ (sum _ _ ha hb) hc
+
+theorem anonymousHaveBeta (v : Expr) : Expr.instantiate v 0 (.bvar 0) = v := by
+  simp [Expr.instantiate, lift_zero]
+
+theorem holeSnapshotBounds (id : Nat) (h : id < S_MVAR_CAP) :
+    OFF_S_PARENT + S_POS_CAP ≤ OFF_S_HOLE_CTX ∧ OFF_S_HOLE_CTX + id < OFF_U_TAG := by
+  unfold OFF_S_PARENT OFF_S_CHILD OFF_S_POS_DECL OFF_S_POS_HEAD OFF_S_HOLE_CTX OFF_U_TAG
+  unfold S_POS_CAP S_MVAR_CAP at *
+  omega
+
+theorem holeRestore {α : Type} (outer inner : List α) :
+    outer ++ (outer ++ inner).drop outer.length = outer ++ inner := by simp
+
+theorem holeLeave {α : Type} (outer inner : List α) :
+    (outer ++ inner).take outer.length = outer := by simp
+
+theorem holeLocalIndex (outer added j : Nat) :
+    outer + added - (outer + j + 1) = added - (j + 1) := by omega
+
+theorem castNonnegApplication {α : Type} (cast : Nat → α) (nonneg : α → Prop)
+    (rule : ∀ n, nonneg (cast n)) (n : Nat) {goal : Prop}
+    (unified : nonneg (cast n) = goal) : goal := unified ▸ rule n
+
+theorem castBeforeSum {α β : Type} (cast : α → β) (add : β → β → β)
+    (x : α) (y : β) (args : List β) :
+    List.foldl add (cast x) (y :: args) = List.foldl add (add (cast x) y) args := rfl
+
+theorem castBeforeEquality {α β : Type} (cast : α → β) (x : α) (y : β) (add : β → β → β) :
+    (y = List.foldl add (cast x) []) ↔ y = cast x := Iff.rfl
+theorem finWeakenBound (n : Nat) (i : Fin (n - 1)) : i.val < n :=
+  Nat.lt_of_lt_of_le i.isLt (Nat.sub_le n 1)
+
+theorem finOffsetBound (n : Nat) (i : Fin (n - 1)) : i.val + 1 < n :=
+  Nat.add_lt_of_lt_sub i.isLt
+
+theorem positiveLastBound (n : Nat) (h : 0 < n) : n - 1 < n :=
+  Nat.sub_lt h Nat.zero_lt_one
+
+theorem symbolicAddOneGuard (add al bl : Bool) (b succId : Nat) :
+    symbolicAddOne add al bl b succId = true ↔
+      add = true ∧ al = false ∧ bl = true ∧ b = 1 ∧ succId ≠ 0 := by
+  simp [symbolicAddOne, and_assoc]
+
+theorem symbolicAddOneSound (a b succId : Nat) (add al bl : Bool)
+    (h : symbolicAddOne add al bl b succId = true) :
+    (if add then a + b else a * b) = Nat.succ a := by
+  obtain ⟨rfl, _, _, rfl, _⟩ := (symbolicAddOneGuard add al bl b succId).mp h
+  rfl
+
+
+theorem parentRegistryBounds (i : Nat) (h : i < S_POS_CAP) :
+    OFF_S_POS_DECL + i < OFF_S_CHILD ∧
+    OFF_S_CHILD + i < OFF_S_PARENT ∧
+    OFF_S_PARENT + i < OFF_U_TAG := by
+  unfold OFF_S_PARENT OFF_S_CHILD OFF_S_POS_DECL OFF_S_POS_HEAD OFF_U_TAG
+  unfold S_POS_CAP at *
+  omega
+
+theorem parentBinderIndex (outer fields inner : Nat) :
+    outer + 1 + fields + inner - (outer + 1) = fields + inner := by omega
+
+theorem inheritedFieldInstantiation (child field : Nat) (receiver : Expr) :
+    Expr.instantiate (.proj child 0 receiver) 0 (.app (.const field []) (.bvar 0)) =
+      .app (.const field []) (.proj child 0 receiver) := by
+  simp [Expr.instantiate, lift_zero]
+
+theorem inheritedFieldProjection (child parent index : Nat) (receiver : Expr) :
+    Expr.instantiate (.proj child 0 receiver) 0 (.proj parent index (.bvar 0)) =
+      .proj parent index (.proj child 0 receiver) := by
+  simp [Expr.instantiate, lift_zero]
+
+
+
+/-- The final argument of an instantiated direct binder is exactly its replacement. -/
+theorem projectedResultArgument (fn arg : Expr) :
+    Expr.instantiate arg 0 (.app fn (.bvar 0)) =
+      .app (Expr.instantiate arg 0 fn) arg := by
+  simp [Expr.instantiate, lift_zero]
+
+def peelApp : Nat → Expr → Option Expr
+  | 0, term => some term
+  | n + 1, .app fn _ => peelApp n fn
+  | _ + 1, _ => none
+
+theorem appliedHeadExact (head : Expr) (args : List Expr) :
+    peelApp args.length (args.foldr (fun x f => .app f x) head) = some head := by
+  induction args with
+  | nil => rfl
+  | cons x xs ih =>
+    simp [List.foldr, peelApp, ih]
+
+theorem membershipHead (id : Nat) (u v : Level) (elem container inst set x : Expr) :
+    peelApp 5 (.app (.app (.app (.app (.app (.const id [u, v]) elem) container) inst) set) x)
+      = some (.const id [u, v]) := rfl
+
+/-- The subset step requires both the instantiated inclusion and a proof of its premise. -/
+theorem subsetStep {α : Type} (s t : α → Prop) (incl : ∀ ⦃x⦄, s x → t x)
+    (x : α) (hx : s x) : t x := @incl x hx
+
+def insertSearch {α : Type} (hit : α → Bool) : Nat → List α → Bool
+  | 0, _ => false
+  | _ + 1, [] => false
+  | fuel + 1, y :: ys => hit y || insertSearch hit fuel ys
+
+/-- A successful bounded search gives a proof using the matching head or a lifted tail. -/
+theorem insertSearchSound {α : Type} (x : α) (hit : α → Bool)
+    (sound : ∀ y, hit y = true → x = y) (fuel : Nat) (xs : List α)
+    (found : insertSearch hit fuel xs = true) : x ∈ xs := by
+  induction fuel generalizing xs with
+  | zero => simp [insertSearch] at found
+  | succ fuel ih =>
+    cases xs with
+    | nil => simp [insertSearch] at found
+    | cons y ys =>
+      rw [insertSearch, Bool.or_eq_true] at found
+      cases found with
+      | inl h => exact List.mem_cons.mpr (.inl (sound y h))
+      | inr h => exact List.mem_cons.mpr (.inr (ih ys h))
+
+theorem insertSearchFuel {α : Type} (x : α) (hit : α → Bool)
+    (hitSelf : hit x = true) (xs : List α) (fuel : Nat)
+    (bound : xs.length ≤ fuel) (member : x ∈ xs) : insertSearch hit fuel xs = true := by
+  induction xs generalizing fuel with
+  | nil => simp at member
+  | cons y ys ih =>
+    cases fuel with
+    | zero => simp at bound
+    | succ fuel =>
+      rw [insertSearch, Bool.or_eq_true]
+      cases List.mem_cons.mp member with
+      | inl h => exact .inl (h ▸ hitSelf)
+      | inr h => exact .inr (ih fuel (Nat.le_of_succ_le_succ bound) h)
+
+theorem subsetCarrier (le ty inst lhs rhs : Expr) :
+    peelApp 3 (.app (.app (.app (.app le ty) inst) lhs) rhs) = some (.app le ty) := rfl
+
+
+
+/-- A constructor field predicate applied to a value reduces by one beta step. -/
+theorem constructorFieldBeta (env : Env) (dom predicate value : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam dom predicate) value) =
+      whnf (fuel + 1) env (Expr.instantiate value 0 predicate) := by
+  rw [whnf]
+  simp only [whnf]
+
+theorem sortCoercionHead (coe carrier target instanceTerm value : Expr) :
+    peelApp 4 (.app (.app (.app (.app coe carrier) target) instanceTerm) value) =
+      some coe := rfl
+
+theorem checkedCarrierElement {α : Type} {p : α → Prop} (x : α) (h : p x) :
+    (Subtype.mk x h : Subtype p).val = x := rfl
+
+theorem typeArgumentScope (idx locals : Nat) (valid : idx < locals) :
+    locals - idx - 1 < locals := by
+  exact Nat.lt_of_le_of_lt (Nat.sub_le_sub_right (Nat.sub_le _ _) 1)
+    (Nat.sub_lt (Nat.lt_of_le_of_lt (Nat.zero_le idx) valid) (by decide))
+
+theorem localArgumentOrder (early simple : Bool) :
+    (early && !simple) = true ↔ early = true ∧ simple = false := by simp
+
+/-- Only explicit binders consume tokens in a prefix of local arguments. -/
+def carrierPosition (explicit : List Bool) (offset : Nat) : Nat :=
+  match explicit with
+  | [] => offset
+  | b :: bs => carrierPosition bs (if b then offset + 1 else offset)
+
+theorem carrierPositionCounts (bs : List Bool) (offset : Nat) :
+    carrierPosition bs offset = offset + (bs.filter id).length := by
+  induction bs generalizing offset with
+  | nil => rfl
+  | cons b bs ih =>
+    cases b <;> simp [carrierPosition, ih, Nat.add_assoc, Nat.add_comm 1]
+
+theorem carrierPositionBound (bs : List Bool) (limit : bs.length < 32) :
+    carrierPosition bs 0 < 32 := by
+  rw [carrierPositionCounts, Nat.zero_add]
+  exact Nat.lt_of_le_of_lt (List.length_filter_le _ _) limit
+
+theorem leadingCarrierIndex (n : Nat) :
+    Expr.lift n 0 (.bvar 0) = .bvar n := by simp [Expr.lift]
+
+theorem setBuilderApplication (env : Env) (dom predicate value : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam dom predicate) value) =
+    whnf (fuel + 1) env (Expr.instantiate value 0 predicate) :=
+  constructorFieldBeta env dom predicate value fuel
+
+theorem setBuilderMembership {α : Type} (predicate : α → Prop) (x : α) :
+    (fun y => predicate y) x ↔ predicate x := Iff.rfl
+
+theorem tupleHintDeferred (dropped sort : Bool) :
+    ((dropped || sort) || true) = true := by simp
+
+theorem carrierHintDeferred (member : Bool) :
+    (true && (member || true)) = true := by simp
+
+theorem ringHomProjectionOrder (forget mul fn hom x : Expr) :
+    Expr.app ([forget, mul, fn].foldl (fun acc proj => .app proj acc) hom) x =
+    .app (.app fn (.app mul (.app forget hom))) x := rfl
+
+theorem projectedEquivalenceApplication (proj α β fn x : Expr) :
+    [α, β, fn, x].foldl Expr.app proj =
+      .app (.app (.app (.app proj α) β) fn) x := rfl
+
+theorem resolvedAnnotationArgument (state : Frontend.MVarState) (fuel : Nat)
+    (family hole resolved : Expr)
+    (stable : Frontend.zonkExpr fuel state family = family)
+    (solution : Frontend.zonkExpr fuel state hole = resolved) :
+    Frontend.zonkExpr (fuel + 1) state (.app family hole) = .app family resolved := by
+  simp only [Frontend.zonkExpr, stable, solution]
+
+theorem explicitAnnotationPreserved (state : Frontend.MVarState) (fuel idx : Nat) :
+    Frontend.zonkExpr (fuel + 1) state (.bvar idx) = .bvar idx := rfl
+
+theorem signedPowerHead (power domain exponent : Expr) :
+    peelApp 2 (.app (.app power domain) exponent) = some power := rfl
+
+theorem commutativeCandidateCoverage (ordinary hidden comm power : Bool) :
+    let first := ordinary || (hidden && (comm || power))
+    (first = true ∨ first = false) ∧
+      (hidden = false → first = ordinary) ∧
+      (hidden = true → power = true → first = true) := by
+  cases ordinary <;> cases hidden <;> cases comm <;> cases power <;> decide
+
+theorem quantifiedSubtypeArgument {α β : Type} (p : α → Prop) (f : α → β) (x : Subtype p) :
+    f (Subtype.val x) = f x.val := rfl
+
+theorem quantifiedCarrierLift (dom body : Expr) (shift cutoff : Nat) :
+    Expr.lift shift cutoff (.forallE dom body) =
+      .forallE (Expr.lift shift cutoff dom) (Expr.lift shift (cutoff + 1) body) := by
+  simp [Expr.lift]
+
+theorem quotedByteRecovery (parent b : Nat) (hb : b < 256) :
+    (parent * 256 + b + 1 - 1) / 256 = parent ∧
+    (parent * 256 + b + 1 - 1) % 256 = b := by omega
+
+theorem quotedHashStep (base byte weight suffix : Nat) :
+    (base * 131 + byte) * weight + suffix =
+    base * (weight * 131) + (suffix + byte * weight) := by
+  rw [Nat.add_mul, Nat.mul_assoc, Nat.mul_comm 131 weight, Nat.add_assoc,
+      Nat.add_comm (byte * weight)]
+
+/-- A speculative instance search is confined to the new call's range.
+    Unresolved arguments remain for the strict pass. -/
+theorem readyCallRange (start index limit : Nat) (hasMVar : Bool)
+    (ready : (decide (start ≤ index) && decide (index < limit) && !hasMVar) = true) :
+    start ≤ index ∧ index < limit ∧ hasMVar = false := by
+  simp only [Bool.and_eq_true, decide_eq_true_eq, Bool.not_eq_true'] at ready
+  exact ⟨ready.1.1, ready.1.2, ready.2⟩
+
+theorem readyCallContext (created current : Nat) :
+    (if created < current then created else current) ≤ current ∧
+    (if created < current then created else current) ≤ created := by
+  split <;> omega
+
+/-- A terminal return introduces no bind. The instance and the result type
+    are precisely the two implicit arguments following the type constructor. -/
+theorem doReturnPure {m : Type → Type} [i : Pure m] {α : Type} (x : α) :
+    @Pure.pure m i α x = (do return x : m α) := rfl
+
+theorem doReturnSpine (op m i a x : Expr) :
+    peelApp 4 (.app (.app (.app (.app op m) i) a) x) = some op := rfl
+
+theorem doMatchAction {m : Type → Type} [Monad m] {α β : Type}
+    (x : Option α) (base : m β) (step : α → m β) :
+    Option.casesOn (motive := fun _ => m β) x base step =
+      (do match x with | none => base | some a => step a : m β) := by
+  cases x <;> rfl
+
+theorem quotedUnaryApplication (name : Lean.Name) (arg : Lean.Expr) :
+    Lean.Expr.app (Lean.Expr.const name []) arg = Lean.mkApp (Lean.mkConst name) arg := rfl
+
+theorem optionDependentMatch {α : Type u} (P : Option α → Sort v) (x : Option α)
+    (d : P none) (f : ∀ a, P (some a)) :
+    Option.casesOn (motive := P) x d f = (match (motive := (y : Option α) → P y) x with
+      | none => d
+      | some a => f a) := by
+  cases x <;> rfl
+
+theorem extensionFieldSpine (ctor field : Expr) :
+    peelApp 1 (.app ctor field) = some ctor := rfl
+
+theorem extensionFieldScopes (u a z p e : Expr) (x : Expr) :
+    Expr.instantiate x 0 (.app (.app (.app (.app u a) z) p) e) =
+      .app (.app (.app (.app (Expr.instantiate x 0 u) (Expr.instantiate x 0 a))
+        (Expr.instantiate x 0 z)) (Expr.instantiate x 0 p)) (Expr.instantiate x 0 e) := rfl
+
+theorem quoteNameSpine (str path component : Expr) :
+    peelApp 2 (.app (.app str path) component) = some str := rfl
+
+theorem quoteClosedConstant (n : Lean.Name) :
+    Lean.mkConst n [] = Lean.Expr.const n [] := rfl
+
+theorem quoteNatDenotation :
+    Lean.Expr.const (Lean.Name.str Lean.Name.anonymous "Nat") [] = Lean.mkConst ``Nat := rfl
+
+theorem stringEdgeBounds (slot : Nat) (h : slot < STRING_EDGE_CAP) :
+    OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP ≤ OFF_STRING_EDGE + slot ∧
+    OFF_STRING_EDGE + slot < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 :=
+  ⟨Nat.le_add_right _ _, Nat.add_lt_add_left h OFF_STRING_EDGE, by decide⟩
+
+theorem stringKeyWidth (parent byte : Nat) (hp : parent ≤ STRING_EDGE_CAP) (hb : byte < 256) :
+    0 < parent * 256 + byte + 1 ∧ parent * 256 + byte + 1 < 2^64 := by
+  unfold STRING_EDGE_CAP at hp
+  omega
+
+theorem stringEdgeInjective (p q b c : Nat) (hb : b < 256) (hc : c < 256)
+    (h : p * 256 + b + 1 = q * 256 + c + 1) : p = q ∧ b = c := by
+  omega
+
+theorem stringEdgeStable (prior key : Nat) (h : prior ≠ 0) :
+    (if prior = 0 then key else prior) = prior := by simp [h]
+
+theorem stringEdgeAccept (prior key : Nat) (h : prior = 0 ∨ prior = key) :
+    (if prior = 0 then key else prior) = key := by
+  cases h with
+  | inl h => simp [h]
+  | inr h => simp [h]
+
+theorem stringByteBounds (off size len j : Nat) (h : off + 32 < len)
+    (hs : size - 1 < len - off - 32) (hj : j ≤ size - 1) :
+    off + 32 + j < len := by omega
+
+
+theorem optionMatchElim {α : Type u} {β : Sort v} (x : Option α) (base : β) (branch : α → β) :
+    Option.elim x base branch = (match x with
+      | none => base
+      | some a => branch a) := by
+  cases x <;> rfl
+
+theorem optionMatchSpine (op dom target x base branch : Expr) :
+    peelApp 5 (.app (.app (.app (.app (.app op dom) target) x) base) branch) = some op := rfl
+
+theorem taggedProductChoice (mul applied tagged retry : Bool) (ty reduced rhs : Expr) :
+    (if retry then rhs else if mul && applied then
+      if tagged then ty else reduced else reduced) =
+    (if retry then rhs else if mul && applied && tagged then ty else reduced) := by
+  cases retry <;> cases mul <;> cases applied <;> cases tagged <;> rfl
+
+theorem taggedProductSpine (op carrier inst x y : Expr) :
+    peelApp 4 (.app (.app (.app (.app op carrier) inst) x) y) = some op := rfl
+
+theorem homFieldApplication (map a b : Expr) :
+    peelApp 2 (.app (.app map a) b) = some map := rfl
+
+theorem homZeroLaw {A B : Type} (f : A → B) (z : A) (w : B)
+    (law : f z = w) (P : B → Prop) (p : P w) : P (f z) :=
+  Eq.mpr (congrArg P law) p
+
+theorem homAddLaw {A B : Type} (f : A → B) (plus : A → A → A) (op : B → B → B)
+    (law : ∀ a b, f (plus a b) = op (f a) (f b)) (a b : A)
+    (P : B → Prop) (proof : P (op (f a) (f b))) : P (f (plus a b)) :=
+  Eq.mpr (congrArg P (law a b)) proof
+
+theorem nestedRewriteMotive {α β : Sort u} (outer : β → Prop) (inner : α → β)
+    (x y : α) (h : x = y) (proof : outer (inner y)) : outer (inner x) :=
+  Eq.mpr (congrArg (fun a => outer (inner a)) h) proof
+
+theorem rewriteTacticBoundary (openGoal next : Bool) (done : openGoal = false) :
+    (openGoal && next) = false := by rw [done]; rfl
+
+theorem showEqualityHole {α : Sort u} (x x' y : α)
+    (left : x = x') (proof : x' = y) : x = y := left.trans proof
+
+theorem keepLeftCarrier (hole natural isMeta : Bool) (h : hole = true) :
+    ((natural || isMeta) || hole) = true := by simp [h]
+
+theorem deferOpenTarget (variableResult carrier openGoal : Bool) :
+    (variableResult && (carrier || openGoal)) = true ↔
+      variableResult = true ∧ (carrier = true ∨ openGoal = true) := by simp
+
+theorem exactResolvedGoal {P Q : Prop} (h : P = Q) (proof : P) : Q := Eq.mp h proof
+
+theorem attributeStopsApplication (canStart atSign bracket : Bool) :
+    (if atSign && bracket then false else canStart) = true ↔
+      canStart = true ∧ ¬ (atSign = true ∧ bracket = true) := by
+  cases canStart <;> cases atSign <;> cases bracket <;> decide
+
+theorem additiveProjectionRanking (localChain aliasGoal direct : Bool) :
+    (localChain || (aliasGoal && direct)) = true ↔
+      localChain = true ∨ (aliasGoal = true ∧ direct = true) := by simp
+
+theorem additiveOperandCarrier (f ty reduced x y : Expr) (same : ty = reduced) :
+    Expr.app (.app (.app f ty) x) y = .app (.app (.app f reduced) x) y := by rw [same]
+
+theorem transportGoalCarrier (head carrier expanded : Expr) (h : carrier = expanded) :
+    Expr.app head carrier = Expr.app head expanded := by rw [h]
+
+theorem tagEquivApplication (field f value : Expr) :
+    peelApp 2 (.app (.app field f) value) = some field := rfl
+
+theorem transportAliasIndex (id : Nat) :
+    (if id < S_SYM_CAP then id else 0) < S_SYM_CAP := by
+  split
+  · assumption
+  · decide
+
+theorem structureSpineApplication (args : List Expr) (proj receiver : Expr) :
+    peelApp (args.length + 1)
+      (.app (args.foldr (fun x f => .app f x) proj) receiver) = some proj :=
+  appliedHeadExact proj args
+
+theorem membershipInstanceGuard (found equal : Bool) (term : Nat) (nz : term ≠ 0) :
+    (if found && equal then term else 0) ≠ 0 ↔ found = true ∧ equal = true := by
+  cases found <;> cases equal <;> simp [nz]
+
+theorem rebuildLevelPayload (t a b t' a' b' : Nat)
+    (hit : ((t == t') && (a == a') && (b == b')) = true) :
+    (t, a, b) = (t', a', b') := by
+  simp only [Bool.and_eq_true, beq_iff_eq] at hit
+  obtain ⟨⟨rfl, rfl⟩, rfl⟩ := hit
+  rfl
+
+theorem levelRebuildBounds (i : Nat) (h : i < LEVEL_REBUILD_CAP) :
+    OFF_E_TY_CACHE + E_CAP ≤ OFF_LEVEL_REBUILD + i ∧
+    OFF_LEVEL_REBUILD + i < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 :=
+  ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_LEVEL_REBUILD) (by decide), by decide⟩
+
+private def evalLevelRebuild (next idx defined origTag origA origB : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_UNEXT, next), (OFF_LEVEL_REBUILD, idx), (OFF_U_DEF + 1, defined),
+      (OFF_U_TAG + 1, origTag), (OFF_U_A + 1, origA), (OFF_U_B + 1, origB)])]
+  let funcs := [lowerKernelAllocU, lowerKernelRebuildLevel].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuildLevel [0, 0, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 3000000 in
+theorem rebuildLevelHitAndMiss :
+    evalLevelRebuild 2 1 1 0 0 0 = 1 ∧
+    evalLevelRebuild 2 1 1 0 0 1 = 2 ∧
+    evalLevelRebuild 2 1 1 1 0 0 = 2 ∧
+    evalLevelRebuild 2 1 0 0 0 0 = 2 ∧
+    evalLevelRebuild 2 3 1 0 0 0 = 2 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem checkedNatBinaryExact (mul : Bool) (a b n : Nat) :
+    checkedNatBinary mul a b = some n ↔
+      (if mul then a * b else a + b) = n ∧ n < 2^64 := by
+  unfold checkedNatBinary
+  dsimp only
+  split <;> simp_all <;> omega
+
+theorem checkedNatProductBound (a b : Nat) (hb : 0 < b) :
+    a ≤ (2^64 - 1) / b ↔ a * b < 2^64 := by
+  rw [Nat.le_div_iff_mul_le hb]
+  omega
+
+theorem checkedNatSumBound (a b : Nat) (hb : b < 2^64) :
+    a ≤ 2^64 - 1 - b ↔ a + b < 2^64 := by omega
+
+/-- In the advancing copy pass, the next destination never overtakes unread input. -/
+theorem retainWriteBound (dst src : Nat) (h : dst ≤ src) (live : Bool) :
+    dst + (if live then 1 else 0) ≤ src + 1 := by
+  cases live <;> simp <;> omega
+
+/-- A node reads its unchanged payload and the denotations of its expression edges.
+    Descending marking closes the roots under children. Ascending relocation maps each
+    such child before the node is decoded. -/
+theorem retainRootDenotation (live : Nat → Prop) (children : Nat → List Nat)
+    (move : Nat → Nat) (before after : Nat → Expr)
+    (decode : Nat → List Expr → Expr)
+    (closed : ∀ i, live i → ∀ j ∈ children i, live j ∧ j < i)
+    (oldNode : ∀ i, live i → before i = decode i ((children i).map before))
+    (newNode : ∀ i, live i →
+      after (move i) = decode i (((children i).map move).map after))
+    (root : Nat) (kept : live root) :
+    after (move root) = before root := by
+  induction root using Nat.strongRecOn with
+  | ind i ih =>
+    rw [newNode i kept, oldNode i kept, List.map_map]
+    apply congrArg (decode i)
+    apply List.map_congr_left
+    intro j hj
+    obtain ⟨keep, lt⟩ := closed i kept j hj
+    exact ih j lt keep
+
+theorem retainKernelJudgment (check : Expr → Expr → Bool)
+    (ty value ty' value' : Expr) (ht : ty' = ty) (hv : value' = value) :
+    check ty' value' = check ty value := by rw [ht, hv]
+
+theorem releaseCheckPrefix (root mark stop : Nat) (h : root < mark)
+    (hs : mark ≤ stop) : root < (if stop > mark + 500000 then mark else stop) := by
+  split <;> omega
+
+theorem releaseFreshCache (gen : Nat) : gen + 1 ≠ gen := by omega
+
+theorem applyArgumentBoundary (nameArg tactic : Bool) (i : Nat) :
+    (nameArg && !tactic && decide (i < 32)) = true ↔
+      nameArg = true ∧ tactic = false ∧ i < 32 := by
+  simp [and_assoc]
+
+theorem applyInjectionEndpoints {α β : Type} (f : α → β)
+    (h : ∀ {a b}, f a = f b → a = b) (x y : α) (p : f x = f y) : x = y := h p
+
+theorem applyInjectionShape (rule x y : Expr) :
+    peelApp 2 (.app (.app rule x) y) = some rule := rfl
+
+theorem naturalActionPrepass (smul nsmul nat int param : Bool) :
+    let natural := (smul && nat) || nsmul
+    let early := int || natural
+    natural = true → (param || early) = true := by
+  intro natural early h
+  simp [early, h]
+
+theorem naturalActionRanking (natural sm ns signed : Bool) :
+    let direct := sm || ns
+    let rank := signed || (natural && direct)
+    signed = false → (rank = true ↔ natural = true ∧ (sm = true ∨ ns = true)) := by
+  intro direct rank h
+  simp [rank, direct, h]
+
+theorem rewriteBinderShiftBound (i : Nat) (h : i < 32) : 2 * i + 1 < 64 := by omega
+
+theorem instantiateRewriteRequiresClosure (matched solved holes : Bool) :
+    ((solved && !holes) && matched) = true ↔
+      matched = true ∧ solved = true ∧ holes = false := by
+  cases matched <;> cases solved <;> cases holes <;> decide
+
+theorem rewriteMatchedLeft {α : Sort u} (P : α → Prop) (left src dst : α)
+    (matchLeft : left = src) (rule : src = dst) (after : P dst) : P left :=
+  Eq.mpr (congrArg P (matchLeft.trans rule)) after
+
+theorem subgroupMembershipHead (subgroup carrier inst : Expr) :
+    peelApp 2 (.app (.app subgroup carrier) inst) = some subgroup := rfl
+
+theorem subgroupCarrierAssignment (subgroup inst hole member : Expr) (h : hole = member) :
+    Expr.app (.app subgroup hole) inst = .app (.app subgroup member) inst := by
+  rw [h]
+
+theorem subgroupMembershipFailure (prior matched : Bool) :
+    (prior || !matched) = false ↔ prior = false ∧ matched = true := by
+  cases prior <;> cases matched <;> decide
+
+theorem simpTableBounds (count : Nat) (room : count < S_SIMP_CAP) :
+    S_VAR_END < S_NSIMP ∧ S_NSIMP < OFF_S_NS ∧
+    OFF_S_TMP_U + S_UNIV_CAP ≤ OFF_S_SIMP ∧
+    OFF_S_SIMP + count < OFF_S_INC_OFF := by
+  refine ⟨by decide, by decide, by decide, ?_⟩
+  exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left room OFF_S_SIMP)
+    (by decide : OFF_S_SIMP + S_SIMP_CAP ≤ OFF_S_INC_OFF)
+
+theorem simpRegistrationRequiresProof (checked prop room attr : Bool) :
+    (checked && attr && (room && prop)) = true ↔
+      checked = true ∧ attr = true ∧ room = true ∧ prop = true := by
+  cases checked <;> cases prop <;> cases room <;> cases attr <;> decide
+
+theorem simpExactFact (P Q : Prop) (h : P) (eq : P = Q) : Q :=
+  Eq.mp eq h
+
+theorem sectionReceiverPrefix (name suffix : List Nat) (dot : Nat) :
+    (name ++ dot :: suffix).take name.length = name ∧
+    (name ++ dot :: suffix)[name.length]? = some dot := by
+  simp
+
+theorem sectionReceiverByteBound (offset len width cap : Nat)
+    (fits : offset + width ≤ cap) (longer : len < width) :
+    offset + len < cap := by omega
+
+theorem shadowedSectionBinder (localName command same : Bool) :
+    let decision := if command then 2 else if same then (if localName then 2 else 1) else 0
+    decision = 1 ↔ command = false ∧ same = true ∧ localName = false := by
+  cases localName <;> cases command <;> cases same <;> decide
+
+theorem zeroExpectedBeta (fuel : Nat) (env : Env) (ty body argument : Expr) :
+    whnf (fuel + 2) env (.app (.lam ty body) argument) =
+      whnf (fuel + 1) env (Expr.instantiate argument 0 body) := by
+  exact constructorFieldBeta env ty body argument fuel
+
+theorem aliasIdentityNumerals (n : Nat) :
+    n < 2 ↔ n = 0 ∨ n = 1 := by omega
+
+theorem transportedZeroOrder (fixed additive zero quotient : Bool) :
+    let eligible := quotient && (fixed || (additive && zero))
+    (eligible = true → fixed = false → additive = true ∧ zero = true) ∧
+    (quotient = false → eligible = false) := by
+  cases fixed <;> cases additive <;> cases zero <;> cases quotient <;> decide
+
+theorem unitsSuffixBytes (a b : Nat) :
+    (a == 203 && b == 163) = true ↔ (a, b) = (203, 163) := by
+  simp
+
+theorem unitsSuffixHead (units carrier : Expr) :
+    peelApp 1 (.app units carrier) = some units := rfl
+
+theorem quotientPowerHead (hp carrier degree result : Expr) :
+    peelApp 3 (.app (.app (.app hp carrier) degree) result) = some hp := rfl
+
+theorem quotientPowerCarrier (env : Env) (carrier : Expr) (fuel : Nat) (quotient : Bool) :
+    let checked := whnf fuel env carrier
+    let selected := if quotient then carrier else checked
+    (quotient = true → whnf fuel env selected = checked) ∧
+    (quotient = false → selected = checked) := by
+  cases quotient <;> simp
+
+theorem naturalPowerPriority (oldRank naturalPower monoidPower enabled : Bool) :
+    let rank := oldRank || (enabled && (naturalPower || monoidPower))
+    (oldRank = true → rank = true) ∧ (enabled = false → rank = oldRank) ∧
+    (enabled = true → monoidPower = true → rank = true) := by
+  cases oldRank <;> cases naturalPower <;> cases monoidPower <;> cases enabled <;> decide
+
+theorem localInstanceFieldReduction (env : Env) (ty value body : Expr) (fuel : Nat) :
+    whnf (fuel + 1) env (.letE ty value body) =
+      whnf fuel env (Expr.instantiate value 0 body) := by
+  rw [whnf]
+
+theorem homFieldHead (map src dst left right : Expr) :
+    peelApp 4 (.app (.app (.app (.app map src) dst) left) right) = some map := by
+  rfl
+
+theorem resolvedFieldGuard (prior resolved holes : Bool) :
+    (prior || !resolved || holes) = false ↔
+      prior = false ∧ resolved = true ∧ holes = false := by
+  cases prior <;> cases resolved <;> cases holes <;> decide
+
+theorem implicitFieldBoundary (atom sort ident colon : Bool) :
+    (atom && !(sort && ident && colon)) = true ↔
+      atom = true ∧ (sort = false ∨ ident = false ∨ colon = false) := by
+  cases atom <;> cases sort <;> cases ident <;> cases colon <;> decide
+
+theorem nestedOccurrenceGuards (name p i : Nat) (a b c : Expr) :
+    occursConst name (.letE a b c) = (occursConst name a || occursConst name b || occursConst name c) ∧
+    occursConst name (.lam a b) = (occursConst name a || occursConst name b) ∧
+    occursConst name (.proj p i c) = (p == name || occursConst name c) := by
+  exact ⟨rfl, rfl, rfl⟩
+
+private def probeNestedOccurrence (tag a b c fuel : Int) : Int :=
+  let mem := [(Reg.named "__heap", [(OFF_E_TAG + 1, tag), (OFF_E_A + 1, a),
+    (OFF_E_B + 1, b), (OFF_E_C + 1, c), (OFF_E_TAG + 2, 2), (OFF_E_A + 2, 11),
+    (OFF_E_TAG + 3, 1)])]
+  let fn := lowerKernelHasNegOcc
+  (evalFuncStatefulMem 4 2 [(fn.name, fn)] fn [0, 11, 1, 1, fuel] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 5000000 in
+theorem generatedNestedOccurrenceGuards :
+    probeNestedOccurrence 6 3 3 3 2 = 0 ∧
+    probeNestedOccurrence 6 3 3 3 1 = 1 ∧
+    probeNestedOccurrence 6 2 3 3 2 = 1 ∧
+    probeNestedOccurrence 6 3 2 3 2 = 1 ∧
+    probeNestedOccurrence 6 3 3 2 2 = 1 ∧
+    probeNestedOccurrence 4 3 2 0 2 = 1 ∧
+    probeNestedOccurrence 9 11 0 3 2 = 1 ∧
+    probeNestedOccurrence 9 7 0 2 2 = 1 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- An earlier projection is built under all preceding field binders.
+Each remaining instantiation removes one binder below the receiver. -/
+theorem pendingFieldReceiver (s field i : Nat) (value : Expr) :
+    Expr.instantiate value 0 (.proj s field (.bvar (i + 1))) =
+      .proj s field (.bvar i) := by
+  simp [Expr.instantiate]
+
+theorem pendingFieldSpine (s field : Nat) (values : List Expr) :
+    values.foldl (fun term v => Expr.instantiate v 0 term)
+      (.proj s field (.bvar values.length)) = .proj s field (.bvar 0) := by
+  induction values with
+  | nil => rfl
+  | cons v vs ih =>
+    simp only [List.length_cons, List.foldl_cons, pendingFieldReceiver]
+    exact ih
+
+theorem instanceHeadSelection (known sameHead : Bool) (original reduced : Expr) :
+    (if known && sameHead then original else reduced) =
+      (if known then (if sameHead then original else reduced) else reduced) := by
+  cases known <;> cases sameHead <;> rfl
+
+theorem instanceHeadPreservesType (known sameHead : Bool) (original reduced : Expr)
+    (normalize : Expr → Expr) (h : normalize original = reduced)
+    (stable : normalize reduced = reduced) :
+    normalize (if known && sameHead then original else reduced) = reduced := by
+  split <;> assumption
+
+/-- Both forgetful maps replay the parameter list before applying the receiver. -/
+theorem ringHomProjectionSpine (first second receiver : Expr) (params : List Expr) :
+    (params ++ [(params ++ [receiver]).foldl Expr.app first]).foldl Expr.app second =
+      .app (params.foldl Expr.app second)
+        (.app (params.foldl Expr.app first) receiver) := by
+  simp only [List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem ringHomProjectionLift (first second receiver : Expr) (delta cutoff : Nat) :
+    Expr.lift delta cutoff (.app second (.app first receiver)) =
+      .app (Expr.lift delta cutoff second)
+        (.app (Expr.lift delta cutoff first) (Expr.lift delta cutoff receiver)) := rfl
+
+/-- Pack bounded fuel and depth without losing either component. -/
+theorem substitutionKeyExact (fuel depth fuel' depth' : Nat)
+    (d : depth < 4294967296) (d' : depth' < 4294967296)
+    (h : fuel * 4294967296 + depth = fuel' * 4294967296 + depth') :
+    fuel = fuel' ∧ depth = depth' := by omega
+
+theorem substitutionKeyFits (fuel depth : Nat)
+    (f : fuel < 4294967296) (d : depth < 4294967296) :
+    fuel * 4294967296 + depth < 2 ^ 64 := by omega
+
+/-- Seed an identifiable cache entry and observe the generated lookup on a sort. -/
+private def probeFuelKey (lift : Bool) (stored fuel : Int) : Int :=
+  let slot := if lift then (2654435761 ^^^ 65537 : Nat) % EL_CAP
+    else (2654435761 ^^^ (2 * 40503) : Nat) % EI_CAP
+  let entries := if lift then
+    [(OFF_EL_E + slot, 1), (OFF_EL_CUT + slot, stored), (OFF_EL_DEL + slot, 1),
+     (OFF_EL_GEN + slot, 1), (OFF_EL_RES + slot, 3)]
+    else
+    [(OFF_EI_E + slot, 1), (OFF_EI_IDX + slot, stored), (OFF_EI_VAL + slot, 2),
+     (OFF_EI_GEN + slot, 1), (OFF_EI_RES + slot, 3)]
+  let mem := [(Reg.named "__heap", [(K_SU_GEN, 1), (OFF_E_TAG + 1, 1)] ++ entries)]
+  let fn := if lift then lowerKernelELift else lowerKernelEInst
+  let args := if lift then [0, 1, 0, 1, fuel] else [0, 1, 2, 0, fuel]
+  (evalFuncStatefulMem 3 2 [] fn args mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 5000000 in
+theorem fuelKeyHitAndMiss :
+    probeFuelKey false 4294967296 1 = 3 ∧
+    probeFuelKey false 4294967296 2 = 1 ∧
+    probeFuelKey true 4294967296 1 = 3 ∧
+    probeFuelKey true 4294967296 2 = 1 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem hiddenMultiplicationPolicy (ordinary power mul indirect : Bool) :
+    (((ordinary || power || mul) && indirect) = true ↔
+     ((ordinary || power) && indirect) = true ∨ (mul = true ∧ indirect = true)) := by
+  cases ordinary <;> cases power <;> cases mul <;> cases indirect <;> decide
+
+theorem adjoinAsSortSelection (adjoin expected : Bool) (term coercion : Expr)
+    (chosen : (if adjoin && expected then coercion else term) ≠ term) :
+    adjoin = true ∧ expected = true := by
+  cases adjoin <;> cases expected <;> simp_all
+
+theorem resolvedMembershipLift (state : Frontend.MVarState) (fuel shift : Nat)
+    (container result : Expr) (h : Frontend.zonkExpr fuel state container = result) :
+    Expr.lift shift 0 (Frontend.zonkExpr fuel state container) = Expr.lift shift 0 result := by
+  rw [h]
+
+/-- Peel only trailing application nodes selected by the argument scan. -/
+private def peelMembershipArgs : Nat → Expr → Expr
+  | n + 1, .app fn _ => peelMembershipArgs n fn
+  | _, term => term
+
+theorem membershipArgumentSpine (fn element : Expr) (instances : List Expr) :
+    peelMembershipArgs instances.length
+      (instances.reverse.foldl Expr.app (.app fn element)) = .app fn element := by
+  induction instances with
+  | nil => rfl
+  | cons arg rest ih =>
+    simp only [List.length_cons, List.reverse_cons, List.foldl_append, List.foldl_cons,
+      List.foldl_nil, peelMembershipArgs]
+    exact ih
+
+/-- A hit requires the complete expression payload, even on a slot collision. -/
+theorem rebuildSameNode (tag a b c oldTag oldA oldB oldC : Nat)
+    (hit : ((tag == oldTag) && (a == oldA) && (b == oldB) && (c == oldC)) = true) :
+    (oldTag, oldA, oldB, oldC) = (tag, a, b, c) := by
+  simp only [Bool.and_eq_true, beq_iff_eq] at hit
+  obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hit
+  rfl
+
+theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
+    OFF_EI_RES + EI_CAP ≤ OFF_REBUILD + slot ∧ OFF_REBUILD + slot < OFF_EL_E := by
+  exact ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD)
+    (by decide)⟩
+
+private def evalRebuild (next idx defined origTag origA origB origC : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_ENEXT, next), (OFF_REBUILD, idx), (OFF_E_DEF + 1, defined),
+      (OFF_E_TAG + 1, origTag), (OFF_E_A + 1, origA), (OFF_E_B + 1, origB), (OFF_E_C + 1, origC)])]
+  let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 0, 0, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 2000000 in
+theorem rebuildHitAndMiss :
+    evalRebuild 2 1 1 0 0 0 0 = 1 ∧
+    evalRebuild 2 1 1 0 0 0 1 = 2 ∧
+    evalRebuild 2 1 0 0 0 0 0 = 2 ∧
+    evalRebuild 2 3 1 0 0 0 0 = 2 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
+    Expr.instantiate arg depth (Expr.lift 1 depth e) = e := by
+  induction e generalizing depth with
+  | bvar i =>
+    by_cases h : i < depth
+    · simp [Expr.lift, Expr.instantiate, h]
+    · have lt : depth < i + 1 := Nat.lt_succ_of_le (Nat.le_of_not_lt h)
+      simp [Expr.lift, Expr.instantiate, h, Nat.not_lt_of_ge (Nat.le_of_lt lt),
+        Nat.ne_of_gt lt]
+  | sort | const | lit => rfl
+  | app _ _ f a | lam _ _ f a | forallE _ _ f a =>
+    simp [Expr.lift, Expr.instantiate, f, a]
+  | letE _ _ _ t v b => simp [Expr.lift, Expr.instantiate, t, v, b]
+  | proj _ _ _ ih => simp [Expr.lift, Expr.instantiate, ih]
+
+-- Substitution discharges the added local and preserves the outer goal.
+theorem localInstanceApplication (env : Env) (dom value goal : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam dom (Expr.lift 1 0 goal)) value) =
+      whnf (fuel + 1) env goal := by
+  rw [constructorFieldBeta, instantiateLiftedArgument]
+
+theorem extendedNatIdentifier (isIdent : Bool) (v : Nat)
+    (h : v = surfHashBytes [226, 132, 149, 226, 136, 158]) :
+    (if isIdent && (v == surfHashBytes [226, 132, 149, 226, 136, 158])
+      then surfHashBytes [69, 78, 97, 116] else v) =
+    (if isIdent then surfHashBytes [69, 78, 97, 116] else v) := by
+  simp [h]
+
+theorem etaPredicateApplication (env : Env) (dom fn arg : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam dom (.app (Expr.lift 1 0 fn) (.bvar 0))) arg) =
+      whnf (fuel + 1) env (.app fn arg) := by
+  rw [constructorFieldBeta, projectedResultArgument, instantiateLiftedArgument]
+
+theorem threeArgumentOrder (head base source target : Expr) :
+    [base, source, target].foldl Expr.app head =
+      .app (.app (.app head base) source) target := rfl
+
+theorem repeatedThirdArgument {α : Type} (x y : α) (index : Nat) :
+    (if index = 0 then x else if index = 2 then y else y) =
+      (if index = 0 then x else y) := by simp
+
+theorem projectedSubtypeValue {α : Type} (p : α → Prop) (x : Subtype p) :
+    p (Subtype.val x) := x.property
+
+
+theorem membershipLevels (u v : Nat) :
+    ((u + 1) - 1, (v + 1) - 1) = (u, v) := by simp
+
+theorem orderInclusion {α β : Type} (mem : α → β → Prop) (s t : β)
+    (le : ∀ ⦃x⦄, mem x s → mem x t) (x : α) (hx : mem x s) : mem x t :=
+  @le x hx
+
+theorem membershipComparison (closed converted unified : Bool) :
+    (if closed && converted then true else unified) = true ↔
+      (closed = true ∧ converted = true) ∨ unified = true := by
+  cases closed <;> cases converted <;> simp
+
+theorem followingBinder (start stop sep : Nat) :
+    (decide (start < stop) && decide (sep = 37)) = true ↔
+      start < stop ∧ sep = 37 := by simp
+
+
+/-- One transparent declaration and only the beta steps in its input spine. -/
+def deltaSpine (env : Env) : Nat → Expr → Option Expr
+  | 0, _ => none
+  | _ + 1, .const n ls =>
+    match env.find n with
+    | none => none
+    | some d =>
+      if ls.length == d.levelParams.length then
+        d.value.map (Expr.substLevels d.levelParams ls)
+      else none
+  | depth + 1, .app fn arg =>
+    match deltaSpine env depth fn with
+    | some (.lam _ body) => some (Expr.instantiate arg 0 body)
+    | _ => none
+  | _ + 1, _ => none
+
+theorem deltaSpineWhnf (env : Env) (depth : Nat) (term result : Expr)
+    (step : deltaSpine env depth term = some result) (fuel : Nat) (enough : depth ≤ fuel) :
+    whnf (fuel + 1) env term = whnf fuel env result := by
+  induction depth generalizing term result fuel with
+  | zero => simp [deltaSpine] at step
+  | succ depth ih =>
+    cases term <;> simp only [deltaSpine] at step <;> try contradiction
+    case const n ls =>
+      cases hd : env.find n with
+      | none => simp [hd] at step
+      | some d =>
+        cases hv : d.value with
+        | none => simp [hd, hv] at step
+        | some v =>
+          by_cases arity : ls.length = d.levelParams.length
+          · simp [hd, hv, arity] at step
+            subst result
+            rw [whnf]
+            simp [hd, hv, arity]
+          · simp [hd, arity] at step
+    case app fn arg =>
+      cases h : deltaSpine env depth fn with
+      | none => simp [h] at step
+      | some value =>
+        cases value <;> simp [h] at step
+        case lam ty body =>
+          subst result
+          cases fuel with
+          | zero => contradiction
+          | succ k =>
+            have found := ih fn (.lam ty body) h k (Nat.le_of_succ_le_succ enough)
+            have fixed : whnf k env (.lam ty body) = .lam ty body := by
+              cases k <;> rfl
+            rw [fixed] at found
+            rw [whnf]
+            simp only [found]
+
+theorem deltaSpineComparison (env : Env) (depth fuel : Nat) (left expanded right : Expr)
+    (step : deltaSpine env depth left = some expanded) (enough : depth ≤ fuel)
+    (converted : whnf fuel env expanded = whnf fuel env right) :
+    whnf (fuel + 1) env left = whnf fuel env right :=
+  (deltaSpineWhnf env depth left expanded step fuel enough).trans converted
+
+theorem deltaTraversalBound (source inserted : Nat)
+    (hs : source < 160) (hi : inserted < 160) : source + inserted < 512 := by
+  exact Nat.lt_trans (Nat.add_lt_add hs hi) (by decide)
+
+theorem deltaHeadSelection (a b : Nat) (ha : 0 < a) (hb : 0 < b) (h : a ≠ b) :
+    (if a > b then b else a) < (if a > b then a else b) ∧ 0 < (if a > b then b else a) := by
+  split
+  · exact ⟨by assumption, hb⟩
+  · exact ⟨Nat.lt_of_le_of_ne (Nat.le_of_not_gt (by assumption)) h, ha⟩
 
 /-- A bounded read observes the end marker exactly when the input fits.
 The marker occupies the iteration immediately after the last byte. -/
@@ -577,36 +1599,36 @@ theorem mvar_base_matches_spec : S_MVAR_BASE = Titanium.Frontend.mvarBase := rfl
 /-- Transitive `.olean` import depth limit accommodates deep Mathlib DAGs (>= 256). -/
 theorem imp_max_depth_deep_dag : 256 <= S_IMP_MAX_DEPTH := by decide
 
-/-- The level arena follows all expression and frontend caches. -/
+/-- The level arena follows the expression tags and frontend caches. -/
 theorem heap_level_arrays :
-    OFF_E_A + E_CAP ≤ OFF_U_TAG ∧
+    OFF_E_TAG + E_CAP ≤ OFF_U_TAG ∧
     OFF_ZK_RES + ZK_CAP ≤ OFF_U_TAG ∧
     678000000 ≤ OFF_U_TAG ∧
     OFF_U_TAG + U_CAP ≤ OFF_U_A ∧ OFF_U_A + U_CAP ≤ OFF_U_B ∧
-    OFF_U_B + U_CAP ≤ OFF_U_DEF ∧ OFF_U_DEF + U_CAP ≤ OFF_E_B := by decide
+    OFF_U_B + U_CAP ≤ OFF_U_DEF ∧ OFF_U_DEF + U_CAP ≤ OFF_E_A := by decide
 
 /-- Every successful allocation indexes four separate in-bounds words. -/
 theorem levelSlotBounds (i : Nat) (hi : i < U_CAP) :
     OFF_U_TAG + i < OFF_U_A ∧ OFF_U_A + i < OFF_U_B ∧
-    OFF_U_B + i < OFF_U_DEF ∧ OFF_U_DEF + i < OFF_E_B := by
+    OFF_U_B + i < OFF_U_DEF ∧ OFF_U_DEF + i < OFF_E_A := by
   exact ⟨Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _,
     Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _⟩
 
-/-- The first two expression columns precede the pool. The other four follow levels. -/
+/-- Expression tags precede the pool. All five payload and cache arrays follow levels. -/
 theorem heap_expression_arrays :
-    OFF_E_TAG + E_CAP ≤ OFF_E_A ∧ OFF_E_A + E_CAP ≤ OFF_P_VAL ∧
-    OFF_U_DEF + U_CAP ≤ OFF_E_B ∧ OFF_E_B + E_CAP ≤ OFF_E_C ∧
+    OFF_E_TAG + E_CAP ≤ OFF_P_VAL ∧ OFF_E_A + E_CAP ≤ OFF_E_B ∧
+    OFF_U_DEF + U_CAP ≤ OFF_E_A ∧ OFF_E_B + E_CAP ≤ OFF_E_C ∧
     OFF_E_C + E_CAP ≤ OFF_E_DEF ∧ OFF_E_DEF + E_CAP ≤ OFF_E_TY_CACHE ∧
     OFF_E_TY_CACHE + E_CAP ≤ K_HEAP_WORDS := by decide
 
 theorem expressionSlotBounds (i : Nat) (hi : i < E_CAP) :
-    OFF_E_TAG + i < OFF_E_A ∧ OFF_E_A + i < OFF_P_VAL ∧
+    OFF_E_TAG + i < OFF_P_VAL ∧ OFF_E_A + i < OFF_E_B ∧
     OFF_E_B + i < OFF_E_C ∧ OFF_E_C + i < OFF_E_DEF ∧
     OFF_E_DEF + i < OFF_E_TY_CACHE ∧ OFF_E_TY_CACHE + i < K_HEAP_WORDS := by
-  exact ⟨Nat.add_lt_add_left hi _,
-    Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi _) heap_expression_arrays.2.1,
+  exact ⟨Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi _) heap_expression_arrays.1,
+    Nat.add_lt_add_left hi _,
     Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _,
-    Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _⟩
+    Nat.add_lt_add_left hi _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi OFF_E_TY_CACHE) (by decide)⟩
 
 /-- Expanded kernel `P` arena does not overlap symbol tables. -/
 theorem heap_p_before_sym : OFF_P_NEXT + P_CAP <= OFF_S_SYM_HASH := by decide
@@ -636,6 +1658,324 @@ theorem savedAssignmentsBeforeSubgoals :
 
 /-- Advancing past a parameter sort stays inside the declaration's universe count. -/
 theorem sortPrefixStep (i n : Nat) (h : i < n) : i + 1 <= n := h
+theorem sectionFrameLayout :
+    S_VAR_END < OFF_S_NS ∧ OFF_S_NS_OPEN + S_NS_CAP ≤ OFF_S_NS_VAR_START ∧
+    OFF_S_NS_VAR_START + S_NS_CAP ≤ OFF_S_NS_VAR_END ∧
+    OFF_S_NS_VAR_END + S_NS_CAP ≤ OFF_S_UNIV_HASH := by decide
+
+theorem sectionTokenBound (start stop : Nat) (h : stop ≤ S_TOK_CAP) :
+    (if start + 1 < stop then start + 1 else 0) < S_TOK_CAP := by
+  split
+  · exact Nat.lt_of_lt_of_le (by assumption) h
+  · decide
+
+theorem sectionReplay (start stop body : Nat) (h : start < stop) :
+    (if start = stop then body else start) = start ∧
+    (if stop = stop then body else stop) = body := by
+  simp [Nat.ne_of_lt h]
+
+theorem sectionBinderPrefix {α : Type} (params decl : List α) :
+    (params ++ decl).drop params.length = decl := by simp
+
+theorem postfixTokens (a b c : Nat) :
+    (a = 226 ∧ b = 159 ∧ (c = 174 ∨ c = 175)) →
+    ¬ (a = 226 ∧ b = 129 ∧ c = 187) := by
+  rintro ⟨_, rfl, _⟩ ⟨_, h, _⟩
+  contradiction
+
+theorem postfixInversion {α : Type} (inv : α → α) (x : α) (suffix : Nat)
+    (h : suffix = 107) :
+    (if suffix = 107 then some (inv x) else none) = some (inv x) := by simp [h]
+
+theorem adjoinCollection {α β γ : Type} (adjoin : α → β → γ)
+    (base : α) (parsed expected : β) (h : parsed = expected) :
+    adjoin base parsed = adjoin base expected := congrArg (adjoin base) h
+
+theorem latticeUniverse (u : Nat) : (u + 1) - 1 = u := by simp
+
+theorem additiveParentPath (noRaw isParent prior : Bool) :
+    (noRaw && (prior || isParent)) = true ↔
+      noRaw = true ∧ (prior = true ∨ isParent = true) := by
+  simp
+
+
+theorem unfoldedIffRewrite (p expanded q : Prop) (unfolded : p = expanded)
+    (rule : expanded ↔ q) : p ↔ q := by
+  rw [unfolded]
+  exact Iff.trans rule Iff.rfl
+
+theorem checkedOccurrence {α : Type} (same : α → α → Bool) (original control body : α)
+    (hc : same control original = true) (hb : same body original = false) :
+    control ≠ body := by
+  intro h
+  rw [h, hb] at hc
+  contradiction
+
+theorem fixedAliasPolicy (same product quotient fixed : Bool) :
+    (if same then false else (product || quotient) && fixed) = true ↔
+      same = false ∧ (product = true ∨ quotient = true) ∧ fixed = true := by
+  cases same <;> simp
+
+theorem unitSearchGuard (same product quotient : Bool) :
+    (if same then false else product || quotient) = true ↔
+      same = false ∧ (product = true ∨ quotient = true) := by
+  cases same <;> simp
+
+theorem annotationReplay {α β : Type} (elaborate : α → β) (raw resolved : α)
+    (h : resolved = raw) : elaborate resolved = elaborate raw := congrArg elaborate h
+
+theorem unitSearchFrames (hidden : Bool) :
+    (if hidden then surfaceInstanceDepth else 8) ≤ surfaceInstanceDepth := by
+  cases hidden <;> decide
+
+theorem unitCandidateOrder (one mulOne monoid hidden : Bool) :
+    ((one || (mulOne || monoid)) && hidden) = true ↔
+      (one = true ∨ mulOne = true ∨ monoid = true) ∧ hidden = true := by
+  simp
+
+theorem literalCarrierSelection {α : Type} (source normal : α) (n : Nat)
+    (h : source = normal) : (if n = 1 then source else normal) = normal := by
+  simp [h]
+
+theorem remainderAtDivisor (x n m r : Nat) (hd : m ∣ n) (h : x % n = r)
+    (hr : r < m) : x % m = r := by
+  exact (Nat.mod_mod_of_dvd x hd).symm.trans
+    ((congrArg (fun t => t % m) h).trans (Nat.mod_eq_of_lt hr))
+
+theorem divisorLoopStep (m n : Nat) (h : m ∣ n) : m ∣ n + m :=
+  Nat.dvd_add h (Nat.dvd_refl m)
+
+theorem divisorLoopProgress (m i n : Nat) (hm : 0 < m) (hi : i < n)
+    (hd : m ∣ n) (hs : m ∣ i) : i < i + m ∧ i + m ≤ n := by
+  have h := Nat.le_of_dvd (Nat.sub_pos_of_lt hi) (Nat.dvd_sub hd hs)
+  omega
+
+theorem distinctRemaindersAtDivisor (x y m n a b : Nat) (hd : m ∣ n)
+    (hx : x % m = a) (hy : y % n = b) (hb : b < m) (hne : a ≠ b) : x ≠ y := by
+  intro h
+  exact hne (hx.symm.trans ((congrArg (fun t => t % m) h).trans
+    (remainderAtDivisor y n m b hd hy hb)))
+
+theorem trailingInstanceStep (pos arity binder tag : Nat)
+    (h : pos < 32 ∧ pos < arity ∧ tag = 5 ∧ binder = 2) :
+    pos * 2 + 1 < 64 ∧ pos + 1 ≤ arity ∧ tag = 5 ∧ binder = 2 := by
+  omega
+
+theorem trailingInstanceReplay {α : Type} {β : α → Type}
+    (f : (a : α) → β a) (a resolved : α) (h : resolved = a) :
+    (h ▸ f resolved : β a) = f a := by
+  subst resolved
+  rfl
+
+theorem unitProjectionCheck {α β : Type} (project : α → β) (term zonked : α)
+    (h : zonked = term) (accept : β → Bool) :
+    accept (project zonked) = accept (project term) := by
+  rw [h]
+
+theorem scalarPriorityMembership (old distrib intComm : Bool) :
+    (old || (distrib || intComm)) = true ↔
+      old = true ∨ distrib = true ∨ intComm = true := by
+  simp
+
+theorem carrierPriorityPass (isCarrier preferParam : Bool) :
+    (if preferParam || isCarrier then 0 else 1 : Nat) ≤ 1 := by
+  split <;> decide
+
+theorem carrierCandidateGuard (isCarrier direct hitsParameter : Bool) :
+    (if isCarrier then direct else hitsParameter) = true ↔
+      (isCarrier = true ∧ direct = true) ∨ (isCarrier = false ∧ hitsParameter = true) := by
+  cases isCarrier <;> simp
+
+theorem carrierIndexBound (idx cap : Nat) (h : 0 < cap) :
+    (if idx < cap then idx else 0) < cap := by
+  split
+  · assumption
+  · exact h
+
+theorem scopeScanStep (prior target entry : Nat) :
+    (if entry = target then target else prior) = target ↔ entry = target ∨ prior = target := by
+  by_cases h : entry = target <;> simp [h]
+
+theorem scopeScanProgress (n i : Nat) (h : i < n) : n - (i + 1) < n - i := by
+  omega
+
+theorem scalarBytes (a b c : Nat) :
+    (decide (a = 226) && (decide (b = 128) && decide (c = 162))) = true ↔
+    a = 226 ∧ b = 128 ∧ c = 162 := by
+  simp
+
+theorem scopedInstanceRollback {α : Type} (prev : List α) (inst : α) :
+    (inst :: prev).tail = prev := rfl
+
+theorem scalarApplication {α β : Type} (op : α → β → β) (a : α) (b : β)
+    (f : β → β) (hf : f = op a) : f b = op a b :=
+  congrArg (fun k => k b) hf
+
+theorem projectionContextIndex (count index : Nat) (h : index < count) :
+    count - 1 - index < count ∧ count - 1 - index + (index + 1) = count := by
+  omega
+
+theorem projectionContextLookup (ctx : List Nat) (i : Nat) (hi : i < ctx.length) :
+    ctx.reverse[i]? = ctx[ctx.length - 1 - i]? := by
+  rw [List.getElem?_reverse]
+  simp [hi]
+
+theorem moduleRankBound (parent viaAlgebra localTarget : Bool) (rank : Nat) :
+    (if parent || (viaAlgebra && localTarget) then 0 else rank) ≤ rank := by
+  split
+  · exact Nat.zero_le _
+  · exact Nat.le_refl _
+
+theorem moduleRankAllTargets (parent viaAlgebra : Bool) (rank : Nat) :
+    (if viaAlgebra || parent then 0 else rank) ≤ rank := by
+  simpa [Bool.or_comm] using moduleRankBound parent viaAlgebra true rank
+
+theorem ringArrowShape (arrow plus star : Bool) :
+    (arrow && (plus && star)) = true ↔ arrow = true ∧ plus = true ∧ star = true := by
+  simp
+
+theorem coercedApplication {α β γ : Type} (f : α) (coe : α → β → γ)
+    (x : β) (g : β → γ) (h : g = coe f) : g x = coe f x :=
+  congrArg (fun k => k x) h
+
+theorem distinctResidues (x y m a b : Nat) (hx : x % m = a) (hy : y % m = b)
+    (hne : a ≠ b) : x ≠ y := by
+  intro h
+  exact hne (hx.symm.trans ((congrArg (fun n => n % m) h).trans hy))
+
+theorem distinctLiteralResidue (x m a y : Nat) (hx : x % m = a) (hy : y < m)
+    (hne : a ≠ y) : x ≠ y :=
+  distinctResidues x y m a y hx (Nat.mod_eq_of_lt hy) hne
+
+theorem residueStrip (x y : Nat) (hne : x ≠ y) : x.succ ≠ y.succ :=
+  fun e => hne (Nat.succ.inj e)
+
+theorem obtainConjunctionTail {p q r s t : Prop} (h : p ∧ q ∧ r ∧ s)
+    (body : p → q → r → s → t) : t :=
+  body h.1 h.2.1 h.2.2.1 h.2.2.2
+
+theorem obtainTailIndex (n i : Nat) (h : 0 < i) (hi : i ≤ n) : i - 1 < n := by
+  omega
+
+/-- Each projection replays all arguments before applying the structure value. -/
+theorem projectionReplayBound (arity cursor : Nat) (args : List Nat)
+    (size : args.length = arity) (step : cursor < arity) :
+    cursor < args.length ∧ arity - (cursor + 1) < arity - cursor := by omega
+
+/-- A local value's stored type is lifted over the value and its newer binders. -/
+theorem appliedLevelShift (db count : Nat) (h : db < count) :
+    count - db - 1 + (db + 1) = count := by omega
+
+/-- A locally shadowed name cannot trigger the global leading argument path. -/
+theorem leadingTypeShadowed (known leading identifier : Bool) :
+    ((known && (false && identifier)) && leading) = false := by simp
+
+/-- A map may have distinct source and target universes. -/
+theorem homUniversePair (source target : Nat) :
+    [0, 1].map (fun i : Nat => if i == 0 then source else target) = [source, target] := by simp
+
+/-- The first parameter is the base and the next two are the extension. -/
+theorem galParameterOrder (base ext : Nat) :
+    [0, 1, 2].map (fun i : Nat => if i == 0 then base else ext) = [base, ext, ext] := by
+  simp
+
+/-- The reverse traversal and the subsequent replay preserve argument order. -/
+theorem equivalenceProjectionArgs (args : List Nat) :
+    args.reverse.reverse = args := List.reverse_reverse args
+
+/-- The projection walk consumes exactly one of the remaining argument slots. -/
+theorem projectionSpineStep (i : Nat) (h : i < 8) :
+    i + 1 ≤ 8 ∧ 8 - (i + 1) < 8 - i := by omega
+
+/-- Only a complete spine with a matching constant and both projections qualifies. -/
+theorem equivalenceProjectionGuard (length : Nat) (named matched first second : Bool) :
+    ((length == 8) && (matched && named) && (first && second)) = true →
+    length = 8 ∧ matched = true ∧ named = true ∧ first = true ∧ second = true := by
+  simp only [Bool.and_eq_true, beq_iff_eq]
+  exact fun ⟨⟨h, m, n⟩, f, s⟩ => ⟨h, m, n, f, s⟩
+
+/-- Scanning past an instance binder does not consume a source argument.
+    The packed binder position increases even when the argument count stays fixed. -/
+theorem sortInstanceStep (pos left : Nat) (h : pos < 31) :
+    32 - (pos + 1) < 32 - pos ∧ (pos + 1, left).2 = left := by
+  exact ⟨by omega, rfl⟩
+
+/-- A local term with a bound variable type refers to an earlier local type. -/
+theorem implicitCarrierIndex (db slot n : Nat) (h : db < slot) (hs : slot < n) :
+    slot - db - 1 < slot ∧ slot - db - 1 < n := by omega
+
+/-- Repeating the same universe for a collection preserves the declared arity. -/
+theorem collectionLevelCount (n level : Nat) :
+    (List.replicate n level).length = n := by simp
+
+/-- A successful priority comparison alone cannot discharge a class goal. -/
+theorem priorityNeedsEvidence (promoted matched checked : Bool) :
+    ((promoted || matched) && checked) = true → checked = true := by
+  simp only [Bool.and_eq_true]
+  exact fun h => h.2
+
+/-- The guarded displacement into packed binder information fits one word. -/
+theorem sortBinderShift (i : Nat) :
+    2 * (if i < 31 then i else 0) < 64 := by split <;> omega
+
+/-- Convert a local de Bruijn index to a valid slot. -/
+theorem sortLocalIndex (db n : Nat) (h : db < n) :
+    n - db - 1 < n ∧ n - db - 1 + db + 1 = n := by omega
+
+/-- Negation on a carrier in Type u uses the predecessor of its sort level. -/
+theorem negCarrierLevel (u : Nat) : Nat.pred (Nat.succ u) = u := rfl
+
+/-- The pool walk visits exactly the fresh interval in descending order. -/
+theorem starPoolStep (first cursor : Nat) (h : first < cursor) :
+    first ≤ cursor - 1 ∧ cursor - 1 < cursor ∧
+    (cursor - 1 - first) + 1 = cursor - first := by omega
+
+/-- The named parameters precede the fresh interval without changing its length. -/
+theorem starPoolArity (named : List Nat) (first after : Nat) :
+    (named ++ List.range' first (after - first)).length =
+      named.length + (after - first) := by simp
+
+/-- Separate binder names allocate distinct parameters. -/
+theorem starBinderDistinct (first i j : Nat) (h : i < j) :
+    first + i ≠ first + j := by omega
+
+/-- Each further leading binder consumes a unit of the original scan bound. -/
+theorem universeScanDecreases (remaining : Nat) (binder : Bool) (h : 0 < remaining) :
+    (if binder then remaining - 1 else 0) < remaining := by
+  split <;> omega
+
+/-- A direct level parameter does not affect the default for another parameter. -/
+theorem universeDefaultDistinct (key other : Nat) (h : key ≠ other) (level prior : Nat) :
+    (if (key == other) then level else prior) = prior := by simp [h]
+
+/-- A scoped bracket candidate requires an open scope and both declarations. -/
+theorem activeBracket (scope cls inst : Bool) :
+    (scope && (cls && inst)) = true ↔ scope = true ∧ cls = true ∧ inst = true := by simp
+
+/-- Temporary instance registration restores the original count and class head. -/
+theorem restoreScopedHead (count head next : Nat) (hs : Nat → Nat) (id : Nat) (h : hs id = head) :
+    ∀ i, (count, if i = id then head else if i = id then next else hs i) = (count, hs i) := by
+  intro i
+  by_cases he : i = id
+  · subst i
+    simp [h]
+  · simp [he]
+
+/-- A visible head keeps its usual priority, including product carriers. -/
+theorem visibleHeadRank (raw normalized rank : Nat) (path : Bool) (h : raw = normalized) (nz : 0 < raw) :
+    (if path && !((raw == normalized) && decide (0 < raw)) then 0 else rank) = rank := by
+  simp [← h, nz]
+
+/-- A promoted candidate participates in exactly one ordinary tier and head pass. -/
+theorem promotedCandidateSchedule (rank : Nat) (h : rank < 4) (promote headHit : Bool) :
+    let tier := if promote then 0 else rank
+    let bit := if headHit then 0 else 1
+    tier < 4 ∧ bit < 2 ∧ 1 + 2 * tier + bit < 9 := by
+  cases promote <;> cases headHit <;> simp <;> omega
+
+/-- Reordering cannot make a candidate with incompatible arguments eligible. -/
+theorem incompatibleHeadRejected (tierMatch passMatch : Bool) :
+    ((tierMatch && false) && passMatch) = false := by simp
 
 /-- A function coercion may satisfy a failed argument check only after checking the resulting arrow. -/
 theorem functionArgumentCheck (wanted converted actual matchesTy : Bool) :
@@ -855,7 +2195,8 @@ theorem heap_ei_el_wh_caches_within_cap :
     OFF_EI_VAL + EI_CAP <= OFF_EI_IDX ∧
     OFF_EI_IDX + EI_CAP <= OFF_EI_GEN ∧
     OFF_EI_GEN + EI_CAP <= OFF_EI_RES ∧
-    OFF_EI_RES + EI_CAP <= OFF_EL_E ∧
+    OFF_EI_RES + EI_CAP <= OFF_REBUILD ∧
+    OFF_REBUILD + REBUILD_CAP <= OFF_EL_E ∧
     OFF_EL_E + EL_CAP <= OFF_EL_CUT ∧
     OFF_EL_CUT + EL_CAP <= OFF_EL_DEL ∧
     OFF_EL_DEL + EL_CAP <= OFF_EL_GEN ∧

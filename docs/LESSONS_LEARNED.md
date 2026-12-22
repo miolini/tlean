@@ -241,3 +241,299 @@ For a multiplication goal with a local carrier, the raw head may be absent. Retr
 An implicit application in a type position may return a subgroup. Resolve ready instances, attempt a coercion and check the inferred result against the expected type before accepting it. For multiplicative equivalence operands, reuse the binder carrier conversion. Running that conversion on a homomorphism with an inferred target disturbed the pending instance order in doubleQuotient. Gate 7b covers that case, both equivalence operands and invalid carrier uses.
 
 The import chain used all 16777216 universe levels before reaching the expression limit. Check both limits independently. Moving the level boundary also moves every expression column after it.
+
+## 2026-12-20 - Function conversions and membership parameters
+
+A homomorphism can supply a function argument. Require a function domain, construct the CoeFun application, reduce its result type and compare the arrow before returning the term. A subgroup type ends in a group instance. When the last argument has an applied type and a preceding argument exists, try the preceding parameter for the membership binder. The resulting membership term still requires a valid instance and kernel checking. This heuristic does not cover every container.
+
+## 2026-12-20 - Projected multiplication behind type aliases
+
+With a large import set, an unrelated distributive structure can consume the search budget before the group projections are considered. A projection preference on every goal also displaced direct product instances. Restrict the preference to differing raw and normalized heads in multiplication search, and normalize the candidate carrier before comparing. Keep full argument checks, recursive obligations and the final type comparison. The alias regression and missing-instance rejection exercise both outcomes.
+
+## 2026-12-20 - Scoped brackets and local groups
+
+An imported scoped instance needs both an active scope and a matching class. Save the instance count and class list head before trying the bracket, then restore them after the attempt. Test both missing scope and missing group. A local carrier can have two zero head identifiers. Treating them as a rigid match delayed group projections past the search limit for multiplication and the numeral 1. The mixed Sort and Type binders in Set.range also need independent level defaults.
+
+## 2026-12-20 - Fresh universes in declaration binders
+
+Lean 4.33.1 rejects `A = B` for `(A B : Type*)`. Allocating once for the syntactic group accepted this invalid comparison. Allocate per name, record the new parameters after named ones and check the closing delimiter. A local carrier in Type u must then retain its level when passed to an explicit Type argument and when constructing Neg.neg. The argument lookup covers leading simple identifiers. Other argument forms still need general universe inference.
+
+## 2026-12-20 - Field instances and collections
+
+A reduced import can mask instance search exhaustion. Under full Mathlib, local powers need an early path from HPow through NPow to a monoid. The candidate order still requires recursive evidence. IntermediateField.adjoin has a Field argument between two universe-polymorphic carriers. Advance the binder position across this instance without consuming a source argument. For a local term with a bound variable type, use its original context slot to locate the carrier. The collection regression checks that mixed element types still fail.
+
+## 2026-12-20 - Applying algebra equivalences
+
+Gal(L/K) expands to AlgEquiv K L L. The base universe can differ from the extension universe. A failed CoeFun search on a fully applied AlgEquiv can use the imported projections to Equiv and then to a function. Check the head and all eight arguments, preserve their order, and let normal application and kernel checking reject an incompatible argument. Test missing algebra evidence and malformed notation separately.
+
+## 2026-12-20 - Methods with a leading field argument
+
+The first explicit argument to IsPrimitiveRoot.autToPow is a field. The receiver follows several implicit arguments. Handle an unshadowed monomorphic type constant through the normal application routine with the receiver as the second explicit argument. Normalize the sort of an applied local type before taking its predecessor. A homomorphism can have different source and target universes. Check each projected structure spine and use the inferred intermediate type when selecting the next projection.
+
+## 2026-12-20 - Local references in nested tactic proofs
+
+A proof from refine can contain assigned metavariables that refer to the local context of obtain. Lifting the expression first leaves the indices in those assignments unchanged. Instantiate the assignments before lifting across the new let binder. Test the combined proof and check that a missing hypothesis, excess destructuring name or mismatched modulus still causes rejection.
+
+## 2026-12-20 - Structure selection under new binders
+
+The context used to select a projection can lag behind the frontend after parsing more binders. Synchronize it before inferring the receiver type. Repeating inference after choosing a structure cannot repair a projection built with the wrong structure identifier. For field dimension, test the full Mathlib import because additional candidates change bounded instance search order. A candidate still has to unify and discharge its subgoals.
+
+## 2026-12-20 - Applying a returned homomorphism
+
+An implicit application can consume all parameters of a constant and leave an argument for the returned structure. Resolve ready instances, instantiate the structure and its type, then try function coercion and infer the application result. Keep the kernel check of the entire application. Test the case where the extra argument has the wrong type. Subfields also require module search through an algebra, even when their carrier is an application.
+
+## 2026-12-20 - Scope-dependent notation and ideal actions
+
+The lexer runs before the parser processes open declarations. Resolve the ring of integers at token lookup so a later scope change is visible. Register Ideal.pointwiseDistribMulAction only during a Pointwise search and restore the previous instance list head and count. The path from MulAction to SMul goes through SemigroupAction in the project library. Test the same ideal action in an open and a closed scope.
+
+## 2026-12-20 - Semiring instances in ideal stabilizers
+
+A stabilizer requires a compatible semiring on the ring of integers. Search can find a semiring through the unfolded integral closure and use a different construction in the action. Try the imported commutative ring and its standard projections first. Keep the normal candidate checks, subgoal search and final comparison. Include a prime ideal lying over an integer ideal in the test because that adds an integer algebra requirement.
+
+## 2026-12-20 - Instance arguments after a method's explicit type parameter
+
+A method with a receiver, a second explicit type and two instance parameters can leave a function where the caller expects a number. Walk back to the head constant and count the arguments already applied. Use S_SYM_CAP for the symbol table and limit the two-bit binder lookup to 32 positions. Preserve explicit application mode. Exercise both a valid type and a type with no required instance. For units, infer the projected value's type and compare it with the ascription.
+
+## 2026-12-20 - Remainders with different moduli
+
+An equality modulo a larger number transfers to a divisor when the given residue is below the smaller modulus. Use Nat.dvd_refl and Nat.dvd_add to build evidence of divisibility, then Nat.mod_mod_of_dvd and congrArg to transfer the equality. Keep the local proof when the moduli agree. Check a non-divisor and a compatible pair of residues as negative examples.
+
+## 2026-12-20 - Expression pressure across source imports
+
+An isolated field test passed while the same declarations following the entire group module failed. The diagnostic counters reached exactly 201326592 allocated expression slots during a projection. Moving the first payload after the universe arena leaves room to grow the tag column without overlapping the pool. Exercise the complete import chain when diagnosing allocation failures. The new layout still has a finite capacity.
+
+### Task 164. Preserve the identity carrier and check the rewrite occurrence
+
+Normalizing a carrier before forming an OfNat obligation can hide the named product needed for instance search. Preserve the original carrier for one and bound the extra search to aliases with fixed universe parameters. Definitional equality alone cannot show that a named rewrite changed the target. Compare the transformed term against a control substitution, check conversion and compose the equivalences. Gate 7b rejects unrelated rewrites and a false right side. Resolving every annotation early caused a slowdown on nested quotients in the working frontend. Follow up with a narrower trigger for signed expressions.
+
+### Task 165. Reproduce local field failures with the same imported instances
+
+A small import set let addition on an abstract field succeed. With all of Mathlib loaded, unrelated candidates consumed the search budget. Rank the local additive projections before fallback candidates and still check their premises. Replay the section binder tokens through the declaration parser. Test incomplete inverse exponents, mixed closing delimiters and references after scope exit. Limit early instance resolution in ascriptions to signed terms. The broader trigger stalled on nested quotient ascriptions in GmRank.
+
+### Task 166. Compare applications before reducing both heads
+
+Reducing both sides of an intermediate field inclusion exhausted the arena. A diagnostic comparison allocated over 245 million nodes. Opening a small transparent alias first exposed the common head and reduced that comparison to 262 allocations. Limit traversal before substitution and retry conversion with less fuel. Test the reverse orientation and a negative case with exchanged arguments.
+
+### Task 167. Compare resolved membership types before reducing containers
+
+A membership theorem ending in a placeholder exhausted the expression arena when the frontend replaced the pending binder with Prop and compared the resulting types. Check whether the expected application supplies the final bound argument. Retain the argument type check and final conversion. Comparing closed membership types in the kernel first also avoids eager frontend reduction of transparent field definitions. Test the same inclusion with an explicit unrelated element.
+
+### Task 168. Distinguish a subset proof from its membership premise
+
+Imported set inclusion can use LE.le on Set. Check the carrier and relation arity before inferring a generator set or inserting the implicit element. Build the membership derivation with the imported insertion and singleton rules. Check the resulting term against the goal. A test for an element absent from the pair prevents treating traversal of the set as a proof.
+
+### Task 169. Separate carrier universes from element universes
+
+The first universe hint treated a local type as a value. This selected a level too high for the ring of integers inside Ideal and broke IsArithFrobAt. Restrict the hint to a local whose declared type is a bound variable. Supply both arguments of CoeSort explicitly and compare dependent field predicates after a beta step. Keep the imported Frobenius test and reject a constructor with a proof about another element.
+
+### Task 170. Preserve the scope of predicate metavariables
+
+When comparing two lambda bodies, solving a predicate from a partial application can capture the fresh binder. Recognize an unsolved predicate applied to the innermost variable after comparing domains. Unify the predicate against the full lambda at the outer depth with the usual assignment checks. Keep unequal source and target types in the algebra equivalence regression.
+
+### Task 171. Infer carrier universes after preceding local arguments
+
+An initial natural number argument gave the wrong universe for the field in a later parameter. Scan through instances without consuming tokens. Advance past a local value only when its token and scope are known. Match the domain by its de Bruijn index and bound the scan by the binder metadata width.
+
+### Task 172. Check set predicates and applications of ring homomorphisms
+
+Passing a whole product as the expected type for its first argument triggered a failed unification. Defer the first hint on a direct comma and check components using the constructor. A ring homomorphism can project through MonoidHom before application. Keep the projected function subject to domain checking and reject an argument of the wrong type.
+
+### Task 173. Infer arguments for returned equivalences and indexed annotations
+
+A returned equivalence needs an argument domain before elaborating a numeral. Project its function and infer the type before processing the argument. Resolve annotation holes only for matching type heads. Reject a Boolean supplied to ofAdd and an incompatible explicit modulus.
+
+### Task 174. Reuse identical live expressions during substitution and lifting
+
+Repeated substitutions reconstructed identical immutable nodes. A table slot only supplies a candidate. Check the id against both the live frontier and capacity and compare all four fields. A collision, undefined node or stale id goes to the allocator. The evaluator tests cover hits and all three misses.
+
+### Task 175. Prioritize group projections and check quantified subtype arguments
+
+With number field imports, synthesizing a monoid on a quotient recursed through cyclicity to get commutativity. Rank the direct projections before that route. A Pow goal has two arguments. Read its class head from the inner application and require the integer exponent before selecting the specialized order. Candidate unification and instance checks remain mandatory.
+
+### Task 176. Resolve adjoined fields and bounded membership domains
+
+An intermediate field carries several instance arguments. Peeling one exposed a field instance as the domain. Bound the scan by fuel and require another application at every step. Keep the membership instance and kernel checks.
+
+### Task 177. Prioritize multiplication on product and quotient aliases
+
+With all Mathlib imports, multiplication on a quotient alias exhausted both search orders during equivalence construction. Select the same priority as the existing monoid path under the same carrier guard. Preserve the ordinary fallback and all candidate checks.
+
+### Task 178. Separate lift and substitution results by recursion budget
+
+A minimum fuel threshold did not distinguish results calculated at different recursion budgets. Pack both bounded components into the comparison field, decline caching when either exceeds 32 bits and keep generation, expression, argument and error guards. The evaluator probes seed a sentinel and check both a matching key and a distinct budget.
+
+### Task 179. Check ring homomorphism ascriptions of algebra equivalences
+
+A direct coercion search missed a chain of two maps. Check the source type and arity, replay its parameters at each step, and unify the final type with the requested annotation.
+
+### Task 180. Preserve DecidableEq when indexing checked instances
+
+The weak head form of DecidableEq is a dependent function. Retain the original head after matching the imported symbol. Keep type inference and definitional equality on the complete instance.
+
+### Task 181. Protect dependent projection receivers under field substitution
+
+A projection inserted under pending field binders must use their count as the receiver index. Repeated substitution then reaches the structure receiver without capturing it.
+
+### Task 182. Check nested constructor expressions and reject exhausted occurrence scans
+
+A depth cutoff cannot establish absence of a recursive occurrence. Fail on exhaustion and inspect lambda, let and projection children, including the projection type identifier.
+
+### Task 183. Resolve local instances in dependent additive map fields
+
+An implicit argument loop can consume the next field name after reaching a sort. Stop at the identifier and colon boundary. Resolve pending instances and reject remaining holes inside the current field context.
+
+### Task 184. Retain quotient carriers during natural power synthesis
+
+Reducing a quotient alias hides its power instances. Keep the zonked base for quotients and try the natural power projections early under the alias policy. Require the complete instance term.
+
+### Task 185. Resolve zero on additive quotient carriers
+
+A coerced map can return an application of a lambda. Reduce the application before searching for the zero instance so that the additive carrier remains visible. Check the resulting term and reject holes.
+
+### Task 186. Detect section variables in dotted receiver syntax
+
+Dotted receiver syntax keeps the binder name in the same token as the field. Check the separating dot within the token bounds and respect local shadowing.
+
+### Task 187. Register checked simp facts for exact goals
+
+Attribute syntax does not establish the proposition. Only store facts after checking the declaration. Bound the table and compare the goal with the stored type before applying a fact.
+
+### Task 188. Infer subgroup carriers from membership before leaving binder scope
+
+A subgroup may contain an unresolved carrier even after parsing its explicit arguments. Constrain that carrier while the local element type is available, propagate unification failure and retain instance checking.
+
+### Task 189. Specialize bare rewrite lemmas against equality goals
+
+A bare lemma may still quantify its operands. Restrict matching to equalities and use the same matched expression in the replacement and the substitution motive. The wrong endpoint must still fail.
+
+### Task 190. Prioritize natural scalar action projections
+
+Following the general scalar action search first exhausted the bound on additive groups. The early pass prioritizes the natural action projections while leaving the ordinary search available.
+
+### Task 191. Apply named arguments and specialize injectivity proofs
+
+An identifier after apply can supply a function argument or start the next tactic. Test the boundary and reject an application to the wrong operand.
+
+### Task 192. Reclaim transient expressions at typed declaration boundaries
+
+Elaboration and type inference each allocate large transient graphs. Mark only the reachable suffix, preserve payloads and force type and equality caches to miss after a relocation. Run all declaration checks on the moved roots. Derive the self-hosted emitter argument count from the model path list to avoid omitting provenance inputs.
+
+### Task 193. Reduce natural multiplication within the literal range
+
+A primitive operation over natural numbers cannot use wrapping arithmetic. Test products on either side of the word limit, including zero and the first overflowing square.
+
+### Task 194. Reuse structurally identical live universe levels
+
+Level normalization repeatedly rebuilt identical nodes. A lookup must validate all fields and reject stale identifiers after a rollback. The evaluator tests cover cache collisions and undefined entries.
+
+### Task 195. Infer membership for applied Set carriers
+
+Instance search exhausted its bound on sets of ring homomorphisms. A head match alone cannot justify choosing an instance. Infer and compare the entire candidate type.
+
+### Task 196. Resolve applied multiplicative aliases and tag projections
+
+A carrier alias can hide both an instance and a projection. Check the expanded carrier for definitional equality and validate the resulting application.
+
+### Task 197. Preserve carrier aliases for additive instance search
+
+Reducing an alias too early selected an operation on its representation. Keep the alias through synthesis so its additive group determines addition. Preserving unreduced operand types across all arithmetic broke StatementOC. Limit the change to addition on applied carriers.
+
+### Task 198. Stop application parsing at declaration attributes
+
+Application parsing consumed the next declaration attribute as an argument. Check the bracket in all three argument paths.
+
+### Task 199. Defer open expected types until arguments are known
+
+An early result hint could assign a placeholder before parsing a dependent argument. Wait for the argument, then use the expected goal for missing exact parameters.
+
+### Task 200. Infer equality placeholders from the active goal
+
+The type of a placeholder could trigger an incorrect reparse of a natural operand. Preserve the expected carrier and check both endpoints.
+
+### Task 201. Match nested rewrite operands and close completed goals
+
+A finished inner rewrite consumed a tactic belonging to the enclosing proof. Check residual equality goals before parsing a continuation. Leave other goals open for explicit continuations as required by tactics_suite.
+
+### Task 202. Elaborate multiplicative homomorphism fields and additive map laws
+
+A function field alone does not prove a homomorphism. Check the identity and product fields too, including a mutation that sends one to zero.
+
+### Task 203. Preserve multiplicative tags when elaborating products
+
+Normalizing through a multiplicative tag can select multiplication on the representation instead of transported addition. Restrict the carrier choice to multiplication on tagged aliases and test both taggedSum and StatementOC.
+
+### Task 205. Elaborate exhaustive nondependent Option matches
+
+A match needs a checked eliminator application. Check both branch types, require exhaustive patterns and lift the expected result under the new binder. Compare nested matches and malformed alternatives against Lean.
+
+### Task 206. Distinguish source and imported string literals by their bytes
+
+Both literal paths discarded every byte, so reflexivity accepted distinct strings. Use the same exact interning table on both paths. Probe through collisions and reject unequal strings including proper prefixes.
+
+### Task 207. Quote closed monomorphic global constants
+
+A quoted identifier must denote a resolved constant. Validate the spelling against the canonical name and test the resulting expression against explicit Name.str and Expr.const applications.
+
+### Task 208. Check positivity extension fields and dependent Option matches
+
+The positivity evaluator's result depends on its optional order parameter. Specialize a lifted motive at each constructor and test that a proof for the empty case cannot be used in the other branch.
+
+### Task 209. Check typed splices in unary constant quotations
+
+The runtime representation of a quotation alone cannot determine the splice domain. Inspect the quoted type before reducing it to Expr. Reject raw expressions and unrelated quoted types.
+
+### Task 210. Elaborate single return and Option match actions in do blocks
+
+A terminal return uses Pure.pure with the expected result type. Test reduction against both Option constructors and reject a mismatched element or branch.
+
+### Task 211. Isolate the Stage 2 run fixture in a unique directory
+
+On macOS a mktemp template with a .lean suffix left the X characters literal. Concurrent suites collided on the same file. Create a private directory with mktemp -d and remove it after checking the exact output.
+
+### Task 212. Defer unresolved instance arguments after result unification
+
+An early instance loop in the working tree attempted goals containing unsolved arguments. StatementFL failed with that loop. Use the context-aware ready pass before parsing explicit arguments. Retain strict resolution at the declaration boundary.
+
+### Task 214. Register checked unary positivity extensions
+
+Attribute syntax requires an actual checked closure. Test the registered successor extension, an invalid head, an ill-typed field and a wrong record type.
+
+### Task 215. Elaborate unary quoted Nat positivity matches
+
+Checking just the type of a reflected expression loses its proposition. Require the unary positivity theorem to match the quoted application. Test wrong conclusions, invalid splices and missing assertions. The first Stage 2 comparison failed. Both corrected runs passed with unchanged Stage 1 MLIR.
+
+### Task 216. Resolve inherited fields of monomorphic structures
+
+Parent projections use a local index while parsing fields and a child projection after checking. Test both scopes, a non-record parent, repeated field and reversed proof. Repeated all gates after correcting the quoted expression emitter.
+
+### Task 217. Check symbolic addition by one and finite index bounds
+
+The parser used successor for adding one, while the kernel evaluated addition only for closed literals. Test a symbolic argument with right operand one and a false equality with right operand two. Check the bound under different index types. The first Stage 2 comparison lost instruction lists. Explicit arguments and separate ASCII operation names restored parity.
+
+### Task 218. Elaborate integer casts in rational sums and nonnegativity of natural casts
+
+An omitted coercion affected the additive carrier before equality checking. Test both casts and reject strict positivity at zero, equality to zero and an unjustified equality with an integer. Repeated all gates after correcting the quoted expression emitter.
+
+### Task 219. Restore local binders for refine goals and infer anonymous have types
+
+Saving only the number of binders lost the local names and types of sibling lambda goals. Check distinct names in both branches and reject a reference to the wrong branch.
+
+### Task 220. Build inequality proofs for negation and positive difference bounds
+
+Order reversal needs strict evidence. Reject a weak inequality, a reversed difference, a negative lower bound and a zero numerator offset.
+
+### Task 221. Elaborate local instance proofs and extended natural notation
+
+Resolving a class after the local context has been popped loses the instance required by the continuation. Test the computed projection, rejection of an ill-typed unused instance and rejection outside the declaration.
+
+### Task 222. Preserve integer operands and resolve reverse disequality on natural bounds
+
+An extra Int.cast on integer subtraction hid the operand from nested rewriting. Compare the numeric carrier constants before either cast path. Test a false absolute power conclusion and a false disequality.
+
+### Task 223. Check natural induction branches with the imported Nat recursor
+
+Treat branch labels and local scope as part of induction. Test an invalid base, invalid step, a missing hypothesis in the base branch and a duplicated branch label.
+
+### Task 224. Parse predicate applications and relations under negation
+
+Parsing just one atom after negation detached the argument of an applied predicate. Test application, equality, conjunction and equivalence scope and reject a stronger conclusion from a negated conjunction.

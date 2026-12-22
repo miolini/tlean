@@ -8,19 +8,19 @@ open Titanium.Codegen
 private abbrev R := Reg.named
 
 def uNormFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelInit, lowerKernelAllocU, lowerKernelUNorm].map (fun f => (f.name, f))
+  [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUNorm].map (fun f => (f.name, f))
 
 def uEqFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelInit, lowerKernelAllocU, lowerKernelUEqRec].map (fun f => (f.name, f))
+  [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUEqRec].map (fun f => (f.name, f))
 
 def eInstFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelInit, lowerKernelAllocE, lowerKernelELift, lowerKernelEInst].map (fun f => (f.name, f))
+  [lowerKernelInit, lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst].map (fun f => (f.name, f))
 
 def whnfFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelAllocE, lowerKernelELift, lowerKernelEInst, lowerKernelWhnf].map (fun f => (f.name, f))
+  [lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst, lowerKernelWhnf].map (fun f => (f.name, f))
 
 def inferFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelInit, lowerKernelAllocU, lowerKernelAllocE, lowerKernelInferType].map (fun f => (f.name, f))
+  [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE, lowerKernelInferType].map (fun f => (f.name, f))
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 800000 in
@@ -231,13 +231,13 @@ theorem eval_tlean_k_infer_type_memo_hit :
   rfl
 
 def regRecFnEnv : List (String × MLIRFunc) :=
-  [ lowerKernelAllocU, lowerKernelAllocE, lowerKernelPoolLen
+  [ lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE, lowerKernelPoolLen
   , lowerKernelWhnf, lowerKernelInferType, lowerKernelRegRec
   ].map (fun f => (f.name, f))
 
 def reduceRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocE, lowerKernelPoolLen
-  , lowerKernelESubstU, lowerKernelWhnf, lowerKernelReduceRec
+  , lowerKernelRebuild, lowerKernelESubstU, lowerKernelWhnf, lowerKernelReduceRec
   ].map (fun f => (f.name, f))
 
 set_option maxRecDepth 20000 in
@@ -290,7 +290,7 @@ set_option maxHeartbeats 800000 in
 /-- `@tlean_k_u_eq`: `imax 1 1` normalizes and compares equal to `1` (`succ 0`). -/
 theorem eval_tlean_k_u_eq_imax_1_1 :
     let uEqEnv : List (String × MLIRFunc) :=
-      [lowerKernelAllocU, lowerKernelUNorm, lowerKernelUEqRec, lowerKernelUEq].map (fun f => (f.name, f))
+      [lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUNorm, lowerKernelUEqRec, lowerKernelUEq].map (fun f => (f.name, f))
     let initMem : List (Reg × List (Nat × Int)) :=
       [ (R "__heap",
           [ (K_UNEXT, 3)

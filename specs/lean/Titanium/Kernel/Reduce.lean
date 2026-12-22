@@ -2,6 +2,17 @@ import Titanium.Kernel.Inductive
 
 namespace Titanium.Kernel
 
+/-- Native natural literals occupy a single unsigned word. Leave terms that
+    need more space unreduced. Successor uses the addition branch with one. -/
+def checkedNatBinary (multiply : Bool) (a b : Nat) : Option Nat :=
+  let value := if multiply then a * b else a + b
+  if value < 2^64 then some value else none
+
+/-- With a symbolic left operand, reduce addition by the literal one
+    to successor. The closed arithmetic path retains its overflow guard. -/
+def symbolicAddOne (adding leftLiteral rightLiteral : Bool) (right succId : Nat) : Bool :=
+  adding && !leftLiteral && rightLiteral && right == 1 && succId != 0
+
 /-- Collect the application spine `(head, args)` in left-to-right order (0 axioms). -/
 def getAppFnArgsAux (e : Expr) (acc : List Expr) : Expr × List Expr :=
   match e with

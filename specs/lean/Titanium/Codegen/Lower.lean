@@ -3379,7 +3379,7 @@ def lowerMainCLI : MLIRFunc :=
 /-- Build the complete typed `MLIRModule` with SHA-256 provenance metadata for all specs. -/
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
-     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaExportSpec
+     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
      tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
@@ -3396,6 +3396,10 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/tla/ParallelTypeChecker.tla {sha256Hex tlaParSpec}"
       , s!"Spec-SHA256: specs/tla/InductiveKernelSafety.tla {sha256Hex tlaIndSpec}"
       , s!"Spec-SHA256: specs/tla/ExprArenaSafety.tla {sha256Hex tlaArenaSpec}"
+      , s!"Spec-SHA256: specs/tla/DeclRetention.tla {sha256Hex tlaRetentionSpec}"
+      , s!"Spec-SHA256: specs/tla/StringPool.tla {sha256Hex tlaStringPoolSpec}"
+      , s!"Spec-SHA256: specs/tla/ExtensionRegistry.tla {sha256Hex tlaExtensionRegistrySpec}"
+      , s!"Spec-SHA256: specs/tla/HoleContext.tla {sha256Hex tlaHoleContextSpec}"
       , s!"Spec-SHA256: specs/tla/ExportCheckerSafety.tla {sha256Hex tlaExportSpec}"
       , s!"Spec-SHA256: specs/tla/NativeKernelSafety.tla {sha256Hex tlaNativeKernelSpec}"
       , s!"Spec-SHA256: specs/tla/SelfHostSafety.tla {sha256Hex tlaSelfHostSpec}"

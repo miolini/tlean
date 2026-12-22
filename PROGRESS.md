@@ -1841,3 +1841,610 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 915661a49e6db304ab248ac678dacfe8a5ba536e097da17434db2cbb9f56515d passed verification, lowering and compilation.
 - [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including doubleQuotient, three carrier positives and two invalid uses. In the working tree the full import trace passed GmRank at level cursor 16862361 and GensModel at 16891511. Main exited 1 with StatementGroup first.
 - Commit scope covers the level capacity, conversion checks, bounds and regressions.
+
+## 2026-12-20 - Task 149 - Function arguments, membership parameters and bracket notation
+- Check a CoeFun conversion against an expected function type. Account for a trailing instance in membership binders. Resolve bracket syntax through Bracket.bracket and ordinary instance search.
+- [PROVED: Lean 4] functionArgumentCheck, membershipParameter and bracketKinds. Audit passed with 315 Kernel, 628 Frontend, 311 Metatheory, 1003 Codegen lowering and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 81971cc96d7bd1c743d80bc1d18dca2ef79ce9dd52cf754db8047c3871796b11 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3, including ontoHom, nestedMem, explicit brackets and four negative cases. The working diagnostic build accepted a reduced CentralExtAbelian. The isolated build still rejected the combined local Group and CommGroup case. Explicit bracket instances worked, scoped commutator resolution remains open. Main remains unverified.
+- Commit scope covers application coercion, membership binder selection, bracket parsing, proofs and tests.
+
+## 2026-12-20 - Task 150 - Prioritize multiplication projections for hidden carrier heads
+- Prefer the group projection chain and quotient group candidate for a multiplication search behind an alias. Normalize the candidate head before comparison. Preserve the ordinary tiers for visible heads. All candidate arguments, recursive instances and the resulting term still require checking.
+- [PROVED: Lean 4] visibleHeadRank, promotedCandidateSchedule and incompatibleHeadRejected. Audit passed with 315 Kernel, 628 Frontend, 314 Metatheory, 1003 Codegen lowering and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 2ae1c73e6bdd8b2acaf75255b3f198cd161bb0e4bde2c15a7d48e50c1d449bcd passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including factorEquiv and rejection of noGroup. Working Main exited 1. Its diagnostic trace passed GamEModel and GGModel before failing at CentralExtAbelian.
+- Commit scope covers instance ordering, alias normalization, regression tests and proofs.
+
+## 2026-12-20 - Task 151 - Local group operations and scoped brackets
+- Resolve membership containers, choose omitted levels by parameter identity, order projections for local group carriers and restore instance list roots after scoped bracket application.
+- [PROVED: Lean 4] universeScanDecreases, universeDefaultDistinct, activeBracket, restoreScopedHead and revised visibleHeadRank. Audit passed for 315 Kernel, 628 Frontend, 318 Metatheory, 1005 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 dc1c50b6bdb147b1ea9b98201633a48abdb07d52b767efb68295fb9ff3feabf3 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including rangeMixed, oneEq, scopedBr, noGroupBr and noScope. With the existing working tree frontend changes, the unmodified Main.lean run passed StatementGroup.lean and rejected StatementField.lean. Main remains unverified.
+- Commit scope includes the parser lowering, supporting proofs, regressions and traceability.
+
+## 2026-12-20 - Task 152 - Fresh universe parameters in declaration binders
+- Allocate one level per Type* binder name, keep the named parameter prefix, read explicit local sort arguments for successor levels and infer the level of Neg.neg from its operand.
+- [PROVED: Lean 4] starPoolStep, starPoolArity, starBinderDistinct, sortBinderShift, sortLocalIndex and negCarrierLevel. Audit passed for 315 Kernel, 628 Frontend, 324 Metatheory, 1005 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 6dad86a64742aedd4bb97532576bf979e925045360c57c14cc7da856c1b34193 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3. Lean 4.33.1 and TLean rejected equalities across separately allocated Type* levels even with grouped names. The field arithmetic regression passes with Mathlib.Algebra.Field.Defs. Main.lean in the working tree still rejected StatementField.lean with the full Mathlib import.
+- Commit scope covers declaration and expression lowering, supporting proofs, regressions and traceability.
+
+## 2026-12-20 - Task 153 - Local field operations and collection levels
+- Schedule field projections for local carriers, recover local carrier universes, scan past instance binders and specialize collection and lattice notation levels.
+- [PROVED: Lean 4] sortInstanceStep, implicitCarrierIndex, collectionLevelCount and priorityNeedsEvidence. Audit passed for 315 Kernel, 628 Frontend, 328 Metatheory, 1006 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 543f601116222bf2f2ef8ee44221696033fb40da4360fc733eef50026cbeed30 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including genField, badField and rootPower. The diagnostic frontend accepted IsLayer in isolation under Mathlib. The working tree Main.lean run rejected StatementField.lean.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 154 - Galois notation and equivalence application
+- Parse Gal(L/K) as AlgEquiv K L L, instantiate base and extension parameters, and use imported projections to apply an algebra equivalence when CoeFun search fails.
+- [PROVED: Lean 4] galParameterOrder, equivalenceProjectionArgs, projectionSpineStep and equivalenceProjectionGuard. Audit passed for 315 Kernel, 628 Frontend, 333 Metatheory, 1008 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 de94a5556abdbcb0af249a4056d6dd7332b84e23ac265ab554f8713f5cdf896d passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including useGal, badGal, noAlgebra and badSlash. The diagnostic frontend accepted IsLayer and sgn together under Mathlib and rejected galMap. Main.lean in the working tree rejected StatementField.lean.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 155 - Methods with implicit arguments before the receiver
+- Normalize applied local carrier levels, elaborate a leading global type argument, and replay structure arguments through checked homomorphism and equivalence projections.
+- [PROVED: Lean 4] projectionReplayBound, appliedLevelShift, leadingTypeShadowed and homUniversePair. Audit passed for 315 Kernel, 628 Frontend, 337 Metatheory, 1010 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 4b2e223e92dd87593a0b3989aa3267694006f986836ebb68236efca5f7514b33 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including sid, autoPow, applyHom and badHom. The diagnostic frontend accepted galMap, HypOdd and HypQD together, then rejected HypQD.toHypOdd. The Main.lean run before the map notation level change rejected StatementField.lean.
+- Commit scope covers application and method lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 156 - Nested conjunctions and distinct residues
+- Instantiate refine assignments before lifting across obtain binders. Replay a shared tactic after <;> and construct proofs of natural number disequality for distinct small remainders at the same modulus.
+- [PROVED: Lean 4] distinctResidues, distinctLiteralResidue, residueStrip, obtainConjunctionTail and obtainTailIndex. Audit passed for 315 Kernel, 628 Frontend, 342 Metatheory, 1012 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 535a74d7340e8e80991dd51a24b57843f80ad3439220febcbe966d2282b54150 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including splitFour, residues and four rejection tests. Diagnostic TLean with Mathlib accepted the field prefix through LayerExists and rejected LayerGalois. The working tree Main.lean run exited 1 at StatementField.lean.
+- Commit scope covers tactic lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 157 - Projection context and modules over a field
+- Synchronize the local context before selecting a numbered projection. Prioritize Semiring.toAddCommMonoid and Algebra.toModule for local targets in bounded search.
+- [PROVED: Lean 4] projectionContextIndex, projectionContextLookup and moduleRankBound. Audit passed for 315 Kernel, 628 Frontend, 345 Metatheory, 1012 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 cfb5c8044b17fcacdbef999a8c3ccc586ed0de654c9c644a17ce2f38a08f9ca5 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including testRoot, fieldDegree and noModule. Diagnostic TLean with Mathlib accepted the field prefix through LayerGalois and rejected LayerConj. The working tree Main.lean run exited 1 at StatementField.lean.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 158 - Ring homomorphisms returned by implicit applications
+- Parse ring map arrows, coerce application results before applying further arguments and prioritize algebra modules for applied types. Capture the initial metavariable count in the application routine itself.
+- [PROVED: Lean 4] ringArrowShape, coercedApplication and moduleRankAllTargets. Audit passed for 315 Kernel, 628 Frontend, 348 Metatheory, 1012 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 248dc87e88fbedd43cda5b8db7e9f3c51699b96c0542c1a950d658fc7550931e passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including toComplex, wrongRing, realDegree and badReturn. Diagnostic TLean with Mathlib accepted the field prefix through LayerReal. The working tree Main.lean run exited 1 at StatementField.lean.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 159 - Scoped ideal actions and ring of integers notation
+- Resolve the scoped ring of integers name during token lookup, parse scalar action at product precedence and restore scoped action instance state after search. Follow SemigroupAction when ranking scalar action projections.
+- [PROVED: Lean 4] scopeScanStep, scopeScanProgress, scalarBytes, scopedInstanceRollback and scalarApplication. Audit passed for 315 Kernel, 628 Frontend, 353 Metatheory, 1013 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 c2943a92de07daa197598c4abb3d08538d6108f71d99300a5b500790dd07e711 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including isPrimeIdeal and testAction in open and closed scopes. The isolated build excludes pre-existing units notation edits. The working tree Main.lean run exited 1 at StatementField.lean.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 160 - Consistent semiring projections for stabilizers
+- Try direct projections from the commutative ring of integers before unfolded candidates. Prefer the integer algebra and verify every candidate against its goal.
+- [PROVED: Lean 4] carrierIndexBound, carrierPriorityPass and carrierCandidateGuard. Audit passed for 315 Kernel, 628 Frontend, 356 Metatheory, 1013 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d8045eff6d2fa07446582a3b071007fd501da4f33d50b4ebe20cae4fc33b07c1 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including stableAt and its incorrect ascription. Diagnostic TLean with the working frontend and Mathlib accepted the field prefix through LayerInertiaTame and rejected LayerFrob. The working tree Main.lean run exited 1 at StatementField.lean.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 161 - Complete type applications and resolve unit projections
+- Insert trailing instance metavariables after explicit type arguments in ordinary applications. Resolve projections before ascribing unit values. Rank scalar actions and match the working tree search budget of 16384 steps.
+- [PROVED: Lean 4] trailingInstanceStep, trailingInstanceReplay, unitProjectionCheck and scalarPriorityMembership. Audit passed for 315 Kernel, 628 Frontend, 360 Metatheory, 1014 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 f54a68f08c31b781febd1333806100f2e4796bbbf59043c1c2748aa8170c764d passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including the arithmetic Frobenius, unit projection and dot method tests with invalid counterparts. The Mathlib diagnostic excerpt passed through LayerEFGTwo. The working tree Main.lean run failed in StatementField.lean. A diagnostic run with the imports exhausted the expression arena in LayerFrob.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 162 - Transport natural number residues to smaller moduli
+- Parse trailing discard patterns in obtain. Build proofs using Nat.dvd_add and Nat.mod_mod_of_dvd for small literal moduli, with an explicit bound on the divisibility loop.
+- [PROVED: Lean 4] remainderAtDivisor, divisorLoopStep, divisorLoopProgress and distinctRemaindersAtDivisor. Audit passed for 315 Kernel, 628 Frontend, 364 Metatheory, 1015 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1318ee18e5c89d007c1ab82f3c1c368b800785617938010e459686540b06a190 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including remSmall and remDiff and rejection of remWrong and remFail. A diagnostic excerpt of both HostHyp implications passed. Main.lean remains blocked at the expression allocation bound.
+- Commit scope covers frontend lowering, supporting proofs, tests and traceability.
+
+## 2026-12-20 - Task 163 - Extend the expression arena across the pool boundary
+- Move the first payload after universe levels and grow the tag column and payload columns to 260046848 slots each. The initial larger layout failed the 31-bit heap bound and was discarded.
+- [PROVED: Lean 4] heap_level_arrays, levelSlotBounds, heap_expression_arrays, expressionSlotBounds and expandedLevelSlot. Audit passed for 315 Kernel, 628 Frontend, 364 Metatheory, 1015 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 e157ca19d5e3a538102078adafc974d225222e00795e9f571910537bbd54be50 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A diagnostic Main.lean run with the working frontend passed StatementField.lean and reached sg in FrobeniusOrbits/Statement.lean. Full verification is pending.
+- Commit scope covers arena layout, bounds proofs and traceability.
+
+## 2026-12-20 - Task 164 - Resolve identity instances and construct forward equivalences
+- Retain the named carrier of the literal one and prioritize checked class projections on product and quotient aliases. Compose the unfold and rewrite steps using Iff.trans and Iff.rfl.
+- [PROVED: Lean 4] fixedAliasPolicy, unitSearchFrames, unitCandidateOrder, unitSearchGuard, literalCarrierSelection, annotationReplay, checkedOccurrence, unfoldedIffRewrite. Audit passed for 315 Kernel, 628 Frontend, 372 Metatheory, 1016 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a41faa62416053eaf89106067c3d2daadccc5a73ec56ce3e83fcfe3d3f17fbb0 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Official project Lean also accepted the positive UnitFactors, testMem and corrected noncomputable degree cases. The working frontend passed a reduced mem_Psi_iff but the full run was stopped after a slowdown on GmRank. Full verification remains pending.
+- Commit scope covers identity search, equivalence rewriting, proofs, regression tests and traceability.
+
+## 2026-12-20 - Task 165 - Elaborate field sections, inverses and intermediate field notation
+- Replay one parameter group with trailing instances when its leading name occurs in the signature. Save the active token range on scope entry and isolate imports. Use operand levels for postfix terms and lattice operations. Prioritize additive parent projections and narrow early ascription resolution to signed terms.
+- [PROVED: Lean 4] sectionFrameLayout, sectionTokenBound, sectionReplay, sectionBinderPrefix, postfixTokens, postfixInversion, adjoinCollection, latticeUniverse, additiveParentPath. Audit passed for 315 Kernel, 628 Frontend, 381 Metatheory, 1020 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1a1988b8ca68e5e90d358adf68803395485b5741044dd695c282a3553628e6fa passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A separate full Mathlib fixture passed F1, Kd, E0 and hostE. The diagnostic working frontend passed both GG declarations and mem_Psi_iff. Full Main.lean verification remains pending.
+- Commit scope covers section replay, field notation, class ordering, proofs, regression tests and traceability.
+
+## 2026-12-20 - Task 166 - Bound transparent unfolding in application conversion
+- Compare application heads and try unfolding the newer transparent definition within traversal and fuel limits. Check universe arity and compare the expanded term recursively. Preserve the fallback on mismatch.
+- [PROVED: Lean 4] deltaSpineWhnf, deltaSpineComparison, deltaTraversalBound, deltaHeadSelection. Audit passed for 367 Kernel, 628 Frontend, 396 Metatheory, 1023 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a89a5b2ec2f5ff68d1c91b5c5c67adcc35f4ebdeb643a72897160ce55b563307 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Both alias orientations passed and exchanged arguments failed. The diagnostic frontend passed a reduced field inclusion. Full Main.lean remains pending.
+- Commit scope covers kernel conversion, metatheory, regression tests and traceability.
+
+## 2026-12-20 - Task 167 - Infer membership arguments through inclusions
+- Distinguish a following typed binder from a parenthesized argument. Use expected universe levels for order and membership applications. Project a trailing explicit argument when the codomain ends in its bound variable. Try kernel conversion on resolved membership goals before structural unification.
+- [PROVED: Lean 4] projectedResultArgument, appliedHeadExact, membershipHead, membershipLevels, orderInclusion, membershipComparison, followingBinder. Audit passed for 367 Kernel, 628 Frontend, 407 Metatheory, 1025 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d36ac8d44801ab2379025e2764e0cdb9ca427ca8495e966fb83c3454762a43ca passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The working diagnostic build passed both GG declarations, mem_Psi_iff and theta_mem before rejecting a_mem in the unchanged Main import chain.
+- Commit scope covers application inference, metatheory, regression tests and traceability.
+
+## 2026-12-20 - Task 168 - Infer set inclusions and prove membership in finite insertions
+- Match the expected membership with a set inclusion. Check the types of arguments inferred from the container and element. For simp, construct and check terms from Set.mem_insert, Set.mem_insert_of_mem and Set.mem_singleton.
+- [PROVED: Lean 4] subsetCarrier, subsetStep, insertSearchSound, insertSearchFuel. Audit passed for 367 Kernel, 628 Frontend, 415 Metatheory, 1028 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9169afc33cafcc8f6a1191cce6c45d112613e293fc328100399dd8f5cabcb3fd passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The diagnostic frontend with pending CoeSort support passed 72 declarations through bE before rejecting hostF in the unchanged Main import chain.
+- Commit scope covers set inclusion inference, finite membership proofs, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 169 - Resolve sort coercions and dependent structure fields
+- Elaborate applied carriers through CoeSort. Infer the level of a grouped type argument from a local value. Reduce the predicate application before checking a dependent field. Defer early membership result inference for a local argument.
+- [PROVED: Lean 4] constructorFieldBeta, sortCoercionHead, checkedCarrierElement, typeArgumentScope, localArgumentOrder. Audit passed for 367 Kernel, 628 Frontend, 420 Metatheory, 1029 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 229aa2227bd96e3f8a5b678f0d4521e048f9a3123202b198cdacfed205a2a12e passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced diagnostic file passed thE, aE, bE and hostF. Full Main verification remains pending.
+- Commit scope covers CoeSort and dependent field elaboration, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 170 - Elaborate algebra equivalences and infer predicates for choice
+- Parse algebra equivalences with distinct carrier levels, project subtype values at checked annotations and solve eta-shaped predicate constraints at the outer binder depth.
+- [PROVED: Lean 4] instantiateLiftedArgument, etaPredicateApplication, threeArgumentOrder, repeatedThirdArgument, projectedSubtypeValue. Audit passed for 367 Kernel, 628 Frontend, 424 Metatheory, 1031 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 528300b5cb9385edf7e91044fa38cfd9d644666b9485b6f9f2fe7f4324d58fcc passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A separate diagnostic run on Main passed hPart and stopped in galE.
+- Commit scope covers algebra equivalences and predicate inference, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 171 - Infer carrier universes after preceding local arguments
+- Infer a leading hidden type level from a local argument whose domain refers to that type. Stop on compound arguments or exhausted binder information.
+- [PROVED: Lean 4] carrierPositionCounts, carrierPositionBound, leadingCarrierIndex. Audit passed for 367 Kernel, 628 Frontend, 430 Metatheory, 1032 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 54a2404d723cf7a4a7155320e94b836ee1541aee83cf99e41f85143bb6b61e89 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A reduced hPart call passed in the diagnostic build. Full Main verification remains pending.
+- Commit scope covers universe inference, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 172 - Check set predicates and applications of ring homomorphisms
+- Elaborate set predicates, defer premature tuple and carrier hints, coerce carrier types in homomorphisms and follow the underlying function of a ring homomorphism.
+- [PROVED: Lean 4] setBuilderApplication, setBuilderMembership, tupleHintDeferred, carrierHintDeferred, ringHomProjectionOrder. Audit passed for 367 Kernel, 628 Frontend, 435 Metatheory, 1033 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 3a9e58fb6f1f28b49e2a48aa770f2857c0b6a00d7f9c89fadc332af0dccb83a3 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A reduced diagnostic run passed galE and cmType. Full Main verification remains pending.
+- Commit scope covers set predicates, carrier hints and ring homomorphisms, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 173 - Infer arguments for returned equivalences and indexed annotations
+- Infer the argument type of a returned equivalence and solve implicit indices in applied annotations before coercion.
+- [PROVED: Lean 4] projectedEquivalenceApplication, resolvedAnnotationArgument, explicitAnnotationPreserved. Audit passed for 367 Kernel, 650 Frontend, 438 Metatheory, 1033 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 e4b3cc78fc53bbc69dc5e7c7fbb410992a59faf6d81ce42f75884df1ea97c2ed passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced equivalence and HostOrders examples passed. The staged fixture uses Units because postfix notation depends on existing working tree changes. The full diagnostic run still rejected a HostGroup instance.
+- Commit scope covers equivalence application and type annotation inference, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 174 - Reuse identical live expressions during substitution and lifting
+- Add a direct lookup table for rebuilding immutable expressions in the gap between the instantiation and lift caches. Keep the allocator and all kernel type checks unchanged.
+- [PROVED: Lean 4] rebuildSameNode, rebuildSlotBounds, rebuildHitAndMiss. Audit passed for 367 Kernel, 650 Frontend, 441 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9b693bfd3151cd35ad5f350ddad19359fe8be162087ed8354c95dee61cb81eae passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The same reduced file reached the HostGalSpec failure at expression index 30517163 instead of 49873094. This measures allocation, not elapsed time. Main remains unverified.
+- Commit scope covers kernel expression rebuilding, metatheory, evaluator tests and traceability.
+
+## 2026-12-20 - Task 175 - Prioritize group projections and check quantified subtype arguments
+- Order instance search on hidden group carriers and integer powers. Apply sort coercions to explicitly typed bare quantifiers and check a projected subtype argument against the function domain.
+- [PROVED: Lean 4] signedPowerHead, commutativeCandidateCoverage, quantifiedSubtypeArgument, quantifiedCarrierLift. Audit passed for 367 Kernel, 650 Frontend, 445 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1aa2419da9b2f9cdea4da78c04f8c22326e14962008aaa4c7d401f6224f6ee9c passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. All 15 declarations in a reduced group fixture passed. Full Main rejected HostGroup after 77 accepted declarations.
+- Commit scope covers instance ordering, binder elaboration and subtype application, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 176 - Resolve adjoined fields and bounded membership domains
+- Coerce adjoined fields when a sort is required. Resolve the membership element type and walk trailing instances in universal binders.
+- [PROVED: Lean 4] adjoinAsSortSelection, resolvedMembershipLift, membershipArgumentSpine. Audit passed for 367 Kernel, 650 Frontend, 448 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9307c55ecf6d4498496fc5e77507b31dc8de7feaff3909368a301312c9e9f13e passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A 28-declaration fixture passed through TwoPowerCyclotomicLayerRealSubfieldCharacterization. A separate inline adjoin as a bounded quantifier domain still failed kernel checking. Full Main remains unverified.
+- Commit scope covers adjoin and membership elaboration, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 177 - Prioritize multiplication on product and quotient aliases
+- Extend the hidden group carrier policy to multiplication for equivalences.
+- [PROVED: Lean 4] hiddenMultiplicationPolicy. Audit passed for 367 Kernel, 650 Frontend, 449 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a02536740034459c62e0e9ab7500e0339d94dcdbf343fbb171074984cf8ed46c passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced HostGroup and HostOrders fixture passed with the full Mathlib import. The full diagnostic run passed HostGroup and HostOrders through HostFixed. Full Main remains unverified.
+- Commit scope covers multiplication instance priority, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 178 - Separate lift and substitution results by recursion budget
+- Key lifting and substitution by exact fuel and binder position. Check the packed key fits and test generated cache hits and misses with the stateful evaluator.
+- [PROVED: Lean 4] substitutionKeyExact, substitutionKeyFits, fuelKeyHitAndMiss. Audit passed for 367 Kernel, 650 Frontend, 452 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 ecdfccd5830a7b220565fc818e427f22ab839364540e2595a33ab43545363577 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced field fixture passed all 32 declarations. Full Main remains unverified.
+- Commit scope covers kernel cache keys, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 179 - Check ring homomorphism ascriptions of algebra equivalences
+- Replay AlgEquiv.toAlgHom and AlgHom.toRingHom in ascriptions with codomain validation.
+- [PROVED: Lean 4] ringHomProjectionSpine, ringHomProjectionLift. Audit passed for 367 Kernel, 650 Frontend, 454 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9c335b575539d2c8b945f545b0706102579aa0681da0f114cd50e1b36147f20d passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The standalone conversion passed and the mismatched codomain was rejected. Full Main remains unverified.
+- Commit scope covers checked algebra equivalence conversion, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 180 - Preserve DecidableEq when indexing checked instances
+- Register checked DecidableEq declarations under the unreduced class identifier.
+- [PROVED: Lean 4] instanceHeadSelection, instanceHeadPreservesType. Audit passed for 367 Kernel, 650 Frontend, 454 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 4090dd168a9dce992d62d01ab9bbdf4b87a92b2055be6c0872531ac417310ba6 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The first two instance declarations in the reduced Idx fixture passed. An unrelated Bool instance was rejected. Full Main remains unverified.
+- Commit scope covers DecidableEq registration, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 181 - Protect dependent projection receivers under field substitution
+- Use the remaining binder depth when constructing the receiver of an earlier field.
+- [PROVED: Lean 4] pendingFieldReceiver, pendingFieldSpine. Audit passed for 367 Kernel, 650 Frontend, 456 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 f195d3b385af268ccb9db873850580e18b1147cefecdf1cf9d331297888f0b10 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The Tagged fixture checks an item indexed by width and rejects the same item indexed by tag. Full Main remains unverified.
+- Commit scope covers dependent projection receivers, metatheory, regressions and traceability, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 182 - Check nested constructor expressions and reject exhausted occurrence scans
+- Check constructor types and scan for negative occurrences with 256 steps of recursion depth. Reject exhausted scans.
+- [PROVED: Lean 4] nestedOccurrenceGuards, generatedNestedOccurrenceGuards. Audit passed for 367 Kernel, 650 Frontend, 458 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 684b4b82282ffa43c36e6342638e601bcf3c446fb752c2166ce93e701a5072f5 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Typed evaluator probes cover a safe let, exhaustion, nested occurrences and projection identifiers. Full Main remains unverified.
+- Commit scope covers constructor checks, metatheory and traceability, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 183 - Resolve local instances in dependent additive map fields
+- Parse anonymous letI and additive homomorphisms. Prefer group instances for transported additive structures. Resolve and check each structure field before emitting dependent projections.
+- [PROVED: Lean 4] localInstanceFieldReduction, homFieldHead, resolvedFieldGuard, implicitFieldBoundary. Audit passed for 367 Kernel, 650 Frontend, 462 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 5aa0c3dd83cf5c040ae876745b5fbad875d8e081a5d8c0df83e1cfb45ce562a4 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The PairMap structure passes and the surjectivity claim applied to its group dictionary fails. Full Main remains unverified.
+- Commit scope covers dependent fields, additive maps, metatheory, tests and traceability, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 184 - Retain quotient carriers during natural power synthesis
+- Include the working tree postfix Units lexer and projection changes needed by Fiber. Retain the original quotient base when synthesizing HPow and rank natural power candidates alongside signed powers.
+- [PROVED: Lean 4] unitsSuffixBytes, unitsSuffixHead, quotientPowerHead, quotientPowerCarrier, naturalPowerPriority. Audit passed for 367 Kernel, 650 Frontend, 467 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 833f32cb37f1e10f528664e3550709bc59bd306a9604b2e2cbebbcf35d230db0 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced existential over quotient powers passed. HostDecomp still failed at deferred instance resolution. Full Main remains unverified.
+- Commit scope covers postfix Units, quotient powers, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 185 - Resolve zero on additive quotient carriers
+- Use beta reduction at a zero literal over a quotient. Try the zero projection on additive aliases before unrelated numeric classes.
+- [PROVED: Lean 4] zeroExpectedBeta, aliasIdentityNumerals, transportedZeroOrder. Audit passed for 367 Kernel, 650 Frontend, 470 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 3d4e8642efb9bfe2142e43839700e04038a4bf844d4e1c020d99a192b205fe09 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A reduced seven-field Frame passed and a malformed final equality failed. Full Main remains unverified.
+- Commit scope covers zero literals, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 186 - Detect section variables in dotted receiver syntax
+- Share section variable detection across declaration and instance parsing. Match exact names or receivers before a dot.
+- [PROVED: Lean 4] sectionReceiverPrefix, sectionReceiverByteBound, shadowedSectionBinder. Audit passed for 367 Kernel, 650 Frontend, 473 Metatheory, 1036 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 aeb88a1c35038117dac0b6dc602390b16772b8597f53df81e6f58d9780b77d1b passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced Frame input passed A.ofVal. Full Main remains unverified.
+- Commit scope covers section variables, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 187 - Register checked simp facts for exact goals
+- Parse the simp attribute on theorems. Support exact matches for closed facts. Reject unknown attributes and invalid proofs.
+- [PROVED: Lean 4] simpTableBounds, simpRegistrationRequiresProof, simpExactFact. Audit passed for 367 Kernel, 650 Frontend, 476 Metatheory, 1039 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 27827517230f254f48965034bafc3d4feeaa2df5a0017bb582acb25cd17b6ac9 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A reduced attributed theorem passed and an invalid fact failed. General simplification and full Main verification remain open.
+- Commit scope covers checked simp facts, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 188 - Infer subgroup carriers from membership before leaving binder scope
+- Unify a missing subgroup carrier with the membership element type before typeclass synthesis. Keep the existing final instance and kernel checks.
+- [PROVED: Lean 4] subgroupMembershipHead, subgroupCarrierAssignment, subgroupMembershipFailure. Audit passed for 367 Kernel, 650 Frontend, 479 Metatheory, 1039 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 29e977a1c7732a3425111737d86fd231f46e7bbfd32d35c4fa5f0984c2f2270c passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The diagnostic input passed HostDecomp through HostSplitK. HostCMType still failed instance synthesis. Full Main remains unverified.
+- Commit scope covers subgroup membership, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 189 - Specialize bare rewrite lemmas against equality goals
+- Instantiate missing arguments to a rewrite lemma using the goal and recheck the resulting substitution.
+- [PROVED: Lean 4] rewriteBinderShiftBound, instantiateRewriteRequiresClosure, rewriteMatchedLeft. Audit passed for 367 Kernel, 650 Frontend, 481 Metatheory, 1039 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 38ab7b6fff9bbaeb60edfa52c4126af1a5d0c97ed9b0c3bc971eda1ae3ffc025 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers specialize bare rewrite lemmas against equality goals, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 190 - Prioritize natural scalar action projections
+- Prefer NSMul.toSMul and AddMonoid.toNSMul for natural scalar actions.
+- [PROVED: Lean 4] naturalActionPrepass, naturalActionRanking. Audit passed for 367 Kernel, 650 Frontend, 483 Metatheory, 1039 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 6c0cec3626ebdcf55b8de46d03718320b506b422215ff84f6c7cdd774cb83b6c passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers natural scalar action projections, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 191 - Apply named arguments and specialize injectivity proofs
+- Parse explicit names in apply and specialize Function.Injective on an equality before checking the premise.
+- [PROVED: Lean 4] applyArgumentBoundary, applyInjectionEndpoints, applyInjectionShape. Audit passed for 367 Kernel, 650 Frontend, 486 Metatheory, 1039 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 418442b19b52c163e85c3a8aa069625894dc1ed291b33a03abec5ede4f7d9b9f passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers explicit apply arguments and injectivity, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 192 - Reclaim transient expressions at typed declaration boundaries
+- Add bounded declaration retention and release checker scratch space. Derive the self-hosted argument count from the input list. Preserve type inference, instance closure, metavariable checks and definitional equality.
+- [PROVED: Lean 4] retainWriteBound, retainRootDenotation, retainKernelJudgment, releaseCheckPrefix, releaseFreshCache. Audit passed for 367 Kernel, 650 Frontend, 491 Metatheory, 1041 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 for N = 3 with the missing-edge mutant violating Closure. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 e2b2ab7c2f743dce150e0e2650b3bc2e4aad0897b10c1a13981871fecf3feea8 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced HostCMType case passed in a diagnostic build with additional frontend changes. Full Main verification remains pending.
+- Commit scope covers typed declaration memory management, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 193 - Reduce natural multiplication within the literal range
+- Reduce natural products and leave overflowing successor, sum and product terms unreduced.
+- [PROVED: Lean 4] checkedNatBinaryExact, checkedNatProductBound, checkedNatSumBound. Audit passed for 368 Kernel, 650 Frontend, 494 Metatheory, 1042 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 696e41d2e0aebd79197173894c42dc3dbf761fc862e40d61dca591a3c761cf5e passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The reduced cardinality proof of four elements passed. Full Main verification remains pending.
+- Commit scope covers bounded natural arithmetic, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 194 - Reuse structurally identical live universe levels
+- Update the sort inference evaluator environment and the expression slot bound. Cache derived universe nodes in a separate bounded table with live identifier and complete payload checks.
+- [PROVED: Lean 4] rebuildLevelPayload, levelRebuildBounds, rebuildLevelHitAndMiss. Audit passed for 368 Kernel, 650 Frontend, 497 Metatheory, 1045 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 db26a59521e295c049b47000c58ac94505bcc98850411606b79c5917e3a714fe passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. In diagnostics the level count after declaration 21 fell from 11298742 to 204512. Full Main verification remains pending.
+- Commit scope covers universe level reuse, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 195 - Infer membership for applied Set carriers
+- Reapply the imported Set membership constructor to the type spine. Accept only a candidate whose inferred type matches the complete goal.
+- [PROVED: Lean 4] structureSpineApplication, membershipInstanceGuard. Audit passed for 368 Kernel, 650 Frontend, 499 Metatheory, 1046 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a4d31d7edab40097ad0d3bdcaec7cb65b59cf39e9dc17f4f408c066954258882 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers mapsIn and wrongMaps regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 196 - Resolve applied multiplicative aliases and tag projections
+- Expose the multiplicative carrier of a unary goal by checked delta reduction. Resolve toAdd and toMul through the imported equivalence.
+- [PROVED: Lean 4] transportGoalCarrier, tagEquivApplication, transportAliasIndex. Audit passed for 368 Kernel, 650 Frontend, 502 Metatheory, 1048 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d89ddc670614df8501221925453126d88a92e85174b415734ca330700d094534 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers unwrapAdd and taggedProduct regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 197 - Preserve carrier aliases for additive instance search
+- Preserve an applied left operand type when resolving addition and prioritize additive parent projections on aliases.
+- [PROVED: Lean 4] additiveProjectionRanking, additiveOperandCarrier. Audit passed for 368 Kernel, 650 Frontend, 504 Metatheory, 1048 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1589d8503a6dec7c989c80a07e7278af3791bd4cd5b65f678f84965730d9f7c8 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers plusAt and plusAtDef regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 198 - Stop application parsing at declaration attributes
+- Distinguish a new attribute from an explicit application by looking ahead for the opening bracket.
+- [PROVED: Lean 4] attributeStopsApplication. Audit passed for 368 Kernel, 650 Frontend, 505 Metatheory, 1048 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 763ee4281227ee6956a9649e4dd12f9a48f83adb5a62b4cdd6f1235a14e14ec7 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers firstId and nextId regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 199 - Defer open expected types until arguments are known
+- Delay result unification for an unresolved variable codomain. Infer open exact terms against the goal and zonk their arguments.
+- [PROVED: Lean 4] deferOpenTarget, exactResolvedGoal. Audit passed for 368 Kernel, 650 Frontend, 507 Metatheory, 1048 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1d254bd0b385e4f679348188d29b9898ffb94c270d9f8f376b9554b968017d74 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers bijTag regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 200 - Infer equality placeholders from the active goal
+- Keep the left carrier for a placeholder and resolve the right endpoint against the active equality. Require definitional equality before continuing.
+- [PROVED: Lean 4] showEqualityHole, keepLeftCarrier. Audit passed for 368 Kernel, 650 Frontend, 509 Metatheory, 1048 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 6c0c827527942edd75ae953bead1de9c7efcb26a67ea6b64bbc365afb7847383 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers showRight regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 201 - Match nested rewrite operands and close completed goals
+- Find a candidate beneath applications, check the instantiated rule and use the matched operand when constructing the motive. Attempt early closure only for equality targets when a tactic follows.
+- [PROVED: Lean 4] nestedRewriteMotive, rewriteTacticBoundary. Audit passed for 368 Kernel, 650 Frontend, 511 Metatheory, 1049 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 fa0d1f29f8cb5bec51c0514f47b3c6224e322e8adebce24c30b4e8625d600c00 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers nestedCard regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 202 - Elaborate multiplicative homomorphism fields and additive map laws
+- Check constructor fields against their imported types and use additive homomorphism projections to prove map laws.
+- [PROVED: Lean 4] homFieldApplication, homZeroLaw, homAddLaw. Audit passed for 368 Kernel, 650 Frontend, 514 Metatheory, 1053 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d1f2bd48b33ede23273fe23a76306a09610d25848ff1894d5ddb93cac8117c49 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers identityMap regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 203 - Preserve multiplicative tags when elaborating products
+- Inspect the unfolded head of an applied left operand type before choosing a multiplication instance. Keep the original alias for Multiplicative.
+- [PROVED: Lean 4] taggedProductChoice, taggedProductSpine. Audit passed for 368 Kernel, 650 Frontend, 516 Metatheory, 1053 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 12ff88255e6d22c2571a74b1e0c22ef052a197f8efc88909148ce7c0350c22d3 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Full Main verification remains pending.
+- Commit scope covers taggedSum regression coverage, metatheory, tests and traceability.
+
+## 2026-12-20 - Task 204 - Locate the remaining Main import failure
+- Rebuilt the workspace binary at 1f9fc15 with the pre-existing local frontend changes. With the project source tree and Lean 4.33.1 dependency libraries on LEAN_PATH, `./build/tlean data/riemann_proof/src/Main.lean` exited 1 after 3h26m35s. The first reported path in build/riemann-main.log is Formalism/SharpRestriction/RamificationFrobenius/TotientGaloisClasses/EvalFrameOrd.lean. The proof tree was unchanged. Main remains unverified.
+- A separate diagnostic build reported 141 successful typed declaration checks through natCard_GG, including HostDecomp, before rejecting the positivity extension. The workspace binary also accepted the reduced input through natCard_GG and rejected it with evalFrameOrd appended.
+- [DIFF-TESTED: Lean 4] Isolated probes against the project's Lean 4.33.1 accepted a PositivityExt identity function in both checkers. Only Lean accepted the probes for an extension body using throwError, Option pattern matching and Qq quotation. Supporting the attribute alone will not elaborate the body.
+- Log-only commit. The preceding isolated specification checks, Audit, IronTLA metrics, LLVM verification and regression results are in Task 203. No new specification or model changes.
+
+## 2026-12-20 - Task 205 - Elaborate exhaustive nondependent Option matches
+- Use Option.elim with the scrutinee universe, result sort and a scoped binder for the some branch. Require both constructors in order.
+- [PROVED: Lean 4] optionMatchElim, optionMatchSpine. Audit passed for 368 Kernel, 650 Frontend, 518 Metatheory, 1054 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 84c2dbfc31745075d08a66f4b5ef86391a9801e62619f187a50e5a4513b0c914 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Lean 4.33.1 and TLean agree on six Option probes. The inner Qq match and full Main verification remain pending.
+- Commit scope covers casesMaybe regression coverage, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 206 - Distinguish source and imported string literals by their bytes
+- Intern exact prefix and byte pairs for source and imported strings. Validate imported string bounds and terminators. Reject unsupported source escapes. Include the model path in both emitters.
+- [PROVED: Lean 4] stringEdgeBounds, stringKeyWidth, stringEdgeInjective, stringEdgeStable, stringEdgeAccept, stringByteBounds. Audit passed for 368 Kernel, 650 Frontend, 524 Metatheory, 1058 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 fe7fb8c4ae7acafffddf0900506fa57de8e5f3a07baa2ed18ee6e204dc40b473 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. A Lean 4.33.1 module defining a string agreed with the matching source literal and rejected a different one. Main remains unverified.
+- Commit scope covers literal identity, model provenance, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 207 - Quote closed monomorphic global constants
+- Build a Lean.Expr.const term for a resolved monomorphic global with its hierarchical name and an empty level list. Respect local q bindings.
+- [PROVED: Lean 4] quoteNameSpine, quoteClosedConstant, quoteNatDenotation. Audit passed for 368 Kernel, 650 Frontend, 527 Metatheory, 1059 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 45c2702e853c89678c11deb19491ba2c370a0a18103cc0f193005df4a372b331 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The probes compare Nat quotation to explicit construction and reject unknown names and incorrect equalities. Main remains unverified.
+- Commit scope covers constant quotation, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 208 - Check positivity extension fields and dependent Option matches
+- Apply the imported PositivityExt constructor to its checked eval field. Use Option.casesOn to specialize the result type in each branch. Resolve exported Option constructors after local lookup.
+- [PROVED: Lean 4] optionDependentMatch, extensionFieldSpine, extensionFieldScopes. Audit passed for 368 Kernel, 650 Frontend, 530 Metatheory, 1060 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 11c41c9b341066db39729afb666248fefd3dbf57d89789acedc849badbff8eda passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Tested dependentChoice and an evaluator with two error branches, with mutated result types rejected. Positivity registration and Qq pattern execution remain unsupported. Main remains unverified.
+- Commit scope covers record fields and dependent matching, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 209 - Check typed splices in unary constant quotations
+- Check the quoted domain of a local splice against the monomorphic function domain. Construct a Lean.Expr.app only after checking the quoted name and empty level list.
+- [PROVED: Lean 4] quotedByteRecovery, quotedHashStep, quotedUnaryApplication. Audit passed for 368 Kernel, 650 Frontend, 533 Metatheory, 1062 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 a3d94e446f53104e8929d716cdcd498dac59a13b5156193ac9621f9cd1d97ddc passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Lean 4.33.1 and TLean accepted Nat.succ with a quoted Nat and rejected a quoted Bool and a raw Expr. The pattern matcher and Main remain pending.
+- Commit scope covers unary quotation and splice checking, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 210 - Elaborate single return and Option match actions in do blocks
+- Require an expected application and a synthesized Pure instance. Elaborate a terminal return with the expected element type or check both branches of a terminal Option match.
+- [PROVED: Lean 4] doReturnPure, doReturnSpine, doMatchAction. Audit passed for 368 Kernel, 650 Frontend, 536 Metatheory, 1063 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 3dadb2b156a94b7b2b4330f9daa86b85e39a5ffbb7c226f86b0083f594ca81fc passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. Tested return in MetaM and Option, reduction to some and rejection of none. Multiple actions, the quoted pattern matcher and Main remain pending.
+- Commit scope covers single-action do notation, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 211 - Isolate the Stage 2 run fixture in a unique directory
+- Use a fresh temporary directory per Stage 2 run test. Keep the exact result check and cleanup.
+- [PROVED: Lean 4] Unchanged metatheory. Audit passed for 368 Kernel, 650 Frontend, 536 Metatheory, 1063 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 3dadb2b156a94b7b2b4330f9daa86b85e39a5ffbb7c226f86b0083f594ca81fc passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The Stage 2 run fixture printed 42. Main remains unverified.
+- Commit scope covers test isolation and regression notes.
+
+## 2026-12-21 - Task 212 - Defer unresolved instance arguments after result unification
+- Use the existing ready-only resolver on the current application after unifying the expected result. Leave undetermined instance goals for the strict pass and restrict synthesis to the original binder context.
+- [PROVED: Lean 4] readyCallRange, readyCallContext. Audit passed for 368 Kernel, 650 Frontend, 538 Metatheory, 1063 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 with finite repository bounds and mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17. DeclRetention 704/768/11 at N = 3. StringPool 199/443/13 at three slots and four keys. The overwrite mutant violates Stable. Separately checked OleanLoaderSafety 1028/35208/15 at 6 pointers, import depth 2, 4 expression nodes with the six shared invariants for its mutant.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 529634f6b4dc563f020d5b4cc683eece67571147c044f264cb37513c6a1e4cba passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated staged make verify passed through Stage 3 including import checks and adversarial kernel tests. The return value of keep agreed with Lean on positive and negative reflexivity tests. Main remains unverified.
+- Commit scope covers instance resolution, metatheory, tests and traceability.
+
+## 2026-12-21 - Task 213 - Verify the integrated build and isolate two positivity failures
+- The working tree includes local frontend changes beyond commit 7045b53. The integrated specs and tests matched the working tree. The installed binary matched the tested binary, SHA-256 47e64392971c8a8b2d301e2ce106e158bf24761c21b12ea4be77c8168cfef8c5.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built the specifications including readyCallRange and readyCallContext. Audit passed for 368 Kernel, 650 Frontend, 538 Metatheory, 1069 pure Codegen and 77 boundary declarations.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref.
+- [VERIFIED-IR: LLVM 23] Integrated deterministic MLIR SHA-256 a5d7aef1ba5bba168adde6570fb49a9e68295bd0764f4060fd115014e901d825 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Integrated make verify passed through Stage 3 including StatementFL. Lean 4.33.1 accepted three independent examples in build/riemann-repro. TLean accepted an unregistered PositivityExt with both Option branches throwing. It rejected registration with the positivity attribute and separately rejected an unregistered quoted Nat.succ match with assertInstancesCommute and a positive return.
+- Running ./build/tlean data/riemann_proof/src/Main.lean with the project import path exited 1 after 3h22m16s. The first failing module in build/riemann-main.log was EvalFrameOrd.lean. Main is unverified. The committed-only build tested before the resolver change stopped earlier at StatementGroup.lean.
+- Commit scope covers the verification record. No proof files changed.
+
+## 2026-12-21 - Task 214 - Register checked unary positivity extensions
+- Publish the checked declaration CID under its explicit pattern head. Refuse invalid records and full tables.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built posRegistryLookup, posRegistryDistinct, posRegistryPublish, posRegistryBounds. Namespace-wide audit passed: 368 Kernel (0 axioms), 650 Frontend (0 axioms), 542 Metatheory, 1070 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 d94c10b8701bad7caa0466254aeb9e63aa2227f64ce9773268c745921c0fc1ad and integrated cfbca6a3d0b78c5b4b1ceb2e62788584aef2d07e6c3abd5949c616dcb3c2b014 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. Five registration cases agreed with Lean 4.33.1. This implements storage and lookup for unary wildcard patterns. General tactic dispatch remains outside this change.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 215 - Elaborate unary quoted Nat positivity matches
+- Check quoted function and proof domains before erasure. Lower the match, instance comparisons, success and failure branches.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built quoteMatchDepth, quoteAppLowering, quoteLambdaLowering, unaryQuotedPositive The first Stage 2 comparison lost nested applications and operands. Give the evaluator explicit arguments, direct recursive calls and distinct local names. Require exact Stage 3 parity.. Namespace-wide audit passed: 368 Kernel (0 axioms), 650 Frontend (0 axioms), 548 Metatheory, 1097 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 9f75007c4be9b9856bfe75c703e034e40a38db1933f59691038557da83b3451b and integrated 49465987f22991e0398ef64f7b456ce733162d979938d396a9614172b52e98e7 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. Six isolated tests agreed with Lean 4.33.1. The integrated binary accepted a reduced example through evalFrameOrd. This handles one quoted pattern and does not implement arbitrary Qq matches.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 216 - Resolve inherited fields of monomorphic structures
+- Prepend the parent field. Resolve inherited fields through the local binder or the first checked projection. Index the parent after projection checks.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built parentRegistryBounds, parentBinderIndex, inheritedFieldInstantiation, inheritedFieldProjection. Namespace-wide audit passed: 368 Kernel (0 axioms), 650 Frontend (0 axioms), 552 Metatheory, 1107 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 1fc78851d6d6ee0dfa9e51d7c9ba22e7d19323e58ea2e8552a331eb1fab5c777 and integrated adc8f54dc0de0d74e620de4b5396307fd981d7d7738f29094a427767487283a0 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. The single-parent fixture and three negatives agreed with Lean. A reduced Ranks example reached sigW. Parameterized parents and multiple inheritance remain unsupported here.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 217 - Check symbolic addition by one and finite index bounds
+- Reduce an open natural addition by one to successor. Construct explicit arithmetic proofs of direct, shifted and final index bounds.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built symbolicAddOneGuard, symbolicAddOneSound, finWeakenBound, finOffsetBound, positiveLastBound. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 557 Metatheory, 1109 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 acd47e3809cd66ba49f015e0eb466710ee4bc0ebc696db3da61f09e2643f4030 and integrated 37e5de0f1271f8bf516b4304c5b91ae2a0d8c3c015e111086f8097ba71c0d4e6 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. The four index tests agreed with Lean 4.33.1. A reduced HCParam example passed through gap_eb. The arithmetic tactic covers these bound forms only.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 218 - Elaborate integer casts in rational sums and nonnegativity of natural casts
+- Check the expected rational type before coercing the initial integer operand. Use the actual cast argument and expected proposition to elaborate Nat.cast_nonneg.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built castBeforeSum, castBeforeEquality, castNonnegApplication. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 560 Metatheory, 1110 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 53518363234edb4fd06c8a92677f3bc41e38e143f09b5b726b2a23a718b6f858 and integrated 8cd386c8ce9e38be794ad391d3dbfbb756c69046833cded1984cd465846053d8 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. The reduced example passed through FactHCMono. Its final theorem still required further tactics. The positivity step targets Nat.cast_nonneg.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 219 - Restore local binders for refine goals and infer anonymous have types
+- Snapshot local names and types on explicit holes. Require matching outer scopes, restore missing binders and pop them after the subgoal.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built holeSnapshotBounds, holeRestore, holeLeave, holeLocalIndex, anonymousHaveBeta. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 565 Metatheory, 1113 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked. HoleContext at Depth = 3 reached 196/280/8. Its leak mutant violated Restored.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 8373f61dc23b6849b98ce0a5a2c11dbf1cca9ced2a25d11dc01277f64415aeee and integrated a0ab6d36b36eb5ba7d5e7933ce75f14c0f1515ec6e0efabca976298fac302716 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. Tested sibling lambda holes and the scoped this binding. General tactic support remains incomplete.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 220 - Build inequality proofs for negation and positive difference bounds
+- Apply order lemmas to reverse an inequality of negations. Use local bounds and recursively build positivity proofs for small numerals, sums and quotients.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built orderReverseCertificate, orderPositiveCertificate. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 567 Metatheory, 1117 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked. HoleContext at Depth = 3 reached 196/280/8. Its leak mutant violated Restored.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 655704e54fab61d894b1dfeac391ab72553a3624a2c7b3adb1b1ca7817be148f and integrated a6d741538d6165e3d448cc28e7037be25377354a599c1dc723582f705393a625 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. A reduced example including both linarith branches passed. The proof search covers these order arguments only. The integrated binary also accepted the longer example through evalFrameOrd and the full body of Params.lean with reduced imports. Its SHA-256 is c4e8538e1da45850bcbe2509f20d67002b646c7b3a9742ef22f0da56a4633ec3.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 221 - Elaborate local instance proofs and extended natural notation
+- Resolve the extended natural identifier to ENat. Parse named or anonymous have and haveI with inferred or declared types. Resolve continuation instances before popping the local context and check the full lambda application.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built localInstanceApplication, extendedNatIdentifier. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 569 Metatheory, 1117 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked. HoleContext at Depth = 3 reached 196/280/8. Its leak mutant violated Restored.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 71276d28c65ee92ff3eb9b7d41db6cd6b179da7e42651a7811852c37cde493e7 and integrated 95786e7a42f69f80abe4ead9ede81d200d55683e6f1f64da75c680edaa75b869 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. The task 215 integrated binary ran Main.lean for 6h47m17s and exited 1 at Params.lean. The task 220 integrated binary ran for 6h00m05s and exited 1 at CentralOrderTwo/TwoAdic.lean after passing EvalFrameOrd.lean and Params.lean. The updated frontend accepted vEq and vNat in a reduced-import probe.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 222 - Preserve integer operands and resolve reverse disequality on natural bounds
+- Keep Nat and Int terms when both normalized carrier constants coincide. Resolve the reverse disequality field on Nat.lt through Nat.ne_of_gt when an ordinary field is unavailable.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built strictNatReverseNe, sameNumericCarrier. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 571 Metatheory, 1117 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked. HoleContext at Depth = 3 reached 196/280/8. Its leak mutant violated Restored.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 da13840204e59a980b08b6b3f91b0eaef3786f34e2e3251c2265af831e7cc894 and integrated 299c7a583f52fa7a91fb4767bbf774731799e5537b48369de8bbe7c9593865af passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. A combined reduced-import probe passed vEq, vNat and pow_sub_one_ne. The rewrite matcher is unchanged.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 223 - Check natural induction branches with the imported Nat recursor
+- For induction on the newest natural variable, hide its name, check the zero branch, introduce the predecessor and induction hypothesis, then restore the context. Build a Nat.rec application at the proposition universe.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built natInductionCertificate, natInductionMotive, natInductionStepBinding. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 574 Metatheory, 1118 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked. HoleContext at Depth = 3 reached 196/280/8. Its leak mutant violated Restored.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 dcdc764e21a6bc6dea42d8ba93e4e08a4a52c9207b0c9a19192e5b38b9b6f016 and integrated 67169df4c893aca127d4195bc281bdb1e45d217a71768be2e5adf4459c6719e4 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. The explicit recursor and induction syntax passed. Four malformed variants were rejected by official Lean and TLean. The tactic handles the zero then succ branch order with two names in the step.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
+
+## 2026-12-21 - Task 224 - Parse predicate applications and relations under negation
+- Parse the operand of negation through relation precedence. Keep the following conjunction, disjunction or equivalence outside that operand.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built negationStopsBeforeLogic, negatedPredicateApplication. Namespace-wide audit passed: 369 Kernel (0 axioms), 650 Frontend (0 axioms), 576 Metatheory, 1118 Codegen lowering (0 axioms), 77 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 at repository configuration bounds with mutants, distinct/total/depth. KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17, DeclRetention 704/768/11 at N = 3, StringPool 199/443/13 at three slots and four keys. The overwrite mutant violated Stable. OleanLoaderSafety separately reached 1028/35208/15 at 6 pointers, import depth 2 and 4 expression nodes. Its mutant violated NoOutOfBoundsDeref. ExtensionRegistry used Capacity = 3 and Heads = 2, reaching 15/61/4. The PublishInvalid mutant violated Checked. HoleContext at Depth = 3 reached 196/280/8. Its leak mutant violated Restored.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 207829b74a09d134c89bf5739cc9f455163f838e8c0e8a48048a8eb7b7d141f6 and integrated 3b0184518077bb98c3520f8619bd558f04210e9047fdf96d6b87c6558d6d5240 passed verification, lowering and compilation.
+- [DIFF-TESTED: Lean 4] Isolated and integrated make verify passed through Stage 3. The reduced negated Even proof using Odd.pow passed. This does not establish the full parity induction.
+- Commit scope covers the listed specifications, tests and verification records. Existing local frontend edits are excluded. Main.lean remains unverified. No proof files changed.
