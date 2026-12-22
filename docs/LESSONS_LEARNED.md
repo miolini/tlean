@@ -537,3 +537,7 @@ Treat branch labels and local scope as part of induction. Test an invalid base, 
 ### Task 224. Parse predicate applications and relations under negation
 
 Parsing just one atom after negation detached the argument of an applied predicate. Test application, equality, conjunction and equivalence scope and reject a stronger conclusion from a negated conjunction.
+
+### Task 229. Transport local rewrites and normalize natural casts
+
+Require a real match and check the instantiated equality in context. The wrong-site and missing-site tests reject invalid local rewrites.

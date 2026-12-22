@@ -821,6 +821,11 @@ run_expect_rc 0 ./build/tlean tests/positive/mathlib_polymorphic_riemann.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/mathlib_polymorphic_riemann.lean >/dev/null'
 run_expect_rc 0 ./build/tlean tests/positive/riemann_statements_elab.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/riemann_statements_elab.lean >/dev/null'
+run_expect_rc 0 ./build/tlean tests/positive/nat_swap.lean
+run_expect_rc 1 ./build/tlean tests/negative/nat_swap.lean
+run_expect_rc 0 ./build/tlean tests/positive/have_boundary.lean
+run_expect_rc 1 ./build/tlean tests/negative/have_boundary.lean
+run_expect_rc 1 ./build/tlean tests/negative/rewrite_at_missing.lean
 run_expect_rc 0 ./build/tlean tests/positive/open_namespace_parity.lean
 run_expect_rc 0 bash -c 'lean -DwarningAsError=true tests/positive/open_namespace_parity.lean >/dev/null'
 run_expect_rc 0 ./build/tlean tests/positive/pow_and_anon_ctor.lean
@@ -938,6 +943,13 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
   RIEMANN_STD="$(lean +leanprover/lean4:v4.33.1 --print-libdir 2>/dev/null || lean --print-libdir)"
   RIEMANN_LP="data/riemann_proof/src:$(ls -d data/riemann_proof/.lake/packages/*/.lake/build/lib/lean | tr '\n' ':'):$RIEMANN_STD"
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/enat_cast.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/enat_cast_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/valuation_rewrite.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_at_power.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_at_wrong.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/divisibility.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/divisibility_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/abs_power.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/abs_power_bad.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/lt_ne_bad.lean

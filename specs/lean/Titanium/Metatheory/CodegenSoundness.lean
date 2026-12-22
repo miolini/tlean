@@ -11,6 +11,88 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+theorem unboundTacticBoundary (bound declared : Bool)
+    (hb : bound = false) (hd : declared = false) :
+    (if bound || declared then 1 else 0) = 0 := by
+  rw [hb, hd]
+  rfl
+
+/-- Test candidate application structure without assigning any variables. -/
+def rewriteShapeCompatible (pattern term : Expr) (fuel : Nat) : Bool :=
+  match fuel, pattern, term with
+  | n + 1, .app p q, .app a b =>
+    rewriteShapeCompatible p a n && rewriteShapeCompatible q b n
+  | _ + 1, .app .., .bvar _ => false
+  | _, _, _ => true
+
+theorem rewriteShapeReflexive (term : Expr) (fuel : Nat) :
+    rewriteShapeCompatible term term fuel = true := by
+  induction fuel generalizing term with
+  | zero => simp [rewriteShapeCompatible]
+  | succ n ih => cases term <;> simp [rewriteShapeCompatible, ih]
+
+theorem obtainSubstitute {α : Type} (x : α) (f : α → α) (P : α → Prop)
+    (h : ∃ k, x = f k) (next : ∀ k, P (f k)) : P x :=
+  Exists.elim h fun k eq => Eq.subst (motive := P) (Eq.symm eq) (next k)
+
+theorem rewriteReflexiveSite {α : Sort u} (x y : α) (same : x = y) (P : α → Prop)
+    (h : P x) : P y := Eq.subst (motive := P) same h
+
+theorem rewriteAtTransport {α : Sort u} {a b : α} (P : α → Prop) (Q : Prop)
+    (rule : a = b) (h : P a) (next : P b → Q) : Q :=
+  next (Eq.subst (motive := P) rule h)
+
+theorem rewriteAtSymmetric {α : Sort u} {a b : α} (P : α → Prop) (Q : Prop)
+    (rule : a = b) (h : P b) (next : P a → Q) : Q :=
+  rewriteAtTransport P Q (Eq.symm rule) h next
+
+/-- Sites below binders are outside the application traversal. -/
+inductive AppSite (p : Expr) : Expr → Prop where
+  | here : AppSite p p
+  | fn {f a} : AppSite p f → AppSite p (.app f a)
+  | arg {f a} : AppSite p a → AppSite p (.app f a)
+
+def findAppSite (p e : Expr) (fuel : Nat) : Bool :=
+  if p == e then true else
+    match fuel, e with
+    | n + 1, .app f a => findAppSite p f n || findAppSite p a n
+    | _, _ => false
+
+theorem rewriteSiteSound (p e : Expr) (fuel : Nat) (ok : ∀ x, (p == x) = true → p = x) (h : findAppSite p e fuel = true) :
+    AppSite p e := by
+  induction fuel generalizing e with
+  | zero =>
+    by_cases he : (p == e) = true
+    · exact (ok e he) ▸ AppSite.here
+    · simp [findAppSite, he] at h
+  | succ n ih =>
+    by_cases he : (p == e) = true
+    · exact (ok e he) ▸ AppSite.here
+    · cases e <;> simp [findAppSite, he] at h
+      exact h.elim (fun hf => .fn (ih _ hf)) (fun ha => .arg (ih _ ha))
+
+/-- Reconstruction uses only the two input equalities and the cast-add law. -/
+theorem natSumTransport {α : Type} (cast : Nat → α) (add : α → α → α)
+    (law : ∀ m n, cast (m + n) = add (cast m) (cast n))
+    (a b : Nat) (x y : α) (hx : cast a = x) (hy : cast b = y) :
+    cast (a + b) = add x y :=
+  Eq.subst (motive := fun z => cast (a + b) = add x z) hy
+    (Eq.subst (motive := fun z => cast (a + b) = add z (cast b)) hx (law a b))
+
+theorem normalizeCastEquality {α : Type} (cast : Nat → α)
+    (inj : ∀ a b, cast a = cast b ↔ a = b) (a b : Nat) (x y : α)
+    (hx : cast a = x) (hy : cast b = y) (h : x = y) : a = b :=
+  (inj a b).mp (Eq.trans (Eq.trans hx h) (Eq.symm hy))
+
+theorem normalizeCastContinuation {P Q : Prop} (h : P) (next : P → Q) : Q :=
+  next h
+
+theorem commuteNatPrefix (x a b c : Nat) (h : x = a + b + c) : x = b + a + c :=
+  Eq.subst (motive := fun z => x = z + c) (Nat.add_comm a b) h
+
+theorem commuteNatPair (x a b : Nat) (h : x = a + b) : x = b + a :=
+  Eq.subst (motive := fun z => x = z) (Nat.add_comm a b) h
+
 theorem negationStopsBeforeLogic (disj conj iffToken : Bool) :
     ((false && ((disj || conj) || iffToken)) = false) ∧
     ((true && ((disj || conj) || iffToken)) = ((disj || conj) || iffToken)) := by
