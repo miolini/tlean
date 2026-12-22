@@ -2275,6 +2275,19 @@ theorem int_one_pow_succ : ∀ n : Nat, (1 : Int) ^ n = 1
     show (1 : Int) ^ n * 1 = 1
     rw [int_one_pow_succ n, Int.mul_one]
 
+/-- Definitional equality between `Nat.add n 0` and `n` used when bridging `add_zero` on `Nat`. -/
+theorem nat_add_zero_defeq (n : Nat) : Nat.add n 0 = n := rfl
+
+/-- Definitional equality between `OfNat.ofNat k : Nat` and `NatLit k`. -/
+theorem nat_ofNat_lit_eq (k : Nat) : (OfNat.ofNat k : Nat) = k := rfl
+
+/-- Higher-order `Iff.mpr` elimination under negation. -/
+theorem iff_mpr_not_elim {P Q : Prop} (h : ¬ P ↔ Q) (hq : Q) (hp : P) : False := h.mpr hq hp
+
+/-- Constructive divisibility witness for `(2 * k + 1) - 1`. -/
+theorem int_dvd_two_sub_one (k : Int) : ∃ c : Int, (2 * k + 1) - 1 = 2 * c :=
+  ⟨k, by omega⟩
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

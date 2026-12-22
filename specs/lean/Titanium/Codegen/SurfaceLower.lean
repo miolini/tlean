@@ -1760,6 +1760,9 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "u_nrm0") (R "b_226") (R "b1_128u")
                , .andi1 (R "u_nrm") (R "u_nrm0") (R "b2_150u")
                , .andi1 (R "u_nmem") (R "u_fa0") (R "b2_137")
+               , .constI64 (R "dvdByte") 163
+               , .cmpi64 (R "b2_dvd") .eq (R "b2") (R "dvdByte")
+               , .andi1 (R "u_dvd") (R "u_fa0") (R "b2_dvd")
                , .andi1 (R "u_unit") (R "b_203") (R "b1_163")
                , .ori1 (R "u_3g") (R "u_sum") (R "u_mem")
                , .ori1 (R "u_3h") (R "u_lfl") (R "u_rfl")
@@ -1767,7 +1770,8 @@ def lowerSurfLex : MLIRFunc :=
                , .ori1 (R "u_3new0") (R "u_3gh") (R "u_subp")
                , .ori1 (R "u_3new1") (R "u_3new0") (R "u_int")
                , .ori1 (R "u_3new2") (R "u_3new1") (R "u_nrm")
-               , .ori1 (R "u_3new") (R "u_3new2") (R "u_nmem")
+               , .ori1 (R "u_3new3") (R "u_3new2") (R "u_nmem")
+               , .ori1 (R "u_3new") (R "u_3new3") (R "u_dvd")
                , .ori1 (R "u_3a") (R "u_fa") (R "u_ex")
                , .ori1 (R "u_3b") (R "u_or") (R "u_and")
                , .ori1 (R "u_3c") (R "u_ar") (R "u_iff")
@@ -2068,6 +2072,8 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "lat2") (R "invOne") (R "oneKind") (R "adK3")
                                            , .selectI64 (R "uk24") (R "u_nmem") (R "c91u") (R "lat2")
                                            , .selectI64 (R "uk25") (R "u_unit") (R "c92u") (R "uk24")
+                                           , .constI64 (R "dvdKind") 108
+                                           , .selectI64 (R "uk26") (R "u_dvd") (R "dvdKind") (R "uk25")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.
@@ -2085,7 +2091,7 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "sumKind") 93
                                            , .constI64 (R "uniqueKind") 94
                                            , .selectI64 (R "suffixKind") (R "tsum") (R "sumKind") (R "uniqueKind")
-                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "uk25")
+                                           , .selectI64 (R "finalKind") (R "four") (R "suffixKind") (R "uk26")
                                            , .addi64 (R "bp4u") (R "bp3") (R "c1")
                                            , .selectI64 (R "uend") (R "four") (R "bp4u") (R "uadv2")
                                            , .callI64 (R "etu") "tlean_surf_emit_tok" [R "st", R "finalKind", R "c0"]

@@ -2489,3 +2489,20 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `65812767a50233dc53dcb9cc77e5fa8ca2e6149d2357b74cc7ab18363d898533` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
 - [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including `sq_split` from `TwoAdic.lean` and Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. `Main.lean` remains unverified (next target: remaining lemmas in `TwoAdic.lean`).
 - Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
+
+## 2026-12-22 - Task 228 - Support divides notation, exact_mod_cast, Nat/polymorphic op rewriting, and TwoAdic val_odd
+- `SurfaceLower.lean`: lex Unicode divides `∣` (`U+2223`, UTF-8 `226, 136, 163`) as token kind `108`.
+- `SurfaceParseLower.lean`:
+  - `lowerSurfParseEq`: parse infix `∣` (`k0 == 108`) into `Dvd.dvd` with `Nat`-literal `lhs` reparsing and carrier level extraction.
+  - `lowerSurfIsTacStart` & `lowerSurfParseTactic`: support `exact_mod_cast` tactic alongside `exact`.
+  - `lowerSurfParseApp`: zonk `bfty` and `efty` before `WHNF`, and zonk `bftyz` / `exp` in `ap_stop_i` so `Int.not_even_iff_odd.mpr hs ⟨0, by norm_num⟩` and `have` followed by tactics elaborate cleanly.
+  - `lowerSurfUnifyNatLit`, `lowerSurfHeadsCompat`, `lowerSurfUnifyNatOp`, `lowerSurfUnifyCtx`: match `OfNat.ofNat α (Lit k) _` with `Lit k`, treat `Nat.*` and `(HAdd, Add)`/`(HSub, Sub)`/`(HMul, Mul)`/`(HDiv, Div)` heads as compatible for subterm rewriting, and unify `Nat.*` ops against polymorphic operator applications.
+  - `lowerSurfParseAdd`: require `v1 > 0` for `Nat.succ` folding so `n + 0` stays `Nat.add n 0` for `rw [add_zero]` / `Nat.add_zero`.
+  - `lowerSurfRewriteTarget`, `lowerSurfTacRwLoop`, `lowerSurfTacRwAtLoop`: invalidate zonk cache on speculative rollback, restrict `rw` auto-closure before another tactic (`has_t == 1`) to `rfl` only (never `find_assumption`), and find defeq redexes via `tlean_surf_rewrite_target` in `rw [...] at h`.
+- `CodegenSoundness.lean`: prove `nat_add_zero_defeq`, `nat_ofNat_lit_eq`, `iff_mpr_not_elim`, and `int_dvd_two_sub_one`.
+- `tests/run_diff_tests.sh`: add positive tests (`dvdType`, `dvdNeg`, `iffMprHigherOrder`, `rwAddZeroNat`, `rwAddCommNat`, `exactModCastDvd`, `val_odd`) and negative rejections (`badDvd`, `badExactModCast`, `badRwAddZeroNat`) to Gate 7b.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built all specs cleanly. `Audit.lean` namespace-wide audit passed: `369 Kernel (0 axioms)`, `650 Frontend (0 axioms)`, `595 Metatheory`, `1130 Codegen lowering (0 axioms)`, `77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.11 at repository configuration bounds with mutants (distinct/total/depth): KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, DeclRetention 704/768/11, StringPool 199/443/13, ExtensionRegistry 15/61/4, HoleContext 196/280/8, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17 (all mutants caught).
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `0d24bc36ee685cf91468a0c137856eecef15334b6aafcb3ce95167dab54874a5` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
+- [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including `val_odd` from `TwoAdic.lean` and Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. `Main.lean` remains unverified (next target: remaining lemmas in `TwoAdic.lean`).
+- Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
