@@ -2460,3 +2460,18 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `aae264439fb7e962b430cabc593ce7b12d14009dfda1c1d38f0479584ad4a00a` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
 - [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including all top-level `data/riemann_proof/src/Formalism/*.lean` files unmodified (`Statement.lean`, `StatementOC.lean`, `StatementU.lean`, `ZetaNonvanishingGeneralWeights.lean`, `ZetaNonvanishingChebyshevWeights.lean`, `StatementFL.lean`, `ZetaRealNonvanish.lean`, `DefsOC.lean`, `StatementCM.lean`) and Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. `Main.lean` remains unverified (next target).
 - Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
+
+## 2026-12-22 - Task 226 - Support Iff rewriting, negated/Prop simp rules, and TwoAdic geom_odd
+- `SurfaceParseLower.lean`:
+  - `lowerSurfRewriteTarget`: add backtracking `S_NMVAR` / `OFF_S_MVAR_SAVE` unification check when `closed == 0` so open patterns only match subterms that actually unify.
+  - `lowerSurfTacRwLoop`: generalize specialization and matching to `Iff` (`↔`) lemmas and non-`Eq` goals, lower `Iff`, `Not P`, and `P : Prop` simp rules to `Eq` via `propext` / `Iff.intro`, search `goal` via `tlean_surf_rewrite_target` on non-`Eq` goals, and restore `S_NMVAR` when `requiresMatch` fails.
+  - `lowerSurfTacTrivial`: close reflexive `Iff` (`Iff.rfl`), `(P ↔ False) ↔ ¬ P`, `(P ↔ True) ↔ P`, and `¬ False`.
+  - `lowerSurfSimpZero`: add bare `simp` fallback for `Finset.sum_range_zero`, `Nat.not_odd_zero`, and `Int.not_odd_zero` (with `S_NMVAR` restoration on Phase A miss and guarded `OFF_S_SYM_CID` indices), wired into `lowerSurfTacRw`.
+  - `lowerSurfCheckDecl`, `lowerSurfParseAtom` (`is_by`), `lowerSurfParseTactic` (`have`): resolve ready instances and zonk declaration types, local binder types, `by`-goals, and `have` types before entering tactic checking.
+- `CodegenSoundness.lean`: prove `iffRewriteViaPropext`, `notToEqFalse`, `propToEqTrue`, `iffFalseTautology`, and `iffOfBothFalse`.
+- `tests/run_diff_tests.sh`: add positive tests (`iffRwFwd`, `iffRwRev`, `simpHp`, `simpOddZero`, `simpSumZero`, `geom_odd`) and negative rejections (`badOddZero`, `badIffSimp`) to Gate 7b.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built all specs cleanly. `Audit.lean` namespace-wide audit passed: `369 Kernel (0 axioms)`, `650 Frontend (0 axioms)`, `584 Metatheory`, `1126 Codegen lowering (0 axioms)`, `77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.11 at repository configuration bounds with mutants (distinct/total/depth): KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, DeclRetention 704/768/11, StringPool 199/443/13, ExtensionRegistry 15/61/4, HoleContext 196/280/8, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17 (all mutants caught).
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `e86d3c44989c4f854ee24e192e7fba87ab02940c3754b70731b21c969ede4e00` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
+- [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including `geom_odd` from `TwoAdic.lean` and Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. `Main.lean` remains unverified (next target: `sq_split` in `TwoAdic.lean`).
+- Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).

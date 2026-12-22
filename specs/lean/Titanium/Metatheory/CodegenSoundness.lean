@@ -19,6 +19,20 @@ theorem negationStopsBeforeLogic (disj conj iffToken : Bool) :
 theorem negatedPredicateApplication (α : Sort u) (P : α → Prop) (x : α) :
     (¬ P x) = Not (P x) := rfl
 
+theorem iffRewriteViaPropext (P Q : Prop) (h : P ↔ Q) : P = Q := propext h
+
+theorem notToEqFalse (P : Prop) (h : ¬ P) : P = False :=
+  propext (Iff.intro h False.elim)
+
+theorem propToEqTrue (P : Prop) (h : P) : P = True :=
+  propext (Iff.intro (fun _ => True.intro) (fun _ => h))
+
+theorem iffFalseTautology (P : Prop) : (P ↔ False) ↔ ¬ P :=
+  Iff.intro (fun h p => h.mp p) (fun hnp => Iff.intro hnp False.elim)
+
+theorem iffOfBothFalse (P Q : Prop) (hp : ¬ P) (hq : ¬ Q) : P ↔ Q :=
+  Iff.intro (fun h => False.elim (hp h)) (fun h => False.elim (hq h))
+
 theorem natInductionCertificate (P : Nat → Prop) (base : P 0)
     (step : ∀ n, P n → P (Nat.succ n)) (n : Nat) : P n :=
   @Nat.rec P base step n
