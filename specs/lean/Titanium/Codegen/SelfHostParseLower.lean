@@ -4,9 +4,9 @@ namespace Titanium.Codegen
 
 private abbrev R := Reg.named
 
--- Shared self-hosting arena dimensions (64 MB heap + 128 MB string buffer)
+-- Shared self-hosting arena dimensions (64 MB heap + 256 MB string buffer)
 def SH_HEAP_WORDS : Nat := 8388608
-def SH_SBUF_BYTES : Nat := 134217728
+def SH_SBUF_BYTES : Nat := 268435456
 
 -- Header slots in heap[0..15]
 def SH_H_SBUF_LEN : Nat := 0

@@ -391,6 +391,11 @@ def S_INST_STEPS : Nat := 77700030
 def S_NOPEN : Nat := 77700032
 def S_OPEN_IN_ACTIVE : Nat := 77700033
 def S_OPEN_IN_SAVED : Nat := 77700034
+def S_INST_FAIL_GEN : Nat := 77700035
+def IFAIL_MASK : Nat := 4095
+def OFF_S_IFAIL_HASH : Nat := 677100000
+def OFF_S_IFAIL_GEN : Nat := 677104096
+def OFF_S_IFAIL_DEPTH : Nat := 677108192
 def S_OPEN_CAP : Nat := 64
 def S_NS_DEPTH : Nat := 77700036
 def S_NS_BASE : Nat := 77700037
@@ -1754,13 +1759,15 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "u_int") (R "u_fa0") (R "b2_171u")
                , .andi1 (R "u_nrm0") (R "b_226") (R "b1_128u")
                , .andi1 (R "u_nrm") (R "u_nrm0") (R "b2_150u")
+               , .andi1 (R "u_nmem") (R "u_fa0") (R "b2_137")
                , .andi1 (R "u_unit") (R "b_203") (R "b1_163")
                , .ori1 (R "u_3g") (R "u_sum") (R "u_mem")
                , .ori1 (R "u_3h") (R "u_lfl") (R "u_rfl")
                , .ori1 (R "u_3gh") (R "u_3g") (R "u_3h")
                , .ori1 (R "u_3new0") (R "u_3gh") (R "u_subp")
                , .ori1 (R "u_3new1") (R "u_3new0") (R "u_int")
-               , .ori1 (R "u_3new") (R "u_3new1") (R "u_nrm")
+               , .ori1 (R "u_3new2") (R "u_3new1") (R "u_nrm")
+               , .ori1 (R "u_3new") (R "u_3new2") (R "u_nmem")
                , .ori1 (R "u_3a") (R "u_fa") (R "u_ex")
                , .ori1 (R "u_3b") (R "u_or") (R "u_and")
                , .ori1 (R "u_3c") (R "u_ar") (R "u_iff")
@@ -2015,6 +2022,7 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "c87u") 87
                                            , .constI64 (R "c88u") 88
                                            , .constI64 (R "c90u") 90
+                                           , .constI64 (R "c91u") 91
                                            , .constI64 (R "c92u") 92
                                            , .selectI64 (R "uk1") (R "u_fa") (R "c19") (R "c39") -- 19=forall, 39=arrow
                                            , .selectI64 (R "uk2") (R "u_ex") (R "c61u") (R "uk1")
@@ -2058,7 +2066,8 @@ def lowerSurfLex : MLIRFunc :=
                                            , .selectI64 (R "adK2") (R "adClose") (R "adCloseKind") (R "adK1")
                                            , .selectI64 (R "adK3") (R "invMinus") (R "invKind") (R "adK2")
                                            , .selectI64 (R "lat2") (R "invOne") (R "oneKind") (R "adK3")
-                                           , .selectI64 (R "uk25") (R "u_unit") (R "c92u") (R "lat2")
+                                           , .selectI64 (R "uk24") (R "u_nmem") (R "c91u") (R "lat2")
+                                           , .selectI64 (R "uk25") (R "u_unit") (R "c92u") (R "uk24")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.
@@ -3083,10 +3092,13 @@ def lowerSurfLookupScopedLam : MLIRFunc :=
            , .constI64 (R "h_nhds_u") (surfHashBytes [240, 157, 147, 157])
            , .constI64 (R "h_topo_dot") (surfHashBytes [84, 111, 112, 111, 108, 111, 103, 121, 46])
            , .constI64 (R "h_nhds") (surfHashBytes [110, 104, 100, 115])
+           , .constI64 (R "h_insert") (surfHashBytes [105, 110, 115, 101, 114, 116])
+           , .constI64 (R "h_ins_full") (surfHashBytes [73, 110, 115, 101, 114, 116, 46, 105, 110, 115, 101, 114, 116])
            , .cmpi64 (R "is_lam") .eq (R "h") (R "h_caplam")
            , .cmpi64 (R "is_pi") .eq (R "h") (R "h_pi")
            , .cmpi64 (R "is_vol") .eq (R "h") (R "h_vol")
            , .cmpi64 (R "is_nhds") .eq (R "h") (R "h_nhds_u")
+           , .cmpi64 (R "is_ins") .eq (R "h") (R "h_insert")
            ] ++
            stLoadSurf (R "nop") S_NOPEN 10)
       , .ifI64 (R "res") (R "is_lam")
@@ -3181,20 +3193,25 @@ def lowerSurfLookupScopedLam : MLIRFunc :=
                           (R "nf")
                       ]
                       (R "r_nht")
-                      [ .ops
-                          [ .constI64 (R "minHash") (surfHashBytes [109, 105, 110])
-                          , .constI64 (R "maxHash") (surfHashBytes [109, 97, 120])
-                          , .constI64 (R "minFull") (surfHashBytes [77, 105, 110, 46, 109, 105, 110])
-                          , .constI64 (R "maxFull") (surfHashBytes [77, 97, 120, 46, 109, 97, 120])
-                          , .cmpi64 (R "isMin") .eq (R "h") (R "minHash")
-                          , .cmpi64 (R "isMax") .eq (R "h") (R "maxHash")
-                          , .ori1 (R "isOrder") (R "isMin") (R "isMax")
-                          , .selectI64 (R "orderHash") (R "isMin") (R "minFull") (R "maxFull") ]
-                      , .ifI64 (R "orderSym") (R "isOrder")
-                          [ .ops [ .callI64 (R "orderId") "tlean_surf_lookup_sym" [R "st", R "orderHash"] ] ]
-                          (R "orderId") [] (R "nf")
+                      [ .ifI64 (R "r_ins") (R "is_ins")
+                          [ .ops [ .callI64 (R "ins_si") "tlean_surf_lookup_sym" [R "st", R "h_ins_full"] ] ]
+                          (R "ins_si")
+                          [ .ops
+                              [ .constI64 (R "minHash") (surfHashBytes [109, 105, 110])
+                              , .constI64 (R "maxHash") (surfHashBytes [109, 97, 120])
+                              , .constI64 (R "minFull") (surfHashBytes [77, 105, 110, 46, 109, 105, 110])
+                              , .constI64 (R "maxFull") (surfHashBytes [77, 97, 120, 46, 109, 97, 120])
+                              , .cmpi64 (R "isMin") .eq (R "h") (R "minHash")
+                              , .cmpi64 (R "isMax") .eq (R "h") (R "maxHash")
+                              , .ori1 (R "isOrder") (R "isMin") (R "isMax")
+                              , .selectI64 (R "orderHash") (R "isMin") (R "minFull") (R "maxFull") ]
+                          , .ifI64 (R "orderSym") (R "isOrder")
+                              [ .ops [ .callI64 (R "orderId") "tlean_surf_lookup_sym" [R "st", R "orderHash"] ] ]
+                              (R "orderId") [] (R "nf")
+                          ]
+                          (R "orderSym")
                       ]
-                      (R "orderSym")
+                      (R "r_ins")
                   ]
                   (R "r_nhds")
               ]

@@ -2213,6 +2213,27 @@ theorem heap_ei_el_wh_caches_within_cap :
     OFF_ZK_GEN + ZK_CAP <= OFF_ZK_RES ∧
     OFF_ZK_RES + ZK_CAP <= K_HEAP_WORDS := by decide
 
+/-- Self-host evaluator sub-arenas are pairwise disjoint and fit within `EBUF_WORDS`. -/
+theorem selfHostEvalArenaBounds :
+    16 <= E_AST_OFF ∧
+    E_AST_OFF + E_AST_CAP * 4 <= E_VAL_OFF ∧
+    E_VAL_OFF + E_VAL_CAP * 3 <= E_ENV_OFF ∧
+    E_ENV_OFF + E_ENV_CAP * 3 <= EBUF_WORDS := by decide
+
+/-- Failed-instance memoization arrays sit cleanly between `OFF_ZK_RES` and `OFF_U_TAG` within `K_HEAP_WORDS`. -/
+theorem heap_ifail_cache_within_cap :
+    OFF_ZK_RES + ZK_CAP <= OFF_S_IFAIL_HASH ∧
+    OFF_S_IFAIL_HASH + (IFAIL_MASK + 1) <= OFF_S_IFAIL_GEN ∧
+    OFF_S_IFAIL_GEN + (IFAIL_MASK + 1) <= OFF_S_IFAIL_DEPTH ∧
+    OFF_S_IFAIL_DEPTH + (IFAIL_MASK + 1) <= OFF_U_TAG ∧
+    OFF_S_IFAIL_DEPTH + (IFAIL_MASK + 1) <= K_HEAP_WORDS := by decide
+
+/-- An instance goal with an `outParam` is ready once every non-`outParam` argument is ground. -/
+theorem outParamReadyDeferral (isOutParam hasMVar : Bool) :
+    (if isOutParam then false else hasMVar) = false ↔
+      (isOutParam = true ∨ hasMVar = false) := by
+  cases isOutParam <;> cases hasMVar <;> simp
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
