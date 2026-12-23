@@ -2510,6 +2510,58 @@ theorem iff_mpr_not_elim {P Q : Prop} (h : ¬ P ↔ Q) (hq : Q) (hp : P) : False
 theorem int_dvd_two_sub_one (k : Int) : ∃ c : Int, (2 * k + 1) - 1 = 2 * c :=
   ⟨k, by omega⟩
 
+/-- Nat primitive prelude CIDs and kernel header slots fit strictly within bounds (`< 100` and `< 32`). -/
+theorem natPrimitivePreludeSlots :
+    SCID_NAT_SUB < SCID_NAT_DIV ∧ SCID_NAT_DIV < SCID_NAT_MOD ∧ SCID_NAT_MOD < 100 ∧
+    K_NAT_SUB_CID < K_NAT_DIV_CID ∧ K_NAT_DIV_CID < K_NAT_MOD_CID ∧
+    K_NAT_MOD_CID < K_NAT_POW_CID ∧ K_NAT_POW_CID < K_NAT_BEQ_CID ∧
+    K_NAT_BEQ_CID < K_NAT_BLE_CID ∧ K_NAT_BLE_CID < 32 := by decide
+
+/-- Constructive correctness of kernel `Nat` literal arithmetic and comparison reduction. -/
+theorem natLitArithSound (a b : Nat) :
+    (if a > b then a - b else 0) = a - b ∧
+    (if b == 0 then 0 else a / b) = a / b ∧
+    (if b == 0 then a else a % b) = a % b ∧
+    (if a == b then true else false) = Nat.beq a b ∧
+    (if !(a > b) then true else false) = Nat.ble a b := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · by_cases h : a > b
+    · simp [h]
+    · simp [h]; omega
+  · cases b <;> simp
+  · cases b <;> simp
+  · by_cases h : a = b
+    · simp [h]
+    · simp [h]
+      cases hbeq : Nat.beq a b
+      · rfl
+      · exact absurd (Nat.eq_of_beq_eq_true hbeq) h
+  · by_cases h : a > b
+    · have hle : Nat.ble a b = false := by
+        cases hble : Nat.ble a b
+        · rfl
+        · exact absurd (Nat.le_of_ble_eq_true hble) (by omega)
+      simp [h, hle]
+    · have hle : Nat.ble a b = true := Nat.ble_eq.mpr (by omega)
+      simp [h, hle]
+
+/-- Power-factoring identities `2 ^ (n + 2) = 4 * 2 ^ n` and `2 ^ (n + 3) = 8 * 2 ^ n`. -/
+theorem powAddMulCommTwoPow (n : Nat) :
+    2 ^ (n + 2) = 4 * 2 ^ n ∧ 2 ^ (n + 3) = 8 * 2 ^ n := by
+  constructor
+  · rw [Nat.pow_add, Nat.mul_comm]
+  · rw [Nat.pow_add, Nat.mul_comm]
+
+/-- Soundness of `of_decide_eq_true` and `of_decide_eq_false` decision bridges. -/
+theorem ofDecideEqSound {p : Prop} [Decidable p] :
+    (decide p = true → p) ∧ (decide p = false → ¬ p) :=
+  ⟨of_decide_eq_true, of_decide_eq_false⟩
+
+/-- Constructive correctness of symbolic `Nat.add x k` step reductions. -/
+theorem natAddLitSuccStep (x k : Nat) :
+    Nat.add x 0 = x ∧ Nat.add x (k + 1) = Nat.succ (Nat.add x k) :=
+  ⟨rfl, rfl⟩
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

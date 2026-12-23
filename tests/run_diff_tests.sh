@@ -1296,6 +1296,77 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 bash -c "printf 'import Mathlib.Tactic.NormNum\nlemma badDvd : (2 : ℤ) ∣ 3 := ⟨1, by norm_num⟩\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 1 bash -c "printf 'lemma badExactModCast (a : ℤ) (h : ((2 : ℕ) : ℤ) = a) : (3 : ℤ) = a := by exact_mod_cast h\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
   run_expect_rc 1 bash -c "printf 'import Mathlib.Algebra.Ring.Int.Parity\nlemma badRwAddZeroNat (n m : ℕ) : n + 0 = m := by rw [add_zero]\n' | LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null"
+  run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init.Data.Fin.Basic
+import Init.Data.Nat.Lemmas
+theorem tDecTrue : @Decidable.rec.{1} True (fun _ => Nat) (fun _ => 0) (fun _ => 1) (Decidable.isTrue True.intro) = 1 := rfl
+theorem tDecFalse : @Decidable.rec.{1} False (fun _ => Nat) (fun _ => 0) (fun _ => 1) (Decidable.isFalse (fun h => h)) = 0 := rfl
+theorem tOptSome : @Option.rec.{1, 0} Nat (fun _ => Nat) 0 (fun x => x) (Option.some 7) = 7 := rfl
+theorem tProdMk : @Prod.rec.{1, 0, 0} Nat Nat (fun _ => Nat) (fun a _ => a) (3, 4) = 3 := rfl
+theorem tHMod : @HMod.hMod Nat Nat Nat instHMod 5 4 = 1 := rfl
+theorem tFinOfNat : (Fin.ofNat 4 5).val = 1 := rfl
+theorem tFinDec : (5 : Fin 4) = (1 : Fin 4) := by decide
+theorem tFinAdd : ((3 : Fin 4) + (2 : Fin 4)) = (1 : Fin 4) := by decide
+theorem tFinSub : (0 : Fin 4) - (1 : Fin 4) = (3 : Fin 4) := by decide
+theorem tSymAdd (n : Nat) : Nat.add n 2 = Nat.succ (Nat.succ n) := rfl
+theorem tSymPow (n : Nat) : Nat.pow 2 (Nat.succ n) = Nat.mul (Nat.pow 2 n) 2 := rfl
+def needNZ (n : Nat) [NeZero n] : Nat := n
+def tNZ1 : Nat := needNZ 1
+def tNZ2 : Nat := needNZ 2
+theorem tRingPow4 (n : Nat) : 2 ^ (n + 2) = 4 * 2 ^ n := by ring
+theorem tRingPow8 (n : Nat) : 2 ^ (n + 3) = 8 * 2 ^ n := by ring
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init.Data.Fin.Basic
+theorem badFinDec : (5 : Fin 4) = (2 : Fin 4) := by decide
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init.Data.Nat.Lemmas
+theorem badRingPow (n : Nat) : 2 ^ (n + 2) = 8 * 2 ^ n := by ring
+EOF"
+  run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Data.ZMod.Units
+import Mathlib.Tactic.Ring
+namespace Task235OrderProbe
+def r4 (N : ℕ) (h : 4 ∣ 2 ^ N) : (ZMod (2 ^ N))ˣ →* ZMod 4 :=
+  (ZMod.castHom h (ZMod 4)).toMonoidHom.comp (Units.coeHom _)
+def r8 (N : ℕ) (h : 8 ∣ 2 ^ N) : (ZMod (2 ^ N))ˣ →* ZMod 8 :=
+  (ZMod.castHom h (ZMod 8)).toMonoidHom.comp (Units.coeHom _)
+lemma mod_four_reduction_five (N : ℕ) (h : 4 ∣ 2 ^ N)
+    (inv : ZMod (2 ^ N)) (h1 : ((5 : ℕ) : ZMod (2 ^ N)) * inv = 1) (h2 : inv * ((5 : ℕ) : ZMod (2 ^ N)) = 1) :
+    r4 N h ⟨((5 : ℕ) : ZMod (2 ^ N)), inv, h1, h2⟩ = 1 := by
+  show (ZMod.castHom h (ZMod 4)) ((5 : ℕ) : ZMod (2 ^ N)) = 1
+  rw [map_natCast]
+  decide
+lemma mod_four_reduction_neg_one (N : ℕ) (h : 4 ∣ 2 ^ N) : r4 N h (-1) = -1 := by
+  show (ZMod.castHom h (ZMod 4)) (((-1 : (ZMod (2 ^ N))ˣ) : ZMod (2 ^ N))) = -1
+  rw [Units.val_neg, Units.val_one, map_neg, map_one]
+lemma mod_eight_reduction_three (N : ℕ) (h : 8 ∣ 2 ^ N)
+    (inv : ZMod (2 ^ N)) (h1 : ((3 : ℕ) : ZMod (2 ^ N)) * inv = 1) (h2 : inv * ((3 : ℕ) : ZMod (2 ^ N)) = 1) :
+    r8 N h ⟨((3 : ℕ) : ZMod (2 ^ N)), inv, h1, h2⟩ = 3 := by
+  show (ZMod.castHom h (ZMod 8)) ((3 : ℕ) : ZMod (2 ^ N)) = 3
+  rw [map_natCast]
+  decide
+lemma mod_eight_reduction_neg_one (N : ℕ) (h : 8 ∣ 2 ^ N) : r8 N h (-1) = -1 := by
+  show (ZMod.castHom h (ZMod 8)) (((-1 : (ZMod (2 ^ N))ˣ) : ZMod (2 ^ N))) = -1
+  rw [Units.val_neg, Units.val_one, map_neg, map_one]
+lemma neg_one_ne_one (n : ℕ) : (-1 : (ZMod (2 ^ (n + 2)))ˣ) ≠ 1 := by
+  intro h
+  have h4 : 4 ∣ 2 ^ (n + 2) := ⟨2 ^ n, by ring⟩
+  have := congrArg (r4 (n + 2) h4) h
+  rw [mod_four_reduction_neg_one, map_one] at this
+  exact absurd this (by decide)
+end Task235OrderProbe
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Mathlib.Data.ZMod.Basic
+lemma badZ4Dec : ((5 : ℕ) : ZMod 4) = 2 := by decide
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Mathlib.Data.ZMod.Basic
+lemma badZ4Neg : (-1 : ZMod 4) = 1 := by decide
+EOF"
   for f in StatementU.lean ZetaNonvanishingGeneralWeights.lean ZetaNonvanishingChebyshevWeights.lean StatementFL.lean ZetaRealNonvanish.lean DefsOC.lean StatementCM.lean; do
     if [ -f "data/riemann_proof/src/Formalism/$f" ]; then
       run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean \"data/riemann_proof/src/Formalism/$f\" >/dev/null"

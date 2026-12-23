@@ -1079,6 +1079,22 @@ def lowerOleanLoadConst : MLIRFunc :=
                                stStoreOLArr OFF_C_UPARAMS (R "cid") (R "upool") 40 ++
                                stStoreOLArr OFF_C_NPARAMS (R "cid") (R "nu") 50 ++
                                stStoreOLArr OFF_S_C_NAME_HASH (R "cid") (R "nm_h") 55 ++
+                               stLoadOL (R "cur_npow") K_NAT_POW_CID 610 ++
+                               stLoadOL (R "cur_nbeq") K_NAT_BEQ_CID 620 ++
+                               stLoadOL (R "cur_nble") K_NAT_BLE_CID 630 ++
+                               [ .constI64 (R "h_ol_npow") (surfHashBytes [78, 97, 116, 46, 112, 111, 119])
+                               , .constI64 (R "h_ol_nbeq") (surfHashBytes [78, 97, 116, 46, 98, 101, 113])
+                               , .constI64 (R "h_ol_nble") (surfHashBytes [78, 97, 116, 46, 98, 108, 101])
+                               , .cmpi64 (R "is_ol_npow") .eq (R "nm_h") (R "h_ol_npow")
+                               , .cmpi64 (R "is_ol_nbeq") .eq (R "nm_h") (R "h_ol_nbeq")
+                               , .cmpi64 (R "is_ol_nble") .eq (R "nm_h") (R "h_ol_nble")
+                               , .selectI64 (R "nxt_npow") (R "is_ol_npow") (R "cid") (R "cur_npow")
+                               , .selectI64 (R "nxt_nbeq") (R "is_ol_nbeq") (R "cid") (R "cur_nbeq")
+                               , .selectI64 (R "nxt_nble") (R "is_ol_nble") (R "cid") (R "cur_nble")
+                               ] ++
+                               stStoreOL K_NAT_POW_CID (R "nxt_npow") 640 ++
+                               stStoreOL K_NAT_BEQ_CID (R "nxt_nbeq") 650 ++
+                               stStoreOL K_NAT_BLE_CID (R "nxt_nble") 660 ++
                                [ .cmpi64 (R "is_d1") .eq (R "ctag") (R "c1")
                                , .cmpi64 (R "is_d2") .eq (R "ctag") (R "c2")
                                , .ori1 (R "is_df") (R "is_d1") (R "is_d2")

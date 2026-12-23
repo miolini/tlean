@@ -236,7 +236,7 @@ def regRecFnEnv : List (String × MLIRFunc) :=
   ].map (fun f => (f.name, f))
 
 def reduceRecFnEnv : List (String × MLIRFunc) :=
-  [ lowerKernelAllocE, lowerKernelPoolLen
+  [ lowerKernelAllocE, lowerKernelPoolCons, lowerKernelPoolLen, lowerKernelPoolNth
   , lowerKernelRebuild, lowerKernelESubstU, lowerKernelWhnf, lowerKernelReduceRec
   ].map (fun f => (f.name, f))
 
@@ -267,7 +267,8 @@ set_option maxHeartbeats 400000 in
 theorem eval_tlean_k_reduce_rec_iota :
     let initMem : List (Reg × List (Nat × Int)) :=
       [ (R "__heap",
-          [ (OFF_C_DEF + 12, 4)
+          [ (K_PNEXT, 4)
+          , (OFF_C_DEF + 12, 4)
           , (OFF_C_DEF + 13, 5)
           , (OFF_C_REC_RULES + 13, 3)
           , (OFF_P_VAL + 1, 1)
