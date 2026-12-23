@@ -2562,6 +2562,27 @@ theorem natAddLitSuccStep (x k : Nat) :
     Nat.add x 0 = x ∧ Nat.add x (k + 1) = Nat.succ (Nat.add x k) :=
   ⟨rfl, rfl⟩
 
+/-- `Iff` structure field types preserve `mp` and `mpr` projections. -/
+theorem iffStructFieldTypesSound (a b : Prop) :
+    (a ↔ b) → (a → b) ∧ (b → a) :=
+  fun h => ⟨h.1, h.2⟩
+
+/-- Constructive correctness of `Nat` `simp` cancel/unit rules used in `card_units`. -/
+theorem natSimpCancelMulOneSound (n : Nat) :
+    2 ^ (n + 1 - 1) * (2 - 1) = 2 ^ n := by
+  simp
+
+/-- Constructive correctness of `Nat` `simp` `pow_one` and `zero_add` rules. -/
+theorem natSimpPowZeroAddSound (a i : Nat) :
+    a ^ (2 ^ 0) = a ∧ 0 + (i + 2) = i + 2 := by
+  simp
+
+/-- Odd-even divisibility contradiction: `2` never divides `2 * m + 1`. -/
+theorem twoNotDvdTwoMulAddOne (m : Nat) : ¬ (2 ∣ 2 * m + 1) := by
+  intro h
+  have h1 : 2 ∣ 1 := (Nat.dvd_add_right (Nat.dvd_mul_right 2 m)).1 h
+  exact Nat.not_succ_le_self 1 (Nat.le_of_dvd Nat.zero_lt_one h1)
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

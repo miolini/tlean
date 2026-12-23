@@ -1064,7 +1064,17 @@ def lowerKInitPrelude : MLIRFunc :=
            , .callI64 (R "valCoeP") "tlean_k_alloc_e" [R "st", R "c4", R "esU", R "co_v1", R "c0"]
            ] ++
            regConstOps SCID_NOT 2 (R "tyNot") (R "valNot") (R "c0") 0 0 0 3700 ++
-           regConstOps SCID_IFF 1 (R "tyIff") (R "c0") (R "c0") 0 0 0 3800 ++
+           regConstOps SCID_IFF 3 (R "tyIff") (R "c0") (R "c0") 0 1 1 3800 ++
+           [ .constI64 (R "cIff_st") SCID_IFF
+           , .callI64 (R "eb3_iff") "tlean_k_alloc_e" [R "st", R "c0", R "c3", R "c0", R "c0"]
+           , .callI64 (R "iffF0") "tlean_k_alloc_e" [R "st", R "c5", R "eb1", R "eb1", R "c0"]
+           , .callI64 (R "iffF1") "tlean_k_alloc_e" [R "st", R "c5", R "eb1", R "eb3_iff", R "c0"]
+           , .callI64 (R "fpIff1") "tlean_k_pool_cons" [R "st", R "iffF1", R "c0"]
+           , .callI64 (R "fpIff2") "tlean_k_pool_cons" [R "st", R "iffF0", R "fpIff1"]
+           ] ++
+           stStoreSArr OFF_C_STRUCT (R "cIff_st") (R "c1") 38510 ++
+           stStoreSArr OFF_C_SFIELDS (R "cIff_st") (R "fpIff2") 38520 ++
+           stStoreSArr OFF_C_IND_NP (R "cIff_st") (R "c2") 38530 ++
            regConstOps SCID_EXISTS 3 (R "tyEx") (R "c0") (R "up1") 1 1 1 3900 ++
            regConstOps SCID_EXISTS_INTRO 4 (R "tyEI") (R "c0") (R "up1") 1 1 0 4000 ++
            regConstOps SCID_NAT_SUB 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4100 ++

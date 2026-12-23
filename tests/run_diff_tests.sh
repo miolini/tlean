@@ -927,6 +927,42 @@ run_expect_rc 0 bash -c 'printf "%s\n" "theorem equalBytes : \"é\" = \"é\" := 
 run_expect_rc 1 bash -c 'printf "%s\n" "theorem unequalBytes : \"a\" = \"b\" := rfl" | ./build/tlean --stdin'
 run_expect_rc 1 bash -c 'printf "%s\n" "theorem prefixBytes : \"ab\" = \"abc\" := rfl" | ./build/tlean --stdin'
 run_expect_rc 1 bash -c 'printf "%s\n" "theorem emptyBytes : \"\" = \"a\" := rfl" | ./build/tlean --stdin'
+run_expect_rc 0 bash -c 'LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null <<'\''EOF'\''
+import Init.Core
+import Init.Data.Nat.Dvd
+import Init.Data.Nat.Lemmas
+axiom myIff236 {a : Nat} : a = 0 ↔ a = 1
+lemma iff_impl_dot2 (h : 0 = 1) : 0 = 0 := myIff236.2 h
+lemma simp_sub_t236 (n : Nat) : (n + 1) - 1 = n := by simp
+lemma simp_card_rhs_t236 (n : Nat) : 2 ^ (n + 1 - 1) * (2 - 1) = 2 ^ n := by simp
+lemma omega_dvd_t236 (m : Nat) (h : 2 ∣ 2 * m + 1) : False := by omega
+lemma rw_at_iff_t236 (P Q : Prop) (h : P ↔ Q) (hp : P) : Q := by
+  rw [h] at hp
+  exact hp
+lemma rw_at_multi_t236 (a b c : Nat) (h : a + b - a = c + 0) : b = c := by
+  rw [Nat.add_sub_cancel_left, Nat.add_zero] at h
+  exact h
+EOF'
+run_expect_rc 1 bash -c 'LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null <<'\''EOF'\''
+import Init.Core
+axiom myIff236 {a : Nat} : a = 0 ↔ a = 1
+lemma bad_iff_dot1 (h : 0 = 0) : 1 = 0 := myIff236.1 h
+EOF'
+run_expect_rc 1 bash -c 'LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null <<'\''EOF'\''
+import Init.Data.Nat.Basic
+lemma bad_simp_t236 (n : Nat) : (n + 1) - 1 = n + 1 := by simp
+EOF'
+run_expect_rc 1 bash -c 'LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null <<'\''EOF'\''
+import Init.Data.Nat.Dvd
+import Init.Data.Nat.Lemmas
+lemma bad_omega_t236 (m : Nat) (h : 2 ∣ 2 * m) : False := by omega
+EOF'
+run_expect_rc 1 bash -c 'LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null <<'\''EOF'\''
+import Init.Data.Nat.Lemmas
+lemma bad_rw_at_t236 (a b : Nat) (h : a + b - a = 3) : b = 4 := by
+  rw [Nat.add_sub_cancel_left] at h
+  exact h
+EOF'
 if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean ]; then
   run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "\[tlean\] olean check: OK"'
   run_expect_rc 0 bash -c './build/tlean --inspect-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "ver=2 imports=8315 "'
@@ -1366,6 +1402,67 @@ EOF"
   run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null <<'EOF'
 import Mathlib.Data.ZMod.Basic
 lemma badZ4Neg : (-1 : ZMod 4) = 1 := by decide
+EOF"
+  run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Mathlib.Data.ZMod.Basic
+import Mathlib.Data.ZMod.Units
+import Mathlib.Data.Nat.Totient
+import Mathlib.GroupTheory.OrderOfElement
+import Mathlib.SetTheory.Cardinal.Finite
+import Mathlib.Tactic.Ring
+import Mathlib.Tactic.NormNum
+
+def u5_236 (n : ℕ) : (ZMod (2 ^ n))ˣ := ZMod.unitOfCoprime 5 (Nat.Coprime.pow_right n (by norm_num))
+
+def r4_236 (N : ℕ) (h : 4 ∣ 2 ^ N) : (ZMod (2 ^ N))ˣ →* ZMod 4 :=
+  (ZMod.castHom h (ZMod 4)).toMonoidHom.comp (Units.coeHom _)
+
+lemma mod_four_reduction_five_236 (N : ℕ) (h : 4 ∣ 2 ^ N) : r4_236 N h (u5_236 N) = 1 := by
+  unfold u5_236
+  show (ZMod.castHom h (ZMod 4)) ((5 : ℕ) : ZMod (2 ^ N)) = 1
+  rw [map_natCast]
+  decide
+
+lemma mod_four_reduction_neg_one_236 (N : ℕ) (h : 4 ∣ 2 ^ N) : r4_236 N h (-1) = -1 := by
+  show (ZMod.castHom h (ZMod 4)) (((-1 : (ZMod (2 ^ N))ˣ) : ZMod (2 ^ N))) = -1
+  rw [Units.val_neg, Units.val_one, map_neg, map_one]
+
+lemma mem_zpowers_nat {G : Type*} [Group G] [Finite G] {x y : G}
+    (h : y ∈ Subgroup.zpowers x) : ∃ k : ℕ, x ^ k = y := by
+  exact (Submonoid.mem_powers_iff _ _).1 (mem_powers_iff_mem_zpowers.2 h)
+
+lemma neg_not_mem_five (n : ℕ) :
+    (-1 : (ZMod (2 ^ (n + 2)))ˣ) ∉ Subgroup.zpowers (u5_236 (n + 2)) := by
+  intro hm
+  obtain ⟨k, hk⟩ := mem_zpowers_nat hm
+  have h4 : 4 ∣ 2 ^ (n + 2) := ⟨2 ^ n, by ring⟩
+  have := congrArg (r4_236 (n + 2) h4) hk
+  rw [map_pow, mod_four_reduction_five_236, mod_four_reduction_neg_one_236, one_pow] at this
+  exact absurd this (by decide)
+
+lemma card_units (n : ℕ) : Nat.card (ZMod (2 ^ (n + 1)))ˣ = 2 ^ n := by
+  rw [Nat.card_eq_fintype_card, ZMod.card_units_eq_totient,
+    Nat.totient_prime_pow Nat.prime_two (Nat.succ_pos n)]
+  simp
+
+lemma natCast_one_add_two_pow_mul_eq_one (N q : ℕ) : ((1 + 2 ^ N * q : ℕ) : ZMod (2 ^ N)) = 1 := by
+  have h : ((2 ^ N : ℕ) : ZMod (2 ^ N)) = 0 := ZMod.natCast_self _
+  rw [Nat.cast_add, Nat.cast_mul, h, zero_mul, add_zero, Nat.cast_one]
+
+lemma natCast_one_add_two_pow_odd_ne_one (N m : ℕ) :
+    ((1 + 2 ^ N * (2 * m + 1) : ℕ) : ZMod (2 ^ (N + 1))) ≠ 1 := by
+  intro h
+  have h' : ((1 + 2 ^ N * (2 * m + 1) : ℕ) : ZMod (2 ^ (N + 1))) = ((1 : ℕ) : ZMod (2 ^ (N + 1))) := by
+    rw [h, Nat.cast_one]
+  rw [ZMod.natCast_eq_natCast_iff] at h'
+  have h2 := (Nat.modEq_iff_dvd' (Nat.le_add_right 1 _)).1 h'.symm
+  rw [Nat.add_sub_cancel_left, pow_succ] at h2
+  have h3 := Nat.dvd_of_mul_dvd_mul_left (pow_pos two_pos N) h2
+  omega
+
+lemma unitOfCoprime_pow_eq_one_iff (N a e : ℕ) (h : Nat.Coprime a (2 ^ N)) :
+    (ZMod.unitOfCoprime a h) ^ e = 1 ↔ ((a ^ e : ℕ) : ZMod (2 ^ N)) = 1 := by
+  rw [Units.ext_iff, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, Units.val_one, Nat.cast_pow]
 EOF"
   for f in StatementU.lean ZetaNonvanishingGeneralWeights.lean ZetaNonvanishingChebyshevWeights.lean StatementFL.lean ZetaRealNonvanish.lean DefsOC.lean StatementCM.lean; do
     if [ -f "data/riemann_proof/src/Formalism/$f" ]; then

@@ -2572,3 +2572,19 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `f9160b7d44d2dd69a93289cfa9b0fcbd3858cf4c200b9a84f4b32838250511ec` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
 - [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. `OrderOfThreeUnitsTwoPow.lean` L9-40 passed (`rc=0`). `Main.lean` remains unverified (next target: `OrderOfThreeUnitsTwoPow.lean` L42+).
 - Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
+
+## 2026-12-23 - Task 236 - Iff projections, alias loading, Type* universe inference, rw-at beta, and OrderOfThreeUnitsTwoPow L42-103
+- `SurfaceLower.lean`, `OleanLower.lean`:
+  - Register `SCID_IFF` as a Prop structure (`OFF_C_STRUCT = 1`, `OFF_C_SFIELDS = [Pi eb1 eb1, Pi eb1 eb3_iff]`, `OFF_C_IND_NP = 2`) and load `Lean.aliasExtension` entries in `lowerOleanLoadInstances` via `tlean_surf_reg_sym`.
+- `SurfaceParseLower.lean`:
+  - Add `Expr.proj` (`tag == 9`) inference in `lowerSurfInferM`, numeric `.1`/`.2` projection in `lowerSurfDotProj`, and `r_uex` postfix-projection guard in `lowerSurfParseAtom`.
+  - Add on-demand `tlean_surf_resolve_insts_from` in `lowerSurfUnifyCtx`, `def`/`lemma`/untyped-`have`/`exact` open-mvar instance resolution, and fresh metavariables in `ep_pl` (`lowerSurfParseApp`).
+  - Add Prop-head universe extraction in `lowerSurfAppliedLevel` and direct `Sort u` / postfix `.2 h` / `_`-hole `Type u` inference in `lowerSurfSortDefault`.
+  - Add RHS fallback in `lowerSurfTacRwLoop`, `c2`-then-`c0` subterm search in `specializeRewrite`, full `Iff` specialization and whole-hyp `Iff` rewriting + outermost beta reduction in `lowerSurfTacRwAtLoop`, `lowerSurfSimpNatExpr`/`lowerSurfSimpNatGoal` (including `Nat.succ` -> `Nat.add_sub_cancel`), and `lowerSurfDvdContra` (including `Nat.succ (2 * m)` in `by omega`).
+- `CodegenSoundness.lean`, `tests/run_diff_tests.sh`:
+  - Prove `iffStructFieldTypesSound`, `natSimpCancelMulOneSound`, `natSimpPowZeroAddSound`, and `twoNotDvdTwoMulAddOne`; add Init-only and Mathlib-backed positive and negative differential tests covering `OrderOfThreeUnitsTwoPow.lean` L42-103 (`mem_zpowers_nat`, `neg_not_mem_five`, `card_units`, `natCast_one_add_two_pow_mul_eq_one`, `natCast_one_add_two_pow_odd_ne_one`, `unitOfCoprime_pow_eq_one_iff`).
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built all specs cleanly. `Audit.lean` namespace-wide audit passed: `369 Kernel (0 axioms)`, `650 Frontend (0 axioms)`, `666 Metatheory`, `1168 Codegen lowering (0 axioms)`, `77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.1.1 at repository configuration bounds with mutants (distinct/total/depth): KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, DeclRetention 704/768/11, StringPool 199/443/13, ExtensionRegistry 15/61/4, HoleContext 196/280/8, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/65/12, ElaboratorSafety 5241/19544/17 (all mutants caught).
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `2b0c340d0db98db98ea42bc4dedfebaba4275c46a2ba67ad907fea9727993544` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
+- [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. 6 of 7 declarations in `OrderOfThreeUnitsTwoPow.lean` L42-103 passed (`rc=0`); `Main.lean` remains unverified (next target: `neg_not_mem_three` `rcases` `<m, rfl | rfl>` and `OrderOfThreeUnitsTwoPow.lean` L74-160 in Task 237).
+- Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
