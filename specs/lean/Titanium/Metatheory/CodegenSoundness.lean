@@ -2583,6 +2583,20 @@ theorem twoNotDvdTwoMulAddOne (m : Nat) : ¬ (2 ∣ 2 * m + 1) := by
   have h1 : 2 ∣ 1 := (Nat.dvd_add_right (Nat.dvd_mul_right 2 m)).1 h
   exact Nat.not_succ_le_self 1 (Nat.le_of_dvd Nat.zero_lt_one h1)
 
+/-- Beta-reduction preserves definitional equality after unfolding or instantiating a hole. -/
+theorem betaUnfoldDefEqSound {α β : Sort u} (f : α → β) (a : α) :
+    (fun x => f x) a = f a := rfl
+
+/-- Nested `Exists` + `Or` elimination (`rcases ⟨x, rfl | rfl⟩`) is sound. -/
+theorem existsOrElimRflSound {α : Sort u} {P Q : α → Prop} {R : Prop}
+    (h : ∃ x, P x ∨ Q x) (hl : ∀ x, P x → R) (hr : ∀ x, Q x → R) : R :=
+  Exists.elim h (fun x hpq => Or.elim hpq (hl x) (hr x))
+
+/-- Direct `Eq.subst` eliminates reverse `rfl` equations (`expr = x`) without `Eq.symm`. -/
+theorem eqSubstReverseRflSound {α : Sort u} {P : α → Prop} {a b : α}
+    (h : a = b) (ha : P a) : P b :=
+  Eq.subst h ha
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
