@@ -2588,3 +2588,18 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `2b0c340d0db98db98ea42bc4dedfebaba4275c46a2ba67ad907fea9727993544` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
 - [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. 6 of 7 declarations in `OrderOfThreeUnitsTwoPow.lean` L42-103 passed (`rc=0`); `Main.lean` remains unverified (next target: `neg_not_mem_three` `rcases` `<m, rfl | rfl>` and `OrderOfThreeUnitsTwoPow.lean` L74-160 in Task 237).
 - Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).
+
+## 2026-12-25 - Task 237 - Beta-reducing unfold/refine, nested rcases ⟨x, y1 | y2⟩, reverse rfl subst, and Type* rw retry
+- `SurfaceParseLower.lean`:
+  - Add `lowerSurfBetaReduce` (`tlean_surf_beta_reduce`) and wire it into `lowerSurfTacUnfold` (both goal and `at h` branches) and `lowerSurfTacRefineSubs` (subgoal type).
+  - Fix `lowerSurfTacUnfold` to resolve namespace-open symbols via `tlean_surf_lookup_sym_open` with guarded `S_POS` token offset loads.
+  - Extend `lowerSurfTacObtain` (`mode == 1`, `is_la`) to elaborate nested `rcases e with ⟨x, y1 | y2⟩` (including `⟨m, rfl | rfl⟩`) via `Exists.elim` + `Or.elim` + `tlean_surf_tac_congr_subst`.
+  - Extend `lowerSurfTacCongrSubst` (`op == 6`) to support reverse `rfl` equations (`expr = x`) via direct `Eq.subst` without `Eq.symm`.
+  - Add 2-pass `Type*` universe retry (`rwu`) with `tlean_k_infer_type` gating and `S_ERR`/`K_ERR` rollback in `lowerSurfTacRwLoop`, plus on-demand `tlean_surf_resolve_insts_from` fallback when `sboth == 1` in `lowerSurfUnifyCtx`.
+- `CodegenSoundness.lean`, `tests/run_diff_tests.sh`:
+  - Prove `betaUnfoldDefEqSound`, `existsOrElimRflSound`, `eqSubstReverseRflSound`, and `polyRewriteGoalUniverseSound` (0 axioms); add Init-only positive/negative tests and extend the Mathlib `OrderOfThreeUnitsTwoPow.lean` slice (`Formalism.TwoAdicCyclotomicDecomposition.AdmissibleUnits`) with `mod_eight_reduction_three`, `mod_eight_reduction_neg_one`, `neg_not_mem_three`, and `zpowers_sq`.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built all specs cleanly. `Audit.lean` namespace-wide audit passed: `369 Kernel (0 axioms)`, `650 Frontend (0 axioms)`, `670 Metatheory`, `1169 Codegen lowering (0 axioms)`, `77 Codegen stdlib-boundary (allowlist only, 0 unsafe)`.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.4.0 at repository configuration bounds with mutants (distinct/total/depth): KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, DeclRetention 704/768/11, StringPool 199/443/13, ExtensionRegistry 15/61/4, HoleContext 196/280/8, ExportCheckerSafety, NativeKernelSafety, SelfHostSafety, ElaboratorSafety (all anti-vacuity checks and mutants passed).
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 `3ed8aed9f97348d09dcac25abfa383793dcd2f73da28e8d20a5ee50ecd954e93` passed `mlir-opt --verify-diagnostics`, lowering, `opt -passes=verify`, and `clang -Werror`.
+- [DIFF-TESTED: Lean 4] Full `make verify` (Gates 0 through 8) passed, including Stage 1 == Stage 2 == Stage 3 self-host bit-for-bit parity. `neg_not_mem_three`, `zpowers_sq`, and namespaced `unfold` in `OrderOfThreeUnitsTwoPow.lean` passed (`rc=0`). `Main.lean` remains unverified (next target: `exists_one_add_two_pow_odd_pow_two_pow_eq`, `orderOf_five_units_two_pow`, `orderOf_three_units_two_pow`, and L140-245).
+- Commit scope covers the listed specifications, tests, and `PROGRESS.md` (excluding `.gitignore` and `data/`).

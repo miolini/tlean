@@ -963,6 +963,58 @@ lemma bad_rw_at_t236 (a b : Nat) (h : a + b - a = 3) : b = 4 := by
   rw [Nat.add_sub_cancel_left] at h
   exact h
 EOF'
+run_expect_rc 0 bash -c 'LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null <<'\''EOF'\''
+import Init
+namespace NsA.NsB
+def f237 (n : Nat) : Nat := n + 1
+lemma unfold_ns_t237 (n : Nat) : f237 n = n + 1 := by
+  unfold f237
+  rfl
+end NsA.NsB
+lemma refine_beta_t237 (i m0 k m : Nat)
+    (hm : (1 + 2 ^ (i + 2) * (2 * m0 + 1)) ^ (2 ^ k) = 1 + 2 ^ (k + (i + 2)) * (2 * m + 1))
+    (ax_ring : (1 + 2 ^ (k + (i + 2)) * (2 * m + 1)) ^ 2 =
+      1 + 2 ^ (k + 1 + (i + 2)) * (2 * (m + 2 ^ (i + k) * (2 * m + 1) ^ 2) + 1)) :
+    ∃ m'\'' : Nat, (1 + 2 ^ (i + 2) * (2 * m0 + 1)) ^ (2 ^ (k + 1)) =
+      1 + 2 ^ (k + 1 + (i + 2)) * (2 * m'\'' + 1) := by
+  refine ⟨m + 2 ^ (i + k) * (2 * m + 1) ^ 2, ?_⟩
+  rw [Nat.pow_succ 2 k, Nat.pow_mul, hm]
+  exact ax_ring
+lemma rcases_or_rfl_t237 (k : Nat) (h : ∃ m : Nat, k = 2 * m ∨ k = 2 * m + 1)
+    (h1 : ∀ m : Nat, 2 * m = 2 * m) (h2 : ∀ m : Nat, 2 * m + 1 = 2 * m + 1) :
+    k = k := by
+  rcases h with ⟨m, rfl | rfl⟩
+  · exact h1 m
+  · exact h2 m
+lemma rev_rfl_t237 (f : Nat → Nat) (y : Nat) (h : ∃ k : Nat, f k = y) (g : ∀ k : Nat, f k = f k) :
+    y = y := by
+  obtain ⟨k, rfl⟩ := h
+  exact g k
+universe u
+axiom MyOne237 (G : Type u) : G
+axiom MyPow237 (G : Type u) : G → Nat → G
+axiom my_pow_mul_237 {G : Type u} (a : G) (m n : Nat) : MyPow237 G a (m * n) = MyPow237 G (MyPow237 G a m) n
+axiom my_one_pow_237 {G : Type u} (n : Nat) : MyPow237 G (MyOne237 G) n = MyOne237 G
+lemma poly_rw_t237 {G : Type*} {g : G} (hg : MyPow237 G g 2 = MyOne237 G) (m : Nat) :
+    MyPow237 G g (2 * m) = MyOne237 G := by
+  rw [my_pow_mul_237, hg, my_one_pow_237]
+EOF'
+run_expect_rc 1 bash -c 'LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null <<'\''EOF'\''
+import Init.Core
+namespace NsA.NsB
+lemma bad_unfold_t237 (n : Nat) : n = n := by
+  unfold nonexistent_sym_237
+  rfl
+end NsA.NsB
+EOF'
+run_expect_rc 1 bash -c 'LEAN_PATH="$(lean --print-libdir)" ./build/tlean --stdin >/dev/null <<'\''EOF'\''
+import Init.Core
+lemma bad_rcases_or_rfl_t237 (k : Nat) (h : ∃ m : Nat, k = 2 * m ∨ k = 2 * m + 1) :
+    k = 0 := by
+  rcases h with ⟨m, rfl | rfl⟩
+  · rfl
+  · rfl
+EOF'
 if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean ]; then
   run_expect_rc 0 bash -c './build/tlean --check-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "\[tlean\] olean check: OK"'
   run_expect_rc 0 bash -c './build/tlean --inspect-olean data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.olean | grep -q "ver=2 imports=8315 "'
@@ -1412,10 +1464,17 @@ import Mathlib.SetTheory.Cardinal.Finite
 import Mathlib.Tactic.Ring
 import Mathlib.Tactic.NormNum
 
+namespace Formalism.TwoAdicCyclotomicDecomposition
+namespace AdmissibleUnits
+
 def u5_236 (n : ℕ) : (ZMod (2 ^ n))ˣ := ZMod.unitOfCoprime 5 (Nat.Coprime.pow_right n (by norm_num))
+def u3_237 (n : ℕ) : (ZMod (2 ^ n))ˣ := ZMod.unitOfCoprime 3 (Nat.Coprime.pow_right n (by norm_num))
 
 def r4_236 (N : ℕ) (h : 4 ∣ 2 ^ N) : (ZMod (2 ^ N))ˣ →* ZMod 4 :=
   (ZMod.castHom h (ZMod 4)).toMonoidHom.comp (Units.coeHom _)
+
+def r8_237 (N : ℕ) (h : 8 ∣ 2 ^ N) : (ZMod (2 ^ N))ˣ →* ZMod 8 :=
+  (ZMod.castHom h (ZMod 8)).toMonoidHom.comp (Units.coeHom _)
 
 lemma mod_four_reduction_five_236 (N : ℕ) (h : 4 ∣ 2 ^ N) : r4_236 N h (u5_236 N) = 1 := by
   unfold u5_236
@@ -1425,6 +1484,16 @@ lemma mod_four_reduction_five_236 (N : ℕ) (h : 4 ∣ 2 ^ N) : r4_236 N h (u5_2
 
 lemma mod_four_reduction_neg_one_236 (N : ℕ) (h : 4 ∣ 2 ^ N) : r4_236 N h (-1) = -1 := by
   show (ZMod.castHom h (ZMod 4)) (((-1 : (ZMod (2 ^ N))ˣ) : ZMod (2 ^ N))) = -1
+  rw [Units.val_neg, Units.val_one, map_neg, map_one]
+
+lemma mod_eight_reduction_three (N : ℕ) (h : 8 ∣ 2 ^ N) : r8_237 N h (u3_237 N) = 3 := by
+  unfold u3_237
+  show (ZMod.castHom h (ZMod 8)) ((3 : ℕ) : ZMod (2 ^ N)) = 3
+  rw [map_natCast]
+  decide
+
+lemma mod_eight_reduction_neg_one (N : ℕ) (h : 8 ∣ 2 ^ N) : r8_237 N h (-1) = -1 := by
+  show (ZMod.castHom h (ZMod 8)) (((-1 : (ZMod (2 ^ N))ˣ) : ZMod (2 ^ N))) = -1
   rw [Units.val_neg, Units.val_one, map_neg, map_one]
 
 lemma mem_zpowers_nat {G : Type*} [Group G] [Finite G] {x y : G}
@@ -1439,6 +1508,20 @@ lemma neg_not_mem_five (n : ℕ) :
   have := congrArg (r4_236 (n + 2) h4) hk
   rw [map_pow, mod_four_reduction_five_236, mod_four_reduction_neg_one_236, one_pow] at this
   exact absurd this (by decide)
+
+lemma neg_not_mem_three (n : ℕ) :
+    (-1 : (ZMod (2 ^ (n + 3)))ˣ) ∉ Subgroup.zpowers (u3_237 (n + 3)) := by
+  intro hm
+  obtain ⟨k, hk⟩ := mem_zpowers_nat hm
+  have h8 : 8 ∣ 2 ^ (n + 3) := ⟨2 ^ n, by ring⟩
+  have := congrArg (r8_237 (n + 3) h8) hk
+  rw [map_pow, mod_eight_reduction_three, mod_eight_reduction_neg_one] at this
+  have h9 : (3 : ZMod 8) ^ 2 = 1 := by decide
+  rcases Nat.even_or_odd' k with ⟨m, rfl | rfl⟩
+  · rw [pow_mul, h9, one_pow] at this
+    exact absurd this (by decide)
+  · rw [pow_succ, pow_mul, h9, one_pow, one_mul] at this
+    exact absurd this (by decide)
 
 lemma card_units (n : ℕ) : Nat.card (ZMod (2 ^ (n + 1)))ˣ = 2 ^ n := by
   rw [Nat.card_eq_fintype_card, ZMod.card_units_eq_totient,
@@ -1463,6 +1546,18 @@ lemma natCast_one_add_two_pow_odd_ne_one (N m : ℕ) :
 lemma unitOfCoprime_pow_eq_one_iff (N a e : ℕ) (h : Nat.Coprime a (2 ^ N)) :
     (ZMod.unitOfCoprime a h) ^ e = 1 ↔ ((a ^ e : ℕ) : ZMod (2 ^ N)) = 1 := by
   rw [Units.ext_iff, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, Units.val_one, Nat.cast_pow]
+
+lemma zpowers_sq {G : Type*} [Group G] [Finite G] {g y : G} (hg : g ^ 2 = 1)
+    (hy : y ∈ Subgroup.zpowers g) : y = 1 ∨ y = g := by
+  obtain ⟨k, rfl⟩ := mem_zpowers_nat hy
+  rcases Nat.even_or_odd' k with ⟨m, rfl | rfl⟩
+  · left
+    rw [pow_mul, hg, one_pow]
+  · right
+    rw [pow_succ, pow_mul, hg, one_pow, one_mul]
+
+end AdmissibleUnits
+end Formalism.TwoAdicCyclotomicDecomposition
 EOF"
   for f in StatementU.lean ZetaNonvanishingGeneralWeights.lean ZetaNonvanishingChebyshevWeights.lean StatementFL.lean ZetaRealNonvanish.lean DefsOC.lean StatementCM.lean; do
     if [ -f "data/riemann_proof/src/Formalism/$f" ]; then
