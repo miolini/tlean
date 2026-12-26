@@ -46,6 +46,8 @@ def OFF_U_DEF : Nat := OFF_U_B + U_CAP
 
 def E_CAP : Nat := 260046848
 def OFF_E_TAG : Nat := 96000000
+def OFF_E_BELOW : Nat := OFF_E_TAG + E_CAP
+def E_BELOW_WORDS : Nat := (E_CAP + 63) / 64
 def OFF_E_A : Nat := OFF_U_DEF + U_CAP
 def OFF_E_B : Nat := OFF_E_A + E_CAP
 def OFF_E_C : Nat := OFF_E_B + E_CAP
@@ -259,15 +261,33 @@ def writeScopeCode (e code : Reg) (n : Nat) : List MLIROp :=
   , .subi64 (r 13) (r 5) (r 11), .addi64 (r 14) (r 13) (r 12) ] ++
   stStoreArr OFF_E_SCOPE (r 2) (r 14) (n + 15)
 
+/-- The positive bit records Expr.constsBelow C_CAP. A zero bit makes
+    no claim. Always replace it on slot reuse. -/
+def readConstBound (e dst : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  [ .constI64 (r 0) 64, .constI64 (r 1) 1
+  , .divui64 (r 2) e (r 0), .remui64 (r 3) e (r 0) ] ++
+  stLoadArr (r 4) OFF_E_BELOW (r 2) (n + 5) ++
+  [ .shrui64 (r 8) (r 4) (r 3), .andi64 dst (r 8) (r 1) ]
+
+def writeConstBound (e bit : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  readConstBound e (r 9) n ++
+  [ .shli64 (r 10) (r 9) (r 3), .shli64 (r 11) bit (r 3)
+  , .subi64 (r 12) (r 4) (r 10), .addi64 (r 13) (r 12) (r 11) ] ++
+  stStoreArr OFF_E_BELOW (r 2) (r 13) (n + 14)
+
 /-- Only earlier arena entries supply child summaries. This also guards
     payloads of literals and constants, which are not expression IDs. -/
-private def childScopeCode (child dst : Reg) (n : Nat) : List MLIROp :=
+private def childScopeCode (child dst below : Reg) (n m : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
   [ .cmpi64 (r 0) .ult child (R "id"), .cmpi64 (r 1) .ugt child (R "c0")
   , .andi1 (r 2) (r 0) (r 1)
   , .selectI64 (r 3) (r 2) child (R "c0") ] ++
   readScopeCode (r 3) (r 4) (n + 5) ++
-  [ .selectI64 dst (r 2) (r 4) (R "c0") ]
+  readConstBound (r 3) (.tmp (m + 10)) m ++
+  [ .selectI64 dst (r 2) (r 4) (R "c0")
+  , .selectI64 below (r 2) (.tmp (m + 10)) (R "c0") ]
 
 private def joinScopeCodes (a b dst : Reg) (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
@@ -279,9 +299,9 @@ private def joinScopeCodes (a b dst : Reg) (n : Nat) : List MLIROp :=
 /-- Lower Expr.scopeCode at the only expression allocation site. Binder
     domains and let values remain in the parent scope. -/
 private def allocateScopeCode : List MLIROp :=
-  childScopeCode (R "a") (R "ac") 100 ++
-  childScopeCode (R "b") (R "bc") 120 ++
-  childScopeCode (R "c") (R "cc") 140 ++
+  childScopeCode (R "a") (R "ac") (R "aBelow") 100 210 ++
+  childScopeCode (R "b") (R "bc") (R "bBelow") 120 230 ++
+  childScopeCode (R "c") (R "cc") (R "cBelow") 140 250 ++
   [ .constI64 (R "two") 2, .constI64 (R "three") 3
   , .constI64 (R "four") 4, .constI64 (R "five") 5
   , .constI64 (R "six") 6, .constI64 (R "seven") 7
@@ -316,7 +336,22 @@ private def allocateScopeCode : List MLIROp :=
   , .selectI64 (R "plain") (R "proj") (R "cc") (R "atomic")
   , .selectI64 (R "composite") (R "app") (R "pair") (R "plain")
   , .selectI64 (R "code") (R "abstract") (R "nested") (R "composite") ] ++
-  writeScopeCode (R "id") (R "code") 180
+  writeScopeCode (R "id") (R "code") 180 ++
+  [ .constI64 (R "constCap") C_CAP
+  , .cmpi64 (R "inTable") .ult (R "a") (R "constCap")
+  , .selectI64 (R "smallName") (R "inTable") (R "c1") (R "c0")
+  , .ori1 (R "value") (R "var") (R "sort")
+  , .ori1 (R "hasNoName") (R "value") (R "lit")
+  , .selectI64 (R "trivial") (R "hasNoName") (R "c1") (R "c0")
+  , .selectI64 (R "leafBelow") (R "const") (R "smallName") (R "trivial")
+  , .andi64 (R "projected") (R "smallName") (R "cBelow")
+  , .selectI64 (R "either") (R "proj") (R "projected") (R "leafBelow")
+  , .andi64 (R "abBelow") (R "aBelow") (R "bBelow")
+  , .andi64 (R "abcBelow") (R "abBelow") (R "cBelow")
+  , .ori1 (R "both") (R "app") (R "binder")
+  , .selectI64 (R "pairBelow") (R "both") (R "abBelow") (R "either")
+  , .selectI64 (R "below") (R "let") (R "abcBelow") (R "pairBelow") ] ++
+  writeConstBound (R "id") (R "below") 280
 
 /-- Test the premise of scopePreserves before entering either recursive
     walk. Unknown codes, invalid slots and large cutoffs use the normal path. -/

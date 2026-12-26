@@ -659,3 +659,11 @@ Class search can run inside a rewrite probe. Reusing its first save area destroy
 ### Check simplification under both sides of a proposition
 
 Unfolding a unit construction leaves equations about its value, the map and the cast. Each step requires a specialized lemma and a proof of the resulting proposition. Changed signs and changed right sides exercise rejection after the same reduction sequence.
+
+### Preserve constant bounds during expression compaction
+
+Repeated metavariable lookup traversed imported constants with no possible assignments. A nonzero bit certifies that every name is below the first surface metavariable. The word update proof covers preservation of neighboring bits. The retention model uses N = 3 with two possible bit values per slot. Gate 3 requires a missing bit transfer to violate BoundPreserved. Gate 7b tests projection after implicit argument inference and rejects the wrong component.
+
+### Try a checked polynomial before general rewrites
+
+Testing unrelated identities first delayed natural equalities with powers. Retain the general path on failure. Gate 7b changes the coefficient in a binomial expansion to check rejection.

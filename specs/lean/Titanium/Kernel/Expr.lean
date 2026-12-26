@@ -154,6 +154,15 @@ def scopeCode : Expr → Nat
     scopeJoin (scopeJoin ty.scopeCode val.scopeCode) (scopeBind body.scopeCode)
   | .proj _ _ e => e.scopeCode
 
+/-- All constant identifiers inside the term are strictly below a
+    given bound. Projection metadata must respect the bound as well. -/
+def constsBelow (cap : Nat) : Expr → Bool
+  | .bvar _ | .sort _ | .lit _ => true
+  | .const n _ => decide (n < cap)
+  | .app a b | .lam a b | .forallE a b => a.constsBelow cap && b.constsBelow cap
+  | .letE a b c => a.constsBelow cap && b.constsBelow cap && c.constsBelow cap
+  | .proj n _ e => decide (n < cap) && e.constsBelow cap
+
 end Expr
 
 end Titanium.Kernel

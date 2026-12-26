@@ -3230,6 +3230,97 @@ theorem rewriteBinderTail (bits used j : Nat) :
     ((bits >>> (2 * used)) >>> (2 * j)) = bits >>> (2 * (used + j)) := by
   rw [Nat.mul_add, Nat.shiftRight_add]
 
+theorem constBoundStorage (e : Nat) (he : e < E_CAP) :
+    OFF_E_TAG + E_CAP ≤ OFF_E_BELOW + e / 64 ∧
+    OFF_E_BELOW + e / 64 < OFF_E_BELOW + E_BELOW_WORDS ∧
+    OFF_E_BELOW + E_BELOW_WORDS ≤ OFF_P_VAL ∧ e % 64 ≤ 63 ∧
+    C_CAP ≤ S_MVAR_BASE := by
+  unfold OFF_E_BELOW OFF_E_TAG E_BELOW_WORDS OFF_P_VAL C_CAP S_MVAR_BASE
+  unfold E_CAP at *
+  omega
+
+/-- The substitution may change any constant at or above the cutoff.
+    Its action on a certified tree is independent of every assignment. -/
+private def replaceHigh (cut : Nat) (assign : Nat → Expr) : Expr → Expr
+  | .const n us => if n < cut then .const n us else assign n
+  | .app a b => .app (replaceHigh cut assign a) (replaceHigh cut assign b)
+  | .lam a b => .lam (replaceHigh cut assign a) (replaceHigh cut assign b)
+  | .forallE a b => .forallE (replaceHigh cut assign a) (replaceHigh cut assign b)
+  | .letE a b c =>
+    .letE (replaceHigh cut assign a) (replaceHigh cut assign b) (replaceHigh cut assign c)
+  | .proj n i a => .proj n i (replaceHigh cut assign a)
+  | e => e
+
+theorem constBoundStable (e : Expr) (assign : Nat → Expr)
+    (h : e.constsBelow C_CAP = true) :
+    replaceHigh S_MVAR_BASE assign e = e := by
+  induction e with
+  | const n us =>
+    have hn : n < C_CAP := of_decide_eq_true h
+    have low := Nat.lt_of_lt_of_le hn (by decide : C_CAP ≤ S_MVAR_BASE)
+    simp [replaceHigh, low]
+  | app a b ha hb | lam a b ha hb | forallE a b ha hb =>
+    simp only [Expr.constsBelow, Bool.and_eq_true] at h
+    simp [replaceHigh, ha h.1, hb h.2]
+  | letE a b c ha hb hc =>
+    simp only [Expr.constsBelow, Bool.and_eq_true] at h
+    simp [replaceHigh, ha h.1.1, hb h.1.2, hc h.2]
+  | proj n i a ha =>
+    simp only [Expr.constsBelow, Bool.and_eq_true] at h
+    simp [replaceHigh, ha h.2]
+  | _ => rfl
+
+/-- Writing one certificate preserves every other bit of the word. -/
+theorem constBoundWordUpdate (word bits code : Nat) (hw : word < 2^64)
+    (hb : bits ≤ 63) (hc : code < 2) :
+    let prev := ((word >>> bits) % 2) <<< bits
+    let next := word - prev + (code <<< bits)
+    prev ≤ word ∧ next < 2^64 ∧ next % 2^bits = word % 2^bits ∧
+      (next >>> bits) % 2 = code ∧ (next >>> bits) / 2 = (word >>> bits) / 2 := by
+  dsimp only
+  simp only [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+  let r := 2^bits
+  let q := word / r
+  let lo := word % r
+  let next := word - q % 2 * r + code * r
+  have hr : 0 < r := Nat.pow_pos (by decide)
+  have current : word = lo + r * (q % 2 + 2 * (q / 2)) := by
+    have recQ := Nat.div_add_mod q 2
+    rw [Nat.add_comm (q % 2), recQ, Nat.add_comm]
+    exact (Nat.div_add_mod word r).symm
+  have splitWord : word = lo + (q % 2 * r + r * (2 * (q / 2))) := by
+    rw [current, Nat.mul_add, Nat.mul_comm r (q % 2)]
+  have prevFits : q % 2 * r ≤ word := by omega
+  have eqNext : lo + r * (code + 2 * (q / 2)) = next := by
+    rw [Nat.mul_add, Nat.mul_comm r code]
+    unfold next
+    omega
+  have loSmall : lo < r := Nat.mod_lt _ hr
+  obtain ⟨read, low⟩ := (Nat.div_mod_unique hr).2 ⟨eqNext, loSmall⟩
+  obtain ⟨high, field⟩ := (Nat.div_mod_unique (by decide : 0 < 2)).2
+    ⟨(rfl : code + 2 * (q / 2) = code + 2 * (q / 2)), hc⟩
+  have divides : r * 2 ∣ 2^64 := by
+    change 2^bits * 2^1 ∣ 2^64
+    rw [← Nat.pow_add]
+    exact Nat.pow_dvd_pow 2 (by omega)
+  obtain ⟨n, hn⟩ := divides
+  have room : q / 2 < n := by
+    unfold q
+    rw [Nat.div_div_eq_div_mul, Nat.div_lt_iff_lt_mul (Nat.mul_pos hr (by decide)),
+      Nat.mul_comm n, ← hn]
+    exact hw
+  have fits : next < 2^64 := by
+    rw [hn, Nat.mul_comm (r * 2), ← Nat.mul_assoc n r, Nat.mul_right_comm n r,
+        ← Nat.div_lt_iff_lt_mul hr, read]
+    omega
+  exact ⟨prevFits, fits, low, read.symm ▸ field, read.symm ▸ high⟩
+
+/-- The polynomial closer returns a checked conversion through a common
+    normal form. Either order of the closers preserves the original equality. -/
+theorem naturalPolynomialFirst {x y l r : Nat}
+    (left : x = l) (right : y = r) (matchNF : l = r) : x = y :=
+  left.trans (matchNF.trans right.symm)
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

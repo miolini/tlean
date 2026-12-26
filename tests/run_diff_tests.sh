@@ -130,6 +130,13 @@ if "$IRONTLA" -config specs/tla/DeclRetention_Scope_Mutant.cfg specs/tla/DeclRet
 fi
 echo "[OK] IronTLA detected the omitted scope copy."
 
+if "$IRONTLA" -config specs/tla/DeclRetention_Bound_Mutant.cfg specs/tla/DeclRetention.tla >generated/decl_bound_mutant.log 2>&1 ||
+   ! grep -q 'Invariant BoundPreserved is violated' generated/decl_bound_mutant.log; then
+  echo "ERROR: the omitted constant bound must violate BoundPreserved" >&2
+  exit 1
+fi
+echo "[OK] IronTLA detected the omitted constant bound."
+
 check_tla_spec \
   specs/tla/StringPool.cfg specs/tla/StringPool.tla \
   specs/tla/StringPool_Mutant.cfg specs/tla/StringPool.tla
@@ -1119,6 +1126,10 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_mem_factors_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_quotient_early.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_quotient_early_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/nat_binomial.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/nat_binomial_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/pair_implicit.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/pair_implicit_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_range.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_range_map_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_free.lean

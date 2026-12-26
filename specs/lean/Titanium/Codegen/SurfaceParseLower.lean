@@ -535,6 +535,23 @@ def lowerSurfELower : MLIRFunc :=
       ]
   }
 
+/-- A live node with all constant names below C_CAP cannot contain
+    any surface metavariable. Unknown slots take the full walk. -/
+private def needsMVarWalk : List MLIROp :=
+  stLoadSP (R "frontier") K_ENEXT 650 ++
+  [ .constI64 (R "exprCap") E_CAP
+  , .cmpi64 (R "prior") .ult (R "e") (R "frontier")
+  , .cmpi64 (R "within") .ult (R "e") (R "exprCap")
+  , .andi1 (R "liveNode") (R "prior") (R "within")
+  , .selectI64 (R "slot") (R "liveNode") (R "e") (R "c0") ] ++
+  readConstBound (R "slot") (R "cert") 660 ++
+  [ .cmpi64 (R "known") .eq (R "cert") (R "c1")
+  , .andi1 (R "done") (R "known") (R "liveNode")
+  , .selectI64 (R "need") (R "done") (R "c0") (R "c1")
+  , .cmpi64 (R "unknown") .eq (R "need") (R "c1")
+  , .andi1 (R "canWalk") (R "f_ok") (R "e_ok")
+  , .andi1 (R "go") (R "canWalk") (R "unknown") ]
+
 /-- `@tlean_surf_has_mvar(%st, %e, %tid, %fuel) -> i64` (`tid == 9999999` checks any unassigned mvar) -/
 def lowerSurfHasMVar : MLIRFunc :=
   { name := "tlean_surf_has_mvar"
@@ -544,7 +561,7 @@ def lowerSurfHasMVar : MLIRFunc :=
   , retVal := R "res"
   , stmts :=
       [ .ops
-          [ .constI64 (R "c0") 0
+          ([ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c3") 3
@@ -558,8 +575,7 @@ def lowerSurfHasMVar : MLIRFunc :=
           , .constI64 (R "bend") (S_MVAR_BASE + S_MVAR_CAP)
           , .cmpi64 (R "f_ok") .ugt (R "fuel") (R "c0")
           , .cmpi64 (R "e_ok") .ugt (R "e") (R "c0")
-          , .andi1 (R "go") (R "f_ok") (R "e_ok")
-          ]
+          ] ++ needsMVarWalk)
       , .ifI64 (R "res") (R "go")
           [ .ops
               ([ .subi64 (R "f1") (R "fuel") (R "c1")
@@ -645,7 +661,7 @@ def lowerSurfZonkCtx : MLIRFunc :=
   , retVal := R "res"
   , stmts :=
       [ .ops
-          [ .constI64 (R "c0") 0
+          ([ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
           , .constI64 (R "c3") 3
           , .constI64 (R "c4") 4
@@ -658,8 +674,7 @@ def lowerSurfZonkCtx : MLIRFunc :=
           , .constI64 (R "zk_msk") ZK_MASK
           , .cmpi64 (R "f_ok") .ugt (R "fuel") (R "c0")
           , .cmpi64 (R "e_ok") .ugt (R "e") (R "c0")
-          , .andi1 (R "go") (R "f_ok") (R "e_ok")
-          ]
+          ] ++ needsMVarWalk)
       , .ifI64 (R "res") (R "go")
           [ .ops
               (stLoadSP (R "zk_nmv") S_NMVAR 5 ++
@@ -21834,9 +21849,14 @@ def lowerSurfEqAlg : MLIRFunc :=
                   ] (R "pa_fin") [] (R "c0")
               ] (R "pa_pf") [] (R "c0")
           ] (R "pa_res") [] (R "c0")
-      -- Step 1: Direct monoid/ring/group identities when LHS is App
+      -- Try the checked Nat normalizer before polymorphic identities.
       , .ops [ .cmpi64 (R "unsplit") .eq (R "factored") (R "c0")
-             , .andi1 (R "direct") (R "unsplit") (R "a_app") ]
+             , .andi1 (R "tryNat") (R "unsplit") (R "natural") ]
+      , .ifI64 (R "directProof") (R "tryNat")
+          [ .ops [ .callI64 (R "polyPf") "tlean_surf_nat_ring_eq" [R "st", R "exp", R "g_a", R "g_b"] ] ]
+          (R "polyPf") [] (R "factored")
+      , .ops [ .cmpi64 (R "tryOther") .eq (R "directProof") (R "c0")
+             , .andi1 (R "direct") (R "tryOther") (R "a_app") ]
       , .ifI64 (R "s1") (R "direct")
           [ .ops (stLoadSPArr (R "arg_r") OFF_E_B (R "g_a") 50 ++
                   [ .callI64 (R "p1") "tlean_surf_try_lemma" [R "st", R "exp", R "h_op", R "arg_r", R "c0", R "c1", R "u_type"]
@@ -21856,7 +21876,7 @@ def lowerSurfEqAlg : MLIRFunc :=
                       ] (R "r1_4")
                   ] (R "r1_3")
               ] (R "r1_2")
-          ] (R "r1_1") [] (R "factored")
+          ] (R "r1_1") [] (R "directProof")
       -- Flipped add_zero / zero_add when RHS is App (e.g. (0 : Z) = 0 + 0)
       , .ops [ .cmpi64 (R "need_flip") .eq (R "s1") (R "c0")
              , .andi1 (R "do_flip") (R "need_flip") (R "b_app") ]
@@ -22050,14 +22070,17 @@ def lowerSurfEqAlg : MLIRFunc :=
                   ] (R "res_gen_sq")
               ] (R "s2_p") [] (R "c0")
           ] (R "s2_res") [] (R "s1b")
-      -- Step 2c: Commutative semiring + power-splitting Nat polynomial normalizer
+      -- Also cover a carrier that only reduces to Nat after conversion.
       , .ops
           [ .cmpi64 (R "need_s2c") .eq (R "s2") (R "c0")
           , .constI64 (R "cNat2c") SCID_NAT
           , .callI64 (R "eNat2c") "tlean_k_alloc_e" [R "st", R "c2", R "cNat2c", R "c0", R "c0"]
           , .callI64 (R "isNat2c") "tlean_k_is_def_eq" [R "st", R "g_al", R "eNat2c", R "f32"]
           , .cmpi64 (R "isNat1") .eq (R "isNat2c") (R "c1")
-          , .andi1 (R "try_s2c") (R "need_s2c") (R "isNat1")
+          , .selectI64 (R "notRun") (R "natural") (R "c0") (R "c1")
+          , .cmpi64 (R "remaining") .eq (R "notRun") (R "c1")
+          , .andi1 (R "lateNat") (R "remaining") (R "isNat1")
+          , .andi1 (R "try_s2c") (R "need_s2c") (R "lateNat")
           ]
       , .ifI64 (R "s2c") (R "try_s2c")
           [ .ops [ .callI64 (R "nr_pf") "tlean_surf_nat_ring_eq" [R "st", R "exp", R "g_a", R "g_b"] ] ]
@@ -27715,6 +27738,8 @@ def lowerSurfRetainDecl : MLIRFunc :=
              retainForward (.tmp 221) (.tmp 212) (R "c") 250 ++
              readScopeCode (R "from") (R "savedScope") 400 ++
              writeScopeCode (R "dst") (R "savedScope") 420 ++
+             readConstBound (R "from") (R "below") 440 ++
+             writeConstBound (R "dst") (R "below") 460 ++
              stStoreSPArr OFF_E_TAG (R "dst") (.tmp 200) 260 ++
              stStoreSPArr OFF_E_A (R "dst") (R "a") 264 ++
              stStoreSPArr OFF_E_B (R "dst") (R "b") 268 ++
