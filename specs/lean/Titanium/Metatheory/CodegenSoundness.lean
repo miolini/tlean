@@ -3391,6 +3391,34 @@ theorem caseAssignmentCapture (i : Nat) :
     Expr.lift 1 0 (.bvar i) ≠ Expr.bvar i := by
   simp [Expr.lift]
 
+/-- The head hint inspects the same token as the following argument pass.
+    The first inspection takes place before consuming the head. -/
+theorem headHintLookahead {α : Type u} (hd : α) (tail : List α) (i : Nat) :
+    (hd :: tail)[i + 1]? = tail[i]? := by simp
+
+theorem headHintCase (base i : Nat) :
+    base + (i + 1) = base + i + 1 ∧ base + (i + 2) = base + i + 2 := by
+  simp [Nat.add_assoc]
+
+theorem reflBinderModes :
+    Titanium.Frontend.reflBinders = (1, 2) ∧
+    Titanium.Frontend.reflBinders.1 % 4 = 1 ∧ Titanium.Frontend.reflBinders.1 / 4 = 0 ∧
+    Titanium.Frontend.reflBinders.2 = 2 := by decide
+
+theorem reflElaboration {α : Sort u} (v : α) : Eq.refl v = @Eq.refl α v := rfl
+
+theorem transportToken :
+    Titanium.Frontend.tokTag .transportOp = 112 := rfl
+
+theorem transportConstructed (sub symm ty motive a b eqn value : Expr) :
+    Titanium.Frontend.transportProof sub symm ty motive a b eqn value false =
+      .app (.app (.app (.app (.app (.app sub ty) motive) b) a)
+        (.app (.app (.app (.app symm ty) a) b) eqn)) value := rfl
+
+theorem transportOrientations {α : Sort u} {x y : α} (P : α → Prop) (h : x = y) :
+    (P x → P y) ∧ (P y → P x) :=
+  ⟨Eq.subst (motive := P) h, Eq.subst (motive := P) h.symm⟩
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

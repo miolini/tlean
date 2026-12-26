@@ -40,7 +40,7 @@ inductive Tok where
   | kwClass | kwInstance | kwFrom
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
-  | larrow | caretOp | sumOp | memOp | lfloorOp | rfloorOp | subPlus | modEqOp
+  | larrow | caretOp | sumOp | memOp | lfloorOp | rfloorOp | subPlus | modEqOp | transportOp
 
 def tokTag : Tok → Nat
   | .ident _ => 1 | .natLit _ => 2 | .strLit _ => 3
@@ -62,7 +62,7 @@ def tokTag : Tok → Nat
   | .eq => 41 | .plus => 42 | .orOp => 43 | .andOp => 44
   | .semi => 45 | .comma => 46 | .pipe => 47 | .dot => 48 | .cdot => 49
   | .larrow => 80 | .caretOp => 82 | .sumOp => 83 | .memOp => 84
-  | .lfloorOp => 85 | .rfloorOp => 86 | .subPlus => 87 | .modEqOp => 111
+  | .lfloorOp => 85 | .rfloorOp => 86 | .subPlus => 87 | .modEqOp => 111 | .transportOp => 112
 
 def tokIdent? : Tok → Option (List Nat)
   | .ident nm => some nm
@@ -75,7 +75,7 @@ def tokIdent? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp => none
 
 def tokNat? : Tok → Option Nat
   | .natLit n => some n
@@ -88,7 +88,7 @@ def tokNat? : Tok → Option Nat
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp => none
 
 def tokStr? : Tok → Option (List Nat)
   | .strLit s => some s
@@ -101,7 +101,7 @@ def tokStr? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp => none
 
 def isSpace (b : Nat) : Bool :=
   b == 32 || b == 9 || b == 10 || b == 13
@@ -360,6 +360,9 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
         | none =>
         match bytesPrefix [226, 137, 161] bs with
         | some r2 => tokLoop fuel' (.modEqOp :: acc) r2
+        | none =>
+        match bytesPrefix [226, 150, 184] bs with
+        | some r2 => tokLoop fuel' (.transportOp :: acc) r2
         | none =>
         match bytesPrefix [226, 137, 164] bs with
         | some r2 => tokLoop fuel' (.leOp :: acc) r2
@@ -5285,5 +5288,16 @@ def localReference (db : Nat) (value : Option Expr) : Expr :=
   match value with
   | some v => Expr.lift (db + 1) 0 v
   | none => .bvar db
+
+/-- Eq.refl has an implicit type followed by one explicit value.
+    The low two bits encode the first binder. -/
+def reflBinders : Nat × Nat := (1, 2)
+
+/-- Transport a proof in the direction selected by its source proposition. -/
+def transportProof (substHead symmHead ty motive a b eqn value : Expr) (forward : Bool) : Expr :=
+  let src := if forward then a else b
+  let dst := if forward then b else a
+  let h := if forward then eqn else Expr.app (.app (.app (.app symmHead ty) a) b) eqn
+  .app (.app (.app (.app (.app (.app substHead ty) motive) src) dst) h) value
 
 end Titanium.Frontend

@@ -683,3 +683,11 @@ An inferred exponent in a successor case still named a local when a recursor hyp
 ### Check both endpoints of a restored sum
 
 Weak head reduction may expose several successors for a numeral addend. Recover the subtraction and compare its proposed restoration with both sides of the required equality. Gate 7b checks a different addend and a lower bound that is too weak.
+
+### Keep tactic boundaries and implicit binders consistent
+
+Looking at the current token while testing the next argument let a proof term consume the following tactic. Gate 7b places exact after a reflexive local proof and tests a set alias across the new local. Direct and explicit applications of Eq.refl check the two binder modes. A different operand must fail.
+
+### Check the direction of equality transport
+
+The substituted expression can match either side of the equality. Construct the motive from the source type and use symmetry for the reverse direction. Gate 7b changes the endpoint and the subgroup to check that an unrelated source or target is rejected.

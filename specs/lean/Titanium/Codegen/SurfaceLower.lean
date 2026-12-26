@@ -1224,6 +1224,8 @@ def lowerKInitPrelude : MLIRFunc :=
            stStoreSurf S_FIRST_LEVEL (R "c0") 4715 ++
            stStoreSArr OFF_S_CLASS_CTOR (R "cAnd") (R "cAI_cc") 4720 ++
            stStoreSArr OFF_S_CLASS_CTOR (R "cProd") (R "cPM_cc") 4730 ++
+           stStoreSArr OFF_S_SYM_BINFO (R "cRefl") (R "cBi1") 14700 ++
+           stStoreSArr OFF_S_SYM_NARGS (R "cRefl") (R "cNa2") 14710 ++
            stStoreSArr OFF_S_SYM_BINFO (R "cEqSy_id") (R "cBi21") 5130 ++
            stStoreSArr OFF_S_SYM_NARGS (R "cEqSy_id") (R "cNa4") 5140 ++
            stStoreSArr OFF_S_SYM_BINFO (R "cEqSu_id") (R "cBi85") 5150 ++
@@ -1888,7 +1890,12 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "congrEnd") .eq (R "b2") (R "congrByte")
                , .andi1 (R "modRel") (R "u_rel0") (R "congrEnd")
                , .ori1 (R "otherRel") (R "otherOps") (R "turnstile")
-               , .ori1 (R "u_len3") (R "otherRel") (R "modRel")
+               , .cmpi64 (R "triSecond") .eq (R "b1") (R "c150u")
+               , .cmpi64 (R "triThird") .eq (R "b2") (R "qThird")
+               , .andi1 (R "triTail") (R "triSecond") (R "triThird")
+               , .andi1 (R "transport") (R "b_226") (R "triTail")
+               , .ori1 (R "otherWithMod") (R "otherRel") (R "modRel")
+               , .ori1 (R "u_len3") (R "otherWithMod") (R "transport")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_2c") (R "u_2b") (R "u_unit")
@@ -2125,7 +2132,9 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "goalToken") 110
                                            , .selectI64 (R "withGoal") (R "turnstile") (R "goalToken") (R "uk26")
                                            , .constI64 (R "modRelTk") 111
-                                           , .selectI64 (R "ukGoal") (R "modRel") (R "modRelTk") (R "withGoal")
+                                           , .selectI64 (R "afterMod") (R "modRel") (R "modRelTk") (R "withGoal")
+                                           , .constI64 (R "transportTk") 112
+                                           , .selectI64 (R "ukGoal") (R "transport") (R "transportTk") (R "afterMod")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.
