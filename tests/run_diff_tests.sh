@@ -176,6 +176,16 @@ if "$IRONTLA" -config specs/tla/BindingAlias_Mutant.cfg specs/tla/BindingAlias.t
 fi
 
 check_tla_spec \
+  specs/tla/LevelListReuse.cfg specs/tla/LevelListReuse.tla \
+  specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReuse.tla
+
+if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReuse.tla >generated/level_list_mutant.log 2>&1 ||
+   ! grep -q 'Invariant Payload is violated' generated/level_list_mutant.log; then
+  echo "ERROR: a cache hit with a different list tail must violate Payload" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/HoleContext.cfg specs/tla/HoleContext.tla \
   specs/tla/HoleContext_Mutant.cfg specs/tla/HoleContext.tla
 check_tla_spec \
@@ -921,6 +931,8 @@ run_expect_rc 0 ./build/tlean tests/positive/riemann_syntax_parity.lean
 run_expect_rc 0 bash -c 'printf "instance : Neg Nat := @Neg.mk Nat (fun (n : Nat) => n)\ndef negZero : Nat := -0\n" | ./build/tlean --stdin'
 run_expect_rc 0 ./build/tlean -q -DwarningAsError=true tests/positive/kernel_typecheck.lean
 run_expect_rc 0 bash -c './build/tlean --stdin < tests/positive/level_and_env.lean'
+run_expect_rc 0 ./build/tlean tests/positive/level_cell.lean
+run_expect_rc 1 ./build/tlean tests/negative/level_cell_bad.lean
 run_expect_rc 1 bash -c './build/tlean tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_prop_large_elim.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_positivity_and_elim.lean >/dev/null'

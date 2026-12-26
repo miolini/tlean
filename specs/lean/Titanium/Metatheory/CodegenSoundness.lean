@@ -1148,6 +1148,56 @@ theorem membershipArgumentSpine (fn element : Expr) (instances : List Expr) :
       List.foldl_nil, peelMembershipArgs]
     exact ih
 
+/-- Reusing a live cell preserves every finite prefix, including a shared tail. -/
+theorem levelCellReuseSound (mem : Nat → Nat × Nat) (id limit cap v tail fuel : Nat)
+    (hit : levelCellHit id limit cap v tail (mem id).1 (mem id).2 = true) :
+    0 < id ∧ id < limit ∧ id < cap ∧
+      levelPrefix mem (fuel + 1) id = v :: levelPrefix mem fuel tail := by
+  have both := (Bool.and_eq_true _ _).mp hit
+  have range := (Bool.and_eq_true _ _).mp both.1
+  have address := (Bool.and_eq_true _ _).mp range.1
+  have pos : 0 < id := of_decide_eq_true address.1
+  have live : id < limit := of_decide_eq_true address.2
+  have bound : id < cap := of_decide_eq_true range.2
+  have vals := (Bool.and_eq_true _ _).mp both.2
+  have hv := Nat.eq_of_beq_eq_true vals.1
+  have ht := Nat.eq_of_beq_eq_true vals.2
+  refine ⟨pos, live, bound, ?_⟩
+  cases id with
+  | zero => exact False.elim (Nat.lt_irrefl 0 pos)
+  | succ i =>
+    change (mem (i+1)).1 :: levelPrefix mem fuel (mem (i+1)).2 = _
+    rw [hv, ht]
+
+theorem rolledBackLevelCell (id limit cap v t a b : Nat) (stale : limit ≤ id) :
+    levelCellHit id limit cap v t a b = false := by
+  have h : decide (id < limit) = false := decide_eq_false (Nat.not_lt.mpr stale)
+  unfold levelCellHit
+  rw [h, Bool.and_false, Bool.false_and, Bool.false_and]
+
+theorem levelCellBounds (s : Nat) (h : s < LEVEL_CELL_CAP) :
+    OFF_REBUILD + REBUILD_CAP ≤ OFF_LEVEL_CELL + s ∧
+    OFF_LEVEL_CELL + s < OFF_EL_E ∧ OFF_EL_E < K_HEAP_WORDS :=
+  ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_LEVEL_CELL) (by decide),
+    by decide⟩
+
+private def evalLevelCons (limit cached value tail : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_PNEXT, limit), (OFF_LEVEL_CELL, cached),
+      (OFF_P_VAL + 1, value), (OFF_P_NEXT + 1, tail)])]
+  let funcs := [lowerKernelPoolCons, lowerKernelLevelCons].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 4 2 funcs lowerKernelLevelCons [0, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 2000000 in
+theorem levelCellHitAndMiss :
+    evalLevelCons 2 1 0 0 = 1 ∧
+    evalLevelCons 2 1 3 0 = 2 ∧
+    evalLevelCons 2 1 0 1 = 2 ∧
+    evalLevelCons 2 3 0 0 = 2 ∧
+    evalLevelCons 2 0 0 0 = 2 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
 /-- A hit requires the complete expression payload, even on a slot collision. -/
 theorem rebuildSameNode (tag a b c oldTag oldA oldB oldC : Nat)
     (hit : ((tag == oldTag) && (a == oldA) && (b == oldB) && (c == oldC)) = true) :

@@ -719,3 +719,7 @@ A source leaf can occur at any depth in the target. An injection proves the targ
 ### Preserve the locations and rule list of simp only
 
 A local proof of membership supplies the forward direction of an equivalence. A proof of a simplified target needs the reverse direction. Build the transformations separately and check the body under the lifted local hypothesis. Gate 7b varies location, insertion order and missing rules.
+
+### Compare both words of a universe argument list
+
+A repeated substitution allocated distinct pointers for equal level lists. That prevented matching otherwise identical constants in the expression table. The list cache checks the current pool frontier, the value and the tail address. LevelListReuse forces a collision in one slot and rolls back allocation. Gate 3 requires IgnoreTail to violate Payload. Gate 7 checks nested polymorphic applications and rejects exchanged factors.

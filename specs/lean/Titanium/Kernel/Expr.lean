@@ -165,4 +165,19 @@ def constsBelow (cap : Nat) : Expr → Bool
 
 end Expr
 
+/-- Universe substitutions may reuse a previously built list cell only if
+    it is live and both payload words agree. Slot zero is the empty list. -/
+def levelCellHit (id limit capacity level tail oldLevel oldTail : Nat) : Bool :=
+  ((decide (0 < id) && decide (id < limit)) && decide (id < capacity)) &&
+    ((oldLevel == level) && (oldTail == tail))
+
+/-- Interpret a bounded prefix of the immutable level list. -/
+def levelPrefix (mem : Nat → Nat × Nat) (fuel address : Nat) : List Nat :=
+  match fuel with
+  | 0 => []
+  | n + 1 =>
+    if address == 0 then []
+    else (mem address).1 :: levelPrefix mem n (mem address).2
+termination_by structural fuel
+
 end Titanium.Kernel

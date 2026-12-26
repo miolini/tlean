@@ -126,6 +126,8 @@ def OFF_EI_RES : Nat := 671048576
 
 def OFF_REBUILD : Nat := OFF_EI_RES + EI_CAP
 def REBUILD_CAP : Nat := 524288
+def OFF_LEVEL_CELL : Nat := OFF_REBUILD + REBUILD_CAP
+def LEVEL_CELL_CAP : Nat := 131072
 def EL_CAP : Nat := 262144
 def EL_MASK : Nat := 262143
 def OFF_EL_E : Nat := 672000000
@@ -524,6 +526,44 @@ def lowerKernelPoolCons : MLIRFunc :=
           (R "c0")
       ]
     retVal := R "res"
+  }
+
+/-- A direct-mapped slot is a candidate address. Check it against the
+    current frontier and both immutable fields before returning it. -/
+def lowerKernelLevelCons : MLIRFunc :=
+  { name := "tlean_k_level_cons"
+    params := [(R "st", .ptr), (R "val", .i64), (R "next", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          ([ .constI64 (R "zero") 0
+           , .constI64 (R "capacity") P_CAP
+           , .constI64 (R "mask") (LEVEL_CELL_CAP - 1)
+           , .constI64 (R "prime") 2654435761
+           , .mulI64 (R "scaled") (R "val") (R "prime")
+           , .xori64 (R "hash") (R "scaled") (R "next")
+           , .andi64 (R "index") (R "hash") (R "mask") ] ++
+           stLoadArr (R "id") OFF_LEVEL_CELL (R "index") 10 ++
+           stLoadConst (R "limit") K_PNEXT 20 ++
+           [ .cmpi64 (R "present") .ugt (R "id") (R "zero")
+           , .cmpi64 (R "prior") .ult (R "id") (R "limit")
+           , .cmpi64 (R "small") .ult (R "id") (R "capacity")
+           , .andi1 (R "live") (R "present") (R "prior")
+           , .andi1 (R "valid") (R "live") (R "small")
+           , .selectI64 (R "safe") (R "valid") (R "id") (R "zero") ] ++
+           stLoadArr (R "v") OFF_P_VAL (R "safe") 30 ++
+           stLoadArr (R "t") OFF_P_NEXT (R "safe") 40 ++
+           [ .cmpi64 (R "headMatch") .eq (R "v") (R "val")
+           , .cmpi64 (R "tailMatch") .eq (R "t") (R "next")
+           , .andi1 (R "same") (R "headMatch") (R "tailMatch")
+           , .andi1 (R "hit") (R "valid") (R "same") ])
+      , .ifI64 (R "result") (R "hit") [] (R "id")
+          [ .ops
+              ([ .callI64 (R "fresh") "tlean_k_pool_cons" [R "st", R "val", R "next"] ] ++
+               stStoreArr OFF_LEVEL_CELL (R "index") (R "fresh") 50) ]
+          (R "fresh") ]
+    retVal := R "result"
   }
 
 /-- Compute length of a pool list. -/
@@ -1456,7 +1496,7 @@ def lowerKernelESubstU : MLIRFunc :=
                                   [R "bbi", R "bacc"]
                                   ([ .subi64 (R "bbi1") (R "bbi") (R "c1") ] ++
                                    stLoadArr (R "wv") OFF_WORK_B (R "bbi1") 80 ++
-                                   [ .callI64 (R "nacc") "tlean_k_pool_cons" [R "st", R "wv", R "bacc"] ])
+                                   [ .callI64 (R "nacc") "tlean_k_level_cons" [R "st", R "wv", R "bacc"] ])
                                   [R "bbi1", R "nacc"]
                               , .ops [ .callI64 (R "nconst") "tlean_k_rebuild" [R "st", R "c2", R "a", (.proj "bd" 1), R "c0"] ]
                               ]
@@ -4624,7 +4664,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelRebuildLevel
   , lowerKernelAllocE
   , lowerKernelRebuild
-  , lowerKernelPoolCons
+  , lowerKernelPoolCons, lowerKernelLevelCons
   , lowerKernelPoolLen
   , lowerKernelPoolNth
   , lowerKernelUIsZero
