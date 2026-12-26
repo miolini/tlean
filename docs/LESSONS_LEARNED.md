@@ -601,3 +601,15 @@ A case marker introduces a sibling goal. The tactic lookahead walks across separ
 ### Keep rewriting after an explicit definition
 
 Projection of a product can expose a multiplication by a unit. Recover the projected factors, prove each reduction with a library lemma and compose the proofs. When unfolding a definition before another rule, check for its actual occurrence before replacing it. An unrelated definition in unfold_kernel_name_bad must fail even though the target is true by conversion.
+
+### Keep rewrite arguments in the caller's context
+
+An imported rule can expose a subtype predicate as a lambda. A pattern variable from the caller must never be assigned a variable bound by that lambda. Lower a candidate before unification, require a successful lift back and keep the kernel check of the resulting proof. Gate 7b checks a range calculation, a different homomorphism, a nested constant argument and a dependent argument.
+
+### Check the power shape before searching for identities
+
+A trial of an unrelated monoid identity on a natural power can exhaust the expression arena before the applicable rule is reached. Use the head and exponent to order trials. A rigid type filter may reject distinct inductive heads, but the remaining candidates still require unification. Gate 7b exercises both product orders, an incorrect coefficient and a missing class instance.
+
+### Parse a shared annotation before extending the context
+
+A grouped lambda can refer to an outer type variable. Parse its domain once and lift it past earlier group members. A tactic name can also resolve to a global declaration. Inspect the binder and colon of a named case split before consuming an application argument. Gate 7b checks both forms and rejects a changed binder and a branch with the wrong result.

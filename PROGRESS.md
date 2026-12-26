@@ -2655,3 +2655,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 4d301bead8d91c736cae687c4fbceeebb0fd0978512e614c3805d120d3299e1c. Verification, compilation, three bootstrap stages and the anti-quine test passed.
 - [DIFF-TESTED: Lean 4] make verify passed including cast_rewrite, simp_product, simp_zpow, simp_units, unfold_kernel and their rejection cases. The full Main.lean run has no successful result yet.
 - Commit scope covers typed lowering, preservation proofs, regression tests, traceability and lessons.
+
+## 2026-12-26 - Keep rewrite matches in scope
+- Discard disjoint local class heads before lifting. Test candidate independence by lowering and lifting through each binder. Try the natural power split in either product order. Separate a named case split from a global argument and lift shared lambda domains.
+- [PROVED: Lean 4] The pinned lake build and namespace audit passed with 406 kernel, 664 frontend, 719 metatheory, 1211 pure codegen and 77 boundary declarations. The kernel, frontend and pure codegen used no axioms.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 used each finite specs/tla/*.cfg configuration. Distinct states / total states / depth were KernelEnvLifecycle 4864/30017/17, ParallelTypeChecker 33/74/10, InductiveKernelSafety 60/131/10, ExprArenaSafety 22522/41847/10, DeclRetention 704/768/11, StringPool 199/443/13, ExtensionRegistry 15/61/4, HoleContext 196/280/8, ExportCheckerSafety 668/1834/7, NativeKernelSafety 14580/59293/15, SelfHostSafety 34/61/12, ElaboratorSafety 5241/19544/17 and OleanLoaderSafety 1028/35208/15. The 12 suite mutants failed as expected. At N = 3 the additional DeclRetention mutant with DropScope set violated ScopePreserved. The separate OleanLoaderSafety check used MaxPtrs 6, MaxImportDepth 2 and MaxExprNodes 4. Its older mutant violated NoOutOfBoundsDeref with its six declared invariants.
+- [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 6c3843a5abf981bff993171e390142a049dd2364134ed2d2a119e5438fd792a1. Verification, compilation, three bootstrap stages and the anti-quine test passed.
+- [DIFF-TESTED: Lean 4] make verify passed including binder capture, product ordering, named case splits and shared domains. Main.lean remains under test.
+- Commit scope covers expression operations, typed elaboration, preservation proofs, regression tests, traceability and lessons.

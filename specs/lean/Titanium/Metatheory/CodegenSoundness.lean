@@ -2968,6 +2968,71 @@ theorem rewriteDefContinue {goal expanded target : Prop} (unfolded : expanded = 
 theorem rewriteReceiver {α β : Type} (project : α → β) (orig body : α)
     (defeq : orig = body) : project orig = project body := congrArg project defeq
 
+/-- A rigid head survives lifting into a later local context. -/
+theorem localHeadLift (term : Expr) (amount cutoff id : Nat) (us : List Level)
+    (before after : List Expr)
+    (h : (getAppFnArgsAux term before).1 = .const id us) :
+    (getAppFnArgsAux (Expr.lift amount cutoff term) after).1 = .const id us := by
+  induction term generalizing before after with
+  | app fn arg ih _ =>
+    exact ih (arg :: before) (Expr.lift amount cutoff arg :: after) h
+  | const _ _ => exact h
+  | _ => simp [getAppFnArgsAux] at h
+
+/-- Distinct rigid heads stay distinct when the local type moves. -/
+theorem localHeadDisjoint (term goal : Expr) (amount a b : Nat) (us vs : List Level)
+    (ha : (getAppFnArgs term).1 = .const a us)
+    (hb : (getAppFnArgs goal).1 = .const b vs) (apart : a ≠ b) :
+    (getAppFnArgs (Expr.lift amount 0 term)).1 ≠ (getAppFnArgs goal).1 := by
+  have shifted : (getAppFnArgs (Expr.lift amount 0 term)).1 = .const a us :=
+    localHeadLift term amount 0 a us [] [] ha
+  rw [shifted, hb]
+  intro h
+  exact apart (Expr.const.inj h).1
+
+/-- A rewrite node equal to the lifted candidate is independent of the new local. -/
+theorem rewriteBinderIndependent (outer inner arg : Expr) (n cutoff : Nat)
+    (roundTrip : Expr.lift (n + 1) cutoff outer = inner) :
+    Expr.instantiate arg cutoff inner = Expr.lift n cutoff outer := by
+  subst inner
+  induction outer generalizing cutoff with
+  | bvar i =>
+    by_cases h : i < cutoff
+    · simp [Expr.lift, Expr.instantiate, h]
+    · have lt : cutoff < i + n + 1 := Nat.lt_succ_of_le
+        (Nat.le_trans (Nat.le_of_not_lt h) (Nat.le_add_right i n))
+      simp [Expr.lift, Expr.instantiate, h, Nat.not_lt_of_ge (Nat.le_of_lt lt),
+        Nat.ne_of_gt lt, ← Nat.add_assoc]
+  | sort | const | lit => rfl
+  | app _ _ f a | lam _ _ f a | forallE _ _ f a =>
+    simp [Expr.lift, Expr.instantiate, f, a]
+  | letE _ _ _ t v b => simp [Expr.lift, Expr.instantiate, t, v, b]
+  | proj _ _ _ ih => simp [Expr.lift, Expr.instantiate, ih]
+
+/-- The reversed product uses the same power law and an explicit commutation. -/
+theorem factorAddPowerNat (a m n : Nat) :
+    a ^ (m + n) = a ^ n * a ^ m :=
+  Eq.trans (Nat.pow_add a m n) (Nat.mul_comm (a ^ m) (a ^ n))
+
+/-- The form by_cases h : p ends a preceding application even when a global
+    theorem has that name. Local values and other arguments keep their role. -/
+theorem namedCaseBoundary (localName globalName caseName ident colon : Bool) :
+    (localName || (globalName && !(caseName && (ident && colon)))) =
+      (if localName then true else
+        if caseName && ident && colon then false else globalName) := by
+  cases localName <;> cases globalName <;> cases caseName <;>
+    cases ident <;> cases colon <;> rfl
+
+/-- In a shared annotation every preceding name shifts the outer domain.
+    Instantiating a newly introduced local recovers the previous domain. -/
+theorem groupedBinderDomain (ty value : Expr) (prior : Nat) :
+    Expr.instantiate value 0 (Expr.lift (prior + 1) 0 ty) = Expr.lift prior 0 ty :=
+  rewriteBinderIndependent ty _ value prior 0 rfl
+
+theorem groupedBinderIndex (start width prior endPos : Nat)
+    (slot : prior < width) (colon : start + width < endPos) :
+    start + prior < endPos := Nat.lt_trans (Nat.add_lt_add_left slot start) colon
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
