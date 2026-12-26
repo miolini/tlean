@@ -1403,6 +1403,10 @@ def tNZ1 : Nat := needNZ 1
 def tNZ2 : Nat := needNZ 2
 theorem tRingPow4 (n : Nat) : 2 ^ (n + 2) = 4 * 2 ^ n := by ring
 theorem tRingPow8 (n : Nat) : 2 ^ (n + 3) = 8 * 2 ^ n := by ring
+theorem tRingPow4Shift (n : Nat) : 2 ^ (n + 3) = 4 * 2 ^ (n + 1) := by ring
+theorem tRingPow2Shift (n : Nat) : 2 * 2 ^ (n + 1) = 2 ^ (n + 2) := by ring
+theorem tRingPowBinom (a b : Nat) : (a + b) ^ 2 = a ^ 2 + 2 * a * b + b ^ 2 := by ring
+theorem tRingOddPowStep (i k m : Nat) : (1 + 2 ^ (k + (i + 2)) * (2 * m + 1)) ^ 2 = 1 + 2 ^ (k + 1 + (i + 2)) * (2 * (m + 2 ^ (i + k) * (2 * m + 1) ^ 2) + 1) := by ring
 EOF"
   run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
 import Init.Data.Fin.Basic
@@ -1411,6 +1415,14 @@ EOF"
   run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
 import Init.Data.Nat.Lemmas
 theorem badRingPow (n : Nat) : 2 ^ (n + 2) = 8 * 2 ^ n := by ring
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init.Data.Nat.Lemmas
+theorem badRingPowShift (n : Nat) : 2 ^ (n + 3) = 8 * 2 ^ (n + 1) := by ring
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init.Data.Nat.Lemmas
+theorem badRingBinom (a b : Nat) : (a + b) ^ 2 = a ^ 2 + a * b + b ^ 2 := by ring
 EOF"
   run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
 import Init.Data.Nat.Lemmas
@@ -1584,9 +1596,18 @@ lemma unitOfCoprime_pow_eq_one_iff (N a e : ℕ) (h : Nat.Coprime a (2 ^ N)) :
     (ZMod.unitOfCoprime a h) ^ e = 1 ↔ ((a ^ e : ℕ) : ZMod (2 ^ N)) = 1 := by
   rw [Units.ext_iff, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, Units.val_one, Nat.cast_pow]
 
-lemma orderOf_five_units_two_pow (n d1 d2 : ℕ)
-    (hex : ∀ i m0 k : ℕ, ∃ m : ℕ, (1 + 2 ^ (i + 2) * (2 * m0 + 1)) ^ (2 ^ k) = 1 + 2 ^ (k + (i + 2)) * (2 * m + 1)) :
-    orderOf (u5_236 (n + 2)) = 2 ^ n := by
+private lemma exists_one_add_two_pow_odd_pow_two_pow_eq (i m0 : ℕ) : ∀ k : ℕ, ∃ m : ℕ,
+    (1 + 2 ^ (i + 2) * (2 * m0 + 1)) ^ (2 ^ k) = 1 + 2 ^ (k + (i + 2)) * (2 * m + 1) := by
+  intro k
+  induction k with
+  | zero => exact ⟨m0, by simp⟩
+  | succ k ih =>
+    obtain ⟨m, hm⟩ := ih
+    refine ⟨m + 2 ^ (i + k) * (2 * m + 1) ^ 2, ?_⟩
+    rw [pow_succ 2 k, pow_mul, hm]
+    ring
+
+lemma orderOf_five_units_two_pow (n : ℕ) : orderOf (u5_236 (n + 2)) = 2 ^ n := by
   unfold u5_236
   cases n with
   | zero =>
@@ -1597,36 +1618,35 @@ lemma orderOf_five_units_two_pow (n d1 d2 : ℕ)
   | succ n =>
     apply orderOf_eq_prime_pow
     · rw [unitOfCoprime_pow_eq_one_iff]
-      obtain ⟨m, hm⟩ := hex 0 0 n
+      obtain ⟨m, hm⟩ := exists_one_add_two_pow_odd_pow_two_pow_eq 0 0 n
       rw [show (5 : ℕ) = 1 + 2 ^ (0 + 2) * (2 * 0 + 1) by norm_num, hm]
       exact natCast_one_add_two_pow_odd_ne_one _ _
     · rw [unitOfCoprime_pow_eq_one_iff]
-      obtain ⟨m, hm⟩ := hex 0 0 (n + 1)
+      obtain ⟨m, hm⟩ := exists_one_add_two_pow_odd_pow_two_pow_eq 0 0 (n + 1)
       rw [show (5 : ℕ) = 1 + 2 ^ (0 + 2) * (2 * 0 + 1) by norm_num, hm]
       exact natCast_one_add_two_pow_mul_eq_one _ _
 
-lemma orderOf_three_units_two_pow (n d1 d2 : ℕ)
-    (hex : ∀ i m0 k : ℕ, ∃ m : ℕ, (1 + 2 ^ (i + 2) * (2 * m0 + 1)) ^ (2 ^ k) = 1 + 2 ^ (k + (i + 2)) * (2 * m + 1)) :
-    orderOf (u3_237 (n + 3)) = 2 ^ (n + 1) := by
+lemma orderOf_three_units_two_pow (n : ℕ) : orderOf (u3_237 (n + 3)) = 2 ^ (n + 1) := by
   unfold u3_237
   apply orderOf_eq_prime_pow
   · rw [unitOfCoprime_pow_eq_one_iff]
     cases n with
     | zero => decide
     | succ n =>
-      obtain ⟨m, hm⟩ := hex 1 0 n
+      obtain ⟨m, hm⟩ := exists_one_add_two_pow_odd_pow_two_pow_eq 1 0 n
       rw [pow_succ 2 n, pow_mul' 3 (2 ^ n) 2,
         show (3 : ℕ) ^ 2 = 1 + 2 ^ (1 + 2) * (2 * 0 + 1) by norm_num, hm]
       exact natCast_one_add_two_pow_odd_ne_one _ _
   · rw [unitOfCoprime_pow_eq_one_iff]
-    obtain ⟨m, hm⟩ := hex 1 0 n
+    obtain ⟨m, hm⟩ := exists_one_add_two_pow_odd_pow_two_pow_eq 1 0 n
     rw [pow_succ 2 n, pow_mul' 3 (2 ^ n) 2,
       show (3 : ℕ) ^ 2 = 1 + 2 ^ (1 + 2) * (2 * 0 + 1) by norm_num, hm]
     exact natCast_one_add_two_pow_mul_eq_one _ _
 
-lemma sign_eq (n : ℕ) (h4 : 4 ∣ 2 ^ (n + 3)) {b b' : Bool} {k k' : ℕ}
+lemma sign_eq (n : ℕ) {b b' : Bool} {k k' : ℕ}
     (h : (if b then -1 else 1) * u5_236 (n + 3) ^ k = (if b' then -1 else 1) * u5_236 (n + 3) ^ k') :
     b = b' := by
+  have h4 : 4 ∣ 2 ^ (n + 3) := ⟨2 ^ (n + 1), by ring⟩
   have hr : ∀ c : Bool, r4_236 (n + 3) h4 (if c then -1 else 1) = if c then -1 else 1 := by
     intro c
     cases c

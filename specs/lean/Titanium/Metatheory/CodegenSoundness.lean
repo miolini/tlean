@@ -2624,6 +2624,27 @@ theorem bareApplyInstSound {α : Type} {P Q : α → Prop}
     (h : ∀ {a : α}, P a → Q a) {x : α} (hp : P x) : Q x :=
   h hp
 
+/-- Term multiplication normalizes coefficients and monomials separately in `Nat`. -/
+theorem natRingMulTermSound (c1 p1 c2 p2 : Nat) :
+    (c1 * p1) * (c2 * p2) = (c1 * c2) * (p1 * p2) := by
+  rw [Nat.mul_assoc, ← Nat.mul_assoc p1 c2 p2, Nat.mul_comm p1 c2,
+    Nat.mul_assoc c2 p1 p2, ← Nat.mul_assoc]
+
+/-- Adding like terms combines their `Nat` coefficients by right-distributivity. -/
+theorem natRingAddLikeTermSound (c1 c2 p : Nat) :
+    c1 * p + c2 * p = (c1 + c2) * p :=
+  (Nat.right_distrib c1 c2 p).symm
+
+/-- `Nat` power splitting reduces `a ^ (m + n)` and `a ^ (n + 1)` to products. -/
+theorem natRingPowSplitSound (a m n : Nat) :
+    a ^ (m + n) = a ^ m * a ^ n ∧ a ^ (n + 1) = a ^ n * a :=
+  ⟨Nat.pow_add a m n, Nat.pow_succ a n⟩
+
+/-- Two `Nat` expressions with equal normal forms are equal by transitivity and symmetry. -/
+theorem natRingNormalizeEqSound (a b norm : Nat)
+    (h1 : a = norm) (h2 : b = norm) : a = b :=
+  Eq.trans h1 (Eq.symm h2)
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
