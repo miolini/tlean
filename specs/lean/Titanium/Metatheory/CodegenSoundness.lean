@@ -2602,6 +2602,28 @@ theorem polyRewriteGoalUniverseSound.{u} {α : Type u} {P : α → Prop} {a b : 
     (h : a = b) (hp : P b) : P a :=
   Eq.subst (Eq.symm h) hp
 
+/-- `Nat.rec` eliminates a natural number with an unused induction hypothesis. -/
+theorem natCasesRecSound {P : Nat → Prop}
+    (hz : P 0) (hs : ∀ k : Nat, P (k + 1)) (n : Nat) : P n :=
+  Nat.rec hz (fun k _ => hs k) n
+
+/-- `Bool.rec` over a reverted dependent hypothesis `P b → Q b` is sound. -/
+theorem boolCasesDepRevertSound {P : Bool → Prop} {Q : Bool → Prop}
+    (hf : P false → Q false) (ht : P true → Q true) (b : Bool) (hp : P b) : Q b :=
+  Bool.rec hf ht b hp
+
+/-- Nested `Bool.rec` over `(b, b')` eliminates all four branches soundly. -/
+theorem boolCasesCombinatorSound {Q : Bool → Bool → Prop}
+    (hff : Q false false) (hft : Q false true)
+    (htf : Q true false) (htt : Q true true)
+    (b b' : Bool) : Q b b' :=
+  Bool.rec (Bool.rec hff hft b') (Bool.rec htf htt b') b
+
+/-- Implicit instantiation of `∀ {a}, P a → Q a` reduces goal `Q x` to `P x`. -/
+theorem bareApplyInstSound {α : Type} {P Q : α → Prop}
+    (h : ∀ {a : α}, P a → Q a) {x : α} (hp : P x) : Q x :=
+  h hp
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

@@ -1412,6 +1412,43 @@ EOF"
 import Init.Data.Nat.Lemmas
 theorem badRingPow (n : Nat) : 2 ^ (n + 2) = 8 * 2 ^ n := by ring
 EOF"
+  run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init.Data.Nat.Lemmas
+import Init.Data.Int.Basic
+theorem tNatCases (n : Nat) : n + 0 = n := by
+  cases n with
+  | zero => rfl
+  | succ k => rfl
+theorem tBareBoolCases (b : Bool) (h : b = true) : b = true := by
+  cases b
+  · exact h
+  · exact h
+theorem tBoolCombDep (b b' : Bool) : (if b then b' else b') = b' := by
+  cases b <;> cases b'
+  · rfl
+  · rfl
+  · rfl
+  · rfl
+theorem tBareApply (p q : Prop) (hpq : p → q) (hp : p) : q := by
+  apply hpq
+  exact hp
+def tIfElseProp (b : Bool) : Int := if b then (-1 : Int) else 1
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init.Data.Nat.Lemmas
+theorem badNatCases (n : Nat) : n = 0 := by
+  cases n with
+  | zero => rfl
+  | succ k => rfl
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+theorem badBoolComb (b b' : Bool) (h : (if b then (1 : Nat) else 1) = (if b' then 1 else 1)) : b = b' := by
+  cases b <;> cases b'
+  · rfl
+  · exact absurd h (by decide)
+  · exact absurd h (by decide)
+  · rfl
+EOF"
   run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_LP\" ./build/tlean --stdin >/dev/null <<'EOF'
 import Mathlib.Data.ZMod.Basic
 import Mathlib.Data.ZMod.Units
@@ -1546,6 +1583,62 @@ lemma natCast_one_add_two_pow_odd_ne_one (N m : ℕ) :
 lemma unitOfCoprime_pow_eq_one_iff (N a e : ℕ) (h : Nat.Coprime a (2 ^ N)) :
     (ZMod.unitOfCoprime a h) ^ e = 1 ↔ ((a ^ e : ℕ) : ZMod (2 ^ N)) = 1 := by
   rw [Units.ext_iff, Units.val_pow_eq_pow_val, ZMod.coe_unitOfCoprime, Units.val_one, Nat.cast_pow]
+
+lemma orderOf_five_units_two_pow (n d1 d2 : ℕ)
+    (hex : ∀ i m0 k : ℕ, ∃ m : ℕ, (1 + 2 ^ (i + 2) * (2 * m0 + 1)) ^ (2 ^ k) = 1 + 2 ^ (k + (i + 2)) * (2 * m + 1)) :
+    orderOf (u5_236 (n + 2)) = 2 ^ n := by
+  unfold u5_236
+  cases n with
+  | zero =>
+    rw [pow_zero, orderOf_eq_one_iff]
+    apply Units.ext
+    rw [ZMod.coe_unitOfCoprime, Units.val_one]
+    decide
+  | succ n =>
+    apply orderOf_eq_prime_pow
+    · rw [unitOfCoprime_pow_eq_one_iff]
+      obtain ⟨m, hm⟩ := hex 0 0 n
+      rw [show (5 : ℕ) = 1 + 2 ^ (0 + 2) * (2 * 0 + 1) by norm_num, hm]
+      exact natCast_one_add_two_pow_odd_ne_one _ _
+    · rw [unitOfCoprime_pow_eq_one_iff]
+      obtain ⟨m, hm⟩ := hex 0 0 (n + 1)
+      rw [show (5 : ℕ) = 1 + 2 ^ (0 + 2) * (2 * 0 + 1) by norm_num, hm]
+      exact natCast_one_add_two_pow_mul_eq_one _ _
+
+lemma orderOf_three_units_two_pow (n d1 d2 : ℕ)
+    (hex : ∀ i m0 k : ℕ, ∃ m : ℕ, (1 + 2 ^ (i + 2) * (2 * m0 + 1)) ^ (2 ^ k) = 1 + 2 ^ (k + (i + 2)) * (2 * m + 1)) :
+    orderOf (u3_237 (n + 3)) = 2 ^ (n + 1) := by
+  unfold u3_237
+  apply orderOf_eq_prime_pow
+  · rw [unitOfCoprime_pow_eq_one_iff]
+    cases n with
+    | zero => decide
+    | succ n =>
+      obtain ⟨m, hm⟩ := hex 1 0 n
+      rw [pow_succ 2 n, pow_mul' 3 (2 ^ n) 2,
+        show (3 : ℕ) ^ 2 = 1 + 2 ^ (1 + 2) * (2 * 0 + 1) by norm_num, hm]
+      exact natCast_one_add_two_pow_odd_ne_one _ _
+  · rw [unitOfCoprime_pow_eq_one_iff]
+    obtain ⟨m, hm⟩ := hex 1 0 n
+    rw [pow_succ 2 n, pow_mul' 3 (2 ^ n) 2,
+      show (3 : ℕ) ^ 2 = 1 + 2 ^ (1 + 2) * (2 * 0 + 1) by norm_num, hm]
+    exact natCast_one_add_two_pow_mul_eq_one _ _
+
+lemma sign_eq (n : ℕ) (h4 : 4 ∣ 2 ^ (n + 3)) {b b' : Bool} {k k' : ℕ}
+    (h : (if b then -1 else 1) * u5_236 (n + 3) ^ k = (if b' then -1 else 1) * u5_236 (n + 3) ^ k') :
+    b = b' := by
+  have hr : ∀ c : Bool, r4_236 (n + 3) h4 (if c then -1 else 1) = if c then -1 else 1 := by
+    intro c
+    cases c
+    · exact map_one _
+    · exact mod_four_reduction_neg_one_236 _ _
+  have := congrArg (r4_236 (n + 3) h4) h
+  rw [map_mul, map_mul, hr, hr, map_pow, map_pow, mod_four_reduction_five_236, one_pow, one_pow, mul_one, mul_one] at this
+  cases b <;> cases b'
+  · rfl
+  · exact absurd this (by decide)
+  · exact absurd this (by decide)
+  · rfl
 
 lemma zpowers_sq {G : Type*} [Group G] [Finite G] {g y : G} (hg : g ^ 2 = 1)
     (hy : y ∈ Subgroup.zpowers g) : y = 1 ∨ y = g := by
