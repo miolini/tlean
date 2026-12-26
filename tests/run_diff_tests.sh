@@ -166,6 +166,16 @@ if "$IRONTLA" -config specs/tla/RewriteIsolation_Mutant.cfg specs/tla/RewriteIso
 fi
 
 check_tla_spec \
+  specs/tla/BindingAlias.cfg specs/tla/BindingAlias.tla \
+  specs/tla/BindingAlias_Mutant.cfg specs/tla/BindingAlias.tla
+
+if "$IRONTLA" -config specs/tla/BindingAlias_Mutant.cfg specs/tla/BindingAlias.tla >generated/binding_alias_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ValuePreserved is violated' generated/binding_alias_mutant.log; then
+  echo "ERROR: nested bindings must expose aliased local slots" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/HoleContext.cfg specs/tla/HoleContext.tla \
   specs/tla/HoleContext_Mutant.cfg specs/tla/HoleContext.tla
 check_tla_spec \
@@ -1202,6 +1212,10 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/obtain_bound.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/obtain_bound_bad.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/obtain_annotation_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/set_closure.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/set_shadow.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/set_closure_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/set_shadow_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/set_value.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/set_clear_bad.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/set_value_bad.lean

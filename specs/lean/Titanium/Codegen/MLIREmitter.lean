@@ -14,7 +14,7 @@ namespace Titanium.Codegen
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec : String) : MLIRModule :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -41,6 +41,7 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/tla/ElaboratorSafety.tla {sha256Hex tlaElabSpec}"
       , s!"Spec-SHA256: specs/tla/InstanceHeadSafety.tla {sha256Hex tlaHeadSpec}"
       , s!"Spec-SHA256: specs/tla/RewriteIsolation.tla {sha256Hex tlaRewriteSpec}"
+      , s!"Spec-SHA256: specs/tla/BindingAlias.tla {sha256Hex tlaAliasSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals := driverGlobals
@@ -85,9 +86,9 @@ def buildKernelModule
 def emitKernelMLIR
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec : String) : String :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec : String) : String :=
   printModule (buildKernelModule levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec
     exprArenaSpec surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec)
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec)
 
 end Titanium.Codegen

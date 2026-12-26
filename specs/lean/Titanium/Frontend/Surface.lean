@@ -5279,4 +5279,11 @@ def checkLeanProject (files : List (List Nat × List Nat)) (entry : List Nat) : 
         | some _ => true
         | none => false
 
+/-- A transparent binding's value was elaborated before the binding itself
+    and all locals above it. A cleared binding only has a de Bruijn index. -/
+def localReference (db : Nat) (value : Option Expr) : Expr :=
+  match value with
+  | some v => Expr.lift (db + 1) 0 v
+  | none => .bvar db
+
 end Titanium.Frontend

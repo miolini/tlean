@@ -428,6 +428,9 @@ def OFF_S_SUBGOAL_TY : Nat := 664000256
 /-- A rewrite probe may run instance search. Its rollback buffer is
     disjoint from the per-depth class search frames. -/
 def OFF_S_RW_SAVE : Nat := OFF_S_SUBGOAL_TY + S_LOC_CAP
+/-- Zero denotes an ordinary local. A nonzero expression belongs to
+    the context below that local. A fresh push always resets the slot. -/
+def OFF_S_LOC_VALUE : Nat := OFF_S_RW_SAVE + S_MVAR_CAP
 
 /-- `@tlean_k_init_prelude(%st) -> i64` -/
 def lowerKInitPrelude : MLIRFunc :=
@@ -2516,6 +2519,7 @@ def lowerSurfPushLoc : MLIRFunc :=
           [ .ops
               (stStoreSArr OFF_S_LOC_HASH (R "n") (R "h") 20 ++
                stStoreSArr OFF_S_LOC_TY (R "n") (R "ty") 30 ++
+               stStoreSArr OFF_S_LOC_VALUE (R "n") (R "c0") 35 ++
                stStoreSArr OFF_CTX_TY (R "n") (R "ty") 40 ++
                [ .addi64 (R "n1") (R "n") (R "c1") ] ++
                stStoreSurf S_NLOC (R "n1") 50 ++

@@ -3344,6 +3344,28 @@ theorem symmetricSuffix (h : Nat) :
   apply congrArg (fun n : Nat => n % 2^64)
   simp only [List.foldl_cons, List.foldl_nil, Nat.add_mul, Nat.mul_assoc, Nat.add_assoc]
 
+theorem bindingPlain (db : Nat) :
+    Titanium.Frontend.localReference db none = .bvar db := rfl
+
+theorem bindingExpansion (db : Nat) (val entry : Expr) :
+    Expr.instantiate entry 0 (Titanium.Frontend.localReference db (some val)) =
+      Expr.lift db 0 val :=
+  rewriteBinderIndependent val _ entry db 0 rfl
+
+theorem bindingSlot (n db : Nat) (loc : db < n) (bound : n ≤ S_LOC_CAP) :
+    let slot := n - 1 - db
+    slot + (db + 1) = n ∧
+    OFF_S_RW_SAVE + S_MVAR_CAP ≤ OFF_S_LOC_VALUE + slot ∧
+    OFF_S_LOC_VALUE + slot < OFF_DEQ_E1 := by
+  dsimp only [OFF_S_LOC_VALUE]
+  unfold S_LOC_CAP at bound
+  unfold OFF_S_RW_SAVE OFF_S_SUBGOAL_TY S_LOC_CAP S_MVAR_CAP OFF_DEQ_E1
+  omega
+
+theorem transparentBinding {α : Sort u} (value : α) (P : α → Prop)
+    (body : ∀ _ : α, value = value → P value) : P value :=
+  body value rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

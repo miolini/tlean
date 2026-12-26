@@ -671,3 +671,7 @@ Testing unrelated identities first delayed natural equalities with powers. Retai
 ### Supply argument constraints before elaborating a tactic
 
 An iff projection with an implicit relation could leave the first tactic argument unconstrained. An immediately following local, possibly followed by .symm, or a known result side supplies an expected proposition. Verify each theorem application and let the kernel compare its result with the required proposition. Gate 7b changes the modulus relation, the given divisor, the result of cancellation and the lower bound. The self-host comparison caught a suffix calculation that the native evaluator did not implement. The symmetricSuffix theorem checks the two numeral constants used in the lowering.
+
+### Keep a set value in scope until it is cleared
+
+The set tactic previously required a later clear_value even when the proof used the definition throughout. For a transparent name, retain the term from before the binding and lift it by the de Bruijn index plus one. Check the defining equality and the entire continuation. Push resets a reused slot. On exit the value is discarded. Gate 3 makes nested values alias the parent slot and requires ValuePreserved to fail. Gate 7b exercises nested shadowing, the original explicit boundary and a proof about the wrong subgroup.
