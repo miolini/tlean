@@ -2900,6 +2900,74 @@ theorem scopeStorageBounds {e : Nat} (he : e < E_CAP) :
   unfold K_HEAP_WORDS E_SCOPE_WORDS OFF_E_SCOPE at *
   omega
 
+/-- A raw carrier lookup can take a head beta step before inspecting
+    the constant. The substitution has exactly the kernel WHNF result. -/
+theorem classArgumentBeta (env : Env) (ty body argument : Expr) (fuel : Nat) :
+    whnf (fuel + 2) env (.app (.lam ty body) argument) =
+      whnf (fuel + 1) env (Expr.instantiate argument 0 body) :=
+  constructorFieldBeta env ty body argument fuel
+
+/-- Fieldwise simplification is sufficient for equality of products. -/
+theorem simpProductFields {α : Type u} {β : Type v} {x y : α × β}
+    (hfst : x.1 = y.1) (hsnd : x.2 = y.2) : x = y :=
+  Prod.ext hfst hsnd
+
+/-- The two input proofs must share the middle expression. The first
+    proof also has to start at the requested left hand side. -/
+theorem simpProductLeaf {α : Type u} (mul : α → α → α) (neg : α → α)
+    (one : α) (pair : ∀ a b, mul (neg a) (neg b) = mul a b)
+    (unit : ∀ a, mul one a = a) :
+    mul (neg one) (neg one) = one :=
+  Eq.trans (pair one one) (unit one)
+
+/-- Reuse a proof of an unfolded goal only across a checked conversion. -/
+theorem simpDefinitionChecked {expanded original : Prop}
+    (conversion : expanded = original) (proof : expanded) : original :=
+  Eq.mp conversion proof
+
+/-- Substitution of the exponent preserves the checked power law. -/
+theorem simpRewrittenPower {α : Type u} {ι : Type v} (op : α → ι → α)
+    (base result : α) (exponent normal : ι) (rewrite : exponent = normal)
+    (law : op base normal = result) : op base exponent = result := by
+  cases rewrite
+  exact law
+
+/-- A unit law on either side reduces a multiplication equality to
+    a proof about the remaining operand, including inside projections. -/
+theorem simplifyUnitStep {α : Type u} (op : α → α → α) (one : α)
+    (left : ∀ a, op one a = a) (right : ∀ a, op a one = a)
+    (first : Bool) (x y : α) (rest : x = y) :
+    (if first then op one x else op x one) = y := by
+  cases first
+  · exact (right x).trans rest
+  · exact (left x).trans rest
+
+theorem simplifyUnitRight {α : Type u} (x y : α) (proof : y = x) : x = y :=
+  proof.symm
+
+theorem simpBulletBoundary (continuation : Nat) :
+    (if (true && true) then 0 else continuation) = 0 := rfl
+
+/-- Specializing an equality under a logical connective still needs
+    the checked proof for every changed occurrence. -/
+theorem rewriteDisjunction {α : Sort u} (a b : α) (p q : α → Prop) (law : a = b)
+    (remaining : p b ∨ q b) : p a ∨ q a := by
+  cases law
+  exact remaining
+
+theorem rewriteConjunction {α : Sort u} (a b : α) (p q : α → Prop) (law : a = b)
+    (remaining : p b ∧ q b) : p a ∧ q a := by
+  cases law
+  exact remaining
+
+/-- A chain of rules after unfolding must prove the converted goal. -/
+theorem rewriteDefContinue {goal expanded target : Prop} (unfolded : expanded = goal)
+    (rules : target → expanded) (rest : target) : goal :=
+  Eq.mp unfolded (rules rest)
+
+theorem rewriteReceiver {α β : Type} (project : α → β) (orig body : α)
+    (defeq : orig = body) : project orig = project body := congrArg project defeq
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

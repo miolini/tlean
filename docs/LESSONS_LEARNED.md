@@ -585,3 +585,19 @@ A strict lower bound on a power proves disequality with zero. The right side mus
 ### Track context requirements through compaction
 
 Substitution visited closed children repeatedly. Each expression now carries a four-bit summary. A high index or an unknown child yields zero, which requires the recursive algorithm. Reused slots must replace their previous summary. The scope-copy mutant in DeclRetention omits the move and violates ScopePreserved. Gate 7b checks projection, let and dependent arguments as well as a variable under fifteen binders.
+
+### Preserve carrier names during instance search
+
+After rewriting, a class argument can start with a lambda applied to a term. Inspecting only its syntactic head loses the name of the carrier. Full reduction can expose a different type such as the finite representation of a residue ring. Take head beta steps before ranking candidates. Full Mathlib and reduced imports can provide different candidates, so the positive regression imports Mathlib. Changing the residue still has to fail.
+
+### Check every field after simplifying a product
+
+Simplifying a tuple of units needs separate multiplication proofs on its components. A product can have componentwise negation without a registered distributivity instance for the entire product. Use the field types and the universe arguments of Prod.ext. Gate 7b changes the first field, the second field and the target independently.
+
+### Close only the current case
+
+A case marker introduces a sibling goal. The tactic lookahead walks across separators, so it could consume the next case while simplifying the current one. Check the immediate token before asking for a continuation. The first and second branches in simp_zpow require different power lemmas. A changed or missing branch fails.
+
+### Keep rewriting after an explicit definition
+
+Projection of a product can expose a multiplication by a unit. Recover the projected factors, prove each reduction with a library lemma and compose the proofs. When unfolding a definition before another rule, check for its actual occurrence before replacing it. An unrelated definition in unfold_kernel_name_bad must fail even though the target is true by conversion.
