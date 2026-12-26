@@ -3321,6 +3321,29 @@ theorem naturalPolynomialFirst {x y l r : Nat}
     (left : x = l) (right : y = r) (matchNF : l = r) : x = y :=
   left.trans (matchNF.trans right.symm)
 
+/-- Projection and symmetry hints only constrain the proposition. The
+    theorem application and its premise supply the actual proof. -/
+theorem projectedIffForward {P Q : Prop} (h : P ↔ Q) (p : P) : Q := h.mp p
+
+theorem projectedIffBackward {P Q : Prop} (h : P ↔ Q) (q : Q) : P := h.mpr q
+
+theorem reversedRelationHint {α : Type u} (r : α → α → Prop)
+    (sym : ∀ a b, r a b → r b a) {x y : α} (h : r y x) : r x y := sym y x h
+
+theorem subsequentLocalHint {P Q R : Prop} (f : P → Q → R) (q : Q) (p : P) : R :=
+  f p q
+
+theorem naturalSummandBound (a b : Nat) : a ≤ a + b ∧ b ≤ a + b :=
+  ⟨Nat.le_add_right a b, Nat.le_add_left b a⟩
+
+/-- Appending the five bytes in ".symm" uses an affine transformation.
+    Both forms give the same word after truncation. -/
+theorem symmetricSuffix (h : Nat) :
+    ([46, 115, 121, 109, 109] : List Nat).foldl (fun x b => x * 131 + b) h % 2^64 =
+      (h * 38579489651 + 13807617700) % 2^64 := by
+  apply congrArg (fun n : Nat => n % 2^64)
+  simp only [List.foldl_cons, List.foldl_nil, Nat.add_mul, Nat.mul_assoc, Nat.add_assoc]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

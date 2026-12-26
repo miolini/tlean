@@ -667,3 +667,7 @@ Repeated metavariable lookup traversed imported constants with no possible assig
 ### Try a checked polynomial before general rewrites
 
 Testing unrelated identities first delayed natural equalities with powers. Retain the general path on failure. Gate 7b changes the coefficient in a binomial expansion to check rejection.
+
+### Supply argument constraints before elaborating a tactic
+
+An iff projection with an implicit relation could leave the first tactic argument unconstrained. An immediately following local, possibly followed by .symm, or a known result side supplies an expected proposition. Verify each theorem application and let the kernel compare its result with the required proposition. Gate 7b changes the modulus relation, the given divisor, the result of cancellation and the lower bound. The self-host comparison caught a suffix calculation that the native evaluator did not implement. The symmetricSuffix theorem checks the two numeral constants used in the lowering.
