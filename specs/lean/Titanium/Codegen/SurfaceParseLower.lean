@@ -27774,7 +27774,14 @@ def lowerSurfParseTactic : MLIRFunc :=
                                                                , .cmpi64 (R "is_and") .eq (R "hcid") (R "cand")
                                                                , .cmpi64 (R "is_prd") .eq (R "hcid") (R "cprod")
                                                                , .cmpi64 (R "is_ex_c") .eq (R "hcid") (R "cexs")
-                                                               , .andi1 (R "ha") (R "h2") (R "is_and")
+                                                               , .constI64 (R "ctIffId") SCID_IFF
+                                                               , .cmpi64 (R "ctIff") .eq (R "hcid") (R "ctIffId")
+                                                               , .constI64 (R "nf") S_SYM_CAP ] ++
+                                                              tacticSymbol "ctIntro" "ctFound" [73, 102, 102, 46, 105, 110, 116, 114, 111] 9460 ++
+                                                               [ .andi1 (R "ctEquiv") (R "ctIff") (R "ctFound")
+                                                               , .ori1 (R "ctTwo") (R "ctEquiv") (R "is_and")
+                                                               , .andi1 (R "ha") (R "h2") (R "ctTwo")
+                                                               , .selectI64 (R "ctCtor") (R "ctEquiv") (R "ctIntro") (R "candi")
                                                                , .andi1 (R "hp") (R "h2") (R "is_prd")
                                                                , .andi1 (R "he") (R "h2") (R "is_ex_c")
                                                                ])
@@ -27794,25 +27801,38 @@ def lowerSurfParseTactic : MLIRFunc :=
                                                               [ .ops [ .callI64 (R "ctB1") "tlean_surf_bump" [R "st"]
                                                                      , .callI64 (R "ctB2") "tlean_surf_bump" [R "st"]
                                                                      , .callI64 (R "ctB3") "tlean_surf_bump" [R "st"] ] ] (R "ctB3") [] (R "c0")
+                                                          , .ifI64 (R "ctLeft") (R "ctEquiv")
+                                                              [ .ops
+                                                                  [ .callI64 (R "ctB") "tlean_k_e_lift" [R "st", R "cb", R "c0", R "c1", R "f128"]
+                                                                  , .callI64 (R "ctFwd") "tlean_k_alloc_e" [R "st", R "c5", R "aa", R "ctB", R "c0"] ] ]
+                                                              (R "ctFwd") [] (R "aa")
+                                                          , .ifI64 (R "ctRight") (R "ctEquiv")
+                                                              [ .ops
+                                                                  [ .callI64 (R "ctA") "tlean_k_e_lift" [R "st", R "aa", R "c0", R "c1", R "f128"]
+                                                                  , .callI64 (R "ctRev") "tlean_k_alloc_e" [R "st", R "c5", R "cb", R "ctA", R "c0"] ] ]
+                                                              (R "ctRev") [] (R "cb")
                                                           , .ops (stLoadSP (R "ctStart") S_POS 9400 ++
-                                                                  [ .callI64 (R "ka") "tlean_surf_parse_tactic" [R "st", R "aa", R "d1"] ] ++
+                                                                  [ .callI64 (R "ka") "tlean_surf_parse_tactic" [R "st", R "ctLeft", R "d1"] ] ++
                                                                   stLoadSP (R "ctEnd") S_POS 9410)
                                                           , .ifI64 (R "ctRepeat") (R "ctBoth")
                                                               [ .ops (stStoreSP S_POS (R "ctStart") 9420) ] (R "ctStart") [] (R "ctEnd")
-                                                          , .ops ([ .callI64 (R "kb") "tlean_surf_parse_tactic" [R "st", R "cb", R "d1"] ] ++
+                                                          , .ops ([ .callI64 (R "kb") "tlean_surf_parse_tactic" [R "st", R "ctRight", R "d1"] ] ++
                                                                   stLoadSP (R "ctFinish") S_POS 9430 ++
                                                                   [ .cmpi64 (R "ctSame") .eq (R "ctEnd") (R "ctFinish") ])
                                                           , .ifI64 (R "ctCheck") (R "ctBoth")
                                                               [ .ifI64 (R "ctValid") (R "ctSame") [] (R "c1")
                                                                   [ .ops (stStoreSP S_ERR (R "c1") 9440) ] (R "c0") ] (R "ctValid") [] (R "c1")
                                                           , .ops
-                                                              [ .callI64 (R "ac") "tlean_k_alloc_e" [R "st", R "c2", R "candi", R "c0", R "c0"]
+                                                              [ .callI64 (R "ac") "tlean_k_alloc_e" [R "st", R "c2", R "ctCtor", R "c0", R "c0"]
                                                                   , .callI64 (R "a1") "tlean_k_alloc_e" [R "st", R "c3", R "ac", R "aa", R "c0"]
                                                                   , .callI64 (R "a2") "tlean_k_alloc_e" [R "st", R "c3", R "a1", R "cb", R "c0"]
                                                                   , .callI64 (R "a3") "tlean_k_alloc_e" [R "st", R "c3", R "a2", R "ka", R "c0"]
                                                                   , .callI64 (R "a4") "tlean_k_alloc_e" [R "st", R "c3", R "a3", R "kb", R "c0"]
                                                                   ]
-                                                              ] (R "a4")
+                                                          , .ifI64 (R "ctDone") (R "ctEquiv")
+                                                              [ .ops [ .callI64 (R "ctProof") "tlean_surf_require_proof" [R "st", R "exp", R "a4"] ] ]
+                                                              (R "ctProof") [] (R "a4")
+                                                              ] (R "ctDone")
                                                               [ .ifI64 (R "ct_3") (R "hp")
                                                                   [ .ops
                                                                       [ .callI64 (R "kap") "tlean_surf_parse_tactic" [R "st", R "aa", R "d1"]

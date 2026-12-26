@@ -3617,6 +3617,21 @@ theorem focusMembershipBoth (iffId : Nat) (hyp goal h ty body : Expr) :
 theorem focusMembershipUnchanged (iffId : Nat) (h ty body : Expr) :
     Titanium.Frontend.focusMembership iffId none none h ty body = body := rfl
 
+theorem iffConstructorScope (a b h : Expr) :
+    let pair := Titanium.Frontend.iffConstructorTargets a b
+    pair.1 = Expr.forallE a (Expr.lift 1 0 b) ∧ pair.2 = Expr.forallE b (Expr.lift 1 0 a) ∧
+      Titanium.Frontend.binaryConstructorProof h a b pair.1 pair.2 =
+        [a, b, pair.1, pair.2].foldl Expr.app h := by
+  exact ⟨rfl, rfl, rfl⟩
+
+theorem iffConstructorSound (p q : Prop) (forward : p → q) (backward : q → p) :
+    p ↔ q :=
+  Iff.intro forward backward
+
+theorem iffConstructorDirections (p q : Prop) (h : p ↔ q) :
+    (p → q) ∧ (q → p) :=
+  ⟨h.mp, h.mpr⟩
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

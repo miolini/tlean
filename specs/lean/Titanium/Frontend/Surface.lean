@@ -5360,4 +5360,12 @@ def focusMembership (iffId : Nat) (hEq gEq : Option Expr)
   | some eq => .app (.proj iffId 1 eq) inner
   | none => inner
 
+/-- The two arrows required by the equivalence constructor. Lift the
+    result of each implication into the scope of its premise. -/
+def iffConstructorTargets (a b : Expr) : Expr × Expr :=
+  (.forallE a (Expr.lift 1 0 b), .forallE b (Expr.lift 1 0 a))
+
+def binaryConstructorProof (intro a b first second : Expr) : Expr :=
+  .app (.app (.app (.app intro a) b) first) second
+
 end Titanium.Frontend

@@ -723,3 +723,7 @@ A local proof of membership supplies the forward direction of an equivalence. A 
 ### Compare both words of a universe argument list
 
 A repeated substitution allocated distinct pointers for equal level lists. That prevented matching otherwise identical constants in the expression table. The list cache checks the current pool frontier, the value and the tail address. LevelListReuse forces a collision in one slot and rolls back allocation. Gate 3 requires IgnoreTail to violate Payload. Gate 7 checks nested polymorphic applications and rejects exchanged factors.
+
+### Lift the target of each implication in constructor
+
+For an equivalence, constructor must present implications in opposite directions. Moving the codomain under a binder changes de Bruijn indices. Lift it before elaborating the proof of each direction, then check the two arguments of Iff.intro together. Gate 7b checks membership, proposition variables and a repeated tactic, including malformed implications.
