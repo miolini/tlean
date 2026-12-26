@@ -18512,9 +18512,10 @@ def lowerSurfCasesBoolBranch : MLIRFunc :=
           (R "tacProof")
       , .ops
           [ .callI64 (R "resInst") "tlean_surf_resolve_insts_from" [R "st", R "beforeMv", R "c0"]
+          , .callI64 (R "resolvedBranch") "tlean_surf_zonk" [R "st", R "rawProof", R "f256"]
           , .callI64 (R "popLocs") "tlean_surf_pop_locs" [R "st", R "nloc"]
           ]
-      , .whileStmts "wrap" [.proj "peel" 2, R "rawProof"]
+      , .whileStmts "wrap" [.proj "peel" 2, R "resolvedBranch"]
           [R "dp", R "acc"]
           [ .cmpi64 (R "moreDp") .ugt (R "dp") (R "c0") ]
           (R "moreDp") [R "bdp", R "bAcc"]
@@ -18982,6 +18983,7 @@ def lowerSurfTacCases : MLIRFunc :=
                                stLoadSP (R "beforeN") S_NMVAR 260 ++
                                [ .callI64 (R "step0N") "tlean_surf_parse_tactic" [R "st", R "stepGoalN", R "d1"]
                                , .callI64 (R "resN") "tlean_surf_resolve_insts_from" [R "st", R "beforeN", R "c0"]
+                               , .callI64 (R "resolvedStep") "tlean_surf_zonk" [R "st", R "step0N", R "f256"]
                                , .callI64 (R "popN") "tlean_surf_pop_locs" [R "st", R "nloc"]
                                ] ++
                                stStoreSPArr OFF_S_LOC_HASH (R "li") (R "hnm") 270 ++
@@ -18997,7 +18999,7 @@ def lowerSurfTacCases : MLIRFunc :=
                                ])
                           , .ifI64 (R "nr_term") (R "nat_acc")
                               [ .ops
-                                  [ .callI64 (R "stepLN") "tlean_k_e_lift" [R "st", R "step0N", R "c0", R "c1", R "f256"]
+                                  [ .callI64 (R "stepLN") "tlean_k_e_lift" [R "st", R "resolvedStep", R "c0", R "c1", R "f256"]
                                   , .callI64 (R "motN") "tlean_k_alloc_e" [R "st", R "c4", R "natTyC", R "bodyN", R "c0"]
                                   , .callI64 (R "ihLamN") "tlean_k_alloc_e" [R "st", R "c4", R "bodyN", R "stepLN", R "c0"]
                                   , .callI64 (R "stepLamN") "tlean_k_alloc_e" [R "st", R "c4", R "natTyC", R "ihLamN", R "c0"]
@@ -25884,7 +25886,14 @@ def lowerSurfRestoreSum : MLIRFunc :=
       , .ifI64 (R "diff") (R "sum")
         [ .ops (orderArgs "rhs" "left" "right" 40) ] (R "left")
         [ .ifI64 (R "arg") (R "step")
-          [ .ops (stLoadSPArr (R "pred") OFF_E_B (R "rhs") 60) ] (R "pred") [] (R "c0") ] (R "arg")
+          [ .whileI64 "peel" [R "rhs", R "fuel"] [R "node", R "remaining"]
+              [ .callI64 (R "isSucc") "tlean_surf_app_head" [R "st", R "node", R "c1", R "succ"]
+              , .cmpi64 (R "applied") .ugt (R "isSucc") (R "c0")
+              , .cmpi64 (R "more") .ugt (R "remaining") (R "c0")
+              , .andi1 (R "go") (R "applied") (R "more") ] (R "go") [R "current", R "budget"]
+              (stLoadSPArr (R "pred") OFF_E_B (R "current") 60 ++
+               [ .subi64 (R "less") (R "budget") (R "c1") ])
+              [R "pred", R "less"] ] (.proj "peel" 0) [] (R "c0") ] (R "arg")
       , .ops ([ .callI64 (R "minus") "tlean_surf_app_head" [R "st", R "diff", R "c2", R "sub"]
               , .cmpi64 (R "subtraction") .ugt (R "minus") (R "c0") ] ++
               tacticSymbol "cancel" "present" [78, 97, 116, 46, 115, 117, 98, 95, 97, 100, 100, 95, 99, 97, 110, 99, 101, 108] 70 ++
@@ -25894,7 +25903,15 @@ def lowerSurfRestoreSum : MLIRFunc :=
                 [ .callI64 (R "rel") "tlean_k_alloc_e" [R "st", R "c2", R "le", R "c0", R "c0"]
                 , tacticApp "rel1" "rel" "m", tacticApp "bound" "rel1" "n"
                 , .callI64 (R "h") "tlean_surf_find_assumption" [R "st", R "bound"]
-                , .cmpi64 (R "found") .ugt (R "h") (R "c0") ])
+                , .cmpi64 (R "assumed") .ugt (R "h") (R "c0")
+                , .callI64 (R "addOp") "tlean_k_alloc_e" [R "st", R "c2", R "add", R "c0", R "c0"]
+                , tacticApp "add1" "addOp" "diff", tacticApp "combined" "add1" "m"
+                , .callI64 (R "matchL") "tlean_k_is_def_eq" [R "st", R "lhs", R "n", R "fuel"]
+                , .callI64 (R "matchR") "tlean_k_is_def_eq" [R "st", R "rhs", R "combined", R "fuel"]
+                , .cmpi64 (R "okL") .eq (R "matchL") (R "c1")
+                , .cmpi64 (R "okR") .eq (R "matchR") (R "c1")
+                , .andi1 (R "both") (R "okL") (R "okR")
+                , .andi1 (R "found") (R "assumed") (R "both") ])
         , .ifI64 (R "out") (R "found")
           [ .ops [ .callI64 (R "rule") "tlean_k_alloc_e" [R "st", R "c2", R "cancel", R "c0", R "c0"]
                  , tacticApp "r1" "rule" "n", tacticApp "r2" "r1" "m", tacticApp "restored" "r2" "h"

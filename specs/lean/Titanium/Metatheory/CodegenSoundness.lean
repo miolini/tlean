@@ -3366,6 +3366,31 @@ theorem transparentBinding {α : Sort u} (value : α) (P : α → Prop)
     (body : ∀ _ : α, value = value → P value) : P value :=
   body value rfl
 
+/-- Successor notation for a numeral on the right of an addition. -/
+def successorChain (x : Nat) : Nat → Nat
+  | 0 => x
+  | k + 1 => Nat.succ (successorChain x k)
+
+theorem successorChainAdd (x k : Nat) : successorChain x k = x + k := by
+  induction k with
+  | zero => rfl
+  | succ k ih => rw [successorChain, ih, Nat.add_succ]
+
+theorem restoreNumeral (n m k : Nat) (h : m ≤ n)
+    (matchesSum : successorChain (n - m) k = (n - m) + m) :
+    n = successorChain (n - m) k := by
+  rw [matchesSum, Nat.sub_add_cancel h]
+
+/-- A completed branch crosses the unused induction hypothesis as a
+    single term. Removing that binder restores every local reference. -/
+theorem caseBranchAcrossIH (branch ih : Expr) :
+    Expr.instantiate ih 0 (Expr.lift 1 0 branch) = branch := by
+  exact (rewriteBinderIndependent branch _ ih 0 0 rfl).trans (lift_zero 0 branch)
+
+theorem caseAssignmentCapture (i : Nat) :
+    Expr.lift 1 0 (.bvar i) ≠ Expr.bvar i := by
+  simp [Expr.lift]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

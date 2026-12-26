@@ -675,3 +675,11 @@ An iff projection with an implicit relation could leave the first tactic argumen
 ### Keep a set value in scope until it is cleared
 
 The set tactic previously required a later clear_value even when the proof used the definition throughout. For a transparent name, retain the term from before the binding and lift it by the de Bruijn index plus one. Check the defining equality and the entire continuation. Push resets a reused slot. On exit the value is discarded. Gate 3 makes nested values alias the parent slot and requires ValuePreserved to fail. Gate 7b exercises nested shadowing, the original explicit boundary and a proof about the wrong subgroup.
+
+### Resolve branch assignments in their original context
+
+An inferred exponent in a successor case still named a local when a recursor hypothesis was inserted. Substituting the assignment after lifting captured the hypothesis. Substitute in the branch context first. Gate 7b checks a witness and an inferred divisor under the successor binder. Changing the divisor causes rejection.
+
+### Check both endpoints of a restored sum
+
+Weak head reduction may expose several successors for a numeral addend. Recover the subtraction and compare its proposed restoration with both sides of the required equality. Gate 7b checks a different addend and a lower bound that is too weak.
