@@ -3499,6 +3499,16 @@ theorem trailingLambdaFailure (fuel : Nat) (fn : Titanium.Frontend.SExpr)
   rw [Titanium.Frontend.parseAppArgs]
   simp [Titanium.Frontend.tokTag, failed]
 
+/-- Proof for a sequence of rewrites on a proposition after conversion. -/
+theorem unfoldedIffChain (p q p₁ p₂ q₁ : Prop) (expanded : p = p₁)
+    (left : p₁ ↔ p₂) (right : q ↔ q₁) (tail : p₂ ↔ q₁) : p ↔ q :=
+  expanded.symm ▸ (left.trans (tail.trans right.symm))
+
+theorem unfoldedIffLookahead (more single : Bool) :
+    ((more && single) = true ↔ more = true ∧ single = true) ∧
+    (single = false → (more && single) = false) := by
+  cases more <;> cases single <;> decide
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

@@ -707,3 +707,7 @@ A subgroup equality has a carrier but no function domain. Specialize the family'
 ### Preserve the expected type of a trailing lambda
 
 In a term such as `refine rule fun x => ?_`, the binder type comes from the argument position. Refusing the keyword as an argument ends the application too soon. Parse the lambda with the expected type, including when the function has implicit parameters. Gate 7b checks a term, a proof with a hole and a subgroup equality. The rejection cases supply an incorrect result, an incorrect implication and a different subgroup.
+
+### Look ahead to the end of a short rewrite list
+
+A comma after a definition establishes that another rule follows. It gives no upper bound on the number remaining. The specialized equivalence step expects a closing bracket after the next name. Require that bracket before selecting the step. Gate 7b now rewrites both sides of an equivalence using three rules and rejects the same lists with incorrect endpoints.

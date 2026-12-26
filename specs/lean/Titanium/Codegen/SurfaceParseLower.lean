@@ -16877,7 +16877,10 @@ def lowerSurfTacRwLoop : MLIRFunc :=
               ] (R "su6")
               [ .ifI64 (R "forward") (R "is_rev") [] (R "c0")
                   [ .ops [ .callI64 (R "sepKind") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-                         , .cmpi64 (R "hasNextRule") .eq (R "sepKind") (R "c46") ]
+                         , .callI64 (R "ruleTail") "tlean_surf_peek_kind_at" [R "st", R "c2"]
+                         , .cmpi64 (R "followed") .eq (R "sepKind") (R "c46")
+                         , .cmpi64 (R "single") .eq (R "ruleTail") (R "c35")
+                         , .andi1 (R "hasNextRule") (R "followed") (R "single") ]
                   , .ifI64 (R "unfolded") (R "hasNextRule")
                       [ .ops [ .callI64 (R "iffStep") "tlean_surf_unfold_iff" [R "st", R "goal", R "kh", R "d1"] ] ]
                       (R "iffStep") [] (R "c0")
