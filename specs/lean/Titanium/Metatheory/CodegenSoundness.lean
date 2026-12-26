@@ -3484,6 +3484,21 @@ theorem pointwiseExtSound {A B : Type} (p : A → B → Prop)
     (ext : ∀ {x y : A}, (∀ b, p x b ↔ p y b) → x = y)
     {x y : A} (h : ∀ b, p x b ↔ p y b) : x = y := ext h
 
+theorem trailingLambdaArgument (fuel : Nat) (fn arg : Titanium.Frontend.SExpr)
+    (ts rest : List Titanium.Frontend.Tok)
+    (parsed : Titanium.Frontend.parseExpr fuel (.kwFun :: ts) = some (arg, rest)) :
+    Titanium.Frontend.parseAppArgs (fuel + 1) fn (.kwFun :: ts) =
+      some (.app fn arg, rest) := by
+  rw [Titanium.Frontend.parseAppArgs]
+  simp [Titanium.Frontend.tokTag, parsed]
+
+theorem trailingLambdaFailure (fuel : Nat) (fn : Titanium.Frontend.SExpr)
+    (ts : List Titanium.Frontend.Tok)
+    (failed : Titanium.Frontend.parseExpr fuel (.kwFun :: ts) = none) :
+    Titanium.Frontend.parseAppArgs (fuel + 1) fn (.kwFun :: ts) = none := by
+  rw [Titanium.Frontend.parseAppArgs]
+  simp [Titanium.Frontend.tokTag, failed]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

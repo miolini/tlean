@@ -10572,6 +10572,23 @@ def lowerSurfTrailingInstances : MLIRFunc :=
       ]
   }
 
+/-- Pass the actual parameter type to the lambda parser. Ordinary
+    arguments continue to use the atomic expression parser. -/
+def lowerSurfParseArgument : MLIRFunc :=
+  { name := "tlean_surf_parse_argument"
+  , params := [(R "st", .ptr), (R "exp", .i64), (R "depth", .i64)]
+  , retTy := .i64, retVal := R "result", ops := []
+  , stmts :=
+    [ .ops [ .constI64 (R "z") 0, .constI64 (R "funTag") 17
+           , .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "z"]
+           , .cmpi64 (R "lambda") .eq (R "kind") (R "funTag") ]
+    , .ifI64 (R "result") (R "lambda")
+      [ .ops [ .callI64 (R "body") "tlean_surf_parse_expr" [R "st", R "exp", R "depth"] ] ]
+      (R "body")
+      [ .ops [ .callI64 (R "atom") "tlean_surf_parse_atom" [R "st", R "exp", R "depth"] ] ]
+      (R "atom") ]
+  }
+
 /-- An unbound tactic identifier cannot serve as an application argument.
     Keep ordinary names, including local binders named after tactics. -/
 def lowerSurfArgStart : MLIRFunc :=
@@ -10581,7 +10598,10 @@ def lowerSurfArgStart : MLIRFunc :=
   , stmts :=
       [ .ops [ .constI64 (R "zero") 0, .constI64 (R "one") 1
              , .constI64 (R "missing") 9999999
-             , .callI64 (R "raw") "tlean_surf_can_start_atom" [R "kind"]
+             , .constI64 (R "lambdaTag") 17
+             , .cmpi64 (R "lambdaArg") .eq (R "kind") (R "lambdaTag")
+             , .callI64 (R "atomic") "tlean_surf_can_start_atom" [R "kind"]
+             , .selectI64 (R "raw") (R "lambdaArg") (R "one") (R "atomic")
              , .cmpi64 (R "id") .eq (R "kind") (R "one") ]
       , .ifI64 (R "result") (R "id")
           [ .ops [ .callI64 (R "tac") "tlean_surf_is_tac_start_at" [R "st", R "off"]
@@ -11293,7 +11313,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                                           [ .ops [ .callI64 (R "skipHole") "tlean_surf_bump" [R "st"] ] ] (R "argHint")
                                                           [ .ops [ .callI64 (R "negativeHint") "tlean_surf_opposite_hint" [R "st", R "adom_z", R "ct_cod"]
                                                                  , .callI64 (R "proofDomain") "tlean_surf_next_local" [R "st", R "negativeHint", R "ct_cod"]
-                                                                 , .callI64 (R "parsedArg") "tlean_surf_parse_atom" [R "st", R "proofDomain", R "d1"] ] ] (R "parsedArg") ]
+                                                                 , .callI64 (R "parsedArg") "tlean_surf_parse_argument" [R "st", R "proofDomain", R "d1"] ] ] (R "parsedArg") ]
                                                       (R "posArg")
                                                       [ .ops
                                                           [ .callI64 (R "expectLP") "tlean_surf_expect" [R "st", R "lpNamed"]
@@ -11744,7 +11764,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                                       (R "bdom_z") [] (R "dom_fb")
                                                   ]
                                                   (R "r_ep_ap") [] (R "dom_fb")
-                                              , .ops [ .callI64 (R "barg") "tlean_surf_parse_atom" [R "st", R "dom_z", R "d1"] ]
+                                              , .ops [ .callI64 (R "barg") "tlean_surf_parse_argument" [R "st", R "dom_z", R "d1"] ]
                                               , .ifI64 (R "barg_fin") (R "is_pi")
                                                   [ .ops
                                                       [ .callI64 (R "bag_ty") "tlean_surf_infer_m" [R "st", R "barg", R "f32"]
@@ -31010,7 +31030,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfSymmetryInput, lowerSurfLocalInput, lowerSurfProjectionInput, lowerSurfNextLocal
   , lowerSurfQuotedName, lowerSurfQuoteSplice, lowerSurfQuoteGlobal, lowerSurfParseAtom
   , lowerSurfSkipAtom
-  , lowerSurfTrailingInstances, lowerSurfArgStart
+  , lowerSurfTrailingInstances, lowerSurfParseArgument, lowerSurfArgStart
   , lowerSurfOppositeHint, lowerSurfInjectiveAt, lowerSurfParseApp
   , lowerSurfParsePow
   , lowerSurfParseAdd

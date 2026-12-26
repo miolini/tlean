@@ -1116,11 +1116,18 @@ mutual
     match fuel with
     | 0 => some (fn, ts)
     | fuel' + 1 =>
-      if canStartAtom ts then
-        match parseAtom fuel' ts with
-        | some (arg, rest) => parseAppArgs fuel' (.app fn arg) rest
-        | none => some (fn, ts)
-      else some (fn, ts)
+      match ts with
+      | [] => some (fn, ts)
+      | first :: _ =>
+        if tokTag first == 17 then
+          match parseExpr fuel' ts with
+          | some (arg, rest) => some (.app fn arg, rest)
+          | none => none
+        else if canStartAtom ts then
+          match parseAtom fuel' ts with
+          | some (arg, rest) => parseAppArgs fuel' (.app fn arg) rest
+          | none => some (fn, ts)
+        else some (fn, ts)
 
   def parseAtom (fuel : Nat) (ts : List Tok) : Option (SExpr × List Tok) :=
     match fuel with

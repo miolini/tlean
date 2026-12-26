@@ -703,3 +703,7 @@ A cardinality bound can put a constant on either side of a product. Match the un
 ### Infer the pointwise premise of a family extensionality rule
 
 A subgroup equality has a carrier but no function domain. Specialize the family's extensionality rule and infer the predicate and domain from its next binder. Check the final application against the original equality. Gate 7b uses both subgroup and submonoid equalities and rejects proofs about the wrong member. The bootstrap comparison also checks that the serializer and self-host parser agree on the two constants for the name suffix.
+
+### Preserve the expected type of a trailing lambda
+
+In a term such as `refine rule fun x => ?_`, the binder type comes from the argument position. Refusing the keyword as an argument ends the application too soon. Parse the lambda with the expected type, including when the function has implicit parameters. Gate 7b checks a term, a proof with a hole and a subgroup equality. The rejection cases supply an incorrect result, an incorrect implication and a different subgroup.
