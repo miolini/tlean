@@ -691,3 +691,7 @@ Looking at the current token while testing the next argument let a proof term co
 ### Check the direction of equality transport
 
 The substituted expression can match either side of the equality. Construct the motive from the source type and use symmetry for the reverse direction. Gate 7b changes the endpoint and the subgroup to check that an unrelated source or target is rejected.
+
+### Separate inferred parameters from remaining premises
+
+A rule may put an instance binder after an explicit argument that the goal determines. Stopping at the first explicit binder made that argument a new proof obligation. Use the binder modes through the conclusion, then trim only the open suffix within the number of newly applied arguments. Gate 7b checks polymorphic and concrete rules and a subgroup cardinality rule. Invalid premises still fail.

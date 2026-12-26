@@ -25832,25 +25832,48 @@ def lowerSurfApplyPremises : MLIRFunc :=
        , .callI64 (R "instTy") "tlean_k_e_inst" [R "st", R "cod", R "hole", R "c0", R "fuel"]
        , .shrui64 (R "rest") (R "mask") (R "c2"), .addi64 (R "inc") (R "count") (R "c1") ])
       [R "inst", R "instTy", R "rest", R "inc"]
-    , .ops [ .cmpi64 (R "specialize") .ugt (.proj "prefix" 3) (R "c0") ]
+    , .ops [ .cmpi64 (R "hasImplicit") .ugt (.proj "prefix" 3) (R "c0")
+           , .ori1 (R "specialize") (R "hasImplicit") (R "global") ]
     , .ifI64 (R "rule") (R "specialize")
-      [ .whileI64 "peel" [(.proj "prefix" 1), R "c0"] [R "schema0", R "arity"]
+      [ .whileI64 "peel" [(.proj "prefix" 1), R "c0", .proj "prefix" 0, .proj "prefix" 2]
+          [R "schema0", R "arity", R "spine0", R "modes0"]
           (stLoadSPArr (R "tk0") OFF_E_TAG (R "schema0") 80 ++
            [ .cmpi64 (R "arrow") .eq (R "tk0") (R "pi")
            , .cmpi64 (R "short") .ult (R "arity") (R "max")
            , .andi1 (R "more") (R "arrow") (R "short") ])
-          (R "more") [R "schema1", R "arity1"]
+          (R "more") [R "schema1", R "arity1", R "spine1", R "modes1"]
           (stLoadSPArr (R "dom1") OFF_E_A (R "schema1") 90 ++
            stLoadSPArr (R "cod1") OFF_E_B (R "schema1") 100 ++
-           [ .callI64 (R "arg") "tlean_surf_mvar_alloc" [R "st", R "dom1", R "c0"]
+           [ .andi64 (R "mode") (R "modes1") (R "c3")
+           , .cmpi64 (R "instanceArg") .eq (R "mode") (R "c2")
+           , .selectI64 (R "requiresInst") (R "instanceArg") (R "c1") (R "c0")
+           , .callI64 (R "arg") "tlean_surf_mvar_alloc" [R "st", R "dom1", R "requiresInst"]
+           , tacticApp "candidate" "spine1" "arg"
            , .callI64 (R "res") "tlean_k_e_inst" [R "st", R "cod1", R "arg", R "c0", R "fuel"]
-           , .addi64 (R "succ") (R "arity1") (R "c1") ]) [R "res", R "succ"]
+           , .shrui64 (R "restModes") (R "modes1") (R "c2")
+           , .addi64 (R "succ") (R "arity1") (R "c1") ])
+          [R "res", R "succ", R "candidate", R "restModes"]
       , .ops [ .callI64 (R "match") "tlean_surf_unify" [R "st", .proj "peel" 0, R "goal", R "fuel"]
              , .callI64 (R "resolved") "tlean_surf_resolve_insts_from" [R "st", R "start", R "c2"]
-             , .callI64 (R "concrete") "tlean_surf_zonk" [R "st", .proj "prefix" 0, R "fuel"]
-             , .callI64 (R "unknown") "tlean_surf_has_mvar" [R "st", R "concrete", R "all", R "fuel"]
+             , .cmpi64 (R "matched") .eq (R "match") (R "c1")
+             , .selectI64 (R "pending") (R "matched") (.proj "peel" 2) (.proj "prefix" 0)
+             , .selectI64 (R "budget") (R "matched") (.proj "peel" 1) (R "c0")
+             , .callI64 (R "full") "tlean_surf_zonk" [R "st", R "pending", R "fuel"] ]
+      , .whileI64 "trim" [R "full", R "budget"] [R "current", R "remainingArgs"]
+          (stLoadSPArr (R "kindNow") OFF_E_TAG (R "current") 150 ++
+           [ .cmpi64 (R "app") .eq (R "kindNow") (R "c3")
+           , .cmpi64 (R "hasArgs") .ugt (R "remainingArgs") (R "c0")
+           , .callI64 (R "holes") "tlean_surf_has_mvar" [R "st", R "current", R "all", R "fuel"]
+           , .cmpi64 (R "openTerm") .eq (R "holes") (R "c1")
+           , .andi1 (R "canDrop") (R "app") (R "hasArgs")
+           , .andi1 (R "trimArg") (R "canDrop") (R "openTerm") ])
+          (R "trimArg") [R "currentApp", R "left"]
+          (stLoadSPArr (R "previousTerm") OFF_E_A (R "currentApp") 160 ++
+           [ .subi64 (R "leftNext") (R "left") (R "c1") ])
+          [R "previousTerm", R "leftNext"]
+      , .ops [ .callI64 (R "unknown") "tlean_surf_has_mvar" [R "st", .proj "trim" 0, R "all", R "fuel"]
              , .cmpi64 (R "closed") .eq (R "unknown") (R "c0")
-             , .selectI64 (R "checked") (R "closed") (R "concrete") (R "c0") ] ]
+             , .selectI64 (R "checked") (R "closed") (.proj "trim" 0) (R "c0") ] ]
       (R "checked") [] (R "fn")
     , .ops [ .cmpi64 (R "valid") .ugt (R "rule") (R "c0") ]
     , .ifI64 (R "result") (R "valid")

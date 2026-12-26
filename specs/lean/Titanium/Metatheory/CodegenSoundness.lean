@@ -3419,6 +3419,37 @@ theorem transportOrientations {α : Sort u} {x y : α} (P : α → Prop) (h : x 
     (P x → P y) ∧ (P y → P x) :=
   ⟨Eq.subst (motive := P) h, Eq.subst (motive := P) h.symm⟩
 
+theorem solvedPrefixKeepsClosed (test : Expr → Bool) (term : Expr) (budget : Nat)
+    (closed : test term = false) :
+    Titanium.Frontend.solvedPrefix test term budget = term := by
+  cases budget with
+  | zero => cases term <;> rfl
+  | succ k =>
+    cases term <;> try rfl
+    case app f x =>
+      change (if test (.app f x) then Titanium.Frontend.solvedPrefix test f k
+        else Expr.app f x) = Expr.app f x
+      rw [closed]
+      rfl
+
+theorem solvedPrefixRebuild (test : Expr → Bool) (term : Expr) (budget : Nat) :
+    ∃ rest : List Expr, rest.length ≤ budget ∧
+      rest.foldl Expr.app (Titanium.Frontend.solvedPrefix test term budget) = term := by
+  induction budget generalizing term with
+  | zero => exact ⟨[], Nat.zero_le _, by cases term <;> rfl⟩
+  | succ k ih =>
+    cases term <;> try exact ⟨[], Nat.zero_le _, rfl⟩
+    case app f x =>
+      cases h : test (.app f x) with
+      | false => exact ⟨[], Nat.zero_le _, solvedPrefixKeepsClosed test _ _ h⟩
+      | true =>
+        obtain ⟨tail, bound, rebuild⟩ := ih f
+        refine ⟨tail ++ [x], ?_, ?_⟩
+        · simp [bound]
+        · change (tail ++ [x]).foldl Expr.app (if test (.app f x) then
+            Titanium.Frontend.solvedPrefix test f k else Expr.app f x) = Expr.app f x
+          simp [h, List.foldl_append, rebuild]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

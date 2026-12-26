@@ -5300,4 +5300,16 @@ def transportProof (substHead symmHead ty motive a b eqn value : Expr) (forward 
   let h := if forward then eqn else Expr.app (.app (.app (.app symmHead ty) a) b) eqn
   .app (.app (.app (.app (.app (.app substHead ty) motive) src) dst) h) value
 
+/-- Trim only applications introduced for the candidate. The first
+    remaining hole and everything after it must be elaborated as usual. -/
+def solvedPrefix (openTerm : Expr → Bool) (term : Expr) (budget : Nat) : Expr :=
+  match budget with
+  | 0 => term
+  | k + 1 =>
+    match term with
+    | .app f a => if openTerm (.app f a) then solvedPrefix openTerm f k else .app f a
+    | .bvar _ | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+    | .lit _ | .proj _ _ _ => term
+termination_by structural budget
+
 end Titanium.Frontend
