@@ -557,3 +557,15 @@ Check both branches against their transported goals. Wrong-branch and wrong-resu
 ### Task 233. Prefer modular ring projections for unit literals
 
 A modular order rewrite worked with One.one and failed with the corresponding literal. Check both valid and invalid results after splitting the conditional.
+
+### Preserve universe parameters when elaborating quotient expressions
+
+Checking only Type missed a level mismatch in a Type* rewrite. Parse the named group before locating the carrier argument. Match declaration levels against the expected constant and use the appropriate side of an Iff when rewriting a hypothesis. The quotient_order test requires both equality and Iff rewrites. The negative tests reject a different element order and a proof of an unrelated proposition inside a nested proof block.
+
+### Unify the propositions inside disequalities
+
+An imported premise used Ne while surface inequality elaborated to Not applied to equality. Comparing the two application spines left the carrier undetermined. Extract the negated proposition before unifying and check the final application. Exercise a direct Sort parameter at a variable universe and require rejection of a different right operand and an incorrect order.
+
+### Distinguish refinement goals from temporary inference variables
+
+Probing a result type allocated temporary variables before the visible tail of a tuple. Refinement consumed the next tactic for the first temporary variable. Follow assignments in the elaborated term to locate pending goals. The completed proof must still pass resolution, closure and kernel checking. Test an inferred cyclicity witness with a final goal, then reject a missing tactic, an extra tactic and a wrong proof.

@@ -3894,7 +3894,7 @@ def elabExprM (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
       match elabExprM fuel' st us locals ctx expOpt eS mvs with
       | none => none
       | some (ke, mvs1) => do
-        let mvs2 ← elabRefineSubs fuel' st us locals ctx mvs1 startId subs
+        let mvs2 ← elabRefineSubs fuel' st us locals ctx mvs1 ke startId subs
         pure (ke, mvs2)
     | .tacCases hnm arms =>
       match expOpt with
@@ -4641,7 +4641,7 @@ def elabExprM (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
 
 def elabRefineSubs (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
     (locals : List (List Nat)) (ctx : List Expr) (mvs : MVarState)
-    (id : Nat) (subs : List SExpr) : Option MVarState :=
+    (term : Expr) (id : Nat) (subs : List SExpr) : Option MVarState :=
   match fuel with
   | 0 => some mvs
   | fuel' + 1 =>
@@ -4653,14 +4653,15 @@ def elabRefineSubs (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
         match listGetMVar mvs id with
         | none => none
         | some ent =>
-          if ent.isInst then elabRefineSubs fuel' st us locals ctx mvs (id + 1) subs
+          if ent.isInst || !(hasMVar 512 mvs id term) then
+            elabRefineSubs fuel' st us locals ctx mvs term (id + 1) subs
           else
             match ent.val with
-            | some _ => elabRefineSubs fuel' st us locals ctx mvs (id + 1) subs
+            | some _ => elabRefineSubs fuel' st us locals ctx mvs term (id + 1) subs
             | none => do
               let (ks, mvs1) ← elabExprM fuel' st us locals ctx (some (zonkExpr 32 mvs ent.ty)) s mvs
               let mvs2 := mvarSetLoop id ks mvs1
-              elabRefineSubs fuel' st us locals ctx mvs2 (id + 1) srest
+              elabRefineSubs fuel' st us locals ctx mvs2 term (id + 1) srest
 
 def elabRwRules (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
     (locals : List (List Nat)) (ctx : List Expr) (goal : Expr)

@@ -2645,6 +2645,69 @@ theorem natRingNormalizeEqSound (a b norm : Nat)
     (h1 : a = norm) (h2 : b = norm) : a = b :=
   Eq.trans h1 (Eq.symm h2)
 
+/-- When the closing delimiter is token k + 1, the final inner token is k
+    and the next positional argument starts at k + 2. -/
+theorem groupedOffsetSound (k : Nat) (named : Bool) :
+    (if named then k + 2 else (k + 2) - 1 - 1) =
+    (if named then k + 2 else k) := by cases named <;> rfl
+
+/-- At a shared head the recovered parameter instantiates that occurrence
+    in the kernel's universe substitution operation. -/
+theorem expectedLevelSound (params : List Nat) (args : List Level)
+    (cid key : Nat) (u : Level) (h : Level.lookupLevelParam params args key = some u) :
+    Expr.substLevels params args (.const cid [.param key]) = .const cid [u] := by
+  simp only [Expr.substLevels, List.map_cons, List.map_nil, Level.subst, h]
+
+/-- A later argument of type `¬ Q` determines the type of the preceding
+    proof when the binder domains agree. Both arguments must still check. -/
+theorem oppositeArgumentSound {P Q : Prop} {R : Sort u} (h : P = Q)
+    (f : P → (¬ P) → R) (hp : Q) (hn : ¬ Q) : Nonempty R := by
+  cases h
+  exact ⟨f hp hn⟩
+
+/-- Equality at Type u uses the successor of u. Matching this level against
+    the hypothesis and applying the substitution recovers the same head. -/
+theorem matchSuccessorLevelSound (params : List Nat) (args : List Level)
+    (cid key : Nat) (u v : Level)
+    (h : Level.lookupLevelParam params args key = some u)
+    (matched : Level.succ u = Level.succ v) :
+    Expr.substLevels params args (.const cid [.succ (.param key)]) =
+      .const cid [.succ v] := by
+  cases matched
+  simp only [Expr.substLevels, List.map_cons, List.map_nil, Level.subst, h]
+
+theorem rewriteIffAtSound {P Q : Prop} (rule : P ↔ Q) (rev : Bool) :
+    (if rev then Q else P) → (if rev then P else Q) := by
+  cases rev
+  · exact rule.mp
+  · exact rule.mpr
+
+/-- The primitive disequality and negated equality have definitionally
+    equal types after the equality arguments have been instantiated. -/
+theorem unifyDisequalitySound {α : Sort u} (x y : α) {P : Prop}
+    (matchInner : P = (x = y)) : (¬ P) = Ne x y :=
+  congrArg Not matchInner
+
+/-- An argument of a type in Sort u determines the full u for a direct
+    Sort parameter. No successor is removed in this case. -/
+theorem inferSortParamSound (key : Nat) (u : Level) :
+    Expr.substLevels [key] [u] (.forallE (.sort (.param key)) (.bvar 0)) =
+      .forallE (.sort u) (.bvar 0) := by
+  simp [Expr.substLevels, Level.subst, Level.lookupLevelParam]
+
+theorem refineApplicationHoles (st : Frontend.MVarState) (id fuel : Nat) (f a : Expr) :
+    Frontend.hasMVar (fuel + 1) st id (.app f a) = true ↔
+      Frontend.hasMVar fuel st id f = true ∨ Frontend.hasMVar fuel st id a = true := by
+  simp only [Frontend.hasMVar, Bool.or_eq_true]
+
+theorem refineAssignedHole (st : Frontend.MVarState) (id target fuel : Nat)
+    (entry : Frontend.MVarEntry) (value : Expr)
+    (get : Frontend.mvarGet st id = some entry) (solved : entry.val = some value) :
+    Frontend.hasMVar (fuel + 1) st target (.const (Frontend.mvarBase + id) []) =
+      Frontend.hasMVar fuel st target value := by
+  have bound : Frontend.mvarBase ≤ Frontend.mvarBase + id := Nat.le_add_right _ _
+  simp only [Frontend.hasMVar, ge_iff_le, bound, ite_true, Nat.add_sub_cancel_left, get, solved]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
