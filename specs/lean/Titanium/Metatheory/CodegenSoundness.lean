@@ -3200,6 +3200,36 @@ theorem modEqElaboration (rel m a b : Expr) (delta cutoff : Nat) :
       .app (.app (.app (Expr.lift delta cutoff rel) (Expr.lift delta cutoff m))
         (Expr.lift delta cutoff a)) (Expr.lift delta cutoff b) := rfl
 
+/-- Every recursive simp step transports the checked proof of the
+    rewritten proposition through the specialized equation. -/
+theorem simpImportTransport {α : Sort u} (P : α → Prop) (a b : α)
+    (h : a = b) (tail : P b) : P a := Eq.subst (motive := P) h.symm tail
+
+theorem simpImportUnderIff {α : Sort u} (P Q : α → Prop) (a b : α)
+    (h : a = b) (tail : P b ↔ Q b) : P a ↔ Q a :=
+  simpImportTransport (fun x => P x ↔ Q x) a b h tail
+
+/-- Element carrier levels for membership and for equality are
+    offset by a successor at the equality constant. -/
+theorem membershipRewriteCarrier {α : Type u} {γ : Type v} [Membership α γ]
+    {left right : α} (h : left = right) (set : γ) (mem : right ∈ set) :
+    left ∈ set :=
+  Eq.subst (motive := fun x : α => x ∈ set) h.symm mem
+
+theorem rewriteProbeIsolation (i : Nat) (within : i < S_MVAR_CAP) :
+    OFF_S_SUBGOAL_TY + S_LOC_CAP ≤ OFF_S_RW_SAVE + i ∧
+    OFF_S_RW_SAVE + i < OFF_DEQ_E1 ∧
+    OFF_S_MVAR_SAVE + 16 * S_MVAR_CAP ≤ OFF_S_RW_SAVE + i := by
+  unfold OFF_S_RW_SAVE OFF_S_SUBGOAL_TY S_LOC_CAP OFF_DEQ_E1 OFF_S_MVAR_SAVE
+  unfold S_MVAR_CAP at *
+  omega
+
+/-- The binder used at local rewrite index j follows every argument
+    that parsing already supplied to the theorem. -/
+theorem rewriteBinderTail (bits used j : Nat) :
+    ((bits >>> (2 * used)) >>> (2 * j)) = bits >>> (2 * (used + j)) := by
+  rw [Nat.mul_add, Nat.shiftRight_add]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

@@ -425,6 +425,9 @@ def OFF_S_FIELD_SOFF : Nat := 77770300
 def OFF_S_FIELD_SLEN : Nat := 77770400
 def OFF_S_SUBGOAL_MV : Nat := 664000000
 def OFF_S_SUBGOAL_TY : Nat := 664000256
+/-- A rewrite probe may run instance search. Its rollback buffer is
+    disjoint from the per-depth class search frames. -/
+def OFF_S_RW_SAVE : Nat := OFF_S_SUBGOAL_TY + S_LOC_CAP
 
 /-- `@tlean_k_init_prelude(%st) -> i64` -/
 def lowerKInitPrelude : MLIRFunc :=

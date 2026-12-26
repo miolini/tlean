@@ -648,3 +648,14 @@ A strict inequality can contradict equality after normalizing a product by zero.
 ### Keep the modulus in the first argument
 
 Congruence notation places the modulus after the operands. The declaration takes it first. Parse the entire suffix and preserve its expression under lifting. Gate 7b distinguishes the two relations and rejects a changed modulus or an invalid definitional equality.
+### Start rewrite matching at the remaining binder
+
+The parser can fill implicit arguments before the rewrite matcher sees a rule. Reading the original binder mask from bit zero then treated an explicit operand as an instance. In a quotient goal, exchanging two local variables changed whether the wrong assignment appeared to work. Consume one two-bit entry for each argument already present. The quotient regression uses the earlier local as the right operand. A second test changes the subgroup.
+
+### Preserve the pre-match assignments through instance search
+
+Class search can run inside a rewrite probe. Reusing its first save area destroyed the values needed to reject the probe. Use a separate range and check the alias mutant against ProbeKept. For membership, read the element universe from the membership constant before specializing a rule.
+
+### Check simplification under both sides of a proposition
+
+Unfolding a unit construction leaves equations about its value, the map and the cast. Each step requires a specialized lemma and a proof of the resulting proposition. Changed signs and changed right sides exercise rejection after the same reduction sequence.

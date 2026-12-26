@@ -149,6 +149,16 @@ if "$IRONTLA" -config specs/tla/InstanceHeadSafety_Mutant.cfg specs/tla/Instance
 fi
 
 check_tla_spec \
+  specs/tla/RewriteIsolation.cfg specs/tla/RewriteIsolation.tla \
+  specs/tla/RewriteIsolation_Mutant.cfg specs/tla/RewriteIsolation.tla
+
+if "$IRONTLA" -config specs/tla/RewriteIsolation_Mutant.cfg specs/tla/RewriteIsolation.tla >generated/rewrite_isolation_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ProbeKept is violated' generated/rewrite_isolation_mutant.log; then
+  echo "ERROR: nested search must expose an aliased rewrite buffer" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/HoleContext.cfg specs/tla/HoleContext.tla \
   specs/tla/HoleContext_Mutant.cfg specs/tla/HoleContext.tla
 check_tla_spec \
@@ -1101,6 +1111,14 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/modeq_operator_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/zmodeq_notation.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/zmodeq_notation_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/simp_map_neg.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/simp_map_neg_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/simp_unit_pow.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/simp_unit_pow_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_mem_factors.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_mem_factors_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_quotient_early.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_quotient_early_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_range.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_range_map_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_free.lean
