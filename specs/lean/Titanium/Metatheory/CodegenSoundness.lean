@@ -3450,6 +3450,19 @@ theorem solvedPrefixRebuild (test : Expr → Bool) (term : Expr) (budget : Nat) 
             Titanium.Frontend.solvedPrefix test f k else Expr.app f x) = Expr.app f x
           simp [h, List.foldl_append, rebuild]
 
+/-- A local bound with the two arguments interchanged can be transported
+    on either side of the inequality without changing the other endpoint. -/
+theorem commuteNatBound (op : Nat → Nat → Nat)
+    (comm : ∀ a b, op a b = op b a) (a b n : Nat) :
+    (op b a ≤ n → op a b ≤ n) ∧ (n ≤ op b a → n ≤ op a b) :=
+  ⟨fun h => Nat.le_trans (Nat.le_of_eq (comm a b)) h,
+   fun h => Nat.le_trans h (Nat.le_of_eq (comm b a))⟩
+
+theorem commuteNatOperations (a b n : Nat) :
+    ((b * a ≤ n → a * b ≤ n) ∧ (n ≤ b * a → n ≤ a * b)) ∧
+    ((b + a ≤ n → a + b ≤ n) ∧ (n ≤ b + a → n ≤ a + b)) :=
+  ⟨commuteNatBound Nat.mul Nat.mul_comm a b n, commuteNatBound Nat.add Nat.add_comm a b n⟩
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

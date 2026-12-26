@@ -695,3 +695,7 @@ The substituted expression can match either side of the equality. Construct the 
 ### Separate inferred parameters from remaining premises
 
 A rule may put an instance binder after an explicit argument that the goal determines. Stopping at the first explicit binder made that argument a new proof obligation. Use the binder modes through the conclusion, then trim only the open suffix within the number of newly applied arguments. Gate 7b checks polymorphic and concrete rules and a subgroup cardinality rule. Invalid premises still fail.
+
+### Retain both endpoints when commuting a natural number bound
+
+A cardinality bound can put a constant on either side of a product. Match the unchanged endpoint and both operands of the commuted expression. Use Nat.le_of_eq and Nat.le_trans to produce the requested inequality. Gate 7b changes the other endpoint in each rejection case.

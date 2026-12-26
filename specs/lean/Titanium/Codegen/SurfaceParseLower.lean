@@ -24275,6 +24275,78 @@ def lowerSurfSummandBound : MLIRFunc :=
         (R "value") [] (R "c0") ]
   }
 
+/-- Commute one endpoint of a Nat inequality. Compare the original
+    endpoint and the entire proposed local type before building transitivity. -/
+def lowerSurfCommuteBound : MLIRFunc :=
+  { name := "tlean_surf_commute_bound"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "lhs", .i64), (R "rhs", .i64), (R "side", .i64)]
+  , retTy := .i64, retVal := R "result", ops := []
+  , stmts :=
+    [ .ops
+        ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c3") 3
+         , .constI64 (R "nf") S_SYM_CAP, .constI64 (R "fuel") 128
+         , .constI64 (R "mul") SCID_NAT_MUL, .constI64 (R "add") SCID_NAT_ADD
+         , .constI64 (R "le") SCID_NAT_LE, .constI64 (R "trans") SCID_NAT_LE_TRANS
+         , .constI64 (R "plusComm") SCID_NAT_ADD_COMM
+         , .cmpi64 (R "onLeft") .eq (R "side") (R "c0")
+         , .selectI64 (R "endpoint") (R "onLeft") (R "lhs") (R "rhs")
+         , .callI64 (R "hd") "tlean_k_app_head" [R "st", R "endpoint"]
+         , .callI64 (R "m") "tlean_surf_heads_compat" [R "st", R "hd", R "mul"]
+         , .callI64 (R "a") "tlean_surf_heads_compat" [R "st", R "hd", R "add"]
+         , .cmpi64 (R "product") .eq (R "m") (R "c1")
+         , .cmpi64 (R "sum") .eq (R "a") (R "c1") ] ++
+         tacticSymbol "timesComm" "knownMul" [78, 97, 116, 46, 109, 117, 108, 95, 99, 111, 109, 109] 20 ++
+         tacticSymbol "fromEq" "knownLe" [78, 97, 116, 46, 108, 101, 95, 111, 102, 95, 101, 113] 40 ++
+         stLoadSPArr (R "tag") OFF_E_TAG (R "endpoint") 60 ++
+         stLoadSPArr (R "fn0") OFF_E_A (R "endpoint") 70 ++
+         [ .cmpi64 (R "applied") .eq (R "tag") (R "c3")
+         , .selectI64 (R "fn") (R "applied") (R "fn0") (R "c0") ] ++
+         stLoadSPArr (R "ft") OFF_E_TAG (R "fn") 80 ++
+         [ .cmpi64 (R "arg") .eq (R "ft") (R "c3")
+         , .andi1 (R "canMul") (R "product") (R "knownMul")
+         , .ori1 (R "op") (R "sum") (R "canMul")
+         , .andi1 (R "ready") (R "knownLe") (R "op")
+         , .andi1 (R "binary") (R "applied") (R "arg")
+         , .andi1 (R "try") (R "ready") (R "binary") ])
+    , .ifI64 (R "result") (R "try")
+      [ .ops
+          (stLoadSPArr (R "x") OFF_E_B (R "fn") 90 ++
+           stLoadSPArr (R "y") OFF_E_B (R "endpoint") 100 ++
+           [ .selectI64 (R "cid") (R "sum") (R "add") (R "mul")
+           , .callI64 (R "f") "tlean_k_alloc_e" [R "st", R "c2", R "cid", R "c0", R "c0"]
+           , tacticApp "fx" "f" "x", tacticApp "xy" "fx" "y"
+           , tacticApp "fy" "f" "y", tacticApp "yx" "fy" "x"
+           , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "endpoint", R "xy", R "fuel"]
+           , .cmpi64 (R "same") .eq (R "deq") (R "c1")
+           , .selectI64 (R "lo") (R "onLeft") (R "yx") (R "lhs")
+           , .selectI64 (R "hi") (R "onLeft") (R "rhs") (R "yx")
+           , .callI64 (R "rel") "tlean_k_alloc_e" [R "st", R "c2", R "le", R "c0", R "c0"]
+           , tacticApp "r" "rel" "lo", tacticApp "target" "r" "hi" ])
+      , .ifI64 (R "h") (R "same")
+        [ .ops [ .callI64 (R "matched") "tlean_surf_find_assumption" [R "st", R "target"] ] ]
+        (R "matched") [] (R "c0")
+      , .ops [ .cmpi64 (R "local") .ugt (R "h") (R "c0") ]
+      , .ifI64 (R "checked") (R "local")
+        [ .ops
+            [ .selectI64 (R "comm") (R "sum") (R "plusComm") (R "timesComm")
+            , .selectI64 (R "u") (R "onLeft") (R "x") (R "y")
+            , .selectI64 (R "v") (R "onLeft") (R "y") (R "x")
+            , .selectI64 (R "s") (R "onLeft") (R "xy") (R "yx")
+            , .selectI64 (R "t") (R "onLeft") (R "yx") (R "xy")
+            , .callI64 (R "commC") "tlean_k_alloc_e" [R "st", R "c2", R "comm", R "c0", R "c0"]
+            , tacticApp "eu" "commC" "u", tacticApp "eq" "eu" "v"
+            , .callI64 (R "leC") "tlean_k_alloc_e" [R "st", R "c2", R "fromEq", R "c0", R "c0"]
+            , tacticApp "e1" "leC" "s", tacticApp "e2" "e1" "t", tacticApp "step" "e2" "eq"
+            , .selectI64 (R "first") (R "onLeft") (R "step") (R "h")
+            , .selectI64 (R "second") (R "onLeft") (R "h") (R "step")
+            , .callI64 (R "trC") "tlean_k_alloc_e" [R "st", R "c2", R "trans", R "c0", R "c0"]
+            , tacticApp "t1" "trC" "lhs", tacticApp "t2" "t1" "yx", tacticApp "t3" "t2" "rhs"
+            , tacticApp "t4" "t3" "first", tacticApp "proof" "t4" "second"
+            , .callI64 (R "valid") "tlean_surf_require_proof" [R "st", R "goal", R "proof"] ] ]
+        (R "valid") [] (R "c0") ]
+      (R "checked") [] (R "c0") ]
+  }
+
 /-- `@tlean_surf_tac_decision(%st, %exp, %depth) -> i64` (`norm_num`/`omega`/`linarith`/`ring`) -/
 def lowerSurfTacDecision : MLIRFunc :=
   { name := "tlean_surf_tac_decision"
@@ -24509,7 +24581,15 @@ def lowerSurfTacDecision : MLIRFunc :=
                       , .ops [ .cmpi64 (R "leHit") .ugt (R "r_ler") (R "c0") ]
                       , .ifI64 (R "leFinal") (R "leHit") [] (R "r_ler")
                           [ .ops [ .callI64 (R "succpf") "tlean_surf_le_succ" [R "st", R "g_a", R "g_b", R "f32"] ] ] (R "succpf")
-                      ] (R "leFinal")
+                      , .ops [ .cmpi64 (R "leftMissing") .eq (R "leFinal") (R "c0") ]
+                      , .ifI64 (R "leftBound") (R "leftMissing")
+                        [ .ops [ .callI64 (R "pl") "tlean_surf_commute_bound" [R "st", R "exp", R "g_a", R "g_b", R "c0"] ] ]
+                        (R "pl") [] (R "leFinal")
+                      , .ops [ .cmpi64 (R "rightMissing") .eq (R "leftBound") (R "c0") ]
+                      , .ifI64 (R "rightBound") (R "rightMissing")
+                        [ .ops [ .callI64 (R "pr") "tlean_surf_commute_bound" [R "st", R "exp", R "g_a", R "g_b", R "c1"] ] ]
+                        (R "pr") [] (R "leftBound")
+                      ] (R "rightBound")
                       [ .ifI64 (R "r_eqd") (R "is_eq")
                           [ .whileStmts "eqw" [R "c0", R "c0"]
                               [R "ie", R "fnd"]
@@ -30920,7 +31000,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfNRingNorm
   , lowerSurfNRingEq
   , lowerSurfTacDecide
-  , lowerSurfSummandBound, lowerSurfTacDecision
+  , lowerSurfSummandBound, lowerSurfCommuteBound, lowerSurfTacDecision
   , lowerSurfOrderLemma, lowerSurfOrderLocal, lowerSurfOrderPositive, lowerSurfOrderReverse
   , lowerSurfDifferenceBound, lowerSurfStrictDifference, lowerSurfSuccessorPositive
   , lowerSurfRequireProof, lowerSurfSimpContradiction, lowerSurfLiteralBound, lowerSurfProductBound
