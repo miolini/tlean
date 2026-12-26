@@ -3463,6 +3463,27 @@ theorem commuteNatOperations (a b n : Nat) :
     ((b + a ≤ n → a + b ≤ n) ∧ (n ≤ b + a → n ≤ a + b)) :=
   ⟨commuteNatBound Nat.mul Nat.mul_comm a b n, commuteNatBound Nat.add Nat.add_comm a b n⟩
 
+theorem pointwiseExtSuffix :
+    131 ^ 4 = (294499921 : Nat) ∧
+    ((46 * 131 + 101) * 131 + 120) * 131 + 116 = (105161283 : Nat) :=
+  ⟨rfl, rfl⟩
+
+theorem pointwiseExtSpine (rule : Expr) (params : List Expr) (x y dom body : Expr) :
+    Titanium.Frontend.pointwiseExt rule params x y dom body =
+      (params ++ [x, y, .lam dom body]).foldl Expr.app rule := by
+  simp [Titanium.Frontend.pointwiseExt, List.foldl_append]
+
+theorem pointwiseExtBound (rule x y dom body : Expr) (shift : Nat) :
+    Expr.lift shift 0 (Titanium.Frontend.pointwiseExt rule [] x y dom body) =
+      Titanium.Frontend.pointwiseExt (Expr.lift shift 0 rule) []
+        (Expr.lift shift 0 x) (Expr.lift shift 0 y)
+        (Expr.lift shift 0 dom) (Expr.lift shift 1 body) := by
+  rfl
+
+theorem pointwiseExtSound {A B : Type} (p : A → B → Prop)
+    (ext : ∀ {x y : A}, (∀ b, p x b ↔ p y b) → x = y)
+    {x y : A} (h : ∀ b, p x b ↔ p y b) : x = y := ext h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

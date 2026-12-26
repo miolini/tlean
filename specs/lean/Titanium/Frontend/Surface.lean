@@ -5312,4 +5312,9 @@ def solvedPrefix (openTerm : Expr → Bool) (term : Expr) (budget : Nat) : Expr 
     | .lit _ | .proj _ _ _ => term
 termination_by structural budget
 
+/-- Specialize the class extensionality rule to the family parameters,
+    the two members and a pointwise proof in an extended context. -/
+def pointwiseExt (rule : Expr) (params : List Expr) (left right dom body : Expr) : Expr :=
+  .app (.app (.app (params.foldl Expr.app rule) left) right) (.lam dom body)
+
 end Titanium.Frontend

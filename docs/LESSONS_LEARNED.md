@@ -699,3 +699,7 @@ A rule may put an instance binder after an explicit argument that the goal deter
 ### Retain both endpoints when commuting a natural number bound
 
 A cardinality bound can put a constant on either side of a product. Match the unchanged endpoint and both operands of the commuted expression. Use Nat.le_of_eq and Nat.le_trans to produce the requested inequality. Gate 7b changes the other endpoint in each rejection case.
+
+### Infer the pointwise premise of a family extensionality rule
+
+A subgroup equality has a carrier but no function domain. Specialize the family's extensionality rule and infer the predicate and domain from its next binder. Check the final application against the original equality. Gate 7b uses both subgroup and submonoid equalities and rejects proofs about the wrong member. The bootstrap comparison also checks that the serializer and self-host parser agree on the two constants for the name suffix.

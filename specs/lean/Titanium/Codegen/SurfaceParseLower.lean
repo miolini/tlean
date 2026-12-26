@@ -15651,7 +15651,12 @@ def lowerSurfTacExt : MLIRFunc :=
                    , .callI64 (R "fx5") "tlean_k_alloc_e" [R "st", R "c3", R "fx4", R "kblam", R "c0"]
                    ])
               ] (R "fx5")
-              [ .ops (stStoreSP S_ERR (R "c1") 130) ] (R "c0")
+              [ .ifI64 (R "family") (R "is_eq")
+                [ .ops [ .callI64 (R "familyProof") "tlean_surf_ext_family"
+                           [R "st", R "exp", R "wfnty", R "f", R "g", R "xnm", R "d1"] ] ]
+                (R "familyProof")
+                [ .ops (stStoreSP S_ERR (R "c1") 130) ] (R "c0") ]
+              (R "family")
           ] (R "r_ok")
           [ .ops (stStoreSP S_ERR (R "c1") 140) ] (R "c0")
       ]
@@ -18544,6 +18549,75 @@ def lowerSurfCasesBoolBranch : MLIRFunc :=
 
 private def tacticApp (dst fn arg : String) : MLIROp :=
   .callI64 (R dst) "tlean_k_alloc_e" [R "st", R "c3", R fn, R arg, R "c0"]
+
+/-- A non-function family can supply a theorem named with the suffix
+    .ext. Infer its pointwise premise and check the complete application. -/
+def lowerSurfExtFamily : MLIRFunc :=
+  { name := "tlean_surf_ext_family"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "ty", .i64), (R "left", .i64),
+               (R "right", .i64), (R "name", .i64), (R "depth", .i64)]
+  , retTy := .i64, retVal := R "result", ops := []
+  , stmts :=
+    [ .ops [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+           , .constI64 (R "c3") 3, .constI64 (R "lam") 4, .constI64 (R "pi") 5
+           , .constI64 (R "cap") C_CAP, .constI64 (R "limit") 32, .constI64 (R "fuel") 256
+           , .constI64 (R "weight") 294499921
+           , .constI64 (R "suffix") 105161283 ]
+    , .whileI64 "family" [R "ty", R "c0"] [R "term", R "n"]
+        (stLoadSPArr (R "tag") OFF_E_TAG (R "term") 10 ++
+         [ .cmpi64 (R "app") .eq (R "tag") (R "c3")
+         , .cmpi64 (R "short") .ult (R "n") (R "limit")
+         , .andi1 (R "go") (R "app") (R "short") ])
+        (R "go") [R "node", R "i"]
+        (stLoadSPArr (R "next") OFF_E_A (R "node") 20 ++
+         [ .addi64 (R "inc") (R "i") (R "c1") ])
+        [R "next", R "inc"]
+    , .ops
+        (stLoadSPArr (R "kind") OFF_E_TAG (.proj "family" 0) 30 ++
+         stLoadSPArr (R "id") OFF_E_A (.proj "family" 0) 40 ++
+         [ .cmpi64 (R "constant") .eq (R "kind") (R "c2")
+         , .cmpi64 (R "inRange") .ult (R "id") (R "cap")
+         , .andi1 (R "named") (R "constant") (R "inRange")
+         , .selectI64 (R "slot") (R "named") (R "id") (R "c0") ] ++
+         stLoadSPArr (R "key") OFF_S_C_NAME_HASH (R "slot") 50 ++
+         [ .mulI64 (R "prefix") (R "key") (R "weight")
+         , .addi64 (R "extName") (R "prefix") (R "suffix") ])
+    , .ifI64 (R "rule") (R "named")
+      [ .ops [ .callI64 (R "ext") "tlean_surf_structure_args"
+                 [R "st", R "ty", R "key", R "extName", .proj "family" 1] ] ]
+      (R "ext") [] (R "c0")
+    , .ops [ .cmpi64 (R "found") .ugt (R "rule") (R "c0") ]
+    , .ifI64 (R "result") (R "found")
+      [ .ops
+          ([ tacticApp "first" "rule" "left", tacticApp "fn" "first" "right"
+           , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+           , .callI64 (R "raw") "tlean_k_infer_type" [R "st", R "fn", R "fuel"]
+           , .callI64 (R "schema") "tlean_k_whnf" [R "st", R "raw", R "fuel"] ] ++
+           stLoadSPArr (R "outer") OFF_E_TAG (R "schema") 60 ++
+           stLoadSPArr (R "premise") OFF_E_A (R "schema") 70 ++
+           [ .cmpi64 (R "arrow") .eq (R "outer") (R "pi")
+           , .selectI64 (R "safe") (R "arrow") (R "premise") (R "c0")
+           , .callI64 (R "pointwise") "tlean_k_whnf" [R "st", R "safe", R "fuel"] ] ++
+           stLoadSPArr (R "inner") OFF_E_TAG (R "pointwise") 80 ++
+           stLoadSP (R "err") K_ERR 90 ++
+           [ .cmpi64 (R "binder") .eq (R "inner") (R "pi")
+           , .cmpi64 (R "clean") .eq (R "err") (R "c0")
+           , .andi1 (R "shape") (R "arrow") (R "binder")
+           , .andi1 (R "ready") (R "shape") (R "clean") ])
+      , .ifI64 (R "proof") (R "ready")
+        [ .ops
+            (stLoadSPArr (R "dom") OFF_E_A (R "pointwise") 100 ++
+             stLoadSPArr (R "body") OFF_E_B (R "pointwise") 110 ++
+             stLoadSP (R "before") S_NLOC 120 ++
+             [ .callI64 (R "push") "tlean_surf_push_loc" [R "st", R "name", R "dom"]
+             , .callI64 (R "p") "tlean_surf_parse_tactic" [R "st", R "body", R "depth"]
+             , .callI64 (R "pop") "tlean_surf_pop_locs" [R "st", R "before"]
+             , .callI64 (R "abstract") "tlean_k_alloc_e" [R "st", R "lam", R "dom", R "p", R "c0"]
+             , tacticApp "candidate" "fn" "abstract"
+             , .callI64 (R "checked") "tlean_surf_require_proof" [R "st", R "goal", R "candidate"] ]) ]
+        (R "checked") [ .ops (stStoreSP S_ERR (R "c1") 130) ] (R "c0") ]
+      (R "proof") [ .ops (stStoreSP S_ERR (R "c1") 140) ] (R "c0") ]
+  }
 
 private def revertCaseFacts (probe : String) : MLIRStmt :=
   .whileStmts "rev" [R "nm1", R "exp", R "c0"]
@@ -30958,7 +31032,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfTacContradiction
   , lowerSurfTacIntroLoop
   , lowerSurfTacRefineSubs
-  , lowerSurfTacExt
+  , lowerSurfExtFamily, lowerSurfTacExt
   , lowerSurfRewriteEqHead, lowerSurfUnfoldIff, lowerSurfMulOperand, lowerSurfUnitMul
   , lowerSurfSimpProjectMul, lowerSurfSimpProjectGoal
   , lowerSurfSimpFields, lowerSurfSimpImportLemma, lowerSurfSimpImported, lowerSurfSimpDefinition
