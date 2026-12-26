@@ -411,6 +411,10 @@ def OFF_S_MVAR_VAL : Nat := 663100000
 def OFF_S_MVAR_TY : Nat := 663140000
 def OFF_S_MVAR_INST : Nat := 663180000
 def OFF_S_MVAR_SAVE : Nat := 663260000
+def S_FIRST_LEVEL : Nat := 77700048
+def S_FIRST_CAP : Nat := 6
+def S_FIRST_STRIDE : Nat := S_MVAR_CAP + 2 * S_LOC_CAP
+def OFF_S_FIRST : Nat := 663800000
 def OFF_S_MVAR_NLOC : Nat := 663220000
 def OFF_S_BIND_BI : Nat := 77770000
 def OFF_S_FIELD_HASH : Nat := 77770100
@@ -1209,6 +1213,7 @@ def lowerKInitPrelude : MLIRFunc :=
            ] ++
            stStoreSurf S_NINST (R "c0") 4700 ++
            stStoreSurf S_NMVAR (R "c0") 4710 ++
+           stStoreSurf S_FIRST_LEVEL (R "c0") 4715 ++
            stStoreSArr OFF_S_CLASS_CTOR (R "cAnd") (R "cAI_cc") 4720 ++
            stStoreSArr OFF_S_CLASS_CTOR (R "cProd") (R "cPM_cc") 4730 ++
            stStoreSArr OFF_S_SYM_BINFO (R "cEqSy_id") (R "cBi21") 5130 ++

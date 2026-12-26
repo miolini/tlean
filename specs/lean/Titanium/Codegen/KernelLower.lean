@@ -141,7 +141,11 @@ def OFF_LEVEL_REBUILD : Nat := OFF_E_TY_CACHE + E_CAP
 def LEVEL_REBUILD_CAP : Nat := 65536
 def OFF_STRING_EDGE : Nat := OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP
 def STRING_EDGE_CAP : Nat := 16777216
-def K_HEAP_WORDS : Nat := OFF_STRING_EDGE + STRING_EDGE_CAP
+/-- Sixteen four-bit scope summaries per word. Zero is conservative
+    and never authorizes an early return. -/
+def OFF_E_SCOPE : Nat := OFF_STRING_EDGE + STRING_EDGE_CAP
+def E_SCOPE_WORDS : Nat := (E_CAP + 15) / 16
+def K_HEAP_WORDS : Nat := OFF_E_SCOPE + E_SCOPE_WORDS
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off
@@ -223,6 +227,103 @@ def lowerKernelAllocU : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Read the summary at an in-range expression slot. The quotient selects
+    the word. The remainder selects a four-bit field. -/
+def readScopeCode (e dst : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  [ .constI64 (r 0) 16, .constI64 (r 1) 4
+  , .divui64 (r 2) e (r 0), .remui64 (r 3) e (r 0)
+  , .mulI64 (r 4) (r 3) (r 1) ] ++
+  stLoadArr (r 5) OFF_E_SCOPE (r 2) (n + 6) ++
+  [ .shrui64 (r 9) (r 5) (r 4), .remui64 dst (r 9) (r 0) ]
+
+/-- Replace the field even on arena reuse. Preserve the other fifteen. -/
+def writeScopeCode (e code : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  readScopeCode e (r 10) n ++
+  [ .shli64 (r 11) (r 10) (r 4), .shli64 (r 12) code (r 4)
+  , .subi64 (r 13) (r 5) (r 11), .addi64 (r 14) (r 13) (r 12) ] ++
+  stStoreArr OFF_E_SCOPE (r 2) (r 14) (n + 15)
+
+/-- Only earlier arena entries supply child summaries. This also guards
+    payloads of literals and constants, which are not expression IDs. -/
+private def childScopeCode (child dst : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  [ .cmpi64 (r 0) .ult child (R "id"), .cmpi64 (r 1) .ugt child (R "c0")
+  , .andi1 (r 2) (r 0) (r 1)
+  , .selectI64 (r 3) (r 2) child (R "c0") ] ++
+  readScopeCode (r 3) (r 4) (n + 5) ++
+  [ .selectI64 dst (r 2) (r 4) (R "c0") ]
+
+private def joinScopeCodes (a b dst : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  [ .cmpi64 (r 0) .eq a (R "c0"), .cmpi64 (r 1) .eq b (R "c0")
+  , .ori1 (r 2) (r 0) (r 1), .cmpi64 (r 3) .ult a b
+  , .selectI64 (r 4) (r 3) b a
+  , .selectI64 dst (r 2) (R "c0") (r 4) ]
+
+/-- Lower Expr.scopeCode at the only expression allocation site. Binder
+    domains and let values remain in the parent scope. -/
+private def allocateScopeCode : List MLIROp :=
+  childScopeCode (R "a") (R "ac") 100 ++
+  childScopeCode (R "b") (R "bc") 120 ++
+  childScopeCode (R "c") (R "cc") 140 ++
+  [ .constI64 (R "two") 2, .constI64 (R "three") 3
+  , .constI64 (R "four") 4, .constI64 (R "five") 5
+  , .constI64 (R "six") 6, .constI64 (R "seven") 7
+  , .constI64 (R "eight") 8, .constI64 (R "nine") 9, .constI64 (R "bound") 14
+  , .cmpi64 (R "var") .eq (R "tag") (R "c0")
+  , .cmpi64 (R "sort") .eq (R "tag") (R "c1")
+  , .cmpi64 (R "const") .eq (R "tag") (R "two")
+  , .cmpi64 (R "app") .eq (R "tag") (R "three")
+  , .cmpi64 (R "lam") .eq (R "tag") (R "four")
+  , .cmpi64 (R "pi") .eq (R "tag") (R "five")
+  , .cmpi64 (R "let") .eq (R "tag") (R "six")
+  , .cmpi64 (R "nat") .eq (R "tag") (R "seven")
+  , .cmpi64 (R "str") .eq (R "tag") (R "eight")
+  , .cmpi64 (R "proj") .eq (R "tag") (R "nine")
+  , .ori1 (R "head") (R "sort") (R "const")
+  , .ori1 (R "lit") (R "nat") (R "str")
+  , .ori1 (R "leaf") (R "head") (R "lit")
+  , .ori1 (R "binder") (R "lam") (R "pi")
+  , .cmpi64 (R "small") .ult (R "a") (R "bound")
+  , .addi64 (R "plus") (R "a") (R "two")
+  , .selectI64 (R "varCode") (R "small") (R "plus") (R "c0")
+  , .selectI64 (R "body") (R "let") (R "cc") (R "bc")
+  , .cmpi64 (R "loose") .ugt (R "body") (R "c1")
+  , .subi64 (R "less") (R "body") (R "c1")
+  , .selectI64 (R "under") (R "loose") (R "less") (R "body") ] ++
+  joinScopeCodes (R "ac") (R "bc") (R "pair") 160 ++
+  [ .selectI64 (R "domain") (R "let") (R "pair") (R "ac")
+  , .ori1 (R "abstract") (R "binder") (R "let") ] ++
+  joinScopeCodes (R "domain") (R "under") (R "nested") 170 ++
+  [ .selectI64 (R "leafCode") (R "leaf") (R "c1") (R "c0")
+  , .selectI64 (R "atomic") (R "var") (R "varCode") (R "leafCode")
+  , .selectI64 (R "plain") (R "proj") (R "cc") (R "atomic")
+  , .selectI64 (R "composite") (R "app") (R "pair") (R "plain")
+  , .selectI64 (R "code") (R "abstract") (R "nested") (R "composite") ] ++
+  writeScopeCode (R "id") (R "code") 180
+
+/-- Test the premise of scopePreserves before entering either recursive
+    walk. Unknown codes, invalid slots and large cutoffs use the normal path. -/
+private def scopeUnchanged (cutoff : Reg) : List MLIROp :=
+  stLoadConst (R "frontier") K_ENEXT 5000 ++
+  [ .constI64 (R "scopeCap") E_CAP
+  , .cmpi64 (R "allocated") .ult (R "e") (R "frontier")
+  , .cmpi64 (R "inRange") .ult (R "e") (R "scopeCap")
+  , .andi1 (R "validSlot") (R "allocated") (R "inRange")
+  , .selectI64 (R "slot") (R "validSlot") (R "e") (R "c0") ] ++
+  readScopeCode (R "slot") (R "scope") 5010 ++
+  [ .cmpi64 (R "known") .ugt (R "scope") (R "c0")
+  , .cmpi64 (R "scopeCut") .ult cutoff (R "radix")
+  , .andi1 (R "safeCut") (R "known") (R "scopeCut")
+  , .addi64 (R "nextCut") cutoff (R "c1")
+  , .addi64 (R "scopeLimit") (R "nextCut") (R "c1")
+  , .cmpi64 (R "fits") .ult (R "scope") (R "scopeLimit")
+  , .andi1 (R "covered") (R "safeCut") (R "fits")
+  , .andi1 (R "unchanged") (R "covered") (R "validSlot")
+  , .ori1 (R "ret_e") (R "baseCase") (R "unchanged") ]
+
 /-- Allocate an expression node `(tag, a, b, c)` in `%st`; sets `K_ERR=1` and returns `0` on overflow. -/
 def lowerKernelAllocE : MLIRFunc :=
   { name := "tlean_k_alloc_e"
@@ -245,7 +346,8 @@ def lowerKernelAllocE : MLIRFunc :=
                stStoreArr OFF_E_A (R "id") (R "a") 40 ++
                stStoreArr OFF_E_B (R "id") (R "b") 50 ++
                stStoreArr OFF_E_C (R "id") (R "c") 60 ++
-               stStoreArr OFF_E_DEF (R "id") (R "c1") 70)
+               stStoreArr OFF_E_DEF (R "id") (R "c1") 70 ++
+               allocateScopeCode)
           ]
           (R "id")
           [ .ops (stStoreConst K_ERR (R "c1") 80) ]
@@ -811,7 +913,7 @@ def lowerKernelELift : MLIRFunc :=
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "c0") 0
+          ([ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
           , .constI64 (R "c3") 3
           , .constI64 (R "c4") 4
@@ -823,8 +925,8 @@ def lowerKernelELift : MLIRFunc :=
           , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
           , .ori1 (R "ret_e1") (R "dz") (R "f0")
-          , .ori1 (R "ret_e") (R "ret_e1") (R "ez")
-          ]
+          , .ori1 (R "baseCase") (R "ret_e1") (R "ez")
+          ] ++ scopeUnchanged (R "cutoff"))
       , .ifI64 (R "res") (R "ret_e")
           []
           (R "e")
@@ -995,7 +1097,7 @@ def lowerKernelEInst : MLIRFunc :=
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "c0") 0
+          ([ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
           , .constI64 (R "c3") 3
           , .constI64 (R "c4") 4
@@ -1005,8 +1107,8 @@ def lowerKernelEInst : MLIRFunc :=
           , .constI64 (R "radix") 4294967296
           , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
-          , .ori1 (R "ret_e") (R "f0") (R "ez")
-          ]
+          , .ori1 (R "baseCase") (R "f0") (R "ez")
+          ] ++ scopeUnchanged (R "idx"))
       , .ifI64 (R "res") (R "ret_e")
           []
           (R "e")

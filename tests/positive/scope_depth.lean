@@ -1,0 +1,1 @@
+theorem deepScope : (fun x0 : Nat => fun _x1 : Nat => fun _x2 : Nat => fun _x3 : Nat => fun _x4 : Nat => fun _x5 : Nat => fun _x6 : Nat => fun _x7 : Nat => fun _x8 : Nat => fun _x9 : Nat => fun _x10 : Nat => fun _x11 : Nat => fun _x12 : Nat => fun _x13 : Nat => fun _x14 : Nat => fun _x15 : Nat => x0) 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 = 1 := by rfl

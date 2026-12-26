@@ -657,7 +657,8 @@ theorem quoteNatDenotation :
 theorem stringEdgeBounds (slot : Nat) (h : slot < STRING_EDGE_CAP) :
     OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP ≤ OFF_STRING_EDGE + slot ∧
     OFF_STRING_EDGE + slot < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 :=
-  ⟨Nat.le_add_right _ _, Nat.add_lt_add_left h OFF_STRING_EDGE, by decide⟩
+  ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_STRING_EDGE)
+    (Nat.le_add_right _ E_SCOPE_WORDS), by decide⟩
 
 theorem stringKeyWidth (parent byte : Nat) (hp : parent ≤ STRING_EDGE_CAP) (hb : byte < 256) :
     0 < parent * 256 + byte + 1 ∧ parent * 256 + byte + 1 < 2^64 := by
@@ -2707,6 +2708,197 @@ theorem refineAssignedHole (st : Frontend.MVarState) (id target fuel : Nat)
       Frontend.hasMVar fuel st target value := by
   have bound : Frontend.mvarBase ≤ Frontend.mvarBase + id := Nat.le_add_right _ _
   simp only [Frontend.hasMVar, ge_iff_le, bound, ite_true, Nat.add_sub_cancel_left, get, solved]
+
+/-- Recovering both arguments from the target leaves exactly the
+    requirement that their images agree. -/
+theorem injectiveAtGoalSound {α : Sort u} {β : Sort v} (f : α → β)
+    (h : ∀ {a b}, f a = f b → a = b) (x y : α) (images : f x = f y) :
+    x = y := @h x y images
+
+/-- Matching the inferred field propositions against instantiated constructor
+    parameters preserves the requested conjunction. -/
+theorem inferAndFieldsSound {a b a' b' : Prop} (ha : a' = a) (hb : b' = b)
+    (x : a') (y : b') : a ∧ b :=
+  And.intro (ha ▸ x) (hb ▸ y)
+
+/-- The field inference step is an identity on closed parameters. -/
+theorem closedCtorFieldUnchanged (env : Kernel.Env) (ctx : List Kernel.Expr)
+    (st : Frontend.MVarState) (expected field : Kernel.Expr)
+    (closed : Frontend.hasMVar 512 st 9999999 expected = false) :
+    Frontend.constrainCtorField env ctx st expected field = st := by
+  simp only [Frontend.constrainCtorField, closed, Bool.false_eq_true, ite_false]
+
+/-- Each choice frame follows the instance search snapshots and ends before
+    the subgoal arrays. Frame offsets use two local arrays and one value array. -/
+theorem firstSnapshotBounds :
+    OFF_S_MVAR_SAVE + surfaceInstanceDepth * S_MVAR_CAP ≤ OFF_S_FIRST ∧
+    OFF_S_FIRST + S_FIRST_CAP * S_FIRST_STRIDE ≤ OFF_S_SUBGOAL_MV ∧
+    OFF_S_FIRST + S_FIRST_CAP * S_FIRST_STRIDE ≤ K_HEAP_WORDS := by decide
+
+theorem firstSnapshotIndex {level slot : Nat} (hl : level < S_FIRST_CAP)
+    (hs : slot < S_FIRST_STRIDE) :
+    OFF_S_FIRST + (level * S_FIRST_STRIDE + slot) < OFF_S_SUBGOAL_MV := by
+  have offset := Nat.mul_le_mul_right S_FIRST_STRIDE (Nat.succ_le_of_lt hl)
+  rw [Nat.succ_mul] at offset
+  have := firstSnapshotBounds.2.1
+  omega
+
+/-- An unsuccessful branch cannot supply the selected proof. -/
+theorem firstProofChecked {α : Type} (valid : α → Bool) (terms : List (Option α))
+    (term : α) (selected : Frontend.firstProof valid terms = some term) :
+    some term ∈ terms ∧ valid term = true := by
+  induction terms with
+  | nil => simp [Frontend.firstProof] at selected
+  | cons head tail ih =>
+    cases head with
+    | none =>
+      have ok := ih selected
+      exact ⟨List.mem_cons_of_mem _ ok.1, ok.2⟩
+    | some candidate =>
+      simp only [Frontend.firstProof] at selected
+      split at selected
+      · rename_i accepted
+        cases selected
+        exact ⟨List.mem_cons_self, accepted⟩
+      · have ok := ih selected
+        exact ⟨List.mem_cons_of_mem _ ok.1, ok.2⟩
+
+theorem firstProofPreferred {α : Type} (valid : α → Bool) (term : α)
+    (rest : List (Option α)) (checked : valid term = true) :
+    Frontend.firstProof valid (some term :: rest) = some term := by
+  simp only [Frontend.firstProof, checked, ite_true]
+
+/-- Positivity of a natural base yields a nonzero power. -/
+theorem positivePowerNonzero (a n : Nat) (h : 0 < a) : a ^ n ≠ 0 :=
+  Nat.ne_of_gt (Nat.pow_pos h)
+
+/-- Instantiating a missing final argument with a matching local preserves
+    the proof at the specialized goal. -/
+theorem finalArgumentAssumption {α : Sort u} (p : α → Prop) (a : α)
+    (q : Prop) (agreement : q = p a) (h : q) : p a := agreement ▸ h
+
+/-- A scope summary fits in the four bits assigned to each expression. -/
+theorem scopeCodeSmall (e : Expr) : e.scopeCode < 16 := by
+  have joined {x y : Nat} (a : x < 16) (b : y < 16) : Expr.scopeJoin x y < 16 := by
+    unfold Expr.scopeJoin
+    split
+    · omega
+    · split <;> omega
+  have bound {x : Nat} (a : x < 16) : Expr.scopeBind x < 16 := by
+    unfold Expr.scopeBind
+    split <;> omega
+  induction e with
+  | bvar i => simp only [Expr.scopeCode]; split <;> omega
+  | sort | const | lit => simp only [Expr.scopeCode]; decide
+  | app _ _ f x => exact joined f x
+  | lam _ _ a b | forallE _ _ a b => exact joined a (bound b)
+  | letE _ _ _ a v b => exact joined (joined a v) (bound b)
+  | proj _ _ _ ih => exact ih
+
+private def scopeFits (code depth : Nat) : Prop := 0 < code ∧ code ≤ depth + 1
+
+private theorem scopeBoth {a b d : Nat} (h : scopeFits (Expr.scopeJoin a b) d) :
+    scopeFits a d ∧ scopeFits b d := by
+  simp only [scopeFits, Expr.scopeJoin, Bool.or_eq_true, beq_iff_eq] at *
+  split at h
+  · omega
+  · split at h <;> omega
+
+private theorem scopeUnderBinder {a d : Nat} (h : scopeFits (Expr.scopeBind a) d) :
+    scopeFits a (d + 1) := by
+  unfold scopeFits at *
+  unfold Expr.scopeBind at h
+  split at h <;> omega
+
+/-- A positive summary below the current cutoff certifies that neither
+    lifting nor instantiation can change the expression, including let
+    values, dependent domains and projections. -/
+theorem scopePreserves (e val : Expr) (delta cutoff : Nat)
+    (known : 0 < e.scopeCode) (within : e.scopeCode ≤ cutoff + 1) :
+    Expr.lift delta cutoff e = e ∧ Expr.instantiate val cutoff e = e := by
+  have h : scopeFits e.scopeCode cutoff := ⟨known, within⟩
+  clear known within
+  induction e generalizing cutoff with
+  | bvar i =>
+    simp only [scopeFits, Expr.scopeCode] at h
+    have lt : i < cutoff := by split at h <;> omega
+    simp [Expr.lift, Expr.instantiate, lt]
+  | sort | const | lit => exact ⟨rfl, rfl⟩
+  | app f x ihf ihx =>
+    obtain ⟨a, b⟩ := scopeBoth (a := f.scopeCode) (b := x.scopeCode) h
+    obtain ⟨fl, fi⟩ := ihf _ a
+    obtain ⟨xl, xi⟩ := ihx _ b
+    simp [Expr.lift, Expr.instantiate, fl, fi, xl, xi]
+  | lam ty body iht ihb | forallE ty body iht ihb =>
+    obtain ⟨a, b⟩ := scopeBoth (a := ty.scopeCode) (b := Expr.scopeBind body.scopeCode) h
+    obtain ⟨tl, ti⟩ := iht _ a
+    obtain ⟨bl, bi⟩ := ihb _ (scopeUnderBinder b)
+    simp [Expr.lift, Expr.instantiate, tl, ti, bl, bi]
+  | letE ty v body iht ihv ihb =>
+    obtain ⟨pair, b⟩ := scopeBoth (a := Expr.scopeJoin ty.scopeCode v.scopeCode)
+      (b := Expr.scopeBind body.scopeCode) h
+    obtain ⟨a, x⟩ := scopeBoth pair
+    obtain ⟨tl, ti⟩ := iht _ a
+    obtain ⟨vl, vi⟩ := ihv _ x
+    obtain ⟨bl, bi⟩ := ihb _ (scopeUnderBinder b)
+    simp [Expr.lift, Expr.instantiate, tl, ti, vl, vi, bl, bi]
+  | proj s i x ih =>
+    obtain ⟨xl, xi⟩ := ih cutoff h
+    simp [Expr.lift, Expr.instantiate, xl, xi]
+
+/-- Updating one four-bit code preserves all lower and higher bits.
+    Both the shifted value and the resulting word fit unsigned i64. -/
+theorem scopeWordUpdate (word bits code : Nat) (hw : word < 2^64)
+    (hb : bits ≤ 60) (hc : code < 16) :
+    let prev := ((word >>> bits) % 16) <<< bits
+    let next := word - prev + (code <<< bits)
+    prev ≤ word ∧ next < 2^64 ∧ next % 2^bits = word % 2^bits ∧
+      (next >>> bits) % 16 = code ∧ (next >>> bits) / 16 = (word >>> bits) / 16 := by
+  dsimp only
+  simp only [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
+  let r := 2^bits
+  let q := word / r
+  let lo := word % r
+  let next := word - q % 16 * r + code * r
+  have hr : 0 < r := Nat.pow_pos (by decide)
+  have current : word = lo + r * (q % 16 + 16 * (q / 16)) := by
+    have recQ := Nat.div_add_mod q 16
+    rw [Nat.add_comm (q % 16), recQ, Nat.add_comm]
+    exact (Nat.div_add_mod word r).symm
+  have splitWord : word = lo + (q % 16 * r + r * (16 * (q / 16))) := by
+    rw [current, Nat.mul_add, Nat.mul_comm r (q % 16)]
+  have prevFits : q % 16 * r ≤ word := by omega
+  have eqNext : lo + r * (code + 16 * (q / 16)) = next := by
+    rw [Nat.mul_add, Nat.mul_comm r code]
+    unfold next
+    omega
+  have loSmall : lo < r := Nat.mod_lt _ hr
+  obtain ⟨read, low⟩ := (Nat.div_mod_unique hr).2 ⟨eqNext, loSmall⟩
+  obtain ⟨high, field⟩ := (Nat.div_mod_unique (by decide : 0 < 16)).2
+    ⟨(rfl : code + 16 * (q / 16) = code + 16 * (q / 16)), hc⟩
+  have divides : r * 16 ∣ 2^64 := by
+    change 2^bits * 2^4 ∣ 2^64
+    rw [← Nat.pow_add]
+    exact Nat.pow_dvd_pow 2 (by omega)
+  obtain ⟨n, hn⟩ := divides
+  have room : q / 16 < n := by
+    unfold q
+    rw [Nat.div_div_eq_div_mul, Nat.div_lt_iff_lt_mul (Nat.mul_pos hr (by decide)),
+      Nat.mul_comm n, ← hn]
+    exact hw
+  have fits : next < 2^64 := by
+    rw [hn, Nat.mul_comm (r * 16), ← Nat.mul_assoc n r, Nat.mul_right_comm n r,
+        ← Nat.div_lt_iff_lt_mul hr, read]
+    omega
+  exact ⟨prevFits, fits, low, read.symm ▸ field, read.symm ▸ high⟩
+
+theorem scopeStorageBounds {e : Nat} (he : e < E_CAP) :
+    OFF_STRING_EDGE + STRING_EDGE_CAP ≤ OFF_E_SCOPE + e / 16 ∧
+    OFF_E_SCOPE + e / 16 < K_HEAP_WORDS ∧ 4 * (e % 16) ≤ 60 ∧
+    K_HEAP_WORDS < 2^31 := by
+  have full : K_HEAP_WORDS < 2^31 := by decide
+  unfold K_HEAP_WORDS E_SCOPE_WORDS OFF_E_SCOPE at *
+  omega
 
 end OleanAndMVarSafetyProofs
 

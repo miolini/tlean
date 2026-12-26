@@ -3346,6 +3346,23 @@ def inferExprType (fuel : Nat) (env : Env) (ctx : List Expr) (mvs : MVarState) (
       | .ok t => some t
       | .error _ => none
 
+/-- Use an inferred field type to constrain holes in a constructor parameter.
+    This step supplies hints only. The kernel checks every field of the result. -/
+def constrainCtorField (env : Env) (ctx : List Expr) (mvs : MVarState)
+    (expected field : Expr) : MVarState :=
+  if hasMVar 512 mvs 9999999 expected then
+    match inferExprType 512 env ctx mvs field with
+    | some ty => (unifyExpr 512 env mvs expected ty).getD mvs
+    | none => mvs
+  else mvs
+
+/-- Choose the first alternative that supplies a proof for the current goal. -/
+def firstProof {α : Type} (valid : α → Bool) : List (Option α) → Option α
+  | [] => none
+  | none :: rest => firstProof valid rest
+  | some term :: rest =>
+    if valid term then some term else firstProof valid rest
+
 def collectSAppSpine (fuel : Nat) (e : SExpr) (acc : List SExpr) : SExpr × List SExpr :=
   match fuel with
   | 0 => (e, acc)
@@ -4320,20 +4337,26 @@ def elabExprM (fuel : Nat) (st : ElabSt) (us : List (List Nat × Nat))
         let ez := zonkExpr 32 mvs exp
         match unwrapAnd st.env ctx ez with
         | some (A, B) => do
-          let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some A) a mvs
-          let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some B) b mvs1
+          let (ka, afterA) ← elabExprM fuel' st us locals ctx (some A) a mvs
+          let mvs1 := constrainCtorField st.env ctx afterA A ka
+          let (kb, afterB) ← elabExprM fuel' st us locals ctx (some B) b mvs1
+          let mvs2 := constrainCtorField st.env ctx afterB B kb
           pure (.app (.app (.app (.app (.const cidAndIntro []) A) B) ka) kb, mvs2)
         | none =>
           match unwrapProd st.env ctx ez with
           | some (u, v, A, B) => do
-            let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some A) a mvs
-            let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some B) b mvs1
+            let (ka, afterA) ← elabExprM fuel' st us locals ctx (some A) a mvs
+            let mvs1 := constrainCtorField st.env ctx afterA A ka
+            let (kb, afterB) ← elabExprM fuel' st us locals ctx (some B) b mvs1
+            let mvs2 := constrainCtorField st.env ctx afterB B kb
             pure (.app (.app (.app (.app (.const cidProdMk [u, v]) A) B) ka) kb, mvs2)
           | none =>
             match unwrapExists st.env ctx ez with
             | some (u, α, p) => do
-              let (ka, mvs1) ← elabExprM fuel' st us locals ctx (some α) a mvs
-              let (kb, mvs2) ← elabExprM fuel' st us locals ctx (some (.app p ka)) b mvs1
+              let (ka, afterA) ← elabExprM fuel' st us locals ctx (some α) a mvs
+              let mvs1 := constrainCtorField st.env ctx afterA α ka
+              let (kb, afterB) ← elabExprM fuel' st us locals ctx (some (.app p ka)) b mvs1
+              let mvs2 := constrainCtorField st.env ctx afterB (.app p ka) kb
               pure (.app (.app (.app (.app (.const cidExistsIntro [u]) α) p) ka) kb, mvs2)
             | none => none
       | none => do

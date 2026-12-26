@@ -136,6 +136,24 @@ def constsIn (allowed : List Nat) (e : Expr) : Bool :=
   | .lit _ => true
   | .proj s _ e => Level.natInList s allowed && constsIn allowed e
 
+/-- Code 0 means the scope bound is unknown. A positive code c bounds every
+    loose index strictly below c - 1. Four bits store one code. -/
+def scopeJoin (a b : Nat) : Nat :=
+  if a == 0 || b == 0 then 0 else if a < b then b else a
+
+/-- Passing under a binder removes one required context entry. -/
+def scopeBind (code : Nat) : Nat :=
+  if 1 < code then code - 1 else code
+
+def scopeCode : Expr → Nat
+  | .bvar i => if i < 14 then i + 2 else 0
+  | .sort _ | .const _ _ | .lit _ => 1
+  | .app f x => scopeJoin f.scopeCode x.scopeCode
+  | .lam ty body | .forallE ty body => scopeJoin ty.scopeCode (scopeBind body.scopeCode)
+  | .letE ty val body =>
+    scopeJoin (scopeJoin ty.scopeCode val.scopeCode) (scopeBind body.scopeCode)
+  | .proj _ _ e => e.scopeCode
+
 end Expr
 
 end Titanium.Kernel

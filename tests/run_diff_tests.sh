@@ -122,6 +122,14 @@ check_tla_spec \
   specs/tla/DeclRetention.cfg specs/tla/DeclRetention.tla \
   specs/tla/DeclRetention_Mutant.cfg specs/tla/DeclRetention.tla
 
+mkdir -p generated
+if "$IRONTLA" -config specs/tla/DeclRetention_Scope_Mutant.cfg specs/tla/DeclRetention.tla >generated/decl_scope_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ScopePreserved is violated' generated/decl_scope_mutant.log; then
+  echo "ERROR: the scope-copy mutant must violate ScopePreserved" >&2
+  exit 1
+fi
+echo "[OK] IronTLA detected the omitted scope copy."
+
 check_tla_spec \
   specs/tla/StringPool.cfg specs/tla/StringPool.tla \
   specs/tla/StringPool_Mutant.cfg specs/tla/StringPool.tla
@@ -761,6 +769,16 @@ done
 
 echo "=== Gate 7b: Native ./build/tlean drop-in Lean 4 CLI & .lean differential tests ==="
 run_expect_rc 0 ./build/tlean tests/positive/round_tuple.lean
+run_expect_rc 0 ./build/tlean tests/positive/scope_depth.lean
+run_expect_rc 0 ./build/tlean tests/positive/scope_fields.lean
+run_expect_rc 1 ./build/tlean tests/negative/scope_capture.lean
+run_expect_rc 1 ./build/tlean tests/negative/scope_swap.lean
+run_expect_rc 0 ./build/tlean tests/positive/first_alternatives.lean
+run_expect_rc 1 ./build/tlean tests/negative/first_exhausted.lean
+run_expect_rc 1 ./build/tlean tests/negative/first_incomplete.lean
+run_expect_rc 1 ./build/tlean tests/negative/first_dangling.lean
+run_expect_rc 1 ./build/tlean tests/negative/first_unknown.lean
+run_expect_rc 1 ./build/tlean tests/negative/first_rewrite.lean
 run_expect_rc 0 ./build/tlean tests/positive/parent_field.lean
 run_expect_rc 1 ./build/tlean tests/negative/parent_nat.lean
 run_expect_rc 1 ./build/tlean tests/negative/parent_reversed.lean
@@ -1033,6 +1051,14 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean --stdin <<< "import Mathlib.Init" >/dev/null'
   RIEMANN_STD="$(lean +leanprover/lean4:v4.33.1 --print-libdir 2>/dev/null || lean --print-libdir)"
   RIEMANN_LP="data/riemann_proof/src:$(ls -d data/riemann_proof/.lake/packages/*/.lake/build/lib/lean | tr '\n' ':'):$RIEMANN_STD"
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/power_nonzero.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/power_nonzero_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/power_wrong_rhs.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/order_inference.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/order_inference_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/infer_bijective.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/infer_bijective_image_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/infer_bijective_fields_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/refine_cyclic.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/refine_cyclic_missing.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/refine_cyclic_wrong.lean

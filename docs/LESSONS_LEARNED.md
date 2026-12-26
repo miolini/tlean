@@ -569,3 +569,19 @@ An imported premise used Ne while surface inequality elaborated to Not applied t
 ### Distinguish refinement goals from temporary inference variables
 
 Probing a result type allocated temporary variables before the visible tail of a tuple. Refinement consumed the next tactic for the first temporary variable. Follow assignments in the elaborated term to locate pending goals. The completed proof must still pass resolution, closure and kernel checking. Test an inferred cyclicity witness with a final goal, then reject a missing tactic, an extra tactic and a wrong proof.
+
+### Infer the function in a bijection before projecting its components
+
+An unannotated local bijection left the function argument open even with an injectivity proof in the first constructor field. Constrain the open field type before elaborating the second field. Share equality goal specialization between ordinary injectivity calls and apply. Gate 7b checks an inferred unique preimage and rejects reversed image and cardinality equalities.
+
+### Isolate alternatives in first
+
+A syntactically complete tactic can produce a term of the wrong type. Check the result against the original goal after restoring the local context. Check syntax on the remaining alternatives even after one has succeeded. The negative tests cover exhausted choices, a missing term or alternative, an unknown tactic and an unclosed group.
+
+### Check the endpoint of a positivity proof
+
+A strict lower bound on a power proves disequality with zero. The right side must match the lower bound of the checked proof. The negative tests vary the base and the right side. A separate totient regression rejects a bound on a different exponent.
+
+### Track context requirements through compaction
+
+Substitution visited closed children repeatedly. Each expression now carries a four-bit summary. A high index or an unknown child yields zero, which requires the recursive algorithm. Reused slots must replace their previous summary. The scope-copy mutant in DeclRetention omits the move and violates ScopePreserved. Gate 7b checks projection, let and dependent arguments as well as a variable under fifteen binders.
