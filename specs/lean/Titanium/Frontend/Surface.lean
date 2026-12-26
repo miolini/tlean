@@ -5324,4 +5324,13 @@ termination_by structural budget
 def pointwiseExt (rule : Expr) (params : List Expr) (left right dom body : Expr) : Expr :=
   .app (.app (.app (params.foldl Expr.app rule) left) right) (.lam dom body)
 
+/-- Build a disjunction injection from the chosen constructor. -/
+def disjunctIntro (ctor left right h : Expr) : Expr :=
+  .app (.app (.app ctor left) right) h
+
+/-- The branch proofs are expressed one binder deeper than the major premise. -/
+def disjunctCases (elim left right goal h first second : Expr) : Expr :=
+  .app (.app (.app (.app (.app (.app elim left) right) goal) h) (.lam left first))
+    (.lam right second)
+
 end Titanium.Frontend

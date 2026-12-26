@@ -14646,7 +14646,10 @@ def lowerSurfIsTacStartAt : MLIRFunc :=
                   , .ori1 (R "m6") (R "mHave") (R "mHaveI")
                   , .cmpi64 (R "m7") .eq (R "v0") (R "h7"), .cmpi64 (R "m8") .eq (R "v0") (R "h8")
                   , .cmpi64 (R "m9") .eq (R "v0") (R "h9"), .cmpi64 (R "m10") .eq (R "v0") (R "h10")
-                  , .cmpi64 (R "m11") .eq (R "v0") (R "h11"), .cmpi64 (R "m12") .eq (R "v0") (R "h12")
+                  , .cmpi64 (R "m11") .eq (R "v0") (R "h11"), .cmpi64 (R "isTriv") .eq (R "v0") (R "h12")
+                  , .constI64 (R "tautoKey") (surfHashBytes [116, 97, 117, 116, 111])
+                  , .cmpi64 (R "isTauto") .eq (R "v0") (R "tautoKey")
+                  , .ori1 (R "m12") (R "isTriv") (R "isTauto")
                   , .cmpi64 (R "m13") .eq (R "v0") (R "h13"), .cmpi64 (R "m14") .eq (R "v0") (R "h14")
                   , .constI64 (R "rwaKey") (surfHashBytes [114, 119, 97])
                   , .cmpi64 (R "rwa") .eq (R "v0") (R "rwaKey")
@@ -25074,6 +25077,106 @@ def lowerSurfOrderReverse : MLIRFunc :=
   }
 
 
+/-- Search for a proof from a single local proposition. Split a source
+    disjunction into two implications. Inject a leaf into either target
+    branch. Zero is a failed search, including exhausted depth. -/
+def lowerSurfDisjunctProof : MLIRFunc :=
+  { name := "tlean_surf_disjunct_proof"
+  , params := [(R "st", .ptr), (R "src", .i64), (R "dst", .i64), (R "h", .i64), (R "fuel", .i64)]
+  , retTy := .i64, ops := [], retVal := R "proof"
+  , stmts :=
+    [ .ops
+        [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+        , .constI64 (R "c3") 3, .constI64 (R "lam") 4, .constI64 (R "limit") 256
+        , .constI64 (R "orId") SCID_OR, .constI64 (R "elim") SCID_OR_ELIM
+        , .constI64 (R "inl") SCID_OR_INL, .constI64 (R "inr") SCID_OR_INR
+        , .cmpi64 (R "more") .ugt (R "fuel") (R "c0") ]
+    , .ifI64 (R "proof") (R "more")
+      [ .ops
+          [ .callI64 (R "same") "tlean_surf_e_eq" [R "st", R "src", R "dst", R "limit"]
+          , .cmpi64 (R "equal") .eq (R "same") (R "c1") ]
+      , .ifI64 (R "result") (R "equal") [] (R "h")
+        [ .ops
+            [ .subi64 (R "next") (R "fuel") (R "c1")
+            , .callI64 (R "head") "tlean_surf_app_head" [R "st", R "src", R "c2", R "orId"]
+            , .cmpi64 (R "split") .ugt (R "head") (R "c0") ]
+        , .ifI64 (R "step") (R "split")
+          [ .ops
+              (stLoadSPArr (R "fn") OFF_E_A (R "src") 10 ++
+               stLoadSPArr (R "a") OFF_E_B (R "fn") 20 ++
+               stLoadSPArr (R "b") OFF_E_B (R "src") 30 ++
+               [ .callI64 (R "v") "tlean_k_alloc_e" [R "st", R "c0", R "c0", R "c0", R "c0"]
+               , .callI64 (R "goal") "tlean_k_e_lift" [R "st", R "dst", R "c0", R "c1", R "limit"]
+               , .callI64 (R "aLift") "tlean_k_e_lift" [R "st", R "a", R "c0", R "c1", R "limit"]
+               , .callI64 (R "l") "tlean_surf_disjunct_proof" [R "st", R "aLift", R "goal", R "v", R "next"]
+               , .cmpi64 (R "first") .ugt (R "l") (R "c0") ])
+          , .ifI64 (R "both") (R "first")
+            [ .ops
+                [ .callI64 (R "bLift") "tlean_k_e_lift" [R "st", R "b", R "c0", R "c1", R "limit"]
+                , .callI64 (R "r") "tlean_surf_disjunct_proof" [R "st", R "bLift", R "goal", R "v", R "next"]
+                , .cmpi64 (R "second") .ugt (R "r") (R "c0") ]
+            , .ifI64 (R "complete") (R "second")
+              [ .ops
+                  [ .callI64 (R "e") "tlean_k_alloc_e" [R "st", R "c2", R "elim", R "c0", R "c0"]
+                  , .callI64 (R "left") "tlean_k_alloc_e" [R "st", R "lam", R "a", R "l", R "c0"]
+                  , .callI64 (R "right") "tlean_k_alloc_e" [R "st", R "lam", R "b", R "r", R "c0"]
+                  , tacticApp "e1" "e" "a", tacticApp "e2" "e1" "b", tacticApp "e3" "e2" "dst"
+                  , tacticApp "e4" "e3" "h", tacticApp "e5" "e4" "left", tacticApp "e6" "e5" "right" ] ]
+              (R "e6") [] (R "c0") ]
+            (R "complete") [] (R "c0") ]
+          (R "both")
+          [ .ops
+              [ .callI64 (R "dest") "tlean_surf_app_head" [R "st", R "dst", R "c2", R "orId"]
+              , .cmpi64 (R "choose") .ugt (R "dest") (R "c0") ]
+          , .ifI64 (R "inject") (R "choose")
+            [ .ops
+                (stLoadSPArr (R "prefix") OFF_E_A (R "dst") 40 ++
+                 stLoadSPArr (R "p") OFF_E_B (R "prefix") 50 ++
+                 stLoadSPArr (R "q") OFF_E_B (R "dst") 60 ++
+                 [ .callI64 (R "lp") "tlean_surf_disjunct_proof" [R "st", R "src", R "p", R "h", R "next"]
+                 , .cmpi64 (R "hit") .ugt (R "lp") (R "c0")
+                 , .selectI64 (R "ctor") (R "hit") (R "inl") (R "inr") ])
+            , .ifI64 (R "witness") (R "hit") [] (R "lp")
+                [ .ops [ .callI64 (R "rp") "tlean_surf_disjunct_proof" [R "st", R "src", R "q", R "h", R "next"] ] ]
+                (R "rp")
+            , .ops [ .cmpi64 (R "found") .ugt (R "witness") (R "c0") ]
+            , .ifI64 (R "solution") (R "found")
+                [ .ops [ .callI64 (R "c") "tlean_k_alloc_e" [R "st", R "c2", R "ctor", R "c0", R "c0"]
+                       , tacticApp "i1" "c" "p", tacticApp "i2" "i1" "q", tacticApp "i3" "i2" "witness" ] ]
+                (R "i3") [] (R "c0") ]
+            (R "solution") [] (R "c0") ]
+          (R "inject") ]
+        (R "step") ]
+      (R "result") [] (R "c0") ]
+  }
+
+/-- Use each local in its current de Bruijn context. The kernel checks
+    the entire elimination tree against the requested proposition. -/
+def lowerSurfTacDisjuncts : MLIRFunc :=
+  { name := "tlean_surf_tac_disjuncts"
+  , params := [(R "st", .ptr), (R "goal", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+    [ .ops
+        (stLoadSP (R "count") S_NLOC 10 ++
+         [ .constI64 (R "zero") 0, .constI64 (R "one") 1
+         , .constI64 (R "fuel") 16, .constI64 (R "depth") 256 ])
+    , .whileI64 "scan" [R "zero", R "zero"] [R "i", R "prev"]
+        [ .cmpi64 (R "valid") .ult (R "i") (R "count")
+        , .cmpi64 (R "missing") .eq (R "prev") (R "zero")
+        , .andi1 (R "run") (R "valid") (R "missing") ]
+        (R "run") [R "db", R "old"]
+        ([ .addi64 (R "shift") (R "db") (R "one")
+         , .subi64 (R "slot") (R "count") (R "shift") ] ++
+         stLoadSPArr (R "raw") OFF_S_LOC_TY (R "slot") 20 ++
+         [ .callI64 (R "ty") "tlean_k_e_lift" [R "st", R "raw", R "zero", R "shift", R "depth"]
+         , .callI64 (R "local") "tlean_k_alloc_e" [R "st", R "zero", R "db", R "zero", R "zero"]
+         , .callI64 (R "tree") "tlean_surf_disjunct_proof" [R "st", R "ty", R "goal", R "local", R "fuel"] ])
+        [R "shift", R "tree"]
+    , .ops [ .callI64 (R "result") "tlean_surf_require_proof" [R "st", R "goal", .proj "scan" 1] ]
+    ]
+  }
+
 /-- A tactic can close a goal only with a term whose inferred type
     converts to the expected type. -/
 def lowerSurfRequireProof : MLIRFunc :=
@@ -27135,7 +27238,10 @@ def lowerSurfParseTactic : MLIRFunc :=
                       , .cmpi64 (R "is_lf") .eq (R "v0") (R "h_lf")
                       , .cmpi64 (R "is_rt") .eq (R "v0") (R "h_rt")
                       , .cmpi64 (R "is_rf") .eq (R "v0") (R "h_rf")
-                      , .cmpi64 (R "is_tr") .eq (R "v0") (R "h_tr")
+                      , .cmpi64 (R "isTriv") .eq (R "v0") (R "h_tr")
+                      , .constI64 (R "tautoKey") (surfHashBytes [116, 97, 117, 116, 111])
+                      , .cmpi64 (R "isTauto") .eq (R "v0") (R "tautoKey")
+                      , .ori1 (R "is_tr") (R "isTriv") (R "isTauto")
                       , .cmpi64 (R "is_cn") .eq (R "v0") (R "h_cn")
                       , .cmpi64 (R "casesOnly") .eq (R "v0") (R "h_cs")
                       , .constI64 (R "indKey") (surfHashBytes [105, 110, 100, 117, 99, 116, 105, 111, 110])
@@ -27493,10 +27599,13 @@ def lowerSurfParseTactic : MLIRFunc :=
                                                       -- 11. trivial
                                                       [ .ifI64 (R "r11") (R "is_tr")
                                                           [ .ifI64 (R "r_tr") (R "has_exp")
-                                                              [ .ops
-                                                                  [ .callI64 (R "tr") "tlean_surf_tac_trivial" [R "st", R "exp"]
-                                                                  , .cmpi64 (R "tr_ok") .ugt (R "tr") (R "c0")
-                                                                  ]
+                                                              [ .ops [ .callI64 (R "baseTr") "tlean_surf_tac_trivial" [R "st", R "exp"]
+                                                                     , .cmpi64 (R "missingTr") .eq (R "baseTr") (R "c0")
+                                                                     , .andi1 (R "tryDisj") (R "isTauto") (R "missingTr") ]
+                                                              , .ifI64 (R "tr") (R "tryDisj")
+                                                                  [ .ops [ .callI64 (R "tree") "tlean_surf_tac_disjuncts" [R "st", R "exp"] ] ]
+                                                                  (R "tree") [] (R "baseTr")
+                                                              , .ops [ .cmpi64 (R "tr_ok") .ugt (R "tr") (R "c0") ]
                                                               , .ifI64 (R "tr_v") (R "tr_ok")
                                                                   [] (R "tr")
                                                                   [ .ops (stStoreSP S_ERR (R "c1") 470) ] (R "c0")
@@ -31051,7 +31160,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfFindAssumption, lowerSurfOpenAssumption
   , lowerSurfFindFalse
   , lowerSurfFindContra
-  , lowerSurfTacTrivial
+  , lowerSurfTacTrivial, lowerSurfDisjunctProof, lowerSurfTacDisjuncts
   , lowerSurfTacContradiction
   , lowerSurfTacIntroLoop
   , lowerSurfTacRefineSubs

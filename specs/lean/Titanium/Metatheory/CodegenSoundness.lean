@@ -3509,6 +3509,27 @@ theorem unfoldedIffLookahead (more single : Bool) :
     (single = false → (more && single) = false) := by
   cases more <;> cases single <;> decide
 
+theorem disjunctIntroSpine (ctor a b h : Expr) :
+    Titanium.Frontend.disjunctIntro ctor a b h = [a, b, h].foldl Expr.app ctor := rfl
+
+theorem disjunctCasesSpine (elim a b c h l r : Expr) :
+    Titanium.Frontend.disjunctCases elim a b c h l r =
+      [a, b, c, h, .lam a l, .lam b r].foldl Expr.app elim := rfl
+
+/-- Each edge is a proof rule. A split must discharge both subgoals. -/
+inductive DisjunctStep : Prop → Prop → Prop where
+  | same (p : Prop) : DisjunctStep p p
+  | left {p q r : Prop} : DisjunctStep p q → DisjunctStep p (q ∨ r)
+  | right {p q r : Prop} : DisjunctStep p r → DisjunctStep p (q ∨ r)
+  | cases {p q r : Prop} : DisjunctStep p r → DisjunctStep q r → DisjunctStep (p ∨ q) r
+
+theorem disjunctStepSound {p q : Prop} (step : DisjunctStep p q) : p → q := by
+  induction step with
+  | same => exact id
+  | left _ ih => exact fun h => Or.inl (ih h)
+  | right _ ih => exact fun h => Or.inr (ih h)
+  | cases _ _ left right => exact fun h => Or.elim h left right
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

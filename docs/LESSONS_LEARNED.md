@@ -711,3 +711,7 @@ In a term such as `refine rule fun x => ?_`, the binder type comes from the argu
 ### Look ahead to the end of a short rewrite list
 
 A comma after a definition establishes that another rule follows. It gives no upper bound on the number remaining. The specialized equivalence step expects a closing bracket after the next name. Require that bracket before selecting the step. Gate 7b now rewrites both sides of an equivalence using three rules and rejects the same lists with incorrect endpoints.
+
+### Eliminate both branches of a local disjunction
+
+A source leaf can occur at any depth in the target. An injection proves the target only in that branch. Require an elimination proof for each source disjunction and lift the target into each branch. Gate 7b exercises nested propositions and equalities, then removes a necessary leaf in each rejection case.
