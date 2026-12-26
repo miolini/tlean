@@ -1878,7 +1878,11 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "tailOk") (R "midOk") (R "endOk")
                , .andi1 (R "turnstile") (R "b_226") (R "tailOk")
                , .ori1 (R "otherOps") (R "base3") (R "adSymbols")
-               , .ori1 (R "u_len3") (R "otherOps") (R "turnstile")
+               , .constI64 (R "congrByte") 161
+               , .cmpi64 (R "congrEnd") .eq (R "b2") (R "congrByte")
+               , .andi1 (R "modRel") (R "u_rel0") (R "congrEnd")
+               , .ori1 (R "otherRel") (R "otherOps") (R "turnstile")
+               , .ori1 (R "u_len3") (R "otherRel") (R "modRel")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_2c") (R "u_2b") (R "u_unit")
@@ -2113,7 +2117,9 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "dvdKind") 108
                                            , .selectI64 (R "uk26") (R "u_dvd") (R "dvdKind") (R "uk25")
                                            , .constI64 (R "goalToken") 110
-                                           , .selectI64 (R "ukGoal") (R "turnstile") (R "goalToken") (R "uk26")
+                                           , .selectI64 (R "withGoal") (R "turnstile") (R "goalToken") (R "uk26")
+                                           , .constI64 (R "modRelTk") 111
+                                           , .selectI64 (R "ukGoal") (R "modRel") (R "modRelTk") (R "withGoal")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.

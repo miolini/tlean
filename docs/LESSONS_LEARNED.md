@@ -636,3 +636,15 @@ Adding a TLA+ model also changes the inputs to the emitter. Read the same file i
 ### Keep the word model constructive
 
 The first cache slot model used the library operation Nat.xor. The namespace audit rejected its dependencies on propext and Classical.choice. Model the low bit by parity and recurse on half words with a decreasing width. transformXorWord relates the result to library xor for bounded operands. The original audit, hit, collision and separation checks remain in place.
+
+### Respect universe conversion when generalizing a local fact
+
+A dependent implication can have an imax level that reduces to zero. Comparing the arena index directly with zero lost the fact during a Nat split. Use the kernel level predicate. Gate 7b checks that an implication about zero is available in the zero branch and cannot prove the successor branch.
+
+### Require a proof for every arithmetic simplification
+
+A strict inequality can contradict equality after normalizing a product by zero. Construct the equality and use Nat.ne_of_lt. A disequality supplies the contradiction directly. For a product bound, derive the numeric inequality before applying monotonicity. Gate 7b changes the factor, the nonzero assumption and the projected component separately.
+
+### Keep the modulus in the first argument
+
+Congruence notation places the modulus after the operands. The declaration takes it first. Parse the entire suffix and preserve its expression under lifting. Gate 7b distinguishes the two relations and rejects a changed modulus or an invalid definitional equality.

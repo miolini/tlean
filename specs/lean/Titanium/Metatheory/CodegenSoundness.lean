@@ -3142,6 +3142,64 @@ theorem provenancePathSlot {slot size : Nat} (hslot : slot < 32) (hsize : size �
     2048 + slot * 64 + size ≤ 2048 + (slot + 1) * 64 ∧
     2048 + (slot + 1) * 64 ≤ 4096 := by omega
 
+/-- A case split at zero followed by a case split on the predecessor.
+    The motive may itself quantify over all dependent hypotheses. -/
+theorem nestedNatCases {P : Nat → Prop} (hz : P 0) (ho : P 1)
+    (hs : ∀ k, P (Nat.succ (Nat.succ k))) (n : Nat) : P n :=
+  Nat.rec (motive := P) hz (fun k _ =>
+    Nat.rec (motive := fun i => P (Nat.succ i)) ho (fun j _ => hs j) k) n
+
+theorem restoreNatCaseFact {P : Nat → Prop} {Q : Nat → Prop}
+    (branches : ∀ k, P k → Q k) (n : Nat) (hn : P n) : Q n :=
+  branches n hn
+
+/-- At every universe the nested recursors compute the supplied branches. -/
+theorem nestedNatComputation {P : Nat → Sort u} (hz : P 0) (ho : P 1)
+    (hs : ∀ k, P (Nat.succ (Nat.succ k))) :
+    let run := Nat.rec (motive := P) hz (fun k _ =>
+      Nat.rec (motive := fun i => P (Nat.succ i)) ho (fun j _ => hs j) k)
+    run 0 = hz ∧ run 1 = ho ∧ ∀ k, run k.succ.succ = hs k :=
+  ⟨rfl, rfl, fun _ => rfl⟩
+
+/-- The conversion used by projected multiplication is valid when the
+    field operation agrees with the projection on the two inputs. -/
+theorem simpProjectedProduct {A : Type u} {B : Type v} (proj : A → B)
+    (mulA : A → A → A) (mulB : B → B → B) (x y : A) (b result : B)
+    (conv : proj (mulA x y) = mulB (proj x) (proj y))
+    (h : proj x = b) (leaf : mulB b (proj y) = result) :
+    proj (mulA x y) = result :=
+  conv.trans ((congrArg (fun a => mulB a (proj y)) h).trans leaf)
+
+theorem simpNatContradiction {G : Prop} {a b : Nat} (h : a ≠ b)
+    (eq : a = b) : G := False.elim (h eq)
+
+theorem simpNatStrictContradiction {G : Prop} {a b : Nat}
+    (h : a < b) (eq : a = b) : G := False.elim (Nat.ne_of_lt h eq)
+
+theorem simpNatZeroFactors (n : Nat) : n * 0 = 0 ∧ 0 * n = 0 :=
+  ⟨Nat.mul_zero n, Nat.zero_mul n⟩
+
+theorem liftLiteralBound (n y : Nat) (h : n ≤ y) :
+    Nat.succ n ≤ Nat.succ y := Nat.succ_le_succ h
+
+theorem factorProductBound (x y k : Nat) (bound : x ≤ y) :
+    k * x ≤ k * y ∧ x * k ≤ y * k ∧ x * k ≤ k * y ∧ k * x ≤ y * k :=
+  let left := Nat.mul_le_mul_left k bound
+  let right := Nat.mul_le_mul_right k bound
+  ⟨left, right, Nat.le_trans (Nat.le_of_eq (Nat.mul_comm x k)) left,
+    Nat.le_trans (Nat.le_of_eq (Nat.mul_comm k x)) right⟩
+
+theorem modEqToken :
+    Option.map (List.map Titanium.Frontend.tokTag)
+      (Titanium.Frontend.tokenizeBytes [97, 226, 137, 161, 98]) = some [1, 111, 1] := rfl
+
+/-- A congruence relation under a binder preserves the order of the
+    modulus and both operands when their free indices are lifted. -/
+theorem modEqElaboration (rel m a b : Expr) (delta cutoff : Nat) :
+    Expr.lift delta cutoff (Titanium.Frontend.modEqApp rel a b m) =
+      .app (.app (.app (Expr.lift delta cutoff rel) (Expr.lift delta cutoff m))
+        (Expr.lift delta cutoff a)) (Expr.lift delta cutoff b) := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

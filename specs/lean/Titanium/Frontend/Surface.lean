@@ -40,7 +40,7 @@ inductive Tok where
   | kwClass | kwInstance | kwFrom
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
-  | larrow | caretOp | sumOp | memOp | lfloorOp | rfloorOp | subPlus
+  | larrow | caretOp | sumOp | memOp | lfloorOp | rfloorOp | subPlus | modEqOp
 
 def tokTag : Tok → Nat
   | .ident _ => 1 | .natLit _ => 2 | .strLit _ => 3
@@ -62,7 +62,7 @@ def tokTag : Tok → Nat
   | .eq => 41 | .plus => 42 | .orOp => 43 | .andOp => 44
   | .semi => 45 | .comma => 46 | .pipe => 47 | .dot => 48 | .cdot => 49
   | .larrow => 80 | .caretOp => 82 | .sumOp => 83 | .memOp => 84
-  | .lfloorOp => 85 | .rfloorOp => 86 | .subPlus => 87
+  | .lfloorOp => 85 | .rfloorOp => 86 | .subPlus => 87 | .modEqOp => 111
 
 def tokIdent? : Tok → Option (List Nat)
   | .ident nm => some nm
@@ -75,7 +75,7 @@ def tokIdent? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp => none
 
 def tokNat? : Tok → Option Nat
   | .natLit n => some n
@@ -88,7 +88,7 @@ def tokNat? : Tok → Option Nat
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp => none
 
 def tokStr? : Tok → Option (List Nat)
   | .strLit s => some s
@@ -101,7 +101,7 @@ def tokStr? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp => none
 
 def isSpace (b : Nat) : Bool :=
   b == 32 || b == 9 || b == 10 || b == 13
@@ -158,6 +158,7 @@ def isSpecialUtf8Prefix (bs : List Nat) : Bool :=
   (bytesPrefix [226, 136, 168] bs).isSome || -- ∨
   (bytesPrefix [226, 136, 167] bs).isSome || -- ∧
   (bytesPrefix [226, 137, 160] bs).isSome || -- ≠
+  (bytesPrefix [226, 137, 161] bs).isSome || -- ≡
   (bytesPrefix [226, 137, 164] bs).isSome || -- ≤
   (bytesPrefix [226, 137, 165] bs).isSome || -- ≥
   (bytesPrefix [226, 159, 168] bs).isSome || -- ⟨
@@ -357,6 +358,9 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
         match bytesPrefix [226, 137, 160] bs with
         | some r2 => tokLoop fuel' (.neOp :: acc) r2
         | none =>
+        match bytesPrefix [226, 137, 161] bs with
+        | some r2 => tokLoop fuel' (.modEqOp :: acc) r2
+        | none =>
         match bytesPrefix [226, 137, 164] bs with
         | some r2 => tokLoop fuel' (.leOp :: acc) r2
         | none =>
@@ -407,6 +411,11 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
 /-- Tokenize UTF-8 `.lean` source bytes (0 axioms). -/
 def tokenizeBytes (bs : List Nat) : Option (List Tok) :=
   tokLoop (bs.length + 1) [] bs
+
+/-- The congruence notation puts the modulus after the two operands.
+    Both imported relations take the modulus first. -/
+def modEqApp (rel lhs rhs modulus : Expr) : Expr :=
+  .app (.app (.app rel modulus) lhs) rhs
 
 /-- Surface universe level AST. -/
 inductive SLevel where
