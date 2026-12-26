@@ -715,3 +715,7 @@ A comma after a definition establishes that another rule follows. It gives no up
 ### Eliminate both branches of a local disjunction
 
 A source leaf can occur at any depth in the target. An injection proves the target only in that branch. Require an elimination proof for each source disjunction and lift the target into each branch. Gate 7b exercises nested propositions and equalities, then removes a necessary leaf in each rejection case.
+
+### Preserve the locations and rule list of simp only
+
+A local proof of membership supplies the forward direction of an equivalence. A proof of a simplified target needs the reverse direction. Build the transformations separately and check the body under the lifted local hypothesis. Gate 7b varies location, insertion order and missing rules.

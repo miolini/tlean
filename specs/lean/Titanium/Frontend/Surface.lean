@@ -5333,4 +5333,31 @@ def disjunctCases (elim left right goal h first second : Expr) : Expr :=
   .app (.app (.app (.app (.app (.app elim left) right) goal) h) (.lam left first))
     (.lam right second)
 
+/-- Extend a selected membership equivalence along the right branch of Or. -/
+def extendMembership (trans congr refl p a b b' rule sub disj : Expr) : Expr :=
+  let old := Expr.app (.app disj a) b
+  let new := Expr.app (.app disj a) b'
+  let right := Expr.app (.app (.app (.app (.app (.app congr a) a) b) b')
+    (.app refl a)) sub
+  .app (.app (.app (.app (.app trans p) old) new) rule) right
+
+/-- Transport a hypothesis forward, scope its replacement, and transport the
+    completed subproof back to the original target. -/
+def simplifyAtBoth (iffId : Nat) (hyp goal proof ty body : Expr) : Expr :=
+  .app (.proj iffId 1 goal) (.letE ty (.app (.proj iffId 0 hyp) proof) body)
+
+/-- A selected rule must be a global declaration. Repeated or reordered
+    selections have the same effect on that declaration. -/
+def selectedRule (old cid : Nat) (sameName global : Bool) : Nat :=
+  if sameName && global then cid else old
+
+def focusMembership (iffId : Nat) (hEq gEq : Option Expr)
+    (h hTy body : Expr) : Expr :=
+  let inner := match hEq with
+    | some eq => Expr.letE hTy (.app (.proj iffId 0 eq) h) body
+    | none => body
+  match gEq with
+  | some eq => .app (.proj iffId 1 eq) inner
+  | none => inner
+
 end Titanium.Frontend

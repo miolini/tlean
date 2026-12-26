@@ -3530,6 +3530,43 @@ theorem disjunctStepSound {p q : Prop} (step : DisjunctStep p q) : p → q := by
   | right _ ih => exact fun h => Or.inr (ih h)
   | cases _ _ left right => exact fun h => Or.elim h left right
 
+theorem extendMembershipSound {p a b b' : Prop} (head : p ↔ a ∨ b)
+    (tail : b ↔ b') : p ↔ a ∨ b' :=
+  head.trans (or_congr Iff.rfl tail)
+
+theorem extendMembershipSpine (trans congr refl p a b c rule sub disj : Expr) :
+    let l := Expr.app (.app disj a) b
+    let r := Expr.app (.app disj a) c
+    let step := [a, a, b, c, Expr.app refl a, sub].foldl Expr.app congr
+    Titanium.Frontend.extendMembership trans congr refl p a b c rule sub disj =
+      [p, l, r, rule, step].foldl Expr.app trans := rfl
+
+theorem simplifyAtBothSound {p p' q q' : Prop} (hyp : p ↔ p') (goal : q ↔ q')
+    (h : p) (body : p' → q') : q :=
+  goal.mpr (body (hyp.mp h))
+
+theorem simplifyAtBothScope (iffId : Nat) (hyp goal h ty body : Expr) (n : Nat) :
+    Expr.lift n 0 (Titanium.Frontend.simplifyAtBoth iffId hyp goal h ty body) =
+      Titanium.Frontend.simplifyAtBoth iffId (Expr.lift n 0 hyp) (Expr.lift n 0 goal)
+        (Expr.lift n 0 h) (Expr.lift n 0 ty) (Expr.lift n 1 body) :=
+  rfl
+
+theorem selectedRuleClosed (old cid : Nat) (sameName : Bool) :
+    Titanium.Frontend.selectedRule old cid sameName false = old := by
+  simp [Titanium.Frontend.selectedRule]
+
+theorem selectedRuleIdempotent (old cid : Nat) (n g : Bool) :
+    let once := Titanium.Frontend.selectedRule old cid n g
+    Titanium.Frontend.selectedRule once cid n g = once := by
+  cases n <;> cases g <;> rfl
+
+theorem focusMembershipBoth (iffId : Nat) (hyp goal h ty body : Expr) :
+    Titanium.Frontend.focusMembership iffId (some hyp) (some goal) h ty body =
+      Titanium.Frontend.simplifyAtBoth iffId hyp goal h ty body := rfl
+
+theorem focusMembershipUnchanged (iffId : Nat) (h ty body : Expr) :
+    Titanium.Frontend.focusMembership iffId none none h ty body = body := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
