@@ -3729,6 +3729,26 @@ theorem projectedUnitProduct {A B : Type} (x y : A × B)
     (left : y.1 = x.1) (right : y.2 = x.2) : x = y :=
   (plainSimpProduct x y).mpr ⟨left.symm, right.symm⟩
 
+theorem literalHintRequiresEvidence (l r d g n : Bool) :
+    Titanium.Frontend.literalHint l r d g n = true ↔
+      (l = true ∧ r = false) ∧ d = true ∧ (g = true ∧ n = false) := by
+  simp [Titanium.Frontend.literalHint, and_assoc]
+
+theorem productReplayConservesTokens (i j k m : Nat) (ok : Bool) :
+    Titanium.Frontend.replayProduct i j k m ok = true ↔ i = k ∧ j = m ∧ ok = true := by
+  simp [Titanium.Frontend.replayProduct, and_assoc]
+
+theorem pairCarrierSpine (prod a b : Expr) :
+    Titanium.Frontend.pairCarrier prod a b = [a, b].foldl Expr.app prod := rfl
+
+theorem inferredProductFactors {A B : Type} (oneA : A) (oneB : B)
+    (mulA : A → A → A) (mulB : B → B → B) (a : A) (b : B)
+    (right : mulA a oneA = a) (left : mulB oneB b = b) :
+    let x := (a, oneB)
+    let y := (oneA, b)
+    (mulA x.1 y.1, mulB x.2 y.2) = (a, b) := by
+  exact Prod.ext right left
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

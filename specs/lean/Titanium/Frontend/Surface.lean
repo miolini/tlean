@@ -5389,4 +5389,16 @@ def productComponent (prod source fst snd : Nat) (operand : Expr) : Option Expr 
 def factorProjection (projTag plain first second : Bool) : Bool :=
   (projTag && plain) || (first || second)
 
+/-- An overloaded natural literal can take its type from the opposite
+    component. A bare literal on each side leaves the default in place. -/
+def literalHint (leftLiteral rightLiteral defaults ground alreadyNat : Bool) : Bool :=
+  (leftLiteral && !rightLiteral) && defaults && (ground && !alreadyNat)
+
+/-- Only replay an infix expression when the operator and both endpoints
+    still delimit exactly the same source expressions. -/
+def replayProduct (oldRight oldEnd newRight newEnd : Nat) (parsed : Bool) : Bool :=
+  (decide (oldRight = newRight) && decide (oldEnd = newEnd)) && parsed
+
+def pairCarrier (prod a b : Expr) : Expr := .app (.app prod a) b
+
 end Titanium.Frontend

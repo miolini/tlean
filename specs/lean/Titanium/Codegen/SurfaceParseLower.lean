@@ -12060,6 +12060,123 @@ def lowerSurfParsePow : MLIRFunc :=
       ]
   }
 
+/-- If a component defaulted to Nat, look for an independently typed
+    opposite factor. Return a type hint only. The original syntax must be
+    parsed again for both factors under the proposed product type. -/
+def lowerSurfPairHint : MLIRFunc :=
+  { name := "tlean_surf_pair_hint"
+  , params := [(R "st", .ptr), (R "left", .i64), (R "right", .i64), (R "ty", .i64), (R "depth", .i64)]
+  , retTy := .i64, retVal := R "hint", ops := []
+  , stmts :=
+    [ .ops
+        (stLoadSPArr (R "lt") OFF_E_TAG (R "left") 10 ++
+         stLoadSPArr (R "rt") OFF_E_TAG (R "right") 20 ++
+         [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+         , .constI64 (R "app") 3, .constI64 (R "four") 4, .constI64 (R "lit") 7
+         , .constI64 (R "fuel") 128, .constI64 (R "any") 9999999
+         , .constI64 (R "nat") SCID_NAT, .constI64 (R "prod") SCID_PROD
+         , .constI64 (R "mk") SCID_PROD_MK
+         , .cmpi64 (R "litL") .eq (R "lt") (R "lit")
+         , .cmpi64 (R "litR") .eq (R "rt") (R "lit")
+         , .selectI64 (R "concrete") (R "litR") (R "z") (R "one")
+         , .cmpi64 (R "other") .eq (R "concrete") (R "one")
+         , .andi1 (R "source") (R "litL") (R "other")
+         , .cmpi64 (R "room") .ugt (R "depth") (R "z") ])
+    , .ifI64 (R "hint") (R "source")
+      [ .ops
+          [ .callI64 (R "old") "tlean_k_app_head" [R "st", R "ty"]
+          , .cmpi64 (R "default") .eq (R "old") (R "nat")
+          , .callI64 (R "raw") "tlean_surf_infer_m" [R "st", R "right", R "fuel"]
+          , .callI64 (R "new") "tlean_surf_zonk" [R "st", R "raw", R "fuel"]
+          , .callI64 (R "head") "tlean_k_app_head" [R "st", R "new"]
+          , .callI64 (R "mv") "tlean_surf_has_mvar" [R "st", R "new", R "any", R "fuel"]
+          , .cmpi64 (R "known") .ugt (R "new") (R "z")
+          , .cmpi64 (R "closed") .eq (R "mv") (R "z")
+          , .cmpi64 (R "same") .eq (R "head") (R "nat")
+          , .andi1 (R "ground") (R "known") (R "closed")
+          , .andi1 (R "change") (R "default") (R "ground")
+          , .selectI64 (R "changed") (R "same") (R "z") (R "new")
+          , .selectI64 (R "found") (R "change") (R "changed") (R "z") ] ] (R "found")
+      [ .ops
+          [ .callI64 (R "a") "tlean_surf_app_head" [R "st", R "left", R "four", R "mk"]
+          , .callI64 (R "b") "tlean_surf_app_head" [R "st", R "right", R "four", R "mk"]
+          , .cmpi64 (R "pairL") .ugt (R "a") (R "z")
+          , .cmpi64 (R "pairR") .ugt (R "b") (R "z")
+          , .andi1 (R "pairs") (R "pairL") (R "pairR")
+          , .andi1 (R "nested") (R "pairs") (R "room") ]
+      , .ifI64 (R "pairTy") (R "nested")
+          [ .ops
+              (stLoadSPArr (R "lf") OFF_E_A (R "left") 30 ++
+               stLoadSPArr (R "rf") OFF_E_A (R "right") 40 ++
+               stLoadSPArr (R "l1") OFF_E_B (R "lf") 50 ++
+               stLoadSPArr (R "r1") OFF_E_B (R "rf") 60 ++
+               stLoadSPArr (R "l2") OFF_E_B (R "left") 70 ++
+               stLoadSPArr (R "r2") OFF_E_B (R "right") 80 ++
+               stLoadSPArr (R "prefix") OFF_E_A (R "lf") 90 ++
+               stLoadSPArr (R "poly") OFF_E_A (R "prefix") 100 ++
+               stLoadSPArr (R "alpha") OFF_E_B (R "poly") 110 ++
+               stLoadSPArr (R "beta") OFF_E_B (R "prefix") 120 ++
+               [ .subi64 (R "less") (R "depth") (R "one")
+               , .callI64 (R "t") "tlean_surf_pair_hint" [R "st", R "l1", R "r1", R "alpha", R "less"]
+               , .callI64 (R "u") "tlean_surf_pair_hint" [R "st", R "l2", R "r2", R "beta", R "less"]
+               , .cmpi64 (R "useT") .ugt (R "t") (R "z")
+               , .cmpi64 (R "useU") .ugt (R "u") (R "z")
+               , .selectI64 (R "fst") (R "useT") (R "t") (R "alpha")
+               , .selectI64 (R "snd") (R "useU") (R "u") (R "beta")
+               , .ori1 (R "retry") (R "useT") (R "useU") ])
+          , .ifI64 (R "carrier") (R "retry")
+              [ .ops
+                  ([ .callI64 (R "sx") "tlean_surf_sort_level" [R "st", R "fst"]
+                   , .callI64 (R "sy") "tlean_surf_sort_level" [R "st", R "snd"] ] ++
+                   stLoadSPArr (R "x") OFF_U_A (R "sx") 130 ++
+                   stLoadSPArr (R "y") OFF_U_A (R "sy") 140 ++
+                   [ .callI64 (R "ys") "tlean_k_pool_cons" [R "st", R "y", R "z"]
+                   , .callI64 (R "xy") "tlean_k_pool_cons" [R "st", R "x", R "ys"]
+                   , .callI64 (R "c") "tlean_k_alloc_e" [R "st", R "two", R "prod", R "xy", R "z"]
+                   , .callI64 (R "p") "tlean_k_alloc_e" [R "st", R "app", R "c", R "fst", R "z"]
+                   , .callI64 (R "out") "tlean_k_alloc_e" [R "st", R "app", R "p", R "snd", R "z"] ]) ]
+              (R "out") [] (R "z") ]
+          (R "carrier") [] (R "z") ]
+      (R "pairTy") ]
+  }
+
+
+/-- Re-elaborate both operands of a product under the same type. Preserve
+    every explicit ascription and fail if either source boundary moves. -/
+def lowerSurfReplayProduct : MLIRFunc :=
+  { name := "tlean_surf_replay_product"
+  , params := [(R "st", .ptr), (R "ty", .i64), (R "start", .i64),
+               (R "rhsStart", .i64), (R "depth", .i64)]
+  , retTy := .i64, retVal := R "out", ops := []
+  , stmts :=
+    [ .ops
+        (stLoadSP (R "oldEnd") S_POS 10 ++
+         stStoreSP S_POS (R "start") 20 ++
+         [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "star") 68
+         , .callI64 (R "left") "tlean_surf_parse_pow" [R "st", R "ty", R "depth"]
+         , .callI64 (R "sep") "tlean_surf_expect" [R "st", R "star"] ] ++
+         stLoadSP (R "entered") S_POS 30 ++
+         [ .callI64 (R "right") "tlean_surf_parse_pow" [R "st", R "ty", R "depth"] ] ++
+         stLoadSP (R "newEnd") S_POS 40 ++
+         stLoadSP (R "err") S_ERR 50 ++
+         [ .cmpi64 (R "first") .eq (R "entered") (R "rhsStart")
+         , .cmpi64 (R "last") .eq (R "oldEnd") (R "newEnd")
+         , .andi1 (R "same") (R "first") (R "last")
+         , .cmpi64 (R "clean") .eq (R "err") (R "z")
+         , .cmpi64 (R "hasL") .ugt (R "left") (R "z")
+         , .cmpi64 (R "hasR") .ugt (R "right") (R "z")
+         , .andi1 (R "both") (R "hasL") (R "hasR")
+         , .andi1 (R "parsed") (R "clean") (R "both")
+         , .andi1 (R "ready") (R "same") (R "parsed") ])
+    , .ifI64 (R "out") (R "ready")
+        [ .ops
+            [ .constI64 (R "cls") SCID_MUL
+            , .constI64 (R "mul") SCID_MUL_MUL
+            , .callI64 (R "p") "tlean_surf_synth_poly_op" [R "st", R "cls", R "mul", R "ty", R "left", R "right", R "one"] ] ]
+        (R "p")
+        [ .ops (stStoreSP S_ERR (R "one") 60) ] (R "z") ]
+  }
+
 /-- Elaborate one arithmetic step. A multiplicative operator consumes one power. -/
 def lowerSurfArithmeticStep : MLIRFunc :=
   { name := "tlean_surf_arithmetic_step"
@@ -12231,8 +12348,19 @@ def lowerSurfArithmeticStep : MLIRFunc :=
               , .constI64 (R "c_divf") SCID_DIV_DIV
               , .selectI64 (R "pf_1") (R "is_sb") (R "c_subf") (R "c_mulf")
               , .selectI64 (R "pf_2") (R "is_dv") (R "c_divf") (R "pf_1")
-              , .callI64 (R "po2") "tlean_surf_synth_poly_op" [R "st", R "pc_2", R "pf_2", R "ty_nf", R "lhs_nf", R "rhsn_fin", R "c1"]
+              , .andi1 (R "probePair") (R "keepProduct") (R "at_first")
               ]
+              , .ifI64 (R "hint") (R "probePair")
+                  [ .ops
+                      [ .constI64 (R "limit") 16
+                      , .callI64 (R "candidate") "tlean_surf_pair_hint" [R "st", R "lhs_nf", R "rhsn_fin", R "ty_nf", R "limit"] ] ]
+                  (R "candidate") [] (R "c0")
+              , .ops [ .cmpi64 (R "replay") .ugt (R "hint") (R "c0") ]
+              , .ifI64 (R "po2") (R "replay")
+                  [ .ops [ .callI64 (R "again") "tlean_surf_replay_product" [R "st", R "hint", R "lhs_pos_a", R "rhs_pos_n", R "d1"] ] ]
+                  (R "again")
+                  [ .ops [ .callI64 (R "usual") "tlean_surf_synth_poly_op" [R "st", R "pc_2", R "pf_2", R "ty_nf", R "lhs_nf", R "rhsn_fin", R "c1"] ] ]
+                  (R "usual")
               ] (R "po2")
           ]
           (R "poly")
@@ -31607,6 +31735,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfOppositeHint, lowerSurfInjectiveAt, lowerSurfParseApp
   , lowerSurfParsePow
   , lowerSurfParseAdd
+  , lowerSurfPairHint, lowerSurfReplayProduct
   , lowerSurfArithmeticStep
   , lowerSurfParseProduct
   , lowerSurfMeet, lowerSurfJoin

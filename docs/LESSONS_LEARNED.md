@@ -735,3 +735,7 @@ Searching for a monoid on a local variable can exhaust the instance budget explo
 ### Accept both representations of a product projection
 
 An explicit product extensionality argument can have a goal headed by an application of Prod.fst or Prod.snd. The kernel also uses primitive projections. Inspect the head and arity before choosing the field and operand. Preserve the side of the equality that contains the product. Gate 7b asks for both projections, tests signed units in nested pairs, and rejects a changed component.
+
+### Delay numeral defaults inside product factors
+
+When parsing a product without an expected type, a bare one can default to Nat before the opposite factor supplies its type. Use the other component only as an expected type. Reparse both factors through the original endpoints, preserving explicit annotations. Gate 7b rejects incompatible annotations and changed multiplicands.
