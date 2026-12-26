@@ -731,3 +731,7 @@ For an equivalence, constructor must present implications in opposite directions
 ### Match the carrier when choosing an instance projection
 
 Searching for a monoid on a local variable can exhaust the instance budget exploring unrelated ring classes. Compare the lifted carrier in the local group declaration with the requested variable. Keep the stronger requirement for a commutative parent. For quotients, inspect the carrier before and after unfolding. The priority pass keeps the original candidates and every candidate must still unify and solve its premises. Gate 7b tests both a quotient map and a product with a hidden quotient factor. A changed argument or product must fail.
+
+### Accept both representations of a product projection
+
+An explicit product extensionality argument can have a goal headed by an application of Prod.fst or Prod.snd. The kernel also uses primitive projections. Inspect the head and arity before choosing the field and operand. Preserve the side of the equality that contains the product. Gate 7b asks for both projections, tests signed units in nested pairs, and rejects a changed component.

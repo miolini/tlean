@@ -3693,6 +3693,42 @@ theorem groupPreferenceNoSource (comm needGroup : Bool) :
 theorem groupPreferenceCommutative (localGroup : Bool) :
     Titanium.Frontend.groupPreference true false false localGroup = false := rfl
 
+theorem productComponentCases (prod source fst snd : Nat) (x : Expr) :
+    let elem := Titanium.Frontend.productComponent prod source fst snd x
+    (source = fst → elem = some (.proj prod 0 x)) ∧
+    (source ≠ fst → source = snd → elem = some (.proj prod 1 x)) ∧
+    (source ≠ fst → source ≠ snd → elem = none) := by
+  unfold Titanium.Frontend.productComponent
+  split <;> simp_all
+
+theorem factorProjectionSelection (projTag plain first second : Bool) :
+    Titanium.Frontend.factorProjection projTag plain first second = true ↔
+      (projTag = true ∧ plain = true) ∨ (first = true ∨ second = true) := by
+  simp only [Titanium.Frontend.factorProjection, Bool.or_eq_true, Bool.and_eq_true]
+
+theorem projectedPairOperation {α β : Type} (f : α → α → α) (g : β → β → β)
+    (a b : α × β) :
+    let z := (f a.1 b.1, g a.2 b.2)
+    Prod.fst z = f a.1 b.1 ∧ Prod.snd z = g a.2 b.2 := by
+  exact ⟨rfl, rfl⟩
+
+/-- A bare simplification can close a product exactly when the two
+    projected proofs have the required endpoints. Nested products reuse
+    the same rule, starting with the outer pair. -/
+theorem plainSimpProduct {A : Type u} {B : Type v} (x y : A × B) :
+    x = y ↔ x.1 = y.1 ∧ x.2 = y.2 :=
+  ⟨fun h => ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩,
+   fun h => Prod.ext h.1 h.2⟩
+
+theorem plainSimpNegUnits {A : Type u} (op : A → A → A) (neg : A → A) (one : A)
+    (cancel : ∀ x y, op (neg x) (neg y) = op x y)
+    (left : ∀ x, op one x = x) : op (neg one) (neg one) = one :=
+  (cancel one one).trans (left one)
+
+theorem projectedUnitProduct {A B : Type} (x y : A × B)
+    (left : y.1 = x.1) (right : y.2 = x.2) : x = y :=
+  (plainSimpProduct x y).mpr ⟨left.symm, right.symm⟩
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

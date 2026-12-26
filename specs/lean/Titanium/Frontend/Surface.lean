@@ -5379,4 +5379,14 @@ def projectionCandidates (isQuotient : Bool) (preferred : Nat → Bool)
 def groupPreference (comm needGroup localComm localGroup : Bool) : Bool :=
   (comm && localComm) || (needGroup && (localComm || localGroup))
 
+/-- Select the component of the original product carried by a fully applied
+    projection. A projected operation is only a hint for building an equality. -/
+def productComponent (prod source fst snd : Nat) (operand : Expr) : Option Expr :=
+  if source = fst then some (.proj prod 0 operand)
+  else if source = snd then some (.proj prod 1 operand)
+  else none
+
+def factorProjection (projTag plain first second : Bool) : Bool :=
+  (projTag && plain) || (first || second)
+
 end Titanium.Frontend

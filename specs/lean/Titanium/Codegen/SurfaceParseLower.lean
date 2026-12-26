@@ -18528,7 +18528,11 @@ def lowerSurfTacRw : MLIRFunc :=
                                           [ .ops [ .callI64 (R "natSimpProof") "tlean_surf_simp_nat_goal" [R "st", R "exp"]
                                                  , .cmpi64 (R "foundNatSimp") .ugt (R "natSimpProof") (R "c0") ]
                                           , .ifI64 (R "natSimpResult") (R "foundNatSimp") [] (R "natSimpProof")
-                                              [ .ops (stStoreSP S_ERR (R "c1") 10) ] (R "c0")
+                                              [ .ops [ .callI64 (R "powerProof") "tlean_surf_simp_power" [R "st", R "exp"]
+                                                     , .cmpi64 (R "foundPower") .ugt (R "powerProof") (R "c0") ]
+                                              , .ifI64 (R "powerResult") (R "foundPower") [] (R "powerProof")
+                                                  [ .ops (stStoreSP S_ERR (R "c1") 10) ] (R "c0")
+                                              ] (R "powerResult")
                                           ] (R "natSimpResult")
                                       ] (R "zeroResult") ]
                                   (R "mapResult") [] (.proj "rules" 1) ]
@@ -20620,19 +20624,33 @@ def lowerSurfMulOperand : MLIRFunc :=
          stLoadSPArr (R "tag") OFF_E_TAG (R "e") 10 ++
          stLoadSPArr (R "a") OFF_E_A (R "e") 20 ++
          stLoadSPArr (R "b") OFF_E_B (R "e") 30 ++
+         tacticSymbol "fstId" "hasFst" [80, 114, 111, 100, 46, 102, 115, 116] 70 ++
+         tacticSymbol "sndId" "hasSnd" [80, 114, 111, 100, 46, 115, 110, 100] 80 ++
          [ .cmpi64 (R "proj") .eq (R "tag") (R "c9")
          , .cmpi64 (R "pair") .eq (R "a") (R "prod")
          , .cmpi64 (R "more") .ugt (R "depth") (R "c0")
-         , .andi1 (R "field") (R "proj") (R "pair")
+         , .andi1 (R "direct") (R "proj") (R "pair")
+         , .constI64 (R "three") 3
+         , .callI64 (R "fstHead") "tlean_surf_app_head" [R "st", R "e", R "three", R "fstId"]
+         , .callI64 (R "sndHead") "tlean_surf_app_head" [R "st", R "e", R "three", R "sndId"]
+         , .cmpi64 (R "leftApp") .ugt (R "fstHead") (R "c0")
+         , .cmpi64 (R "rightApp") .ugt (R "sndHead") (R "c0")
+         , .andi1 (R "fst") (R "hasFst") (R "leftApp")
+         , .andi1 (R "snd") (R "hasSnd") (R "rightApp")
+         , .ori1 (R "named") (R "fst") (R "snd")
+         , .ori1 (R "field") (R "direct") (R "named")
          , .andi1 (R "step") (R "more") (R "field") ])
     , .ifI64 (R "out") (R "step")
         [ .ops
-            (stLoadSPArr (R "base") OFF_E_C (R "e") 40 ++
-             [ .subi64 (R "next") (R "depth") (R "c1")
+            (stLoadSPArr (R "raw") OFF_E_C (R "e") 40 ++
+             [ .selectI64 (R "base") (R "direct") (R "raw") (R "b")
+             , .selectI64 (R "slot") (R "fst") (R "c0") (R "c1")
+             , .selectI64 (R "index") (R "direct") (R "b") (R "slot")
+             , .subi64 (R "next") (R "depth") (R "c1")
              , .callI64 (R "smaller") "tlean_surf_mul_operand" [R "st", R "base", R "side", R "next"]
              , .cmpi64 (R "found") .ugt (R "smaller") (R "c0") ])
         , .ifI64 (R "selected") (R "found")
-            [ .ops [ .callI64 (R "component") "tlean_k_alloc_e" [R "st", R "c9", R "a", R "b", R "smaller"] ] ]
+            [ .ops [ .callI64 (R "component") "tlean_k_alloc_e" [R "st", R "c9", R "prod", R "index", R "smaller"] ] ]
             (R "component") [] (R "c0") ]
         (R "selected")
         [ .ops
@@ -22056,7 +22074,10 @@ def lowerSurfSimpPower : MLIRFunc :=
                  stLoadSPArr (R "rhsMul") OFF_E_B (R "goal") 130 ++
                  [ .constI64 (R "limit") 16, .constI64 (R "f256") 256
                  , .callI64 (R "factor") "tlean_surf_mul_operand" [R "st", R "lhs", R "c0", R "limit"]
-                 , .cmpi64 (R "product") .ugt (R "factor") (R "c0") ])
+                 , .callI64 (R "otherFactor") "tlean_surf_mul_operand" [R "st", R "rhsMul", R "c0", R "limit"]
+                 , .cmpi64 (R "onLeft") .ugt (R "factor") (R "c0")
+                 , .cmpi64 (R "onRight") .ugt (R "otherFactor") (R "c0")
+                 , .ori1 (R "product") (R "onLeft") (R "onRight") ])
             , .ifI64 (R "byMul") (R "product")
                 [ .ops [ .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
                        , .callI64 (R "pf") "tlean_surf_simp_fields"
