@@ -1,14 +1,92 @@
 import Titanium.Codegen.Lower
+import Titanium.Codegen.SHA256
+import Titanium.Codegen.KernelLower
+import Titanium.Codegen.ExportLower
+import Titanium.Codegen.SurfaceParseLower
+import Titanium.Codegen.OleanLower
+import Titanium.Codegen.SHA256Lower
+import Titanium.Codegen.SelfHostParseLower
+import Titanium.Codegen.SelfHostEvalLower
 
 namespace Titanium.Codegen
+
+/-- Build the complete typed `MLIRModule` with SHA-256 provenance metadata for all specs. -/
+def buildKernelModule
+    (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
+     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec : String) : MLIRModule :=
+  { provenance :=
+      [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Expr.lean {sha256Hex exprSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Env.lean {sha256Hex envSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Reduce.lean {sha256Hex reduceSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/TypeCheck.lean {sha256Hex tcSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Inductive.lean {sha256Hex indSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Bytecode.lean {sha256Hex bytecodeSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/ExprArena.lean {sha256Hex exprArenaSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Frontend/Surface.lean {sha256Hex surfaceSpec}"
+      , s!"Spec-SHA256: specs/tla/KernelEnvLifecycle.tla {sha256Hex tlaEnvSpec}"
+      , s!"Spec-SHA256: specs/tla/ParallelTypeChecker.tla {sha256Hex tlaParSpec}"
+      , s!"Spec-SHA256: specs/tla/InductiveKernelSafety.tla {sha256Hex tlaIndSpec}"
+      , s!"Spec-SHA256: specs/tla/ExprArenaSafety.tla {sha256Hex tlaArenaSpec}"
+      , s!"Spec-SHA256: specs/tla/DeclRetention.tla {sha256Hex tlaRetentionSpec}"
+      , s!"Spec-SHA256: specs/tla/StringPool.tla {sha256Hex tlaStringPoolSpec}"
+      , s!"Spec-SHA256: specs/tla/ExtensionRegistry.tla {sha256Hex tlaExtensionRegistrySpec}"
+      , s!"Spec-SHA256: specs/tla/HoleContext.tla {sha256Hex tlaHoleContextSpec}"
+      , s!"Spec-SHA256: specs/tla/ExportCheckerSafety.tla {sha256Hex tlaExportSpec}"
+      , s!"Spec-SHA256: specs/tla/NativeKernelSafety.tla {sha256Hex tlaNativeKernelSpec}"
+      , s!"Spec-SHA256: specs/tla/SelfHostSafety.tla {sha256Hex tlaSelfHostSpec}"
+      , s!"Spec-SHA256: specs/tla/OleanLoaderSafety.tla {sha256Hex tlaOleanSpec}"
+      , s!"Spec-SHA256: specs/tla/ElaboratorSafety.tla {sha256Hex tlaElabSpec}"
+      , s!"Spec-SHA256: specs/tla/InstanceHeadSafety.tla {sha256Hex tlaHeadSpec}"
+      , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
+      ]
+    globals := driverGlobals
+    externs :=
+      [ { name := "getchar", params := [], retTy := .i32 }
+      , { name := "puts", params := [.ptr], retTy := .i32 }
+      , { name := "strcmp", params := [.ptr, .ptr], retTy := .i32 }
+      , { name := "fopen", params := [.ptr, .ptr], retTy := .ptr }
+      , { name := "fgetc", params := [.ptr], retTy := .i32 }
+      , { name := "fread", params := [.ptr, .i64, .i64, .ptr], retTy := .i64 }
+      , { name := "fputc", params := [.i32, .ptr], retTy := .i32 }
+      , { name := "ferror", params := [.ptr], retTy := .i32 }
+      , { name := "fclose", params := [.ptr], retTy := .i32 }
+      , { name := "calloc", params := [.i64, .i64], retTy := .ptr }
+      , { name := "malloc", params := [.i64], retTy := .ptr }
+      , { name := "fseek", params := [.ptr, .i64, .i32], retTy := .i32 }
+      , { name := "ftell", params := [.ptr], retTy := .i64 }
+      , { name := "free", params := [.ptr], retTy := .void }
+      , { name := "getenv", params := [.ptr], retTy := .ptr }
+      ]
+    funcs :=
+      [ lowerLevelMax
+      , lowerLevelIMax
+      , lowerEnvCanCommit
+      , lowerSortType
+      , lowerForallSort
+      , compiledLevelExample
+      , lowerAllowLargeElim
+      , lowerProofIrrelRule
+      , lowerBytecodeVM
+      , lowerBytecodeFileVM
+      , lowerExprArenaChecker
+      , lowerExprArenaFileChecker
+      , lowerExportFileChecker
+      , lowerExportStdinChecker
+      , lowerCliCheckLeanArgs
+      , lowerMainCLI
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs ++ oleanLowerFuncs
+  }
 
 /-- Emit deterministic MLIR lowered from typed AST & verified Lean 4 / TLA+ specs. -/
 def emitKernelMLIR
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec : String) : String :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec : String) : String :=
   printModule (buildKernelModule levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec
     exprArenaSpec surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec)
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec)
 
 end Titanium.Codegen

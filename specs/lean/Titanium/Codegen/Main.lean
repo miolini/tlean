@@ -75,10 +75,11 @@ def main (args : List String) : IO UInt32 := do
   let tlaSelfHostSpec ← IO.FS.readFile "specs/tla/SelfHostSafety.tla"
   let tlaOleanSpec ← IO.FS.readFile "specs/tla/OleanLoaderSafety.tla"
   let tlaElabSpec ← IO.FS.readFile "specs/tla/ElaboratorSafety.tla"
+  let tlaHeadSpec ← IO.FS.readFile "specs/tla/InstanceHeadSafety.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0

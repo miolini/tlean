@@ -102,6 +102,20 @@ def OFF_SU_RES : Nat := 669048576
 
 def EI_CAP : Nat := 262144
 def EI_MASK : Nat := 262143
+
+/-- Slot selection is independent of the subsequent full key comparison.
+    The same subexpression at different traversal depths can have different fuel. -/
+def TRANSFORM_FUEL_MIX : Nat := 2246822519
+
+/-- Structural word xor for the slot specification. -/
+def transformXor : Nat → Nat → Nat → Nat
+  | 0, _, _ => 0
+  | k + 1, x, y =>
+    (x % 2 + y % 2) % 2 + 2 * transformXor k (x / 2) (y / 2)
+
+def transformSlot (base fuel capacity : Nat) : Nat :=
+  transformXor 64 base (fuel * TRANSFORM_FUEL_MIX) % capacity
+
 def OFF_EI_E : Nat := 670000000
 def OFF_EI_VAL : Nat := 670262144
 def OFF_EI_IDX : Nat := 670524288
@@ -945,7 +959,10 @@ def lowerKernelELift : MLIRFunc :=
                , .mulI64 (R "lm3") (R "delta") (R "lh3")
                , .xori64 (R "lx1") (R "lm1") (R "lm2")
                , .xori64 (R "lx2") (R "lx1") (R "lm3")
-               , .andi64 (R "lslot") (R "lx2") (R "lmask")
+               , .constI64 (R "lh4") TRANSFORM_FUEL_MIX
+               , .mulI64 (R "lm4") (R "fuel") (R "lh4")
+               , .xori64 (R "lx3") (R "lx2") (R "lm4")
+               , .andi64 (R "lslot") (R "lx3") (R "lmask")
                ] ++
                stLoadConst (R "el_gen") K_SU_GEN 200 ++
                stLoadArr (R "lce") OFF_EL_E (R "lslot") 210 ++
@@ -1127,7 +1144,10 @@ def lowerKernelEInst : MLIRFunc :=
                , .mulI64 (R "im3") (R "idx") (R "ih3")
                , .xori64 (R "ix1") (R "im1") (R "im2")
                , .xori64 (R "ix2") (R "ix1") (R "im3")
-               , .andi64 (R "islot") (R "ix2") (R "imask")
+               , .constI64 (R "ih4") TRANSFORM_FUEL_MIX
+               , .mulI64 (R "im4") (R "fuel") (R "ih4")
+               , .xori64 (R "ix3") (R "ix2") (R "im4")
+               , .andi64 (R "islot") (R "ix3") (R "imask")
                ] ++
                stLoadConst (R "ei_gen") K_SU_GEN 200 ++
                stLoadArr (R "ice") OFF_EI_E (R "islot") 210 ++

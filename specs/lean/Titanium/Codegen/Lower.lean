@@ -1,13 +1,5 @@
 import Titanium.Kernel.Level
 import Titanium.Codegen.MLIR
-import Titanium.Codegen.SHA256
-import Titanium.Codegen.KernelLower
-import Titanium.Codegen.ExportLower
-import Titanium.Codegen.SurfaceParseLower
-import Titanium.Codegen.OleanLower
-import Titanium.Codegen.SHA256Lower
-import Titanium.Codegen.SelfHostParseLower
-import Titanium.Codegen.SelfHostEvalLower
 
 namespace Titanium.Codegen
 
@@ -3376,130 +3368,65 @@ def lowerMainCLI : MLIRFunc :=
     retVal := R "exit_code"
   }
 
-/-- Build the complete typed `MLIRModule` with SHA-256 provenance metadata for all specs. -/
-def buildKernelModule
-    (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
-     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec : String) : MLIRModule :=
-  { provenance :=
-      [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
-      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
-      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Expr.lean {sha256Hex exprSpec}"
-      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Env.lean {sha256Hex envSpec}"
-      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Reduce.lean {sha256Hex reduceSpec}"
-      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/TypeCheck.lean {sha256Hex tcSpec}"
-      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Inductive.lean {sha256Hex indSpec}"
-      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Bytecode.lean {sha256Hex bytecodeSpec}"
-      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/ExprArena.lean {sha256Hex exprArenaSpec}"
-      , s!"Spec-SHA256: specs/lean/Titanium/Frontend/Surface.lean {sha256Hex surfaceSpec}"
-      , s!"Spec-SHA256: specs/tla/KernelEnvLifecycle.tla {sha256Hex tlaEnvSpec}"
-      , s!"Spec-SHA256: specs/tla/ParallelTypeChecker.tla {sha256Hex tlaParSpec}"
-      , s!"Spec-SHA256: specs/tla/InductiveKernelSafety.tla {sha256Hex tlaIndSpec}"
-      , s!"Spec-SHA256: specs/tla/ExprArenaSafety.tla {sha256Hex tlaArenaSpec}"
-      , s!"Spec-SHA256: specs/tla/DeclRetention.tla {sha256Hex tlaRetentionSpec}"
-      , s!"Spec-SHA256: specs/tla/StringPool.tla {sha256Hex tlaStringPoolSpec}"
-      , s!"Spec-SHA256: specs/tla/ExtensionRegistry.tla {sha256Hex tlaExtensionRegistrySpec}"
-      , s!"Spec-SHA256: specs/tla/HoleContext.tla {sha256Hex tlaHoleContextSpec}"
-      , s!"Spec-SHA256: specs/tla/ExportCheckerSafety.tla {sha256Hex tlaExportSpec}"
-      , s!"Spec-SHA256: specs/tla/NativeKernelSafety.tla {sha256Hex tlaNativeKernelSpec}"
-      , s!"Spec-SHA256: specs/tla/SelfHostSafety.tla {sha256Hex tlaSelfHostSpec}"
-      , s!"Spec-SHA256: specs/tla/OleanLoaderSafety.tla {sha256Hex tlaOleanSpec}"
-      , s!"Spec-SHA256: specs/tla/ElaboratorSafety.tla {sha256Hex tlaElabSpec}"
-      , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
-      ]
-    globals :=
-      [ { sym := "str_version", text := "TitaniumLEAN (tlean) version 0.1.6 (Lean 4.37.0-rc2 compatible, stage-2 self-hosted LLVM/MLIR)" }
-      , { sym := "str_short_version", text := "0.1.6" }
-      , { sym := "str_features", text := "tlean-0.1.6 lean4-compat-4.37.0-rc2 stage2-self-hosted kernel-whnf-defeq-inductive-quotient export-checker olean-deserializer lean-surface-frontend mathlib-tactics polymorphic-ops mlir-llvm23" }
-      , { sym := "str_flag_version", text := "--version" }
-      , { sym := "str_flag_v", text := "-v" }
-      , { sym := "str_flag_V", text := "-V" }
-      , { sym := "str_flag_short_version", text := "--short-version" }
-      , { sym := "str_flag_features", text := "--features" }
-      , { sym := "str_flag_help", text := "--help" }
-      , { sym := "str_flag_h", text := "-h" }
-      , { sym := "str_flag_self_test", text := "--self-test" }
-      , { sym := "str_flag_check_tebc", text := "--check-tebc" }
-      , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
-      , { sym := "str_flag_check_export", text := "--check-export" }
-      , { sym := "str_flag_check_olean", text := "--check-olean" }
-      , { sym := "str_flag_inspect_olean", text := "--inspect-olean" }
-      , { sym := "str_flag_verify_olean_kernel", text := "--verify-olean-kernel" }
-      , { sym := "str_flag_internal_diff", text := "--internal-diff" }
-      , { sym := "str_flag_sha256", text := "--sha256" }
-      , { sym := "str_flag_audit_project", text := "--audit-project" }
-      , { sym := "str_flag_self_host", text := "--self-host" }
-      , { sym := "str_flag_run", text := "--run" }
-      , { sym := "str_flag_stdin", text := "--stdin" }
-      , { sym := "str_flag_q", text := "-q" }
-      , { sym := "str_flag_quiet", text := "--quiet" }
-      , { sym := "str_flag_stats", text := "--stats" }
-      , { sym := "str_dash", text := "-" }
-      , { sym := "str_mode_imax0", text := "imax0" }
-      , { sym := "str_mode_imax32", text := "imax32" }
-      , { sym := "str_mode_commit_ok", text := "commit_ok" }
-      , { sym := "str_mode_commit_dup", text := "commit_dup" }
-      , { sym := "str_mode_sort0", text := "sort0" }
-      , { sym := "str_mode_forall_prop", text := "forall_prop" }
-      , { sym := "str_mode_or_to_type", text := "or_to_type" }
-      , { sym := "str_mode_proof_irrel", text := "proof_irrel" }
-      , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.1.6 - Spec-Driven Self-Hosted Lean 4 Compiler & Kernel" }
-      , { sym := "str_help_2", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --help | --version | -V | --features" }
-      , { sym := "str_help_3", text := "Exit codes: 0 = valid, 1 = kernel rejected, 2 = usage or I/O error" }
-      , { sym := "str_selftest_ok", text := "[tlean] kernel self-test: OK" }
-      , { sym := "str_selftest_fail", text := "[tlean] kernel self-test: FAIL" }
-      , { sym := "str_audit_ok", text := "[tlean] project audit: OK" }
-      , { sym := "str_err_audit", text := "[tlean] error: project audit rejected" }
-      , { sym := "str_sh_ok", text := "[tlean] stage-2 self-host emission: OK" }
-      , { sym := "str_err_sh", text := "[tlean] error: self-host emission failed" }
-      , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --help | --version | -V | --features" }
-      , { sym := "str_err_lean", text := "[tlean] error: lean check rejected" }
-      , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
-      , { sym := "str_olean_ok", text := "[tlean] olean check: OK" }
-      , { sym := "str_err_olean", text := "[tlean] error: olean check rejected" }
-      , { sym := "str_err_olean_k", text := "[tlean] error: olean kernel verification rejected" }
-      , { sym := "str_err_tebc", text := "[tlean] error: tebc kernel check rejected" }
-      , { sym := "str_err_tkbc", text := "[tlean] error: tkbc kernel check rejected" }
-      , { sym := "str_err_io", text := "[tlean] error: cannot open file" }
-      , { sym := "str_rb", text := "rb" }
-      , { sym := "str_lean_path", text := "LEAN_PATH" }
-      , { sym := "str_wb", text := "wb" }
-      ]
-    externs :=
-      [ { name := "getchar", params := [], retTy := .i32 }
-      , { name := "puts", params := [.ptr], retTy := .i32 }
-      , { name := "strcmp", params := [.ptr, .ptr], retTy := .i32 }
-      , { name := "fopen", params := [.ptr, .ptr], retTy := .ptr }
-      , { name := "fgetc", params := [.ptr], retTy := .i32 }
-      , { name := "fread", params := [.ptr, .i64, .i64, .ptr], retTy := .i64 }
-      , { name := "fputc", params := [.i32, .ptr], retTy := .i32 }
-      , { name := "ferror", params := [.ptr], retTy := .i32 }
-      , { name := "fclose", params := [.ptr], retTy := .i32 }
-      , { name := "calloc", params := [.i64, .i64], retTy := .ptr }
-      , { name := "malloc", params := [.i64], retTy := .ptr }
-      , { name := "fseek", params := [.ptr, .i64, .i32], retTy := .i32 }
-      , { name := "ftell", params := [.ptr], retTy := .i64 }
-      , { name := "free", params := [.ptr], retTy := .void }
-      , { name := "getenv", params := [.ptr], retTy := .ptr }
-      ]
-    funcs :=
-      [ lowerLevelMax
-      , lowerLevelIMax
-      , lowerEnvCanCommit
-      , lowerSortType
-      , lowerForallSort
-      , compiledLevelExample
-      , lowerAllowLargeElim
-      , lowerProofIrrelRule
-      , lowerBytecodeVM
-      , lowerBytecodeFileVM
-      , lowerExprArenaChecker
-      , lowerExprArenaFileChecker
-      , lowerExportFileChecker
-      , lowerExportStdinChecker
-      , lowerCliCheckLeanArgs
-      , lowerMainCLI
-      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs ++ oleanLowerFuncs
-  }
+/-- Globals used by the native driver. The checker lowering and its
+    proofs are independent of the collection of frontend functions. -/
+def driverGlobals : List GlobalStr :=
+  [ { sym := "str_version", text := "TitaniumLEAN (tlean) version 0.1.6 (Lean 4.37.0-rc2 compatible, stage-2 self-hosted LLVM/MLIR)" }
+  , { sym := "str_short_version", text := "0.1.6" }
+  , { sym := "str_features", text := "tlean-0.1.6 lean4-compat-4.37.0-rc2 stage2-self-hosted kernel-whnf-defeq-inductive-quotient export-checker olean-deserializer lean-surface-frontend mathlib-tactics polymorphic-ops mlir-llvm23" }
+  , { sym := "str_flag_version", text := "--version" }
+  , { sym := "str_flag_v", text := "-v" }
+  , { sym := "str_flag_V", text := "-V" }
+  , { sym := "str_flag_short_version", text := "--short-version" }
+  , { sym := "str_flag_features", text := "--features" }
+  , { sym := "str_flag_help", text := "--help" }
+  , { sym := "str_flag_h", text := "-h" }
+  , { sym := "str_flag_self_test", text := "--self-test" }
+  , { sym := "str_flag_check_tebc", text := "--check-tebc" }
+  , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
+  , { sym := "str_flag_check_export", text := "--check-export" }
+  , { sym := "str_flag_check_olean", text := "--check-olean" }
+  , { sym := "str_flag_inspect_olean", text := "--inspect-olean" }
+  , { sym := "str_flag_verify_olean_kernel", text := "--verify-olean-kernel" }
+  , { sym := "str_flag_internal_diff", text := "--internal-diff" }
+  , { sym := "str_flag_sha256", text := "--sha256" }
+  , { sym := "str_flag_audit_project", text := "--audit-project" }
+  , { sym := "str_flag_self_host", text := "--self-host" }
+  , { sym := "str_flag_run", text := "--run" }
+  , { sym := "str_flag_stdin", text := "--stdin" }
+  , { sym := "str_flag_q", text := "-q" }
+  , { sym := "str_flag_quiet", text := "--quiet" }
+  , { sym := "str_flag_stats", text := "--stats" }
+  , { sym := "str_dash", text := "-" }
+  , { sym := "str_mode_imax0", text := "imax0" }
+  , { sym := "str_mode_imax32", text := "imax32" }
+  , { sym := "str_mode_commit_ok", text := "commit_ok" }
+  , { sym := "str_mode_commit_dup", text := "commit_dup" }
+  , { sym := "str_mode_sort0", text := "sort0" }
+  , { sym := "str_mode_forall_prop", text := "forall_prop" }
+  , { sym := "str_mode_or_to_type", text := "or_to_type" }
+  , { sym := "str_mode_proof_irrel", text := "proof_irrel" }
+  , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.1.6 - Spec-Driven Self-Hosted Lean 4 Compiler & Kernel" }
+  , { sym := "str_help_2", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --help | --version | -V | --features" }
+  , { sym := "str_help_3", text := "Exit codes: 0 = valid, 1 = kernel rejected, 2 = usage or I/O error" }
+  , { sym := "str_selftest_ok", text := "[tlean] kernel self-test: OK" }
+  , { sym := "str_selftest_fail", text := "[tlean] kernel self-test: FAIL" }
+  , { sym := "str_audit_ok", text := "[tlean] project audit: OK" }
+  , { sym := "str_err_audit", text := "[tlean] error: project audit rejected" }
+  , { sym := "str_sh_ok", text := "[tlean] stage-2 self-host emission: OK" }
+  , { sym := "str_err_sh", text := "[tlean] error: self-host emission failed" }
+  , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --help | --version | -V | --features" }
+  , { sym := "str_err_lean", text := "[tlean] error: lean check rejected" }
+  , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
+  , { sym := "str_olean_ok", text := "[tlean] olean check: OK" }
+  , { sym := "str_err_olean", text := "[tlean] error: olean check rejected" }
+  , { sym := "str_err_olean_k", text := "[tlean] error: olean kernel verification rejected" }
+  , { sym := "str_err_tebc", text := "[tlean] error: tebc kernel check rejected" }
+  , { sym := "str_err_tkbc", text := "[tlean] error: tkbc kernel check rejected" }
+  , { sym := "str_err_io", text := "[tlean] error: cannot open file" }
+  , { sym := "str_rb", text := "rb" }
+  , { sym := "str_lean_path", text := "LEAN_PATH" }
+  , { sym := "str_wb", text := "wb" }
+  ]
 
 end Titanium.Codegen

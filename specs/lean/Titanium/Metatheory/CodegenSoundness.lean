@@ -1,6 +1,6 @@
 import Lean.Expr
 import Titanium.Metatheory.ReduceSoundness
-import Titanium.Codegen.Lower
+import Titanium.Codegen.MLIREmitter
 import Titanium.Kernel.Bytecode
 import Titanium.Kernel.Reduce
 import Titanium.Frontend.Surface
@@ -1053,10 +1053,51 @@ theorem substitutionKeyFits (fuel depth : Nat)
     (f : fuel < 4294967296) (d : depth < 4294967296) :
     fuel * 4294967296 + depth < 2 ^ 64 := by omega
 
-/-- Seed an identifiable cache entry and observe the generated lookup on a sort. -/
+/-- The finite structural definition computes xor on the entire word
+    without relying on the library's well-founded recursion in lowering. -/
+theorem transformXorWord (k x y : Nat) (hx : x < 2 ^ k) (hy : y < 2 ^ k) :
+    transformXor k x y = x ^^^ y := by
+  induction k generalizing x y with
+  | zero =>
+    simp only [Nat.pow_zero] at hx hy
+    have hx0 : x = 0 := by omega
+    have hy0 : y = 0 := by omega
+    subst x
+    subst y
+    rfl
+  | succ k ih =>
+    rw [Nat.pow_succ] at hx hy
+    have lx : x / 2 < 2 ^ k := by omega
+    have ly : y / 2 < 2 ^ k := by omega
+    have low : (x % 2 + y % 2) % 2 = (x ^^^ y) % 2 := by
+      have bit := Nat.xor_mod_two_eq_one (a := x) (b := y)
+      omega
+    rw [transformXor, ih _ _ lx ly, ← Nat.xor_div_two, low, Nat.mod_add_div]
+
+theorem transformSlotWord (base fuel capacity : Nat)
+    (hb : base < 2 ^ 64) (hf : fuel * TRANSFORM_FUEL_MIX < 2 ^ 64) :
+    transformSlot base fuel capacity = (base ^^^ (fuel * TRANSFORM_FUEL_MIX)) % capacity := by
+  unfold transformSlot
+  rw [transformXorWord _ _ _ hb hf]
+
+theorem transformSlotBound (base fuel capacity : Nat) (h : 0 < capacity) :
+    transformSlot base fuel capacity < capacity := Nat.mod_lt _ h
+
+theorem transformFuelFits (fuel : Nat) (h : fuel < 4294967296) :
+    fuel * TRANSFORM_FUEL_MIX < 2 ^ 64 := by
+  unfold TRANSFORM_FUEL_MIX
+  omega
+
+/-- These two common recursive depths use distinct addresses in both tables. -/
+theorem transformDepthSeparation :
+    transformSlot 19 255 EL_CAP ≠ transformSlot 19 254 EL_CAP ∧
+    transformSlot 19 255 EI_CAP ≠ transformSlot 19 254 EI_CAP := by decide
+
+/-- Seed the requested slot even for a deliberately mismatched stored key.
+    A collision must still miss when the packed key differs. -/
 private def probeFuelKey (lift : Bool) (stored fuel : Int) : Int :=
-  let slot := if lift then (2654435761 ^^^ 65537 : Nat) % EL_CAP
-    else (2654435761 ^^^ (2 * 40503) : Nat) % EI_CAP
+  let slot := if lift then transformSlot (2654435761 ^^^ 65537) fuel.toNat EL_CAP
+    else transformSlot (2654435761 ^^^ (2 * 40503)) fuel.toNat EI_CAP
   let entries := if lift then
     [(OFF_EL_E + slot, 1), (OFF_EL_CUT + slot, stored), (OFF_EL_DEL + slot, 1),
      (OFF_EL_GEN + slot, 1), (OFF_EL_RES + slot, 3)]
@@ -3032,6 +3073,74 @@ theorem groupedBinderDomain (ty value : Expr) (prior : Nat) :
 theorem groupedBinderIndex (start width prior endPos : Nat)
     (slot : prior < width) (colon : start + width < endPos) :
     start + prior < endPos := Nat.lt_trans (Nat.add_lt_add_left slot start) colon
+
+/-- Transport through a negated hypothesis takes the reverse implication. -/
+theorem negatedRewrite {P Q : Prop} (rule : P ↔ Q) :
+    (¬ P → ¬ Q) ∧ (¬ Q → ¬ P) :=
+  ⟨fun h x => h (rule.mpr x), fun h x => h (rule.mp x)⟩
+
+/-- The hypothesis and goal may use different instances of one rule schema. -/
+theorem rewriteTwoSites {P P' Q Q' : Prop} (localRule : P ↔ P') (goalRule : Q ↔ Q')
+    (h : P) (body : P' → Q') : Q :=
+  goalRule.mpr (body (localRule.mp h))
+
+/-- A method receiver may be followed by an implicit value. The hole for
+    that value is distinct from an instance synthesis obligation. -/
+theorem methodBinderKind (kind : Nat) (method : Bool) :
+    ((decide (kind = 2) || (decide (kind = 1) && method)) = true ↔
+      kind = 2 ∨ (kind = 1 ∧ method = true)) ∧
+    ((if kind = 2 then 1 else 0 : Nat) = 1 ↔ kind = 2) := by
+  simp
+
+/-- Projecting the second component from a coerced subtype proves the
+    predicate on that same value. -/
+theorem coercedBinderProperty {α : Type u} {predicate : α → Prop}
+    (x : Subtype predicate) : predicate x.val := x.property
+
+theorem instanceHeadRegions (i : Nat) (within : i < S_INST_CAP) :
+    OFF_S_OL_MEMO_GEN + S_OL_MEMO_CAP ≤ OFF_S_INST_ARG0 + i ∧
+    OFF_S_INST_ARG0 + i < OFF_S_INST_ARG_TY ∧
+    OFF_S_INST_ARG_TY + i < OFF_S_INST_CID := by
+  unfold OFF_S_INST_ARG_TY OFF_S_INST_ARG0 OFF_S_INST_CID OFF_S_OL_MEMO_GEN S_OL_MEMO_CAP
+  unfold S_INST_CAP at *
+  omega
+
+theorem instanceHeadHit (head ty oldTy : Nat) (normalize : Nat → Nat)
+    (same : oldTy = ty) (stored : head = normalize oldTy + 1) :
+    head - 1 = normalize ty := by rw [stored, same, Nat.add_sub_cancel]
+
+/-- The saved head is a scalar. A fresh type at the same arena index
+    gets the new normalization after the slot is cleared. -/
+private def readInstanceHead (key code ty fresh : Nat) : Nat :=
+  if key = ty ∧ 0 < code then code - 1 else fresh
+
+theorem instanceHeadReset (old new ty : Nat) :
+    readInstanceHead ty (old + 1) ty new = old ∧
+    readInstanceHead 0 0 ty new = new := by
+  simp [readInstanceHead]
+
+/-- Exercise the lowered hit test. With zero call fuel the fallback
+    returns zero, distinguishing it from the seeded nonzero head. -/
+private def probeInstanceHead (key code request slot : Int) : Int :=
+  let mem := [(Reg.named "__heap", [(OFF_S_INST_ARG0 + 2, code),
+      (OFF_S_INST_ARG_TY + 2, key)])]
+  (evalFuncStatefulMem 0 2 [] lowerSurfInstanceArgHead [0, 7, request, slot] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 3000000 in
+theorem instanceHeadGuard :
+    probeInstanceHead 7 24 1 2 = 23 ∧
+    probeInstanceHead 8 24 1 2 = 0 ∧
+    probeInstanceHead 7 24 0 2 = 0 ∧
+    probeInstanceHead 7 24 1 3 = 0 ∧
+    probeInstanceHead 0 0 1 2 = 0 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Each self-hosted input path lives in its own 64-byte slot below
+    the start of the mutable string store. -/
+theorem provenancePathSlot {slot size : Nat} (hslot : slot < 32) (hsize : size ≤ 64) :
+    2048 + slot * 64 + size ≤ 2048 + (slot + 1) * 64 ∧
+    2048 + (slot + 1) * 64 ≤ 4096 := by omega
 
 end OleanAndMVarSafetyProofs
 

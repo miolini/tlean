@@ -139,6 +139,16 @@ check_tla_spec \
   specs/tla/ExtensionRegistry_Mutant.cfg specs/tla/ExtensionRegistry.tla
 
 check_tla_spec \
+  specs/tla/InstanceHeadSafety.cfg specs/tla/InstanceHeadSafety.tla \
+  specs/tla/InstanceHeadSafety_Mutant.cfg specs/tla/InstanceHeadSafety.tla
+
+if "$IRONTLA" -config specs/tla/InstanceHeadSafety_Mutant.cfg specs/tla/InstanceHeadSafety.tla >generated/instance_mutant.log 2>&1 ||
+   ! grep -q 'Invariant NoStaleHead is violated' generated/instance_mutant.log; then
+  echo "ERROR: instance slot reuse must expose missing invalidation" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/HoleContext.cfg specs/tla/HoleContext.tla \
   specs/tla/HoleContext_Mutant.cfg specs/tla/HoleContext.tla
 check_tla_spec \
@@ -1061,6 +1071,17 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/unfold_kernel.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/unfold_kernel_value_bad.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/unfold_kernel_name_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_at_goal.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_at_goal_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_at_not.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_at_not_reverse.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rw_at_not_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/subtype_method.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/subtype_method_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/subtype_receiver.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/subtype_receiver_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/unit_span.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/unit_span_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_range.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_range_map_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rewrite_free.lean

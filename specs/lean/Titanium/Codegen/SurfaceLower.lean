@@ -376,6 +376,8 @@ def OFF_S_SYM_NARGS : Nat := 647600000
 def OFF_S_CLASS_CTOR : Nat := 651800000
 def S_INST_CAP : Nat := 262144
 def S_NINST : Nat := 77700028
+def OFF_S_INST_ARG0 : Nat := OFF_S_OL_MEMO_GEN + S_OL_MEMO_CAP
+def OFF_S_INST_ARG_TY : Nat := OFF_S_INST_ARG0 + S_INST_CAP
 def OFF_S_INST_CID : Nat := 659000000
 def OFF_S_INST_HEAD : Nat := 659262144
 def OFF_S_INST_BINFO : Nat := 659524288
@@ -2937,6 +2939,8 @@ def lowerSurfRegInstPrio : MLIRFunc :=
                stStoreSArr OFF_S_INST_NUNIV (R "ni") (R "inuniv") 70 ++
                stStoreSArr OFF_S_INST_NEXT (R "ni") (R "prev") 80 ++
                stStoreSArr OFF_S_INST_HAS_SG (R "ni") (R "hsg_tier") 90 ++
+               stStoreSArr OFF_S_INST_ARG0 (R "ni") (R "c0") 120 ++
+               stStoreSArr OFF_S_INST_ARG_TY (R "ni") (R "c0") 130 ++
                [ .addi64 (R "ni1") (R "ni") (R "c1") ] ++
                stStoreSArr OFF_S_INST_HEAD_FIRST (R "hcid") (R "ni1") 100 ++
                stStoreSurf S_NINST (R "ni1") 110)
