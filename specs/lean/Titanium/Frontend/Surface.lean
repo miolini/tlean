@@ -5368,4 +5368,15 @@ def iffConstructorTargets (a b : Expr) : Expr × Expr :=
 def binaryConstructorProof (intro a b first second : Expr) : Expr :=
   .app (.app (.app (.app intro a) b) first) second
 
+/-- Prefer the group projections for rigid quotients and reducible quotient
+    carriers. The ordinary passes remain in the candidate stream. -/
+def projectionCandidates (isQuotient : Bool) (preferred : Nat → Bool)
+    (ordinary : List Nat) : List Nat :=
+  if isQuotient then ordinary.filter preferred ++ ordinary else ordinary
+
+/-- Select group projections when the local context has a group on the
+    requested variable. A commutative parent requires the stronger instance. -/
+def groupPreference (comm needGroup localComm localGroup : Bool) : Bool :=
+  (comm && localComm) || (needGroup && (localComm || localGroup))
+
 end Titanium.Frontend

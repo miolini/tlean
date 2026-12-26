@@ -3632,6 +3632,67 @@ theorem iffConstructorDirections (p q : Prop) (h : p ↔ q) :
     (p → q) ∧ (q → p) :=
   ⟨h.mp, h.mpr⟩
 
+theorem projectionCandidatesMembership (qs : Bool) (preferred : Nat → Bool)
+    (xs : List Nat) (n : Nat) :
+    n ∈ Titanium.Frontend.projectionCandidates qs preferred xs ↔ n ∈ xs := by
+  cases qs
+  · simp [Titanium.Frontend.projectionCandidates]
+  · simp only [Titanium.Frontend.projectionCandidates, ite_true, List.mem_append, List.mem_filter]
+    exact ⟨fun h => h.elim And.left id, Or.inr⟩
+
+theorem projectionCandidateChecked (qs : Bool) (preferred accept : Nat → Bool)
+    (xs : List Nat) (n : Nat)
+    (h : (Titanium.Frontend.projectionCandidates qs preferred xs).find? accept = some n) :
+    n ∈ xs ∧ accept n = true :=
+  ⟨(projectionCandidatesMembership qs preferred xs n).mp (List.mem_of_find?_eq_some h),
+   List.find?_some h⟩
+
+theorem projectionSearchFallback (preferred accept : Nat → Bool) (xs : List Nat)
+    (miss : (xs.filter preferred).find? accept = none) :
+    (Titanium.Frontend.projectionCandidates true preferred xs).find? accept =
+      xs.find? accept := by
+  simp [Titanium.Frontend.projectionCandidates, List.find?_append, miss]
+
+theorem localParentContext (slot count src dst : Nat) (older : slot < count)
+    (matchesCarrier : src + (count - slot) = dst) :
+    Expr.lift (count - slot) 0 (.bvar src) = .bvar dst ∧ 0 < count - slot := by
+  exact ⟨by simp [Expr.lift, matchesCarrier], Nat.sub_pos_of_lt older⟩
+
+theorem projectionPriorities (scalar quot parent field : Bool) :
+    let old := scalar || quot
+    let extended := old || (parent || field)
+    (old = true → extended = true) ∧
+    (parent = false → field = false → extended = old) := by
+  cases scalar <;> cases quot <;> cases parent <;> cases field <;> decide
+
+/-- A quotient monoid or group may have universe parameters on its
+    carrier. Reorder the existing candidates for this case. -/
+theorem quotientProjectionOrder (monoid group prod quot fixed : Bool) :
+    let original := (prod || quot) && fixed
+    let selected := original || (quot && (monoid || group))
+    (original = true → selected = true) ∧
+    (quot = true → (monoid || group) = true → selected = true) ∧
+    (quot = false → selected = original) := by
+  cases monoid <;> cases group <;> cases prod <;> cases quot <;> cases fixed <;> decide
+
+theorem projectionSearchChecked (available : List Expr) (accept : Expr → Bool)
+    (chosen : Expr) (hit : available.find? accept = some chosen) :
+    chosen ∈ available ∧ accept chosen = true := by
+  exact ⟨List.mem_of_find?_eq_some hit, List.find?_some hit⟩
+
+theorem groupPreferenceLocal (comm needGroup localComm localGroup : Bool) :
+    Titanium.Frontend.groupPreference comm needGroup localComm localGroup = true ↔
+      (comm = true ∧ localComm = true) ∨
+        (needGroup = true ∧ (localComm = true ∨ localGroup = true)) := by
+  simp only [Titanium.Frontend.groupPreference, Bool.or_eq_true, Bool.and_eq_true]
+
+theorem groupPreferenceNoSource (comm needGroup : Bool) :
+    Titanium.Frontend.groupPreference comm needGroup false false = false := by
+  simp [Titanium.Frontend.groupPreference]
+
+theorem groupPreferenceCommutative (localGroup : Bool) :
+    Titanium.Frontend.groupPreference true false false localGroup = false := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

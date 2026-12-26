@@ -727,3 +727,7 @@ A repeated substitution allocated distinct pointers for equal level lists. That 
 ### Lift the target of each implication in constructor
 
 For an equivalence, constructor must present implications in opposite directions. Moving the codomain under a binder changes de Bruijn indices. Lift it before elaborating the proof of each direction, then check the two arguments of Iff.intro together. Gate 7b checks membership, proposition variables and a repeated tactic, including malformed implications.
+
+### Match the carrier when choosing an instance projection
+
+Searching for a monoid on a local variable can exhaust the instance budget exploring unrelated ring classes. Compare the lifted carrier in the local group declaration with the requested variable. Keep the stronger requirement for a commutative parent. For quotients, inspect the carrier before and after unfolding. The priority pass keeps the original candidates and every candidate must still unify and solve its premises. Gate 7b tests both a quotient map and a product with a hidden quotient factor. A changed argument or product must fail.

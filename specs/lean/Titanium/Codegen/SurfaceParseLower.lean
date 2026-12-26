@@ -3210,6 +3210,56 @@ def lowerSurfFinalParameter : MLIRFunc :=
     ]
   }
 
+/-- Test whether a unary class has a local parent on the same bound variable.
+    A positive result selects a candidate to try through ordinary synthesis. -/
+def lowerSurfLocalParent : MLIRFunc :=
+  { name := "tlean_surf_local_parent"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "parent", .i64)]
+  , retTy := .i64, retVal := R "hint", ops := []
+  , stmts :=
+    [ .ops
+        (stLoadSP (R "count") S_NLOC 10 ++
+         stLoadSPArr (R "tag") OFF_E_TAG (R "goal") 20 ++
+         stLoadSPArr (R "rhs") OFF_E_B (R "goal") 30 ++
+         [ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "app") 3
+         , .constI64 (R "cap") C_CAP
+         , .cmpi64 (R "applied") .eq (R "tag") (R "app")
+         , .selectI64 (R "arg") (R "applied") (R "rhs") (R "z") ] ++
+         stLoadSPArr (R "kind") OFF_E_TAG (R "arg") 40 ++
+         stLoadSPArr (R "index") OFF_E_A (R "arg") 50 ++
+         [ .cmpi64 (R "bound") .eq (R "kind") (R "z")
+         , .andi1 (R "active") (R "bound") (R "applied") ])
+    , .ifI64 (R "hint") (R "active")
+      [ .whileI64 "ctx" [R "z", R "z"] [R "pos", R "found"]
+          [ .cmpi64 (R "more") .ult (R "pos") (R "count")
+          , .cmpi64 (R "miss") .eq (R "found") (R "z")
+          , .andi1 (R "go") (R "more") (R "miss") ]
+          (R "go") [R "i", R "prior"]
+          (stLoadSPArr (R "ty") OFF_S_LOC_TY (R "i") 60 ++
+           stLoadSPArr (R "lt") OFF_E_TAG (R "ty") 70 ++
+           stLoadSPArr (R "last") OFF_E_B (R "ty") 80 ++
+           [ .callI64 (R "head") "tlean_k_app_head" [R "st", R "ty"]
+           , .cmpi64 (R "inRange") .ult (R "head") (R "cap")
+           , .selectI64 (R "cid") (R "inRange") (R "head") (R "z")
+           , .cmpi64 (R "isApp") .eq (R "lt") (R "app")
+           , .selectI64 (R "carrier") (R "isApp") (R "last") (R "z") ] ++
+           stLoadSPArr (R "name") OFF_S_C_NAME_HASH (R "cid") 90 ++
+           stLoadSPArr (R "ct") OFF_E_TAG (R "carrier") 100 ++
+           stLoadSPArr (R "var") OFF_E_A (R "carrier") 110 ++
+           [ .subi64 (R "shift") (R "count") (R "i")
+           , .addi64 (R "lifted") (R "var") (R "shift")
+           , .cmpi64 (R "same") .eq (R "index") (R "lifted")
+           , .cmpi64 (R "variable") .eq (R "ct") (R "z")
+           , .cmpi64 (R "named") .eq (R "parent") (R "name")
+           , .andi1 (R "onVar") (R "isApp") (R "variable")
+           , .andi1 (R "matching") (R "same") (R "named")
+           , .andi1 (R "hit") (R "matching") (R "onVar")
+           , .selectI64 (R "flag") (R "hit") (R "one") (R "prior")
+           , .addi64 (R "next") (R "i") (R "one") ])
+          [R "next", R "flag"] ]
+      (.proj "ctx" 1) [] (R "z") ]
+  }
+
 /-- The regular search retains its original depth. Proof instances which
     abstract their final argument use ten frames, then twelve below depth two.
     A multiplication goal may need sixteen for nested quotient projections. -/
@@ -3310,7 +3360,10 @@ def lowerSurfSynthInst : MLIRFunc :=
                  , .andi1 (R "zeroAlias") (R "zeroClass") (R "addType")
                  , .cmpi64 (R "mono") .eq (R "levelParams") (R "normal")
                  , .ori1 (R "fixed") (R "mono") (R "zeroAlias")
-                 , .andi1 (R "structured") (R "pairOrQuot") (R "fixed")
+                 , .andi1 (R "fixedCarrier") (R "pairOrQuot") (R "fixed")
+                 , .ori1 (R "quotClass") (R "monoidClass") (R "groupClass")
+                 , .andi1 (R "quotTarget") (R "quotient") (R "quotClass")
+                 , .ori1 (R "structured") (R "fixedCarrier") (R "quotTarget")
                  , .selectI64 (R "eligible") (R "structured") (R "alternate") (R "normal")
                  , .selectI64 (R "changed") (R "direct") (R "normal") (R "eligible") ]) ]
           (R "changed") [] (R "normal")
@@ -3786,7 +3839,57 @@ def lowerSurfSynthBounded : MLIRFunc :=
                       , .constI64 (R "residueKey") (surfHashBytes [90, 77, 111, 100])
                       , .cmpi64 (R "residue") .eq (R "rawName") (R "residueKey")
                       , .ori1 (R "baseEarly") (R "intTarget") (R "naturalPath")
-                      , .ori1 (R "earlyPath") (R "baseEarly") (R "residue")
+                      , .ori1 (R "priorEarly") (R "baseEarly") (R "residue")
+                      , .constI64 (R "quotHead") SCID_QUOT
+                      , .constI64 (R "quotName") (surfHashBytes [72, 97, 115, 81, 117, 111, 116, 105, 101, 110, 116, 46, 81, 117, 111, 116, 105, 101, 110, 116])
+                      , .cmpi64 (R "qCanonical") .eq (R "g_a0_cid") (R "quotHead")
+                      , .cmpi64 (R "qRaw") .eq (R "rawName") (R "quotName")
+                      , .ori1 (R "qTarget") (R "qRaw") (R "qCanonical")
+                      , .constI64 (R "qKey0") (surfHashBytes [77, 117, 108])
+                      , .cmpi64 (R "qClass0") .eq (R "actionClass") (R "qKey0")
+                      , .constI64 (R "qKey1") (surfHashBytes [83, 101, 109, 105, 103, 114, 111, 117, 112])
+                      , .cmpi64 (R "qClass1") .eq (R "actionClass") (R "qKey1")
+                      , .ori1 (R "qUse1") (R "qClass0") (R "qClass1")
+                      , .constI64 (R "qKey2") (surfHashBytes [77, 111, 110, 111, 105, 100])
+                      , .cmpi64 (R "qClass2") .eq (R "actionClass") (R "qKey2")
+                      , .ori1 (R "qUse2") (R "qUse1") (R "qClass2")
+                      , .constI64 (R "qKey3") (surfHashBytes [68, 105, 118, 73, 110, 118, 77, 111, 110, 111, 105, 100])
+                      , .cmpi64 (R "qClass3") .eq (R "actionClass") (R "qKey3")
+                      , .ori1 (R "qUse3") (R "qUse2") (R "qClass3")
+                      , .constI64 (R "qKey4") (surfHashBytes [71, 114, 111, 117, 112])
+                      , .cmpi64 (R "qClass4") .eq (R "actionClass") (R "qKey4")
+                      , .ori1 (R "qUse4") (R "qUse3") (R "qClass4")
+                      , .andi1 (R "qPriority") (R "qTarget") (R "qUse4")
+                      , .ori1 (R "scalarOrQuot") (R "priorEarly") (R "qPriority")
+                      , .constI64 (R "cmKey") (surfHashBytes [67, 111, 109, 109, 77, 111, 110, 111, 105, 100])
+                      , .constI64 (R "cgKey") (surfHashBytes [67, 111, 109, 109, 71, 114, 111, 117, 112])
+                      , .cmpi64 (R "cmClass") .eq (R "actionClass") (R "cmKey")
+                      , .ori1 (R "needParent") (R "cmClass") (R "qUse4")
+                      , .selectI64 (R "cmInput") (R "needParent") (R "gty") (R "c0")
+                      , .callI64 (R "localHint") "tlean_surf_local_parent" [R "st", R "cmInput", R "cgKey"]
+                      , .cmpi64 (R "cmLocal") .eq (R "localHint") (R "c1")
+                      , .selectI64 (R "groupInput") (R "qUse4") (R "gty") (R "c0")
+                      , .callI64 (R "groupHint") "tlean_surf_local_parent" [R "st", R "groupInput", R "qKey4"]
+                      , .cmpi64 (R "groupLocal") .eq (R "groupHint") (R "c1")
+                      , .ori1 (R "groupSource") (R "cmLocal") (R "groupLocal")
+                      , .andi1 (R "plainParent") (R "qUse4") (R "groupSource")
+                      , .andi1 (R "commParent") (R "cmClass") (R "cmLocal")
+                      , .ori1 (R "parentEarly") (R "commParent") (R "plainParent")
+                      , .constI64 (R "carrierKey") (surfHashBytes [73, 110, 116, 101, 114, 109, 101, 100, 105, 97, 116, 101, 70, 105, 101, 108, 100])
+                      , .constI64 (R "sortKey") (surfHashBytes [67, 111, 101, 83, 111, 114, 116, 46, 99, 111, 101])
+                      , .cmpi64 (R "sortCarrier") .eq (R "rawName") (R "sortKey")
+                      , .cmpi64 (R "unaryGoal") .eq (.proj "gh" 1) (R "c1")
+                      , .andi1 (R "lookInside") (R "sortCarrier") (R "unaryGoal") ] ++
+                     stLoadSPArr (R "containerArg") OFF_E_B (R "gty") 6690 ++
+                     [ .selectI64 (R "container") (R "lookInside") (R "containerArg") (R "c0")
+                      , .callI64 (R "carrier") "tlean_surf_arg0_raw_cid" [R "st", R "container", R "c0"]
+                      , .cmpi64 (R "safeCarrier") .ult (R "carrier") (R "ccap_si")
+                      , .selectI64 (R "carrierIndex") (R "safeCarrier") (R "carrier") (R "c0") ] ++
+                     stLoadSPArr (R "carrierName") OFF_S_C_NAME_HASH (R "carrierIndex") 6700 ++
+                     [ .cmpi64 (R "intermediate") .eq (R "carrierName") (R "carrierKey")
+                      , .andi1 (R "fieldEarly") (R "intermediate") (R "lookInside")
+                      , .ori1 (R "extraEarly") (R "parentEarly") (R "fieldEarly")
+                      , .ori1 (R "earlyPath") (R "scalarOrQuot") (R "extraEarly")
                       , .ori1 (R "prepass") (R "preferParam") (R "earlyPath")
                       , .selectI64 (R "beginPass") (R "prepass") (R "c0") (R "c1")
                       ])
@@ -3969,7 +4072,14 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .ori1 (R "residueParents") (R "intParents") (R "unitParents")
                                    , .andi1 (R "residueRank") (R "residue") (R "residueParents")
                                    , .ori1 (R "baseRank") (R "intRank") (R "actionRank")
-                                   , .ori1 (R "earlyRank") (R "baseRank") (R "residueRank")
+                                   , .ori1 (R "scalarRank") (R "baseRank") (R "residueRank")
+                                   , .ori1 (R "qPath") (R "parents3") (R "quotientHit")
+                                   , .andi1 (R "qRank") (R "qPriority") (R "qPath")
+                                   , .ori1 (R "usualRank") (R "scalarRank") (R "qRank")
+                                   , .constI64 (R "fieldName") (surfHashBytes [73, 110, 116, 101, 114, 109, 101, 100, 105, 97, 116, 101, 70, 105, 101, 108, 100, 46, 116, 111, 70, 105, 101, 108, 100])
+                                   , .cmpi64 (R "toField") .eq (R "ihash") (R "fieldName")
+                                   , .ori1 (R "fieldProjection") (R "toField") (R "localProjections")
+                                   , .andi1 (R "fieldRank") (R "fieldEarly") (R "fieldProjection")
                                    , .ori1 (R "basicRank") (R "otherRank") (R "actionRank")
                                    , .constI64 (R "commName0") (surfHashBytes [67, 111, 109, 109, 77, 97, 103, 109, 97, 46, 116, 111, 95, 105, 115, 67, 111, 109, 109, 117, 116, 97, 116, 105, 118, 101]) -- CommMagma.to_isCommutative
                                    , .cmpi64 (R "commRoute0") .eq (R "ihash") (R "commName0")
@@ -3982,6 +4092,12 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .constI64 (R "commName3") (surfHashBytes [67, 111, 109, 109, 71, 114, 111, 117, 112, 46, 116, 111, 67, 111, 109, 109, 77, 111, 110, 111, 105, 100]) -- CommGroup.toCommMonoid
                                    , .cmpi64 (R "commRoute3") .eq (R "ihash") (R "commName3")
                                    , .ori1 (R "commRank3") (R "commRoute3") (R "commRank2")
+                                   , .andi1 (R "commParentRank") (R "commParent") (R "commRoute3")
+                                   , .ori1 (R "groupParents") (R "parents3") (R "oneHit4")
+                                   , .andi1 (R "plainParentRank") (R "plainParent") (R "groupParents")
+                                   , .ori1 (R "parentRank") (R "commParentRank") (R "plainParentRank")
+                                   , .ori1 (R "extraRank") (R "parentRank") (R "fieldRank")
+                                   , .ori1 (R "earlyRank") (R "usualRank") (R "extraRank")
                                    , .constI64 (R "zpowName") (surfHashBytes [90, 80, 111, 119, 46, 116, 111, 80, 111, 119]) -- ZPow.toPow
                                    , .constI64 (R "divInvName") (surfHashBytes [68, 105, 118, 73, 110, 118, 77, 111, 110, 111, 105, 100, 46, 116, 111, 90, 80, 111, 119]) -- DivInvMonoid.toZPow
                                    , .cmpi64 (R "zpowMatch") .eq (R "ihash") (R "zpowName")
@@ -31426,7 +31542,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfExprHash
   , lowerSurfTransportGoal, lowerSurfSynthBounded
   , lowerSurfFinalParameter
-  , lowerSurfSynthInst
+  , lowerSurfLocalParent, lowerSurfSynthInst
   , lowerSurfPointwise
   , lowerSurfInstReadyOutParamRaw
   , lowerSurfInstReadyOutParam
