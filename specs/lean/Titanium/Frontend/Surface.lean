@@ -6353,4 +6353,30 @@ def equationListStart (visible opened ident closed comma : Bool) : Bool :=
 def equationRepeat (inside containsSource : Bool) : Bool :=
   inside && !containsSource
 
+/-- When the goal is a natural number inequality, each line can be
+    an inequality or an equality. Transport reflexivity along an
+    equality and compose the resulting bounds with Nat.le_trans. -/
+def natCalcEvidence (a b : Expr) (byEq : Bool) (line : Expr) : Expr :=
+  if byEq then
+    let mot := Expr.app (.const cidNatLe []) a
+    let refl := Expr.app (.const cidNatLeRefl []) a
+    .app (.app (.app (.app (.app (.app (.const cidEqSubst [.succ .zero])
+      (.const cidNat [])) mot) a) b) line) refl
+  else line
+
+def natCalcExtend (a b c : Expr) (prior : Option Expr) (edge : Expr) : Expr :=
+  match prior with
+  | none => edge
+  | some p => .app (.app (.app (.app (.app (.const cidNatLeTrans []) a) b) c) p) edge
+
+def natCalcStep (check : Expr → Expr → Option Expr) (a b c : Expr)
+    (prior : Option Expr) (op : Nat) (proof : Expr) : Option Expr := do
+  if op == 41 || op == 72 then
+    let byEq := op == 41
+    let expected := if byEq then calcEquation (.succ .zero) (.const cidNat []) b c
+                    else Expr.app (.app (.const cidNatLe []) b) c
+    let line ← check expected proof
+    pure (natCalcExtend a b c prior (natCalcEvidence b c byEq line))
+  else none
+
 end Titanium.Frontend

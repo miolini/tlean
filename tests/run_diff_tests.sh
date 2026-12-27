@@ -834,6 +834,15 @@ run_expect_rc 0 ./build/tlean tests/positive/ab_use.lean
 run_expect_rc 0 ./build/tlean tests/positive/ab_vs.lean
 run_expect_rc 1 ./build/tlean tests/negative/ab_wrong_bad.lean
 run_expect_rc 1 ./build/tlean tests/negative/ab_wrong_index_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/nl_end.lean
+run_expect_rc 0 ./build/tlean tests/positive/nl_begin.lean
+run_expect_rc 0 ./build/tlean tests/positive/nl_steps.lean
+run_expect_rc 0 ./build/tlean tests/positive/nl_round.lean
+run_expect_rc 1 ./build/tlean tests/negative/nl_bad_eq_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/nl_bad_le_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/nl_bad_target_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/nl_miss_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/nl_unknown_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/ab_nested.lean
 run_expect_rc 0 ./build/tlean tests/positive/ab_two.lean
 run_expect_rc 1 ./build/tlean tests/negative/ab_two_bad.lean

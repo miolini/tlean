@@ -973,3 +973,7 @@ An existential predicate applied to its witness can produce a universally quanti
 ### Repeated operations on product components
 
 Simplifying a product multiplication exposes multiplication of the components. A test for the same head in the new expression can stop before simplifying the nested pair. Test for the whole source term in the replacement, bound the iteration, and check each equality. Exercise a repeated operation, an incorrect exponent and a missing rule.
+
+### Check every relation in a chain of natural number bounds
+
+A calc line can use equality in a proof of an inequality. Check that line at its own declared type. Transport reflexivity along a checked equality to build the bound, then compose adjacent bounds. Reject a reversed proof, a changed endpoint or an unknown term.

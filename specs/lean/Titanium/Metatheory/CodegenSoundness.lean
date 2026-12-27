@@ -5513,6 +5513,27 @@ theorem equationListTransport {α : Type} (p : α → Prop) {a b c : α} (h : a 
     (k : b = c) (u : p c) : p a :=
   Eq.subst (motive := p) h.symm (Eq.subst (motive := p) k.symm u)
 
+theorem natCalcOrderStep (a b c p q : Expr) :
+    Titanium.Frontend.natCalcExtend a b c (some p)
+      (Titanium.Frontend.natCalcEvidence b c false q) =
+    .app (.app (.app (.app (.app (.const Titanium.Frontend.cidNatLeTrans []) a) b) c) p) q := rfl
+
+theorem natCalcBadLine (a b c q : Expr) (prior : Option Expr) (op : Nat) :
+    Titanium.Frontend.natCalcStep (fun _ _ => none) a b c prior op q = none := by
+  unfold Titanium.Frontend.natCalcStep
+  split <;> rfl
+
+theorem natCalcCheckedEquality (check : Expr → Expr → Option Expr)
+    (a b c p q : Expr) (h : check
+      (Titanium.Frontend.calcEquation (.succ .zero) (.const Titanium.Frontend.cidNat []) b c) q = none) :
+    Titanium.Frontend.natCalcStep check a b c (some p) 41 q = none := by
+  simp only [Titanium.Frontend.natCalcStep, show (41 == 41) = true by rfl,
+    Bool.true_or, ite_true, h]
+  rfl
+
+theorem natCalcTransport {a b c : Nat} (p : a ≤ b) (q : b = c) : a ≤ c :=
+  Nat.le_trans p (Eq.subst (motive := Nat.le b) q (Nat.le_refl b))
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
