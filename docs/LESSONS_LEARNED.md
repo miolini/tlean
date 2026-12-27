@@ -797,3 +797,19 @@ A ring homomorphism can request a nonassociative parent through multiple project
 A tactic can solve arguments of a proof term while leaving placeholders in the parsed expression. Substitute assignments in the proof and goal in the same context. The inferred type of the resulting proof must still convert to that goal. The mem_split regression combines a subgroup argument with disjunction cases.
 
 A shared rewrite has a common rule range and two branch continuations. Restore the rule cursor in the second context, then resume after the first continuation. A right-hand pair adds a disjunct binder before its fields. Lift both the disjunct type and the goal there. Reject malformed pairs, out-of-scope names, unmatched branches and invalid second proofs.
+
+### Keep the tail length when constructing a vector
+
+The leading exclamation mark has different meanings before a bracket and an equals sign. Check the next byte before advancing the scanner. The vector constructor takes the tail length, so read elements with the carrier hint and then construct the function from right to left. The tests apply a literal to an index, bind one locally and cover the empty case. Length and carrier mismatches must fail.
+
+A vector can occur as a local definition. An unrestricted value parser consumed the following body as an argument. Record the position of each token, including identifiers with multibyte letters. Limit the value parser only outside grouping delimiters. Restore the token count after either result. Test an indented continuation and a semicolon as well as a body aligned with its binder.
+
+Applying a vector exposes equality transport in finite index elimination. A variable proof of a reflexive equality can prevent a syntactic constructor match. Require convertible endpoints, infer both proofs and check their types and their equivalence before applying the existing rule. Preserve the major premise when the rule shape differs, the indices differ or fuel runs out. Test a dependent family, distinct indices and a different claimed result.
+
+### Infer a family universe from its codomain
+
+A recursor motive can have a function type ending in a sort. Compare the two result sorts after peeling a matching number of binders. The resulting universe proposal still has to type-check with the full binder domains. Keep explicit universe lists fixed. Gate 7 rejects wrong domains, wrong results and incompatible explicit levels.
+
+### Separate the explicit term marker from level annotations
+
+The marker in `@Eq.rec` exposes implicit arguments. Only a following universe list fixes the levels. Look up the actual constant and recheck the typed application after inferring a missing level. Keep the evaluator's recursor environment synchronized with the lowered calls.

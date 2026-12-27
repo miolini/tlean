@@ -231,4 +231,32 @@ def listLevelEqb (xs ys : List Level) : Bool :=
     | [] => false
     | y :: yr => Level.eqb (Level.normalize x) (Level.normalize y) && listLevelEqb xr yr
 
+/-- Only the registered equality constructor with no stored fields may
+    participate in proof-irrelevant equality elimination. -/
+def reflMajorRule (refl params motives minors indices : Nat) (rules : List RecRule) : Bool :=
+  match rules with
+  | [] => false
+  | r :: rest =>
+    match rest with
+    | [] =>
+      refl != 0 && params == 2 && motives == 1 && minors == 1 && indices == 1 &&
+        r.ctorName == refl && r.numFields == 0
+    | _ :: _ => false
+
+/-- Canonicalize a stuck proof to reflexivity only after checking endpoints,
+    both proof types and equality of the proofs themselves. The existing
+    recursor rule still supplies the reduct. -/
+def checkedReflMajor (infer : Expr → Option Expr) (conv : Expr → Expr → Bool)
+    (refl : Nat) (u : Level) (α lhs rhs major : Expr) : Option Expr :=
+  let candidate := Expr.app (.app (.const refl [u]) α) lhs
+  if conv lhs rhs then
+    match infer major with
+    | none => none
+    | some source =>
+      match infer candidate with
+      | none => none
+      | some target =>
+        if conv source target && conv major candidate then some candidate else none
+  else none
+
 end Titanium.Kernel

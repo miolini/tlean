@@ -40,7 +40,7 @@ inductive Tok where
   | kwClass | kwInstance | kwFrom
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
-  | larrow | caretOp | sumOp | memOp | lfloorOp | rfloorOp | subPlus | modEqOp | transportOp
+  | larrow | caretOp | sumOp | memOp | lfloorOp | rfloorOp | subPlus | modEqOp | transportOp | vectorOpen
 
 def tokTag : Tok → Nat
   | .ident _ => 1 | .natLit _ => 2 | .strLit _ => 3
@@ -62,7 +62,7 @@ def tokTag : Tok → Nat
   | .eq => 41 | .plus => 42 | .orOp => 43 | .andOp => 44
   | .semi => 45 | .comma => 46 | .pipe => 47 | .dot => 48 | .cdot => 49
   | .larrow => 80 | .caretOp => 82 | .sumOp => 83 | .memOp => 84
-  | .lfloorOp => 85 | .rfloorOp => 86 | .subPlus => 87 | .modEqOp => 111 | .transportOp => 112
+  | .lfloorOp => 85 | .rfloorOp => 86 | .subPlus => 87 | .modEqOp => 111 | .transportOp => 112 | .vectorOpen => 113
 
 def tokIdent? : Tok → Option (List Nat)
   | .ident nm => some nm
@@ -75,7 +75,7 @@ def tokIdent? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen => none
 
 def tokNat? : Tok → Option Nat
   | .natLit n => some n
@@ -88,7 +88,7 @@ def tokNat? : Tok → Option Nat
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen => none
 
 def tokStr? : Tok → Option (List Nat)
   | .strLit s => some s
@@ -101,7 +101,7 @@ def tokStr? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen => none
 
 def isSpace (b : Nat) : Bool :=
   b == 32 || b == 9 || b == 10 || b == 13
@@ -363,6 +363,9 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
         | none =>
         match bytesPrefix [226, 150, 184] bs with
         | some r2 => tokLoop fuel' (.transportOp :: acc) r2
+        | none =>
+        match bytesPrefix [33, 91] bs with
+        | some r2 => tokLoop fuel' (.vectorOpen :: acc) r2
         | none =>
         match bytesPrefix [226, 137, 164] bs with
         | some r2 => tokLoop fuel' (.leOp :: acc) r2
@@ -5694,5 +5697,62 @@ def disjunctBody (lift : Expr → Expr) (ty target : Expr)
     current proof before the enclosing tactic can process that bullet. -/
 def simpContinues (kind : Nat) (starts : Bool) : Bool :=
   if kind == 49 then false else starts
+
+/-- Build a Fin-indexed function from the end of the literal towards the front.
+    The first component records the exact length of the tail. -/
+def vectorStep (cons : Expr) (tail : Nat × Expr) (x : Expr) : Nat × Expr :=
+  (tail.1 + 1, .app (.app (.app cons (.lit (.natVal tail.1))) x) tail.2)
+
+def vectorLiteral (nil cons : Expr) (xs : List Expr) : Nat × Expr :=
+  xs.reverse.foldl (vectorStep cons) (0, nil)
+
+/-- Count UTF-8 lead bytes, ASCII token widths and physical line breaks.
+    Finishing a buffered identifier consumes no input byte. -/
+def columnAfter (column byte width : Nat) : Nat :=
+  if width == 0 then column
+  else if byte == 10 || byte == 13 then 0
+  else if byte < 128 then column + width
+  else if byte < 192 then column else column + 1
+
+/-- Only a following, ungrouped token can end a layout-sensitive value. -/
+def endsLetValue (anchor start cursor depth column : Nat) : Bool :=
+  decide (start < cursor) && depth == 0 && decide (column ≤ anchor)
+
+def letValueLimit (anchor start : Nat) (cells : List (Nat × Nat)) : Nat :=
+  let rec walk (cursor : Nat) : List (Nat × Nat) → Nat
+    | [] => cursor
+    | (depth, col) :: rest =>
+      if endsLetValue anchor start cursor depth col then cursor
+      else walk (cursor + 1) rest
+  walk start cells
+
+/-- Find an omitted level in a family argument. Only compare result sorts
+after peeling the same number of binders. A proposal still requires checking
+the complete argument type against the revised domain. -/
+def familyLevel (fuel : Nat) (schema actual : Expr) : Option (Nat × Level) :=
+  match schema with
+  | .sort u =>
+    match actual with
+    | .sort v => argumentLevel u v
+    | .forallE _ _ | .bvar _ | .const _ _ | .app _ _ | .lam _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
+  | .forallE _ f =>
+    match actual with
+    | .forallE _ g =>
+      match fuel with
+      | 0 => none
+      | k + 1 => familyLevel k f g
+    | .sort _ | .bvar _ | .const _ _ | .app _ _ | .lam _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
+  | .bvar _ | .const _ _ | .app _ _ | .lam _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
+termination_by structural fuel
+
+/-- The explicit application marker exposes term arguments. Only a
+    universe list after the name fixes the head levels. -/
+def explicitLevelSource (marker name following : Nat) (head : Expr) : Option Nat :=
+  if marker == 75 && name == 1 && following != 36 then
+    match head with
+    | .const cid _ => some cid
+    | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+    | .lit _ | .proj _ _ _ => none
+  else none
 
 end Titanium.Frontend

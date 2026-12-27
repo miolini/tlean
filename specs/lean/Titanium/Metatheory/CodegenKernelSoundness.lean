@@ -237,7 +237,8 @@ def regRecFnEnv : List (String × MLIRFunc) :=
 
 def reduceRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocE, lowerKernelPoolCons, lowerKernelPoolLen, lowerKernelPoolNth
-  , lowerKernelRebuild, lowerKernelESubstU, lowerKernelWhnf, lowerKernelReduceRec
+  , lowerKernelRebuild, lowerKernelESubstU, lowerKernelWhnf, lowerKernelReflMajor
+  , lowerKernelReduceRec
   ].map (fun f => (f.name, f))
 
 set_option maxRecDepth 20000 in

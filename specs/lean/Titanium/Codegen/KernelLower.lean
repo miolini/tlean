@@ -41,6 +41,7 @@ def K_NAT_POW_CID : Nat := 27
 def K_NAT_BEQ_CID : Nat := 28
 def K_NAT_BLE_CID : Nat := 29
 def K_TYPE_EPOCH : Nat := 30
+def K_EQ_REFL_CID : Nat := 31
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -207,6 +208,7 @@ def lowerKernelInit : MLIRFunc :=
            , .constI64 (R "c1") 1
            ] ++
            stStoreConst K_ERR (R "c0") 10 ++
+           stStoreConst K_EQ_REFL_CID (R "c0") 85 ++
            stStoreConst K_UNEXT (R "c1") 20 ++
            stStoreConst K_ENEXT (R "c1") 30 ++
            stStoreConst K_PNEXT (R "c1") 40 ++
@@ -4269,6 +4271,103 @@ def lowerKernelRegRec : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Check that a registered equality rule can use the primitive reflexivity
+    proof as its major premise. A failed check returns the original WHNF. -/
+def lowerKernelReflMajor : MLIRFunc :=
+  { name := "tlean_k_refl_major"
+    params := [(R "st", .ptr), (R "np", .i64), (R "mot", .i64), (R "min", .i64),
+               (R "idx", .i64), (R "rules", .i64), (R "args", .i64),
+               (R "major", .i64), (R "original", .i64), (R "fuel", .i64)]
+    retTy := .i64, ops := [], retVal := R "res"
+    stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1
+           , .constI64 (R "two") 2, .constI64 (R "three") 3, .constI64 (R "four") 4
+           , .constI64 (R "cap") E_CAP, .constI64 (R "names") C_CAP ] ++
+           stLoadConst (R "refl") K_EQ_REFL_CID 10 ++
+           [ .cmpi64 (R "installed") .ugt (R "refl") (R "z")
+           , .cmpi64 (R "validId") .ult (R "refl") (R "names")
+           , .cmpi64 (R "params") .eq (R "np") (R "two")
+           , .cmpi64 (R "motive") .eq (R "mot") (R "one")
+           , .cmpi64 (R "minor") .eq (R "min") (R "one")
+           , .cmpi64 (R "index") .eq (R "idx") (R "one")
+           , .cmpi64 (R "room") .ugt (R "fuel") (R "one")
+           , .andi1 (R "okId") (R "installed") (R "validId")
+           , .andi1 (R "hasRefl") (R "okId") (R "room")
+           , .andi1 (R "first") (R "params") (R "motive")
+           , .andi1 (R "second") (R "minor") (R "index")
+           , .andi1 (R "arity") (R "first") (R "second")
+           , .andi1 (R "eligible") (R "arity") (R "hasRefl") ])
+      , .ifI64 (R "res") (R "eligible")
+          [ .ops
+              ([ .callI64 (R "words") "tlean_k_pool_len" [R "st", R "rules"]
+               , .callI64 (R "ctor") "tlean_k_pool_nth" [R "st", R "rules", R "z"]
+               , .callI64 (R "fields") "tlean_k_pool_nth" [R "st", R "rules", R "one"]
+               , .cmpi64 (R "singleton") .eq (R "words") (R "three")
+               , .cmpi64 (R "primitive") .eq (R "ctor") (R "refl")
+               , .cmpi64 (R "nullary") .eq (R "fields") (R "z")
+               , .andi1 (R "shape") (R "primitive") (R "nullary")
+               , .andi1 (R "isEq") (R "shape") (R "singleton")
+               , .callI64 (R "type") "tlean_k_pool_nth" [R "st", R "args", R "z"]
+               , .callI64 (R "left") "tlean_k_pool_nth" [R "st", R "args", R "one"]
+               , .callI64 (R "right") "tlean_k_pool_nth" [R "st", R "args", R "four"] ] ++
+               stLoadConst (R "front") K_ENEXT 20 ++
+               [ .cmpi64 (R "bounded") .ult (R "front") (R "cap")
+               , .selectI64 (R "lim") (R "bounded") (R "front") (R "cap")
+               , .cmpi64 (R "t0") .ugt (R "type") (R "z")
+               , .cmpi64 (R "t1") .ult (R "type") (R "lim")
+               , .cmpi64 (R "a0") .ugt (R "left") (R "z")
+               , .cmpi64 (R "a1") .ult (R "left") (R "lim")
+               , .cmpi64 (R "b0") .ugt (R "right") (R "z")
+               , .cmpi64 (R "b1") .ult (R "right") (R "lim")
+               , .cmpi64 (R "p0") .ugt (R "major") (R "z")
+               , .cmpi64 (R "p1") .ult (R "major") (R "lim")
+               , .andi1 (R "tok") (R "t0") (R "t1")
+               , .andi1 (R "aok") (R "a0") (R "a1")
+               , .andi1 (R "bok") (R "b0") (R "b1")
+               , .andi1 (R "pok") (R "p0") (R "p1")
+               , .andi1 (R "ends") (R "aok") (R "bok")
+               , .andi1 (R "data") (R "tok") (R "pok")
+               , .andi1 (R "live") (R "ends") (R "data")
+               , .andi1 (R "proceed") (R "live") (R "isEq")
+               , .subi64 (R "f") (R "fuel") (R "one") ])
+          , .ifI64 (R "reduction") (R "proceed")
+              [ .ops
+                  [ .callI64 (R "eq") "tlean_k_is_def_eq" [R "st", R "left", R "right", R "f"]
+                  , .cmpi64 (R "same") .eq (R "eq") (R "one") ]
+              , .ifI64 (R "witness") (R "same")
+                  [ .ops
+                      ([ .callI64 (R "source") "tlean_k_infer_type" [R "st", R "major", R "f"]
+                       , .callI64 (R "sort") "tlean_k_infer_type" [R "st", R "type", R "f"]
+                       , .callI64 (R "sortW") "tlean_k_whnf" [R "st", R "sort", R "f"] ] ++
+                       stLoadArr (R "stag") OFF_E_TAG (R "sortW") 30 ++
+                       stLoadArr (R "level") OFF_E_A (R "sortW") 40 ++
+                       [ .cmpi64 (R "hasProof") .ugt (R "source") (R "z")
+                       , .cmpi64 (R "isSort") .eq (R "stag") (R "one")
+                       , .andi1 (R "typed") (R "hasProof") (R "isSort") ])
+                  , .ifI64 (R "verified") (R "typed")
+                      [ .ops
+                          [ .callI64 (R "ls") "tlean_k_pool_cons" [R "st", R "level", R "z"]
+                          , .callI64 (R "head") "tlean_k_alloc_e" [R "st", R "two", R "refl", R "ls", R "z"]
+                          , .callI64 (R "atType") "tlean_k_alloc_e" [R "st", R "three", R "head", R "type", R "z"]
+                          , .callI64 (R "proof") "tlean_k_alloc_e" [R "st", R "three", R "atType", R "left", R "z"]
+                          , .callI64 (R "target") "tlean_k_infer_type" [R "st", R "proof", R "f"]
+                          , .cmpi64 (R "present") .ugt (R "target") (R "z") ]
+                      , .ifI64 (R "checked") (R "present")
+                          [ .ops
+                              [ .callI64 (R "types") "tlean_k_is_def_eq" [R "st", R "source", R "target", R "f"]
+                              , .callI64 (R "terms") "tlean_k_is_def_eq" [R "st", R "major", R "proof", R "f"]
+                              , .cmpi64 (R "tyOk") .eq (R "types") (R "one")
+                              , .cmpi64 (R "termOk") .eq (R "terms") (R "one")
+                              , .andi1 (R "agrees") (R "tyOk") (R "termOk")
+                              , .selectI64 (R "canonical") (R "agrees") (R "proof") (R "original") ] ]
+                          (R "canonical") [] (R "original") ]
+                      (R "checked") [] (R "original") ]
+                  (R "verified") [] (R "original") ]
+              (R "witness") [] (R "original") ]
+          (R "reduction") [] (R "original") ]
+  }
+
 /-- General iota reduction for registered `#REC` recursors. Returns reduced expr ID or `0`. -/
 def lowerKernelReduceRec : MLIRFunc :=
   { name := "tlean_k_reduce_rec"
@@ -4339,7 +4438,10 @@ def lowerKernelReduceRec : MLIRFunc :=
                   [R "bfn", R "bcnt1", R "nspool"]
               , .ops
                   [ .callI64 (R "maj") "tlean_k_pool_nth" [R "st", (.proj "sp" 2), R "maj_idx"]
-                  , .callI64 (R "majw") "tlean_k_whnf" [R "st", R "maj", R "fuel"]
+                  , .callI64 (R "rawMajor") "tlean_k_whnf" [R "st", R "maj", R "fuel"]
+                  , .callI64 (R "majw") "tlean_k_refl_major"
+                      [R "st", R "np", R "nmot", R "nmin", R "nidx", R "rules",
+                       .proj "sp" 2, R "maj", R "rawMajor", R "fuel"]
                   ]
               , .whileI64 "msp" [R "majw", R "c0", R "c0"]
                   [R "mcur", R "mcnt", R "mpool"]
@@ -4711,6 +4813,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelCheckInd
   , lowerKernelInitQuot
   , lowerKernelRegRec
+  , lowerKernelReflMajor
   , lowerKernelReduceRec
   ]
 

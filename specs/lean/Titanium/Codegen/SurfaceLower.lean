@@ -611,6 +611,7 @@ def lowerKInitPrelude : MLIRFunc :=
            ] ++
            regConstOps SCID_EQ 1 (R "tyEq") (R "c0") (R "up1") 1 0 0 2020 ++
            regConstOps SCID_EQ_REFL 1 (R "tyRefl") (R "c0") (R "up1") 1 0 0 2120 ++
+           stStoreSArr K_EQ_REFL_CID (R "c0") (R "cRefl") 21600 ++
            regConstOps SCID_RFL 2 (R "tyRefl") (R "valRfl") (R "up1") 1 0 0 2220 ++
            -- congrArg (23)
            [ .callI64 (R "eEqv") "tlean_k_alloc_e" [R "st", R "c2", R "cEq", R "la2_tail", R "c0"]
@@ -1334,6 +1335,7 @@ def S_STR_CAP : Nat := 1048576
 def OFF_S_TOK_SOFF : Nat := 665462144
 def OFF_S_TOK_SLEN : Nat := 665593216
 def OFF_S_STR_BUF : Nat := 665724288
+def OFF_S_TOK_COL : Nat := 667000000
 
 def S_INC_CAP : Nat := 32
 def S_INC_BCAP : Nat := 8192
@@ -1635,6 +1637,7 @@ def lowerSurfLex : MLIRFunc :=
                stLoadSurf (R "bbd") S_LX_BD 120 ++
                stLoadSurf (R "bv") S_LX_VAL 130 ++
                stLoadSurf (R "bh") S_LX_HASH 140 ++
+               stLoadSurf (R "pendingToken") S_NTOKS 8210 ++
                [ .gepI8 (R "p0") (R "buf") (R "bp")
                , .loadI8Ptr (R "b8") (R "p0")
                , .extui8to64 (R "b") (R "b8")
@@ -1919,7 +1922,16 @@ def lowerSurfLex : MLIRFunc :=
                , .cmpi64 (R "m3") .eq (R "bm") (R "c3")
                , .cmpi64 (R "m4") .eq (R "bm") (R "c4")
                , .cmpi64 (R "m5") .eq (R "bm") (R "c5")
+               , .constI64 (R "tokLimit") S_TOK_CAP
+               , .cmpi64 (R "normal") .eq (R "bm") (R "c0")
+               , .cmpi64 (R "tokRoom") .ult (R "pendingToken") (R "tokLimit")
+               , .andi1 (R "mark") (R "normal") (R "tokRoom")
                ])
+          -- Buffer the column at entry to a token. Whitespace and comment
+          -- starts are overwritten before the next token is emitted.
+          , .ifI64 (R "marked") (R "mark")
+              [ .ops (stStoreSArr OFF_S_TOK_COL (R "pendingToken") (R "bdum") 8220) ]
+              (R "c1") [] (R "c0")
           -- Mode 1: line comment
           , .ifI64 (R "rm1") (R "m1")
               [ .ops
@@ -2269,7 +2281,10 @@ def lowerSurfLex : MLIRFunc :=
                                                                   , .ori1 (R "two1234") (R "two12") (R "two34")
                                                                   , .ori1 (R "is_two0") (R "two1234") (R "two5")
                                                                   , .ori1 (R "is_two1") (R "is_two0") (R "is_qhole")
-                                                                  , .ori1 (R "is_two") (R "is_two1") (R "is_dd0")
+                                                                  , .cmpi64 (R "vecBracket") .eq (R "b1") (R "c91")
+                                                                  , .andi1 (R "vectorOpen") (R "is_bang") (R "vecBracket")
+                                                                  , .ori1 (R "twoOther") (R "is_two1") (R "is_dd0")
+                                                                  , .ori1 (R "is_two") (R "twoOther") (R "vectorOpen")
                                                                   , .selectI64 (R "tk2a") (R "is_ar0") (R "c39") (R "c0")
                                                                   , .selectI64 (R "tk2b") (R "is_an0") (R "c44") (R "tk2a")
                                                                   , .selectI64 (R "tk2c") (R "is_or0") (R "c43") (R "tk2b")
@@ -2281,7 +2296,9 @@ def lowerSurfLex : MLIRFunc :=
                                                                   , .selectI64 (R "tk2i0") (R "is_ge0") (R "c73t") (R "tk2h")
                                                                   , .selectI64 (R "tk2i1") (R "iff3_a") (R "c80t") (R "tk2i0")
                                                                   , .selectI64 (R "tk2i") (R "is_qhole") (R "c1") (R "tk2i1")
-                                                                  , .selectI64 (R "tk2j") (R "is_dd0") (R "c89t") (R "tk2i")
+                                                                  , .selectI64 (R "tk2other") (R "is_dd0") (R "c89t") (R "tk2i")
+                                                                  , .constI64 (R "vectorTag") 113
+                                                                  , .selectI64 (R "tk2j") (R "vectorOpen") (R "vectorTag") (R "tk2other")
                                                                   -- 1-char tokens
                                                                   , .cmpi64 (R "p_lp") .eq (R "b") (R "c40")
                                                                   , .cmpi64 (R "p_rp") .eq (R "b") (R "c41")
@@ -2371,8 +2388,22 @@ def lowerSurfLex : MLIRFunc :=
                   (R "c0")
               ]
               (R "c0")
+          , .ops
+              (stLoadSurf (R "afterByte") S_LX_POS 8230 ++
+               [ .constI64 (R "lead") 192
+               , .cmpi64 (R "consumed") .ugt (R "afterByte") (R "bp")
+               , .cmpi64 (R "continuation") .ult (R "b") (R "lead")
+               , .cmpi64 (R "lfCol") .eq (R "b") (R "c10")
+               , .cmpi64 (R "crCol") .eq (R "b") (R "c13")
+               , .ori1 (R "lineBreak") (R "lfCol") (R "crCol")
+               , .subi64 (R "width") (R "afterByte") (R "bp")
+               , .selectI64 (R "utfWidth") (R "continuation") (R "c0") (R "c1")
+               , .selectI64 (R "stepCol") (R "is_hi") (R "utfWidth") (R "width")
+               , .addi64 (R "shiftCol") (R "bdum") (R "stepCol")
+               , .selectI64 (R "movedCol") (R "lineBreak") (R "c0") (R "shiftCol")
+               , .selectI64 (R "newCol") (R "consumed") (R "movedCol") (R "bdum") ])
           ]
-          [R "c0"]
+          [R "newCol"]
       -- Flush trailing natLit (mode 3) or ident (mode 4); fail if mode 2 or 5 or err != 0
       , .ops
           (stLoadSurf (R "fm") S_LX_MODE 460 ++

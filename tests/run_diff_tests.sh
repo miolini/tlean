@@ -978,9 +978,20 @@ run_expect_rc 1 ./build/tlean tests/negative/level_spines_bad.lean
 run_expect_rc 1 ./build/tlean tests/negative/level_spines_locked_bad.lean
 run_expect_rc 1 ./build/tlean tests/negative/level_spines_same_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/level_spines_first.lean
+run_expect_rc 0 ./build/tlean tests/positive/motive_result.lean
+run_expect_rc 0 ./build/tlean tests/positive/motive_result_prop.lean
+run_expect_rc 1 ./build/tlean tests/negative/motive_result_locked_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/motive_result_domain_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/motive_result_type_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/memo_scope.lean
 run_expect_rc 1 ./build/tlean tests/negative/memo_scope_bad.lean
 run_expect_rc 1 ./build/tlean tests/negative/memo_context_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/let_inline.lean
+run_expect_rc 0 ./build/tlean tests/positive/let_layout.lean
+run_expect_rc 1 ./build/tlean tests/negative/let_layout_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/let_deep.lean
+run_expect_rc 1 ./build/tlean tests/negative/let_deep_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/let_escape_bad.lean
 run_expect_rc 1 bash -c './build/tlean tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_prop_large_elim.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_positivity_and_elim.lean >/dev/null'
@@ -1302,6 +1313,20 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/simp_bullets_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/mem_split.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/mem_split_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_eq_tok.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_eq_def.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_explicit_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_self.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_self_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_family.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_family_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/vec_apply.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/vec_apply_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/vec_local.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/vec_size_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/vec_type_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/vec_empty.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/vec_empty_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/carrier_poly.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/carrier_poly_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/carrier_apply.lean

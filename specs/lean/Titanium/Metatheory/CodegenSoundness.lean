@@ -4336,6 +4336,163 @@ theorem simpWithinBranch (kind : Nat) (starts : Bool) (h : kind ≠ 49) :
   next eq => exact False.elim (h (beq_iff_eq.mp eq))
   next => rfl
 
+theorem vectorOpeningTag : Titanium.Frontend.tokTag .vectorOpen = 113 := rfl
+
+theorem vectorLiteralEmpty (nil cons : Expr) :
+    Titanium.Frontend.vectorLiteral nil cons [] = (0, nil) := rfl
+
+theorem vectorLiteralStep (nil cons x : Expr) (xs : List Expr) :
+    Titanium.Frontend.vectorLiteral nil cons (x :: xs) =
+      Titanium.Frontend.vectorStep cons (Titanium.Frontend.vectorLiteral nil cons xs) x := by
+  simp [Titanium.Frontend.vectorLiteral, List.foldl_append]
+
+theorem vectorLiteralLength (nil cons : Expr) (xs : List Expr) :
+    (Titanium.Frontend.vectorLiteral nil cons xs).1 = xs.length := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [vectorLiteralStep]
+    simp only [Titanium.Frontend.vectorStep, ih, List.length_cons]
+
+theorem vectorLiteralApps (nil cons x : Expr) (xs : List Expr) :
+    (Titanium.Frontend.vectorLiteral nil cons (x :: xs)).2 =
+      [.lit (.natVal xs.length), x, (Titanium.Frontend.vectorLiteral nil cons xs).2].foldl
+        Expr.app cons := by
+  rw [vectorLiteralStep]
+  simp only [Titanium.Frontend.vectorStep, vectorLiteralLength, List.foldl_cons, List.foldl_nil]
+
+theorem columnPreservesPending (col byte : Nat) :
+    Titanium.Frontend.columnAfter col byte 0 = col := rfl
+
+theorem columnCountsGreek (col : Nat) :
+    Titanium.Frontend.columnAfter (Titanium.Frontend.columnAfter col 206 1) 177 1 =
+      col + 1 := rfl
+
+theorem letValueStopsAtLayout (a b i d c : Nat) :
+    Titanium.Frontend.endsLetValue a b i d c = true ↔ b < i ∧ d = 0 ∧ c ≤ a := by
+  simp only [Titanium.Frontend.endsLetValue, Bool.and_eq_true, decide_eq_true_eq,
+    beq_iff_eq, and_assoc]
+
+theorem letValueBounded (anchor start cursor : Nat) (cells : List (Nat × Nat)) :
+    cursor ≤ Titanium.Frontend.letValueLimit.walk anchor start cursor cells ∧
+      Titanium.Frontend.letValueLimit.walk anchor start cursor cells ≤ cursor + cells.length := by
+  induction cells generalizing cursor with
+  | nil => exact ⟨Nat.le_refl _, Nat.le_refl _⟩
+  | cons head rest ih =>
+    obtain ⟨d, col⟩ := head
+    rw [Titanium.Frontend.letValueLimit.walk, List.length_cons]
+    split
+    · exact ⟨Nat.le_refl _, Nat.le_add_right _ _⟩
+    · have h := ih (cursor + 1)
+      exact ⟨Nat.le_trans (Nat.le_succ _) h.1, Nat.le_trans h.2
+        (Nat.le_of_eq (Nat.succ_add cursor rest.length))⟩
+
+theorem letValueSkipsGroup :
+    Titanium.Frontend.letValueLimit 2 7 [(0, 14), (1, 0), (0, 4), (0, 2)] = 10 := rfl
+
+theorem tokenColumnLayout : OFF_S_STR_BUF + S_STR_CAP ≤ OFF_S_TOK_COL ∧
+    OFF_S_TOK_COL + S_TOK_CAP ≤ OFF_SU_E := by
+  constructor <;> decide
+
+theorem reflMajorRuleUnique (refl np nm nb ni : Nat) (rules : List RecRule)
+    (ok : reflMajorRule refl np nm nb ni rules = true) :
+    ∃ r, rules = [r] ∧ r.ctorName = refl ∧ r.numFields = 0 ∧
+      np = 2 ∧ nm = 1 ∧ nb = 1 ∧ ni = 1 := by
+  unfold reflMajorRule at ok
+  cases rules with
+  | nil => contradiction
+  | cons r rest =>
+    cases rest with
+    | cons => contradiction
+    | nil =>
+      simp only [Bool.and_eq_true, beq_iff_eq] at ok
+      obtain ⟨⟨⟨⟨⟨⟨_, hp⟩, hm⟩, hb⟩, hi⟩, hr⟩, hf⟩ := ok
+      exact ⟨r, rfl, hr, hf, hp, hm, hb, hi⟩
+
+theorem checkedReflMajorSound (infer : Expr → Option Expr) (conv : Expr → Expr → Bool)
+    (refl : Nat) (u : Level) (α lhs rhs proof result : Expr)
+    (ok : checkedReflMajor infer conv refl u α lhs rhs proof = some result) :
+    result = Expr.app (.app (.const refl [u]) α) lhs ∧ conv lhs rhs = true ∧
+      conv proof result = true ∧ ∃ a b, infer proof = some a ∧ infer result = some b ∧
+        conv a b = true := by
+  unfold checkedReflMajor at ok
+  dsimp only at ok
+  split at ok
+  next ends =>
+    split at ok
+    next => contradiction
+    next a ha =>
+      split at ok
+      next => contradiction
+      next b hb =>
+        split at ok
+        next same =>
+          cases ok
+          have h := (Bool.and_eq_true _ _).mp same
+          exact ⟨rfl, ends, h.2, a, b, ha, hb, h.1⟩
+        next => contradiction
+  next => contradiction
+
+theorem checkedReflMajorReject (infer : Expr → Option Expr) (conv : Expr → Expr → Bool)
+    (refl : Nat) (u : Level) (α lhs rhs proof : Expr) (diff : conv lhs rhs = false) :
+    checkedReflMajor infer conv refl u α lhs rhs proof = none := by
+  unfold checkedReflMajor
+  rw [diff]
+  rfl
+
+theorem recursorReflComputation {A : Sort u} {x : A}
+    (C : (y : A) → x = y → Sort v) (z : C x rfl) (p : x = x) :
+    Eq.rec (motive := C) z p = z := rfl
+
+private def probeReflMajor (refl params motives minors indices fuel : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_EQ_REFL_CID, refl), (K_ENEXT, 81)])]
+  (evalFuncStatefulMem 6 6
+    [(lowerKernelPoolLen.name, lowerKernelPoolLen), (lowerKernelPoolNth.name, lowerKernelPoolNth)]
+    lowerKernelReflMajor
+    [0, params, motives, minors, indices, 0, 0, 45, 47, fuel] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 3000000 in
+theorem reflMajorLoweredGuards :
+    probeReflMajor 0 2 1 1 1 4 = 47 ∧
+    probeReflMajor 21 2 1 1 1 1 = 47 ∧
+    probeReflMajor 21 0 1 1 1 4 = 47 ∧
+    probeReflMajor 21 2 0 1 1 4 = 47 ∧
+    probeReflMajor 21 2 1 0 1 4 = 47 ∧
+    probeReflMajor 21 2 1 1 0 4 = 47 ∧
+    probeReflMajor 21 2 1 1 1 4 = 47 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+theorem familyLevelBinder (k : Nat) (a b f g : Expr) :
+    Titanium.Frontend.familyLevel (k + 1) (.forallE a f) (.forallE b g) =
+      Titanium.Frontend.familyLevel k f g := rfl
+
+theorem familyLevelArityMismatch (k : Nat) (a t : Expr) (u : Level) :
+    Titanium.Frontend.familyLevel k (.forallE a t) (.sort u) = none ∧
+    Titanium.Frontend.familyLevel k (.sort u) (.forallE a t) = none := by
+  cases k <;> exact ⟨rfl, rfl⟩
+
+theorem familyLevelAtMotive (k n : Nat) (a b c d : Expr) (u : Level) :
+    Titanium.Frontend.familyLevel (k + 2)
+      (.forallE a (.forallE b (.sort (.param n))))
+      (.forallE c (.forallE d (.sort u))) = some (n, u) := by
+  cases k <;> rfl
+
+theorem familyLevelFuel (a b f g : Expr) :
+    Titanium.Frontend.familyLevel 0 (.forallE a f) (.forallE b g) = none := rfl
+
+theorem explicitApplicationOmitted (cid : Nat) (us : List Level) :
+    Titanium.Frontend.explicitLevelSource 75 1 1 (.const cid us) = some cid := rfl
+
+theorem explicitApplicationLocked (marker name : Nat) (head : Expr) :
+    Titanium.Frontend.explicitLevelSource marker name 36 head = none := by
+  simp [Titanium.Frontend.explicitLevelSource]
+
+theorem explicitApplicationLocal (i n : Nat) :
+    Titanium.Frontend.explicitLevelSource 75 1 n (.bvar i) = none := by
+  simp [Titanium.Frontend.explicitLevelSource]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
