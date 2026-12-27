@@ -6018,4 +6018,21 @@ def orderMemberApplication (resolve : Expr → Expr) (same : Expr → Expr → B
     (fn member elementType domain : Expr) : Expr :=
   if same (resolve elementType) (resolve domain) then .app fn member else fn
 
+/-- A singleton equation may drive repeated simplification. The
+    membership rules keep their separate treatment of local hypotheses. -/
+def singleEquationSelection (global ident closed special shadowed : Bool) : Bool :=
+  global && ident && closed && !special && !shadowed
+
+def selectedEquationProof (before after : Expr) (step : Option Expr)
+    (continueProof : Expr → Option Expr) (pull : Expr → Expr → Expr)
+    (verify : Expr → Expr → Bool) : Option Expr :=
+  match step with
+  | none => none
+  | some rule =>
+    match continueProof after with
+    | none => none
+    | some proof =>
+      let result := pull rule proof
+      if verify result before then some result else none
+
 end Titanium.Frontend

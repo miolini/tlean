@@ -27929,8 +27929,8 @@ def lowerSurfMembershipAt : MLIRFunc :=
 
 /-- Parse a nonempty list of supported global names. The rule CIDs come
     from name resolution. An unsupported item invalidates the entire list. -/
-def lowerSurfSimpOnly : MLIRFunc :=
-  { name := "tlean_surf_simp_only"
+def lowerSurfSimpOnlyMembership : MLIRFunc :=
+  { name := "tlean_surf_simp_only_membership"
   , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64)]
   , retTy := .i64, retVal := R "proof", ops := []
   , stmts :=
@@ -27982,6 +27982,50 @@ def lowerSurfSimpOnly : MLIRFunc :=
           , .callI64 (R "body") "tlean_surf_membership_at"
               [R "st", R "goal", R "depth", .proj "rules" 1, .proj "rules" 2] ] ]
       (R "body") [] (R "c0")
+    , .ops [ .callI64 (R "proof") "tlean_surf_require_proof" [R "st", R "goal", R "candidate"] ] ]
+  }
+
+/-- Keep membership lists on their context-aware path. A single visible
+    equation uses the ordinary checked rewrite and its explicit continuation,
+    without the ambient simp set. -/
+def lowerSurfSimpOnly : MLIRFunc :=
+  { name := "tlean_surf_simp_only"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64)]
+  , retTy := .i64, retVal := R "proof", ops := []
+  , stmts :=
+    [ .ops
+        [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c3") 3
+        , .constI64 (R "nf") 9999999, .constI64 (R "cap") S_SYM_CAP
+        , .constI64 (R "insKey") (surfHashBytes [83, 101, 116, 46, 109, 101, 109, 95, 105, 110, 115, 101, 114, 116, 95, 105, 102, 102])
+        , .constI64 (R "singleKey") (surfHashBytes [83, 101, 116, 46, 109, 101, 109, 95, 115, 105, 110, 103, 108, 101, 116, 111, 110, 95, 105, 102, 102])
+        , .constI64 (R "lb") 34, .constI64 (R "rb") 35
+        , .callI64 (R "start") "tlean_surf_peek_kind_at" [R "st", R "c1"]
+        , .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "c2"]
+        , .callI64 (R "rule") "tlean_surf_peek_val_at" [R "st", R "c2"]
+        , .callI64 (R "stop") "tlean_surf_peek_kind_at" [R "st", R "c3"]
+        , .callI64 (R "local") "tlean_surf_lookup_loc" [R "st", R "rule"]
+        , .callI64 (R "slot") "tlean_surf_lookup_sym" [R "st", R "rule"]
+        , .cmpi64 (R "global") .ult (R "slot") (R "cap")
+        , .cmpi64 (R "free") .eq (R "local") (R "nf")
+        , .cmpi64 (R "open") .eq (R "start") (R "lb")
+        , .cmpi64 (R "close") .eq (R "stop") (R "rb")
+        , .cmpi64 (R "ident") .eq (R "kind") (R "c1")
+        , .cmpi64 (R "insert") .eq (R "rule") (R "insKey")
+        , .cmpi64 (R "singleton") .eq (R "rule") (R "singleKey")
+        , .ori1 (R "special") (R "insert") (R "singleton")
+        , .andi1 (R "visible") (R "global") (R "free")
+        , .andi1 (R "closed") (R "open") (R "close")
+        , .andi1 (R "single") (R "closed") (R "ident")
+        , .andi1 (R "ok") (R "visible") (R "single")
+        , .selectI64 (R "select") (R "ok") (R "c1") (R "c0")
+        , .selectI64 (R "route") (R "special") (R "c0") (R "select")
+        , .cmpi64 (R "ordinary") .eq (R "route") (R "c1") ]
+    , .ifI64 (R "candidate") (R "ordinary")
+        [ .ops [ .callI64 (R "word") "tlean_surf_expect" [R "st", R "c1"]
+               , .callI64 (R "equation") "tlean_surf_tac_rw" [R "st", R "goal", R "depth", R "c0"] ] ]
+        (R "equation")
+        [ .ops [ .callI64 (R "list") "tlean_surf_simp_only_membership" [R "st", R "goal", R "depth"] ] ]
+        (R "list")
     , .ops [ .callI64 (R "proof") "tlean_surf_require_proof" [R "st", R "goal", R "candidate"] ] ]
   }
 
@@ -34391,7 +34435,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfFindContra
   , lowerSurfTacTrivial, lowerSurfDisjunctProof, lowerSurfTacDisjuncts
   , lowerSurfExtendMembership, lowerSurfMembershipRule
-  , lowerSurfFinishMembership, lowerSurfMembershipAt, lowerSurfSimpOnly
+  , lowerSurfFinishMembership, lowerSurfMembershipAt, lowerSurfSimpOnlyMembership, lowerSurfSimpOnly
   , lowerSurfTacContradiction
   , lowerSurfTacIntroLoop
   , lowerSurfTacRefineSubs

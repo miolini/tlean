@@ -869,3 +869,7 @@ A nested argument can assign the carrier variable of a membership proof. Compari
 ### Compare applied lambdas after substitution
 
 Comparing a lambda body with a partially applied constant can unfold a large definition on an arbitrary bound variable. The actual application can substitute a value that makes the comparison immediate. If either function is a lambda, defer structural application comparison until weak head reduction. A failed fast path cannot establish equality. Test a closure on an explicit set, a local equality proof and unequal endpoints.
+
+### Keep single equation simplification scoped to its rule
+
+A list of membership rules and a single equation have different elaboration paths. Check the delimiters, resolve the declared name and reject an unknown or shadowed identifier before attempting a single equation. Transport the proof of the rewritten goal back through the equation. An invalid residual goal or an unrelated rule must fail.

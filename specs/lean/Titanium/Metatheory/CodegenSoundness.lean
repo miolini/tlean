@@ -4996,6 +4996,37 @@ theorem betaCompareReduces (env : Env) (ty body arg target : Expr)
       compare (whnf (fuel + 1) env (Expr.instantiate arg 0 body)) target := by
   rw [constructorFieldBeta]
 
+theorem singleEquationShadowed (global ident closed special : Bool) :
+    Titanium.Frontend.singleEquationSelection global ident closed special true = false := by
+  unfold Titanium.Frontend.singleEquationSelection
+  cases global && ident && closed && !special <;> rfl
+
+theorem singleEquationSelected :
+    Titanium.Frontend.singleEquationSelection true true true false false = true := rfl
+
+theorem selectedEquationChecked (before after result : Expr) (step : Option Expr)
+    (next : Expr → Option Expr) (pull : Expr → Expr → Expr) (verify : Expr → Expr → Bool)
+    (h : Titanium.Frontend.selectedEquationProof before after step next pull verify = some result) :
+    verify result before = true := by
+  unfold Titanium.Frontend.selectedEquationProof at h
+  cases step with
+  | none => contradiction
+  | some rule =>
+    cases he : next after with
+    | none =>
+      simp only [he] at h
+      contradiction
+    | some proof =>
+      simp only [he] at h
+      split at h
+      · rename_i hv
+        cases h
+        exact hv
+      · contradiction
+
+theorem selectedEquationTransport {α : Sort u} (motive : α → Prop)
+    {a b : α} (eq : a = b) (p : motive b) : motive a := eq.symm ▸ p
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
