@@ -881,3 +881,7 @@ A later local proof can determine the multiplier of a cancellation lemma. Once t
 ### Preserve type arguments in dependent coercions
 
 Applying a bundled map can expose its result as a lambda applied to the input. Reducing the entire quotient before matching loses the expected subgroup. Instantiate just the immediate binder. Unify the result against the original expected type and check the complete application, including an explicitly supplied subgroup.
+
+### Use parent types to build inherited records
+
+The multiplication and identity fields of a subgroup belong to two different parents. Infer the parent type after applying each constructor to the actual type and instance. Check each named field at its domain and check the final term. Reject duplicate, missing or unknown field names and proofs for the wrong product or inverse.

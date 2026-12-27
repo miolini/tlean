@@ -31862,6 +31862,63 @@ def lowerSurfWhereHom : MLIRFunc :=
       ]
   }
 
+/-- Construct a subgroup from its inherited carrier, multiplication,
+    unit and inverse fields. Read the actual parent types of both
+    constructors so that the instances match the declared group. -/
+def lowerSurfWhereSubgroup : MLIRFunc :=
+  { name := "tlean_surf_where_subgroup"
+  , params := [(R "st", .ptr), (R "raw", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "pi") 5, .constI64 (R "depth") 256
+           , .constI64 (R "subgroup") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112])
+           , .constI64 (R "groupMk") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112, 46, 109, 107])
+           , .constI64 (R "submonoid") (surfHashBytes [83, 117, 98, 109, 111, 110, 111, 105, 100])
+           , .constI64 (R "monoidMk") (surfHashBytes [83, 117, 98, 109, 111, 110, 111, 105, 100, 46, 109, 107])
+           , .constI64 (R "subsemigroup") (surfHashBytes [83, 117, 98, 115, 101, 109, 105, 103, 114, 111, 117, 112])
+           , .constI64 (R "semigroupMk") (surfHashBytes [83, 117, 98, 115, 101, 109, 105, 103, 114, 111, 117, 112, 46, 109, 107])
+           , .constI64 (R "carrier") (surfHashBytes [99, 97, 114, 114, 105, 101, 114])
+           , .constI64 (R "mulMem") (surfHashBytes [109, 117, 108, 95, 109, 101, 109, 39])
+           , .constI64 (R "oneMem") (surfHashBytes [111, 110, 101, 95, 109, 101, 109, 39])
+           , .constI64 (R "invMem") (surfHashBytes [105, 110, 118, 95, 109, 101, 109, 39])
+           , .callI64 (R "keyword") "tlean_surf_bump" [R "st"]
+           , .callI64 (R "ready") "tlean_surf_resolve_insts" [R "st"]
+           , .callI64 (R "ty") "tlean_surf_zonk" [R "st", R "raw", R "depth"]
+           , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+           , .callI64 (R "group") "tlean_surf_structure_args" [R "st", R "ty", R "subgroup", R "groupMk", R "two"]
+           , .callI64 (R "groupTy") "tlean_k_infer_type" [R "st", R "group", R "depth"] ] ++
+           stLoadSPArr (R "groupTag") OFF_E_TAG (R "groupTy") 10 ++
+           stLoadSPArr (R "monoidDom") OFF_E_A (R "groupTy") 20 ++
+           [ .cmpi64 (R "firstPi") .eq (R "groupTag") (R "pi")
+           , .cmpi64 (R "solved") .eq (R "ready") (R "one")
+           , .andi1 (R "start") (R "firstPi") (R "solved") ])
+      , .ifI64 (R "record") (R "start")
+          [ .ops
+              ([ .callI64 (R "monoid") "tlean_surf_structure_args" [R "st", R "monoidDom", R "submonoid", R "monoidMk", R "two"]
+               , .callI64 (R "monoidTy") "tlean_k_infer_type" [R "st", R "monoid", R "depth"] ] ++
+               stLoadSPArr (R "monoidTag") OFF_E_TAG (R "monoidTy") 30 ++
+               stLoadSPArr (R "semigroupDom") OFF_E_A (R "monoidTy") 40 ++
+               [ .cmpi64 (R "secondPi") .eq (R "monoidTag") (R "pi") ])
+          , .ifI64 (R "fields") (R "secondPi")
+              [ .ops
+                  [ .callI64 (R "base") "tlean_surf_structure_args" [R "st", R "semigroupDom", R "subsemigroup", R "semigroupMk", R "two"]
+                  , .cmpi64 (R "known") .ugt (R "base") (R "z") ]
+              , .ifI64 (R "value") (R "known")
+                  [ .ops
+                      [ .callI64 (R "set") "tlean_surf_where_field" [R "st", R "base", R "carrier", R "mulMem", R "z"]
+                      , .callI64 (R "inner") "tlean_surf_where_field" [R "st", R "set", R "mulMem", R "oneMem", R "z"]
+                      , .callI64 (R "middle") "tlean_k_alloc_e" [R "st", R "app", R "monoid", R "inner", R "z"]
+                      , .callI64 (R "parent") "tlean_surf_where_field" [R "st", R "middle", R "oneMem", R "invMem", R "z"]
+                      , .callI64 (R "outer") "tlean_k_alloc_e" [R "st", R "app", R "group", R "parent", R "z"]
+                      , .callI64 (R "full") "tlean_surf_where_field" [R "st", R "outer", R "invMem", R "z", R "z"] ] ]
+                  (R "full") [] (R "z") ]
+              (R "value") [] (R "z") ]
+          (R "fields") [] (R "z")
+      , .ops [ .callI64 (R "result") "tlean_surf_require_proof" [R "st", R "ty", R "record"] ] ]
+  }
+
 /-- Select a structure constructor by the resolved target type. -/
 def lowerSurfWhereRecord : MLIRFunc :=
   { name := "tlean_surf_where_record"
@@ -31879,8 +31936,18 @@ def lowerSurfWhereRecord : MLIRFunc :=
           [ .ops [ .callI64 (R "where") "tlean_surf_bump" [R "st"]
                  , .callI64 (R "value") "tlean_surf_where_field" [R "st", R "ctor", R "field", R "z", R "five"] ] ]
           (R "value")
-          [ .ops [ .callI64 (R "hom") "tlean_surf_where_hom" [R "st", R "ty"] ] ]
-          (R "hom") ]
+          [ .ops
+              [ .constI64 (R "two") 2
+              , .constI64 (R "subgroup") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112])
+              , .constI64 (R "groupMk") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112, 46, 109, 107])
+              , .callI64 (R "known") "tlean_surf_structure_args" [R "st", R "ty", R "subgroup", R "groupMk", R "two"]
+              , .cmpi64 (R "sub") .ugt (R "known") (R "z") ]
+          , .ifI64 (R "choice") (R "sub")
+              [ .ops [ .callI64 (R "subvalue") "tlean_surf_where_subgroup" [R "st", R "ty"] ] ]
+              (R "subvalue")
+              [ .ops [ .callI64 (R "hom") "tlean_surf_where_hom" [R "st", R "ty"] ] ]
+              (R "hom") ]
+          (R "choice") ]
   }
 
 private def S_RETAIN_VALUE : Nat := 77700041
@@ -34561,7 +34628,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfSectionName, lowerSurfSectionMask, lowerSurfSectionCursor
   , lowerSurfSectionType, lowerSurfDeclBinders
   , lowerSurfCheckInst
-  , lowerSurfWhereField, lowerSurfWhereHom, lowerSurfWhereRecord, lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfPosPattern, lowerSurfPosLookup, lowerSurfPosRegister
+  , lowerSurfWhereField, lowerSurfWhereHom, lowerSurfWhereSubgroup, lowerSurfWhereRecord, lowerSurfReleaseCheck, lowerSurfRetainDecl, lowerSurfPosPattern, lowerSurfPosLookup, lowerSurfPosRegister
   , lowerSurfRegistryLookup "tlean_surf_parent_lookup" S_NPARENT OFF_S_CHILD
   , lowerSurfParentField, lowerSurfParent, lowerSurfInherited, lowerSurfParentProj true, lowerSurfParentProj false, lowerSurfOpenName, lowerSurfCheckDecl
   , lowerSurfAddIncDir

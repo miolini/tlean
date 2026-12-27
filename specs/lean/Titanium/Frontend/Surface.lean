@@ -6057,4 +6057,17 @@ def resultBetaStep (actual : Expr) : Expr :=
   | .lam _ _ | .bvar _ | .sort _ | .const _ _ | .forallE _ _ | .letE _ _ _
   | .lit _ | .proj _ _ _ => actual
 
+/-- A subgroup record extends two structures. The carrier and its
+    multiplication proof belong to the innermost constructor. Check the
+    fields in order against the domain of the constructor at each step. -/
+def subgroupRecord (semigroup monoid group carrier mulMem oneMem invMem : Expr) : Expr :=
+  let inner := Expr.app (.app semigroup carrier) mulMem
+  let parent := Expr.app (.app monoid inner) oneMem
+  Expr.app (.app group parent) invMem
+
+def checkedSubgroupRecord (verify : Expr → Expr → Bool)
+    (expected semigroup monoid group carrier mulMem oneMem invMem : Expr) : Option Expr :=
+  let record := subgroupRecord semigroup monoid group carrier mulMem oneMem invMem
+  if verify record expected then some record else none
+
 end Titanium.Frontend

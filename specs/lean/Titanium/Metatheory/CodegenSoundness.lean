@@ -5063,6 +5063,27 @@ theorem resultBetaWeakHead (ty body arg : Expr) (env : Env) (fuel : Nat) :
     whnf (fuel + 2) env (.app (.lam ty body) arg) := by
   rw [constructorFieldBeta, resultBetaApplication]
 
+theorem subgroupConstructorOrder (s m g p mul one inv : Expr) :
+    Titanium.Frontend.subgroupRecord s m g p mul one inv =
+      .app (.app g (.app (.app m (.app (.app s p) mul)) one)) inv := rfl
+
+theorem subgroupConstructorChecked (verify : Expr → Expr → Bool)
+    (expected s m g p mul one inv result : Expr)
+    (h : Titanium.Frontend.checkedSubgroupRecord verify expected s m g p mul one inv =
+      some result) : verify result expected = true := by
+  simp only [Titanium.Frontend.checkedSubgroupRecord] at h
+  split at h
+  · rename_i ok
+    cases h
+    exact ok
+  · contradiction
+
+theorem subgroupConstructorRejected (verify : Expr → Expr → Bool)
+    (expected s m g p mul one inv : Expr)
+    (h : verify (Titanium.Frontend.subgroupRecord s m g p mul one inv) expected = false) :
+    Titanium.Frontend.checkedSubgroupRecord verify expected s m g p mul one inv = none := by
+  simp [Titanium.Frontend.checkedSubgroupRecord, h]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
