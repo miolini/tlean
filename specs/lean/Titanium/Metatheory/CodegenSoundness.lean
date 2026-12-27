@@ -4760,6 +4760,31 @@ theorem equalityCarrierRetained (eq lhs rhs ty : Expr) (coerce : Expr → Expr) 
     Titanium.Frontend.equalityWithOperand eq lhs rhs ty true false true coerce =
       .app (.app (.app eq ty) lhs) (coerce rhs) := rfl
 
+theorem memberBinderTokens (first second : Nat) :
+    Titanium.Frontend.memberBinder first second = true ↔ first = 1 ∧ second = 84 := by
+  simp only [Titanium.Frontend.memberBinder, Bool.and_eq_true, beq_iff_eq]
+
+theorem boundedExistsScope (ex conj : Nat) (u : Level) (domain set body term : Expr)
+    (membership : Expr → Expr → Option Expr)
+    (ok : Titanium.Frontend.boundedExists ex conj u domain set body membership = some term) :
+    ∃ test, membership set (.bvar 0) = some test ∧
+      term = Expr.app (.app (.const ex [u]) domain)
+        (.lam domain (.app (.app (.const conj []) test) body)) := by
+  unfold Titanium.Frontend.boundedExists at ok
+  split at ok
+  next => contradiction
+  next t h => exact ⟨t, h, (Option.some.inj ok).symm⟩
+
+theorem boundedExistsReject (ex conj : Nat) (u : Level) (domain set body : Expr)
+    (membership : Expr → Expr → Option Expr)
+    (bad : membership set (.bvar 0) = none) :
+    Titanium.Frontend.boundedExists ex conj u domain set body membership = none := by
+  simp only [Titanium.Frontend.boundedExists, bad]
+
+theorem boundedExistsElim {α : Sort u} {P Q : α → Prop} {R : Prop}
+    (h : ∃ x, P x ∧ Q x) (k : ∀ x, P x → Q x → R) : R :=
+  Exists.elim h (fun x p => k x p.1 p.2)
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

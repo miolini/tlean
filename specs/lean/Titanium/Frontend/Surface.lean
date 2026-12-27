@@ -5909,4 +5909,19 @@ def equalityWithOperand (eq : Expr) (lhs rhs type : Expr)
     (actualNat targetNat known : Bool) (coerce : Expr → Expr) : Expr :=
   .app (.app (.app eq type) lhs) (equalityOperand actualNat targetNat known rhs coerce)
 
+/-- A bare witness followed by membership binds a single variable. The
+collection type gives a provisional domain for the witness. -/
+def memberBinder (first second : Nat) : Bool :=
+  first == 1 && second == 84
+
+/-- Elaborate the collection and body under the witness binder. Both can
+    refer to the witness. Membership is the left conjunct. -/
+def boundedExists (existsId andId : Nat) (u : Level) (domain collection body : Expr)
+    (membership : Expr → Expr → Option Expr) : Option Expr :=
+  match membership collection (.bvar 0) with
+  | none => none
+  | some test =>
+    let pair := Expr.app (.app (.const andId []) test) body
+    some (.app (.app (.const existsId [u]) domain) (.lam domain pair))
+
 end Titanium.Frontend

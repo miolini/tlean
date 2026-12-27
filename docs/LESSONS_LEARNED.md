@@ -841,3 +841,7 @@ A rewrite followed by `group` can leave a product associated on just one side. S
 ### Preserve the target of a prefix cast
 
 The operand of `↑` belongs to the cast. Clearing the type hint at an application boundary discarded the intended target. Retain that target, infer the type of the converted term and check it. For equality and disequality, wait until the left type is known before converting a natural right operand. Test both distinct operands and an invalid source type.
+
+### Resolve the membership expression under the witness binder
+
+A collection after a membership binder can refer to the new witness. Reusing the outer expression captured a different variable in a shadowing example. Infer a provisional domain, parse the expression under the binder and check its membership proposition. Test a dependent collection, conflicting names and missing membership evidence.
