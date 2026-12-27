@@ -6224,4 +6224,10 @@ def closedAlternative (check : Expr → Expr → Bool) (goal : Expr)
     | none => none
   else none
 
+/-- A singleton table for associativity still uses the position of
+    mul_assoc in the full group rule table. -/
+def groupRuleIndex (start index : Nat) : Nat := start + index
+
+def associationRule : Nat := 11
+
 end Titanium.Frontend

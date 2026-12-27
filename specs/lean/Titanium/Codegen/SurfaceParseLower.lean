@@ -23106,7 +23106,7 @@ private def simpImportSelector (i : Nat) (prev : Reg) : List (List Nat) → List
     The first specialized equation with a matching source determines the
     next proposition. Only ground terms reach the kernel. -/
 private def lowerEquationSeries (fnName : String) (keys : List (List Nat))
-    (closer : String) (narrow : Bool) : MLIRFunc :=
+    (closer : String) (narrow : Bool) (startRule : Nat) : MLIRFunc :=
   { name := fnName
   , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64)]
   , retTy := .i64, ops := [], retVal := R "result"
@@ -23135,8 +23135,10 @@ private def lowerEquationSeries (fnName : String) (keys : List (List Nat))
             (R "tryNext") [R "index", R "prevRule", R "prevSite", R "prevType"]
             [ .ops (simpImportSelector 0 (R "c0") keys ++
                     [ .addi64 (R "nextIndex") (R "index") (R "c1")
+                    , .constI64 (R "startRule") startRule
+                    , .addi64 (R "ruleIndex") (R "startRule") (R "index")
                     , if narrow then
-                        .callI64 (R "lemma") "tlean_surf_group_pick" [R "st", R "goal", R "hash", R "index"]
+                        .callI64 (R "lemma") "tlean_surf_group_pick" [R "st", R "goal", R "hash", R "ruleIndex"]
                       else
                         .callI64 (R "lemma") "tlean_surf_simp_import_lemma" [R "st", R "goal", R "hash", R "goal"]
                     , .cmpi64 (R "available") .ugt (R "lemma") (R "c0") ])
@@ -23270,7 +23272,7 @@ def lowerSurfRepeatConversion : MLIRFunc :=
   }
 
 def lowerSurfSimpImported : MLIRFunc :=
-  lowerEquationSeries "tlean_surf_simp_imported" simpImportNames "tlean_surf_tac_trivial" false
+  lowerEquationSeries "tlean_surf_simp_imported" simpImportNames "tlean_surf_tac_trivial" false 0
 
 /-- Simplify inverse pairs before pushing inverses through products and
     associating to the right. The order is fixed, with no commutation. -/
@@ -23537,7 +23539,7 @@ def lowerSurfGroupAssocClose : MLIRFunc :=
   }
 
 def lowerSurfGroupAssociate : MLIRFunc :=
-  lowerEquationSeries "tlean_surf_group_associate" [[109, 117, 108, 95, 97, 115, 115, 111, 99]] "tlean_surf_group_assoc_close" false
+  lowerEquationSeries "tlean_surf_group_associate" [[109, 117, 108, 95, 97, 115, 115, 111, 99]] "tlean_surf_group_assoc_close" true 11
 
 /-- Require a real repeated operand. Expression equality only selects a
     candidate for specialization and never discharges the goal. -/
@@ -23700,10 +23702,10 @@ def lowerSurfGroupPick : MLIRFunc :=
   }
 
 def lowerSurfGroupNarrow : MLIRFunc :=
-  lowerEquationSeries "tlean_surf_group_narrow" groupEquations "tlean_surf_tac_trivial" true
+  lowerEquationSeries "tlean_surf_group_narrow" groupEquations "tlean_surf_tac_trivial" true 0
 
 def lowerSurfGroupRewrite : MLIRFunc :=
-  lowerEquationSeries "tlean_surf_group_rewrite" groupEquations "tlean_surf_tac_trivial" false
+  lowerEquationSeries "tlean_surf_group_rewrite" groupEquations "tlean_surf_tac_trivial" false 0
 
 def lowerSurfGroupEquations : MLIRFunc :=
   { name := "tlean_surf_group_equations"
@@ -23774,7 +23776,7 @@ private def identityEquations : List (List Nat) :=
   , [109, 117, 108, 95, 111, 110, 101] ]
 
 def lowerSurfIdentityEquations : MLIRFunc :=
-  lowerEquationSeries "tlean_surf_identity_equations" identityEquations "tlean_surf_tac_trivial" false
+  lowerEquationSeries "tlean_surf_identity_equations" identityEquations "tlean_surf_tac_trivial" false 0
 
 /-- Unfold a named definition only where it occurs. Check conversion
     before consuming later rules or trying to close the equality. -/

@@ -5344,6 +5344,21 @@ theorem closedAlternativeChecked (check : Expr → Expr → Bool) (goal proof : 
       · cases h
   · cases h
 
+theorem groupRuleDefault (n : Nat) : Titanium.Frontend.groupRuleIndex 0 n = n :=
+  Nat.zero_add n
+
+theorem associationRuleSite (same : Nat → Nat → Bool) (unit : Nat → Bool)
+    (l r i ll lr rl il ir ilr irl ii ilhs : Nat) :
+    Titanium.Frontend.groupRuleFits same unit
+      (Titanium.Frontend.groupRuleIndex Titanium.Frontend.associationRule 0)
+      l r i ll lr rl il ir ilr irl ii ilhs = (ll != 0) := rfl
+
+theorem associationUnderContext {α : Type} (op : α → α → α)
+    (law : ∀ x y z, op (op x y) z = op x (op y z)) (P : α → Prop)
+    (x y z : α) (h : P (op x (op y z))) : P (op (op x y) z) := by
+  rw [law]
+  exact h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
