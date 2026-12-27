@@ -26254,6 +26254,76 @@ def lowerSurfCommuteBound : MLIRFunc :=
       (R "checked") [] (R "c0") ]
   }
 
+/-- Discharge a negated numeric relation by kernel reduction. For natural
+    divisibility the decision is on the equality of the remainder to zero. -/
+def lowerSurfNumericNegation : MLIRFunc :=
+  { name := "tlean_surf_numeric_negation"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+           , .constI64 (R "c3") 3, .constI64 (R "c4") 4, .constI64 (R "lit") 7
+           , .constI64 (R "nf") S_SYM_CAP, .constI64 (R "fuel") 256
+           , .constI64 (R "eqId") SCID_EQ, .constI64 (R "natId") SCID_NAT
+           , .constI64 (R "modId") SCID_NAT_MOD, .constI64 (R "notId") SCID_NOT
+           , .callI64 (R "neg") "tlean_surf_zonk" [R "st", R "goal", R "fuel"]
+           , .callI64 (R "body") "tlean_surf_unwrap_not" [R "st", R "neg"] ] ++
+           tacticSymbol "dvdId" "hasDvd" [68, 118, 100, 46, 100, 118, 100] 10 ++
+           tacticSymbol "ruleId" "hasRule" [78, 97, 116, 46, 109, 111, 100, 95, 101, 113, 95, 122, 101, 114, 111, 95, 111, 102, 95, 100, 118, 100] 20 ++
+           [ .callI64 (R "eq") "tlean_surf_app_head" [R "st", R "body", R "c3", R "eqId"]
+           , .callI64 (R "dvd") "tlean_surf_app_head" [R "st", R "body", R "c4", R "dvdId"]
+           , .cmpi64 (R "equality") .ugt (R "eq") (R "c0")
+           , .cmpi64 (R "rel") .ugt (R "dvd") (R "c0")
+           , .andi1 (R "available") (R "hasDvd") (R "hasRule")
+           , .andi1 (R "divides") (R "rel") (R "available")
+           , .ori1 (R "relation") (R "equality") (R "divides") ] ++
+           readScopeCode (R "neg") (R "scopeCode") 110 ++
+           readConstBound (R "neg") (R "groundBit") 130 ++
+           [ .cmpi64 (R "closed") .eq (R "scopeCode") (R "c1")
+           , .cmpi64 (R "ground") .eq (R "groundBit") (R "c1")
+           , .andi1 (R "concrete") (R "closed") (R "ground")
+           , .andi1 (R "shape") (R "relation") (R "concrete") ])
+      , .ifI64 (R "result") (R "shape")
+          [ .ops
+              (stLoadSPArr (R "fn") OFF_E_A (R "body") 30 ++
+               stLoadSPArr (R "rhs") OFF_E_B (R "body") 40 ++
+               stLoadSPArr (R "lhs") OFF_E_B (R "fn") 50 ++
+               stLoadSPArr (R "base") OFF_E_A (R "fn") 60 ++
+               stLoadSPArr (R "parent") OFF_E_A (R "base") 70 ++
+               [ .selectI64 (R "typed") (R "divides") (R "parent") (R "base") ] ++
+               stLoadSPArr (R "carrier") OFF_E_B (R "typed") 80 ++
+               [ .callI64 (R "key") "tlean_surf_app_head" [R "st", R "carrier", R "c0", R "natId"]
+               , .cmpi64 (R "nat") .ugt (R "key") (R "c0") ])
+          , .ifI64 (R "term") (R "nat")
+              [ .ifI64 (R "proof") (R "divides")
+                  [ .ops
+                      [ .callI64 (R "level") "tlean_k_alloc_u" [R "st", R "c1", R "c0", R "c0"]
+                      , .callI64 (R "us") "tlean_k_pool_cons" [R "st", R "level", R "c0"]
+                      , .callI64 (R "mod") "tlean_k_alloc_e" [R "st", R "c2", R "modId", R "c0", R "c0"]
+                      , tacticApp "modL" "mod" "rhs", tacticApp "rem" "modL" "lhs"
+                      , .callI64 (R "eqC") "tlean_k_alloc_e" [R "st", R "c2", R "eqId", R "us", R "c0"]
+                      , .callI64 (R "zero") "tlean_k_alloc_e" [R "st", R "lit", R "c0", R "c0", R "c0"]
+                      , tacticApp "eqNat" "eqC" "carrier", tacticApp "eqRem" "eqNat" "rem"
+                      , tacticApp "remZero" "eqRem" "zero"
+                      , .callI64 (R "notC") "tlean_k_alloc_e" [R "st", R "c2", R "notId", R "c0", R "c0"]
+                      , tacticApp "condition" "notC" "remZero"
+                      , .callI64 (R "tested") "tlean_surf_tac_decide" [R "st", R "condition", R "depth"]
+                      , .callI64 (R "rule") "tlean_k_alloc_e" [R "st", R "c2", R "ruleId", R "c0", R "c0"]
+                      , tacticApp "ruleL" "rule" "lhs", tacticApp "impl" "ruleL" "rhs"
+                      , .callI64 (R "f") "tlean_k_e_lift" [R "st", R "impl", R "c0", R "c1", R "fuel"]
+                      , .callI64 (R "h") "tlean_k_e_lift" [R "st", R "tested", R "c0", R "c1", R "fuel"]
+                      , .callI64 (R "arg") "tlean_k_alloc_e" [R "st", R "c0", R "c0", R "c0", R "c0"]
+                      , tacticApp "remainder" "f" "arg", tacticApp "contra" "h" "remainder"
+                      , .callI64 (R "lam") "tlean_k_alloc_e" [R "st", R "c4", R "body", R "contra", R "c0"]
+                      , .callI64 (R "checked") "tlean_surf_require_proof" [R "st", R "goal", R "lam"] ] ]
+                  (R "checked")
+                  [ .ops [ .callI64 (R "diseq") "tlean_surf_tac_decide" [R "st", R "neg", R "depth"] ] ]
+                  (R "diseq") ] (R "proof") [] (R "c0")
+          ] (R "term") [] (R "c0")
+      ]
+  }
+
 /-- `@tlean_surf_tac_decision(%st, %exp, %depth) -> i64` (`norm_num`/`omega`/`linarith`/`ring`) -/
 def lowerSurfTacDecision : MLIRFunc :=
   { name := "tlean_surf_tac_decision"
@@ -29147,7 +29217,13 @@ def lowerSurfParseTacticExt : MLIRFunc :=
                                   (R "reversed") [] (R "c0") ] (R "byOrder")
                               , .ops [ .cmpi64 (R "solved") .ugt (R "ineq") (R "c0") ]
                               , .ifI64 (R "decision") (R "solved") [] (R "ineq")
-                                  [ .ops [ .callI64 (R "dec") "tlean_surf_tac_decision" [R "st", R "exp", R "depth"] ] ] (R "dec") ] (R "decision") ] (R "rdc")
+                                  [ .ifI64 (R "numericPf") (R "is_nn")
+                                      [ .ops [ .callI64 (R "byReduction") "tlean_surf_numeric_negation" [R "st", R "exp", R "depth"] ] ]
+                                      (R "byReduction") [] (R "c0")
+                                  , .ops [ .cmpi64 (R "numericHit") .ugt (R "numericPf") (R "c0") ]
+                                  , .ifI64 (R "closedGoal") (R "numericHit") [] (R "numericPf")
+                                      [ .ops [ .callI64 (R "dec") "tlean_surf_tac_decision" [R "st", R "exp", R "depth"] ] ] (R "dec")
+                                  ] (R "closedGoal") ] (R "decision") ] (R "rdc")
                           [ .ops
                               [ .ori1 (R "cs1") (R "is_sub") (R "is_cng")
                               , .ori1 (R "cs2") (R "is_spc") (R "is_clr")
@@ -33621,7 +33697,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfNRingMulPoly
   , lowerSurfNRingNorm
   , lowerSurfNRingEq
-  , lowerSurfTacDecide
+  , lowerSurfTacDecide, lowerSurfNumericNegation
   , lowerSurfSummandBound, lowerSurfCommuteBound, lowerSurfTacDecision
   , lowerSurfOrderLemma, lowerSurfOrderLocal, lowerSurfOrderPositive, lowerSurfOrderReverse
   , lowerSurfDifferenceBound, lowerSurfStrictDifference, lowerSurfSuccessorPositive

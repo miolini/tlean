@@ -819,3 +819,7 @@ The marker in `@Eq.rec` exposes implicit arguments. Only a following universe li
 The unifier revisited both children of concrete applications before comparing each parent again. Use kernel definitional equality when both name bounds exclude holes and the unifier, local and kernel depths coincide. Keep the recursive path for unresolved arguments.
 
 Matching a predicate application can fix the predicate and its index while leaving the index type unassigned. Limit refinement to a direct reference to an earlier ordinary type parameter in the same call at the same depth. Infer the solution type, check its sort and pass it to the usual unifier. Keep all subsequent term checks. Test mismatches of index, predicate and local binder.
+
+### Check the numerical propositions used by a rewrite
+
+A valuation rewrite supplies nonzero factors and a non-divisibility proof. Evaluating the product alone cannot discharge these premises. Use the decision procedure on closed numerical propositions. For divisibility, apply the remainder implication under the negated hypothesis, then check the resulting proof. Exercise the individual premises and the complete valuation calculation. Reject a zero factor, a true divisibility assertion under negation and a different final value.

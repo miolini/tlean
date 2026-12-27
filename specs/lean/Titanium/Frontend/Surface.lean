@@ -5801,4 +5801,13 @@ def implicitTypeHint (bound : Nat) (infer : Expr → Option Expr)
   | some proposal =>
     if proposal.constsBelow bound && check proposal sort then some proposal else none
 
+/-- Closed numeric negations use a checked decision proof. For divisibility
+    prove that the remainder is nonzero and apply the imported implication. -/
+def numericNegation (closed numeric equality divisibility : Bool) : Bool :=
+  closed && numeric && (equality || divisibility)
+
+def applyContra (implication negation domain : Expr) : Expr :=
+  .lam domain (.app (Expr.lift 1 0 negation)
+    (.app (Expr.lift 1 0 implication) (.bvar 0)))
+
 end Titanium.Frontend

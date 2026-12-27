@@ -4542,6 +4542,18 @@ theorem implicitTypeHintChecked (bound : Nat) (infer : Expr → Option Expr)
       exact ⟨by assumption, Bool.and_eq_true _ _ |>.mp checked⟩
     next => contradiction
 
+theorem numericNegationShape (closed numeric equality divisibility : Bool) :
+    Titanium.Frontend.numericNegation closed numeric equality divisibility = true ↔
+      (closed = true ∧ numeric = true) ∧ (equality = true ∨ divisibility = true) := by
+  simp [Titanium.Frontend.numericNegation]
+
+theorem applyContraScope (f h a : Expr) :
+    Titanium.Frontend.applyContra f h a =
+      .lam a (.app (Expr.lift 1 0 h) (.app (Expr.lift 1 0 f) (.bvar 0))) := rfl
+
+theorem numericNondivisor (m n : Nat) (h : n % m ≠ 0) : ¬m ∣ n :=
+  fun d => h (Nat.mod_eq_zero_of_dvd d)
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
