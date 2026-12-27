@@ -1,6 +1,9 @@
 import Titanium.Codegen.MLIR
+import Titanium.Kernel.Expr
 
 namespace Titanium.Codegen
+
+open Titanium.Kernel
 
 private abbrev R := Reg.named
 
@@ -37,6 +40,7 @@ def K_NAT_MOD_CID : Nat := 26
 def K_NAT_POW_CID : Nat := 27
 def K_NAT_BEQ_CID : Nat := 28
 def K_NAT_BLE_CID : Nat := 29
+def K_TYPE_EPOCH : Nat := 30
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -3102,6 +3106,51 @@ def lowerKernelIsDefEq : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Check the full generation and require a live type ID. The low word
+    stores an expression slot. Untagged marks used during retention have
+    generation zero, which never recurs after a release. -/
+def readTypeMemo : List MLIROp :=
+  stLoadConst (R "m_ctx") K_CTX_LEN 2 ++
+  stLoadConst (R "m_ntc") K_NO_TY_CACHE 470 ++
+  stLoadConst (R "epoch") K_TYPE_EPOCH 1250 ++
+  stLoadConst (R "typeLimit") K_ENEXT 1260 ++
+  [ .constI64 (R "radix") typeMemoBase
+  , .cmpi64 (R "active") .ult (R "epoch") (R "radix")
+  , .cmpi64 (R "m_c0") .eq (R "m_ctx") (R "c0")
+  , .cmpi64 (R "m_ntc0") .eq (R "m_ntc") (R "c0")
+  , .cmpi64 (R "m_eb") .ult (R "e") (R "ecap")
+  , .cmpi64 (R "m_live") .ult (R "e") (R "typeLimit")
+  , .andi1 (R "localOk") (R "m_c0") (R "m_ntc0")
+  , .andi1 (R "withinArena") (R "m_eb") (R "m_live")
+  , .andi1 (R "can_memo0") (R "localOk") (R "withinArena")
+  , .andi1 (R "can_memo") (R "can_memo0") (R "active")
+  , .selectI64 (R "me_safe") (R "can_memo") (R "e") (R "c0") ] ++
+  stLoadArr (R "m_word") OFF_E_TY_CACHE (R "me_safe") 5 ++
+  [ .divui64 (R "stamp") (R "m_word") (R "radix")
+  , .remui64 (R "m_val") (R "m_word") (R "radix")
+  , .cmpi64 (R "freshMemo") .eq (R "stamp") (R "epoch")
+  , .cmpi64 (R "m_nz") .ugt (R "m_val") (R "c0")
+  , .cmpi64 (R "m_valid") .ult (R "m_val") (R "typeLimit")
+  , .andi1 (R "liveMemo") (R "m_nz") (R "m_valid")
+  , .andi1 (R "currentMemo") (R "freshMemo") (R "liveMemo")
+  , .andi1 (R "memo_hit") (R "can_memo") (R "currentMemo") ]
+
+def storeTypeMemo : List MLIROp :=
+  [ .mulI64 (R "highWord") (R "epoch") (R "radix")
+  , .addi64 (R "packedType") (R "highWord") (R "r_bv") ] ++
+  stStoreArr OFF_E_TY_CACHE (R "e") (R "packedType") 460
+
+/-- Expire the whole type table after releasing or moving expression slots.
+    Saturation keeps it disabled. It must never wrap back to generation zero. -/
+def advanceTypeMemo : List MLIROp :=
+  stLoadConst (R "typeEpoch") K_TYPE_EPOCH 1270 ++
+  [ .constI64 (R "typeRadix") typeMemoBase
+  , .constI64 (R "typeStep") 1
+  , .cmpi64 (R "increment") .ult (R "typeEpoch") (R "typeRadix")
+  , .addi64 (R "epochNext") (R "typeEpoch") (R "typeStep")
+  , .selectI64 (R "nextTypeEpoch") (R "increment") (R "epochNext") (R "typeRadix") ] ++
+  stStoreConst K_TYPE_EPOCH (R "nextTypeEpoch") 1280
+
 /-- Bidirectional type inference (`0` on error, else inferred type `eid`) across all 9 `Expr` constructors. -/
 def lowerKernelInferType : MLIRFunc :=
   { name := "tlean_k_infer_type"
@@ -3131,19 +3180,7 @@ def lowerKernelInferType : MLIRFunc :=
           ]
       , .ifI64 (R "res") (R "go")
           [ .ops
-              (stLoadConst (R "m_ctx") K_CTX_LEN 2 ++
-               stLoadConst (R "m_ntc") K_NO_TY_CACHE 470 ++
-               [ .cmpi64 (R "m_c0") .eq (R "m_ctx") (R "c0")
-               , .cmpi64 (R "m_ntc0") .eq (R "m_ntc") (R "c0")
-               , .cmpi64 (R "m_eb") .ult (R "e") (R "ecap")
-               , .andi1 (R "can_memo0") (R "m_c0") (R "m_eb")
-               , .andi1 (R "can_memo") (R "can_memo0") (R "m_ntc0")
-               , .selectI64 (R "me_safe") (R "can_memo") (R "e") (R "c0")
-               ] ++
-               stLoadArr (R "m_val") OFF_E_TY_CACHE (R "me_safe") 5 ++
-               [ .cmpi64 (R "m_nz") .ugt (R "m_val") (R "c0")
-               , .andi1 (R "memo_hit") (R "can_memo") (R "m_nz")
-               ])
+              readTypeMemo
           , .ifI64 (R "memo_res") (R "memo_hit")
               [] (R "m_val")
               [ .ops
@@ -3513,7 +3550,7 @@ def lowerKernelInferType : MLIRFunc :=
                   , .andi1 (R "do_st") (R "can_memo") (R "rb_nz")
                   ]
               , .ifI64 (R "st_d") (R "do_st")
-                  [ .ops (stStoreArr OFF_E_TY_CACHE (R "e") (R "r_bv") 460) ]
+                  [ .ops storeTypeMemo ]
                   (R "c1") [] (R "c0")
               ]
               (R "r_bv")
@@ -3554,19 +3591,7 @@ def lowerKernelInferTypeFast : MLIRFunc :=
           ]
       , .ifI64 (R "res") (R "go")
           [ .ops
-              (stLoadConst (R "m_ctx") K_CTX_LEN 2 ++
-               stLoadConst (R "m_ntc") K_NO_TY_CACHE 470 ++
-               [ .cmpi64 (R "m_c0") .eq (R "m_ctx") (R "c0")
-               , .cmpi64 (R "m_ntc0") .eq (R "m_ntc") (R "c0")
-               , .cmpi64 (R "m_eb") .ult (R "e") (R "ecap")
-               , .andi1 (R "can_memo0") (R "m_c0") (R "m_eb")
-               , .andi1 (R "can_memo") (R "can_memo0") (R "m_ntc0")
-               , .selectI64 (R "me_safe") (R "can_memo") (R "e") (R "c0")
-               ] ++
-               stLoadArr (R "m_val") OFF_E_TY_CACHE (R "me_safe") 5 ++
-               [ .cmpi64 (R "m_nz") .ugt (R "m_val") (R "c0")
-               , .andi1 (R "memo_hit") (R "can_memo") (R "m_nz")
-               ])
+              readTypeMemo
           , .ifI64 (R "memo_res") (R "memo_hit")
               [] (R "m_val")
               [ .ops

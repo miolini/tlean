@@ -186,6 +186,16 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/TypeMemoLifetime.cfg specs/tla/TypeMemoLifetime.tla \
+  specs/tla/TypeMemoLifetime_Mutant.cfg specs/tla/TypeMemoLifetime.tla
+
+if "$IRONTLA" -config specs/tla/TypeMemoLifetime_Mutant.cfg specs/tla/TypeMemoLifetime.tla >generated/type_memo_mutant.log 2>&1 ||
+   ! grep -q 'Invariant NoStaleHit is violated' generated/type_memo_mutant.log; then
+  echo "ERROR: leaving a stale type memo active must violate NoStaleHit" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/HoleContext.cfg specs/tla/HoleContext.tla \
   specs/tla/HoleContext_Mutant.cfg specs/tla/HoleContext.tla
 check_tla_spec \
@@ -933,6 +943,9 @@ run_expect_rc 0 ./build/tlean -q -DwarningAsError=true tests/positive/kernel_typ
 run_expect_rc 0 bash -c './build/tlean --stdin < tests/positive/level_and_env.lean'
 run_expect_rc 0 ./build/tlean tests/positive/level_cell.lean
 run_expect_rc 1 ./build/tlean tests/negative/level_cell_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/memo_scope.lean
+run_expect_rc 1 ./build/tlean tests/negative/memo_scope_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/memo_context_bad.lean
 run_expect_rc 1 bash -c './build/tlean tests/negative/ill_typed_app.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_prop_large_elim.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/negative/bad_positivity_and_elim.lean >/dev/null'

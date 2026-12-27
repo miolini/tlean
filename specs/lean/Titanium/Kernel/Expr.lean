@@ -180,4 +180,20 @@ def levelPrefix (mem : Nat → Nat × Nat) (fuel address : Nat) : List Nat :=
     else (mem address).1 :: levelPrefix mem n (mem address).2
 termination_by structural fuel
 
+/-- A closed-type memo entry uses one word. Keys are expression slots.
+    After a release, older generations and untagged forwarding addresses
+    cannot serve as inferred types. At saturation the memo stays disabled. -/
+def typeMemoBase : Nat := 4294967296
+
+def typeMemoAdvance (generation : Nat) : Nat :=
+  if generation < typeMemoBase then generation + 1 else typeMemoBase
+
+def typeMemoEncode (generation typeId : Nat) : Nat :=
+  generation * typeMemoBase + typeId
+
+def typeMemoRead (generation limit word : Nat) : Option Nat :=
+  let id := word % typeMemoBase
+  if generation < typeMemoBase ∧ word / typeMemoBase = generation ∧ 0 < id ∧ id < limit
+  then some id else none
+
 end Titanium.Kernel

@@ -1198,6 +1198,79 @@ theorem levelCellHitAndMiss :
     evalLevelCons 2 0 0 0 = 2 := by
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+theorem typeMemoGeneration (epoch id : Nat) (hi : id < typeMemoBase) :
+    typeMemoEncode epoch id / typeMemoBase = epoch := by
+  unfold typeMemoEncode
+  apply Nat.div_eq_of_lt_le (Nat.le_add_right _ _)
+  rw [Nat.succ_mul]
+  exact Nat.add_lt_add_left hi _
+
+theorem typeMemoRoundTrip (epoch limit id : Nat) (he : epoch < typeMemoBase)
+    (hi : 0 < id) (hl : id < limit) (hc : limit ≤ E_CAP) :
+    typeMemoEncode epoch id < 2^64 ∧
+      typeMemoRead epoch limit (typeMemoEncode epoch id) = some id := by
+  have small := Nat.lt_of_lt_of_le hl hc
+  have bound : id < typeMemoBase := Nat.lt_trans small (by decide)
+  constructor
+  · have lt := Nat.add_lt_add_left bound (epoch * typeMemoBase)
+    rw [← Nat.succ_mul] at lt
+    exact Nat.lt_of_lt_of_le lt (Nat.mul_le_mul_right typeMemoBase he)
+  · have low : typeMemoEncode epoch id % typeMemoBase = id := by
+      unfold typeMemoEncode
+      rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt bound]
+    simp [typeMemoRead, low, he, typeMemoGeneration epoch id bound, hi, hl]
+
+theorem typeMemoAfterRelease (old epoch limit id : Nat)
+    (h : old ≤ epoch) (hOld : old < typeMemoBase) (hi : id < typeMemoBase) :
+    typeMemoRead (typeMemoAdvance epoch) limit (typeMemoEncode old id) = none := by
+  have newer : old < typeMemoAdvance epoch := by
+    unfold typeMemoAdvance
+    split
+    · exact Nat.lt_succ_of_le h
+    · exact hOld
+  unfold typeMemoRead
+  exact ite_eq_right (fun same =>
+    Nat.ne_of_lt newer ((typeMemoGeneration old id hi).symm.trans same.2.1))
+
+theorem typeMemoForwardsMiss (epoch limit dst : Nat) (h : dst ≤ E_CAP) :
+    typeMemoRead (typeMemoAdvance epoch) limit dst = none := by
+  have bound : dst < typeMemoBase := Nat.lt_of_le_of_lt h (by decide)
+  simpa only [typeMemoEncode, Nat.zero_mul, Nat.zero_add] using
+    typeMemoAfterRelease 0 epoch limit dst (Nat.zero_le _) (by decide) bound
+
+theorem typeMemoSaturates (epoch limit word : Nat) (h : typeMemoBase ≤ epoch) :
+    typeMemoAdvance epoch = typeMemoBase ∧ typeMemoRead epoch limit word = none := by
+  simp [typeMemoAdvance, typeMemoRead, Nat.not_lt.mpr h]
+
+private def probeTypeMemo (epoch word endId context disabled : Int) (advance : Bool) : Int :=
+  let reg := Reg.named
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(reg "__heap", [(K_TYPE_EPOCH, epoch), (K_ENEXT, endId), (K_CTX_LEN, context),
+      (K_NO_TY_CACHE, disabled), (OFF_E_TY_CACHE + 1, word)])]
+  let fn : MLIRFunc :=
+    { name := "probeTypeMemo"
+      params := [(reg "st", .ptr)]
+      retTy := .i64
+      ops :=
+        [ .constI64 (reg "c0") 0, .constI64 (reg "e") 1, .constI64 (reg "ecap") E_CAP ] ++
+        (if advance then advanceTypeMemo else []) ++ readTypeMemo ++
+        [ .selectI64 (reg "result") (reg "memo_hit") (reg "m_val") (reg "c0") ]
+      retVal := reg "result" }
+  (evalFuncStatefulMem 2 2 [] fn [0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 3000000 in
+theorem typeMemoLowered :
+    probeTypeMemo 0 2 3 0 0 false = 2 ∧
+    probeTypeMemo 0 2 3 0 0 true = 0 ∧
+    probeTypeMemo 1 4294967298 3 0 0 false = 2 ∧
+    probeTypeMemo 1 4294967298 3 0 0 true = 0 ∧
+    probeTypeMemo 1 4294967298 2 0 0 false = 0 ∧
+    probeTypeMemo 1 4294967298 3 1 0 false = 0 ∧
+    probeTypeMemo 1 4294967298 3 0 1 false = 0 ∧
+    probeTypeMemo 4294967296 2 3 0 0 true = 0 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 /-- A hit requires the complete expression payload, even on a slot collision. -/
 theorem rebuildSameNode (tag a b c oldTag oldA oldB oldC : Nat)
     (hit : ((tag == oldTag) && (a == oldA) && (b == oldB) && (c == oldC)) = true) :
@@ -1901,6 +1974,39 @@ theorem evalFuncStateful_call_mutates_heap :
   rfl
 
 end HeapAndNestedCFProofs
+
+/-- The path slots are confined to the reserved portion of the string buffer. -/
+theorem selfHostSpecPathsFit :
+    (selfHostSpecPaths.all (fun path => decide (path.length ≤ 64)) = true) ∧
+    2048 + selfHostSpecPaths.length * 64 ≤ 4096 := by
+  constructor <;> decide
+
+/-- All controls precede the first byte. The next result starts a fresh block. -/
+theorem shPathRegisterLayout (i : Nat) :
+    299 ≤ shPathResult i ∧ shPathResult i < shPathBase i ∧
+    shPathBase i + 3 + 64 * 5 = shPathResult (i + 1) := by
+  refine ⟨Nat.le_add_right 299 _, Nat.lt_succ_self _, ?_⟩
+  exact (Nat.add_assoc 299 (i * 324) 324).trans
+    (congrArg (299 + ·) (Nat.succ_mul i 324).symm)
+
+/-- Each lane of the lowered byte store lies strictly between the control
+    registers and every subsequent application result. -/
+theorem shPathRegisterDisjoint (i j byte lane : Nat)
+    (later : i < j) (hb : byte < 64) (hl : lane < 5) :
+    shPathBase i + 2 < shPathBase i + 3 + byte * 5 + lane ∧
+    shPathBase i + 3 + byte * 5 + lane < shPathResult j := by
+  have first : shPathBase i + 2 < shPathBase i + 3 := Nat.lt_succ_self _
+  refine ⟨Nat.lt_of_lt_of_le first (Nat.le_trans (Nat.le_add_right _ (byte * 5))
+    (Nat.le_add_right _ lane)), ?_⟩
+  have hbyte : byte * 5 + lane < 64 * 5 :=
+    Nat.lt_of_lt_of_le (Nat.add_lt_add_left hl (byte * 5))
+      (Nat.le_trans (Nat.le_of_eq (Nat.succ_mul byte 5).symm)
+        (Nat.mul_le_mul_right 5 hb))
+  calc
+    _ = shPathBase i + 3 + (byte * 5 + lane) := Nat.add_assoc _ _ _
+    _ < shPathBase i + 3 + 64 * 5 := Nat.add_lt_add_left hbyte _
+    _ = shPathResult (i + 1) := (shPathRegisterLayout i).2.2
+    _ ≤ shPathResult j := Nat.add_le_add_left (Nat.mul_le_mul_right 324 later) 299
 
 section OleanAndMVarSafetyProofs
 

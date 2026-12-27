@@ -28998,10 +28998,7 @@ def lowerSurfReleaseCheck : MLIRFunc :=
       [ .ops (stLoadSP (R "gen") K_SU_GEN 308 ++
               [ .addi64 (R "fresh") (R "gen") (R "one") ] ++
               stStoreSP K_SU_GEN (R "fresh") 312 ++ bumpZonkGen 320)
-      , .whileI64 "flush" [R "z"] [R "u"]
-          [ .cmpi64 (R "clear") .ult (R "u") (R "stop") ] (R "clear") [R "v"]
-          (stStoreSPArr OFF_E_TY_CACHE (R "v") (R "z") 340 ++
-           [ .addi64 (R "vp") (R "v") (R "one") ]) [R "vp"]
+      , .ops advanceTypeMemo
       , .whileI64 "clearEq" [R "z"] [R "q"]
           [ .cmpi64 (R "clearMore") .ult (R "q") (R "limit") ] (R "clearMore") [R "r"]
           (stStoreSPArr OFF_DEQ_RES (R "r") (R "z") 350 ++
@@ -29114,10 +29111,7 @@ def lowerSurfRetainDecl : MLIRFunc :=
                 [ .addi64 (R "fresh") (R "gen") (R "one") ] ++
                 stStoreSP K_SU_GEN (R "fresh") 312 ++ bumpZonkGen 320)
         ] (R "newTy") [] (R "ty")
-      , .whileI64 "flush" [R "z"] [R "u"]
-          [ .cmpi64 (R "clear") .ult (R "u") (R "stop") ] (R "clear") [R "v"]
-          (stStoreSPArr OFF_E_TY_CACHE (R "v") (R "z") 340 ++
-           [ .addi64 (R "vp") (R "v") (R "one") ]) [R "vp"]
+      , .ops advanceTypeMemo
       , .whileI64 "clearEq" [R "z"] [R "q"]
           [ .cmpi64 (R "clearMore") .ult (R "q") (R "limit") ] (R "clearMore") [R "r"]
           (stStoreSPArr OFF_DEQ_RES (R "r") (R "z") 350 ++

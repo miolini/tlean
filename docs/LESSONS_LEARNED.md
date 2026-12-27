@@ -739,3 +739,15 @@ An explicit product extensionality argument can have a goal headed by an applica
 ### Delay numeral defaults inside product factors
 
 When parsing a product without an expected type, a bare one can default to Nat before the opposite factor supplies its type. Use the other component only as an expected type. Reparse both factors through the original endpoints, preserving explicit annotations. Gate 7b rejects incompatible annotations and changed multiplicands.
+
+### Invalidate type entries on release without touching the retained prefix
+
+The type table shares storage with the marks and forwarding addresses used during declaration retention. Clearing the entire prefix dirtied pages proportional to the size of the imported environment. Pack the generation above the type ID and advance it on both cleanup paths. Untagged marks and forwarding addresses cannot hit after that advance. Saturate at the first unrepresentable generation and leave caching disabled. Keep the independent equality cache invalidation and the scratch range initialization. The model mutates generation advance, and the lowering tests exercise old IDs, context restrictions and the live bound.
+
+### Allocate one temporary range for each self-host input
+
+Adding a 27th path put the byte copy at SSA ID 8100, already used for the offset of path 10. The verifier rejected the duplicate definition. Use the same stride for the argument, buffer controls and copied bytes. Prove the actual paths fit their 64-byte slots, that the slots fit the reserved region, and that the temporaries of every earlier path precede the next result. Keep MLIR verification and byte comparison of all bootstrap stages.
+
+### Keep lowering constants visible in both evaluators
+
+The bootstrap emitter resolved a qualified kernel constant. The self-hosted evaluator treated the final name as a projection and emitted four empty constant operands. Open the kernel namespace in the lowering module and reference the same definition by its local name. Compare the complete output after every bootstrap stage. A successful emission exit code alone did not detect the missing operands.

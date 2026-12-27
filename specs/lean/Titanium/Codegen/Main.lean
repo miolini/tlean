@@ -79,10 +79,11 @@ def main (args : List String) : IO UInt32 := do
   let tlaRewriteSpec ← IO.FS.readFile "specs/tla/RewriteIsolation.tla"
   let tlaAliasSpec ← IO.FS.readFile "specs/tla/BindingAlias.tla"
   let tlaLevelCellSpec ← IO.FS.readFile "specs/tla/LevelListReuse.tla"
+  let tlaTypeMemoSpec ← IO.FS.readFile "specs/tla/TypeMemoLifetime.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0

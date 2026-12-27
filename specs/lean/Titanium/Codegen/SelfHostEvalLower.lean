@@ -4279,15 +4279,8 @@ def lowerShReadSpecVal : MLIRFunc :=
       ]
   }
 
-/-- `@tlean_self_host(%root_dir, %out_mlir) -> i64` (`0` ok, `1` eval/audit error, `2` I/O error) -/
-def lowerSelfHost : MLIRFunc :=
-  let emitHash := shHashBytes [101, 109, 105, 116, 75, 101, 114, 110, 101, 108, 77, 76, 73, 82]
-  let bSpecsLean : List Nat := [47, 115, 112, 101, 99, 115, 47, 108, 101, 97, 110]
-  let bModEmitter : List Nat :=
-    [ 84, 105, 116, 97, 110, 105, 117, 109, 46, 67, 111, 100, 101, 103, 101, 110
-    , 46, 77, 76, 73, 82, 69, 109, 105, 116, 116, 101, 114
-    ]
-  let specPaths : List (List Nat) :=
+/-- The self-host uses one 64-byte buffer slot per provenance input. -/
+def selfHostSpecPaths : List (List Nat) :=
     [ [115,112,101,99,115,47,108,101,97,110,47,84,105,116,97,110,105,117,109,47,75,101,114,110,101,108,47,76,101,118,101,108,46,108,101,97,110]
     , [115,112,101,99,115,47,108,101,97,110,47,84,105,116,97,110,105,117,109,47,75,101,114,110,101,108,47,69,120,112,114,46,108,101,97,110]
     , [115,112,101,99,115,47,108,101,97,110,47,84,105,116,97,110,105,117,109,47,75,101,114,110,101,108,47,69,110,118,46,108,101,97,110]
@@ -4314,7 +4307,23 @@ def lowerSelfHost : MLIRFunc :=
     , [115,112,101,99,115,47,116,108,97,47,82,101,119,114,105,116,101,73,115,111,108,97,116,105,111,110,46,116,108,97]
     , [115,112,101,99,115,47,116,108,97,47,66,105,110,100,105,110,103,65,108,105,97,115,46,116,108,97]
     , [115,112,101,99,115,47,116,108,97,47,76,101,118,101,108,76,105,115,116,82,101,117,115,101,46,116,108,97]
+    , [115,112,101,99,115,47,116,108,97,47,84,121,112,101,77,101,109,111,76,105,102,101,116,105,109,101,46,116,108,97]
     ]
+
+/-- One result followed by three control values and five temporaries per byte. -/
+def shPathResult (idx : Nat) : Nat := 299 + idx * 324
+
+def shPathBase (idx : Nat) : Nat := shPathResult idx + 1
+
+/-- `@tlean_self_host(%root_dir, %out_mlir) -> i64` (`0` ok, `1` eval/audit error, `2` I/O error) -/
+def lowerSelfHost : MLIRFunc :=
+  let emitHash := shHashBytes [101, 109, 105, 116, 75, 101, 114, 110, 101, 108, 77, 76, 73, 82]
+  let bSpecsLean : List Nat := [47, 115, 112, 101, 99, 115, 47, 108, 101, 97, 110]
+  let bModEmitter : List Nat :=
+    [ 84, 105, 116, 97, 110, 105, 117, 109, 46, 67, 111, 100, 101, 103, 101, 110
+    , 46, 77, 76, 73, 82, 69, 109, 105, 116, 116, 101, 114
+    ]
+  let specPaths := selfHostSpecPaths
   { name := "tlean_self_host"
     params := [(R "root_dir", .ptr), (R "out_mlir", .ptr)]
     retTy := .i64
@@ -4396,24 +4405,24 @@ def lowerSelfHost : MLIRFunc :=
                   (R "c1")
                   ([ .ops
                        [ .callI64 (R "east") "tlean_sh_parse_def" [R "heap", R "sbuf", R "ebuf", R "edef"]
-                       , .callI64 (Reg.tmp 8500) "tlean_sh_eval" [R "heap", R "sbuf", R "ebuf", R "east", R "c0"]
+                       , .callI64 (Reg.tmp (shPathResult 0)) "tlean_sh_eval" [R "heap", R "sbuf", R "ebuf", R "east", R "c0"]
                        ]
                    ] ++
                    (specPaths.zip (List.range specPaths.length)).map (fun (sp, idx) =>
                      .ops
-                       ([ .constI64 (Reg.tmp (8000 + idx * 10)) (2048 + idx * 64)
-                        , .constI64 (Reg.tmp (8000 + idx * 10 + 1)) sp.length
+                       ([ .constI64 (Reg.tmp (shPathBase idx)) (2048 + idx * 64)
+                        , .constI64 (Reg.tmp (shPathBase idx + 1)) sp.length
                         ] ++
-                        emitCopyBytesToSbuf sp (Reg.tmp (8000 + idx * 10)) (300 + idx * 300) ++
-                        [ .callI64 (Reg.tmp (8000 + idx * 10 + 2)) "tlean_sh_read_spec_val" [R "heap", R "sbuf", R "ebuf", R "root_dir", Reg.tmp (8000 + idx * 10), Reg.tmp (8000 + idx * 10 + 1)]
-                        , .callI64 (Reg.tmp (8500 + idx + 1)) "tlean_sh_apply" [R "heap", R "sbuf", R "ebuf", Reg.tmp (8500 + idx), Reg.tmp (8000 + idx * 10 + 2)]
+                        emitCopyBytesToSbuf sp (Reg.tmp (shPathBase idx)) (shPathBase idx + 3) ++
+                        [ .callI64 (Reg.tmp (shPathBase idx + 2)) "tlean_sh_read_spec_val" [R "heap", R "sbuf", R "ebuf", R "root_dir", Reg.tmp (shPathBase idx), Reg.tmp (shPathBase idx + 1)]
+                        , .callI64 (Reg.tmp (shPathResult (idx + 1))) "tlean_sh_apply" [R "heap", R "sbuf", R "ebuf", Reg.tmp (shPathResult idx), Reg.tmp (shPathBase idx + 2)]
                         ])) ++
                    [ .ops
-                       (eLoadField (R "res_o") E_VAL_OFF 3 (Reg.tmp (8500 + specPaths.length)) 1 250 ++
-                        eLoadField (R "res_l") E_VAL_OFF 3 (Reg.tmp (8500 + specPaths.length)) 2 255 ++
+                       (eLoadField (R "res_o") E_VAL_OFF 3 (Reg.tmp (shPathResult specPaths.length)) 1 250 ++
+                        eLoadField (R "res_l") E_VAL_OFF 3 (Reg.tmp (shPathResult specPaths.length)) 2 255 ++
                         [ .constI64 (R "ev_str") EV_STR
                         ] ++
-                        eLoadField (R "res_k") E_VAL_OFF 3 (Reg.tmp (8500 + specPaths.length)) 0 260 ++
+                        eLoadField (R "res_k") E_VAL_OFF 3 (Reg.tmp (shPathResult specPaths.length)) 0 260 ++
                         [ .cmpi64 (R "res_ok") .eq (R "res_k") (R "ev_str") ])
                    , .ifI64 (R "wr_rc") (R "res_ok")
                        [ .ops
