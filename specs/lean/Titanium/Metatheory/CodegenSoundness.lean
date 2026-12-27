@@ -3855,6 +3855,21 @@ theorem inferredProductFactors {A B : Type} (oneA : A) (oneB : B)
     (mulA x.1 y.1, mulB x.2 y.2) = (a, b) := by
   exact Prod.ext right left
 
+theorem nestedWitnessScope (p : Expr) :
+    Titanium.Frontend.nestedWitness p = .app (Expr.lift 1 0 p) (.bvar 0) := rfl
+
+theorem nestedIntroLambda (a body : Expr) :
+    Titanium.Frontend.nestedIntroTerm a body = .lam a body := rfl
+
+theorem nestedPatternSubstLast (last conjunction eqPattern : Bool) :
+    Titanium.Frontend.nestedPatternSubst last conjunction eqPattern = true ↔
+      (last = true ∧ conjunction = true) ∧ eqPattern = true := by
+  simp only [Titanium.Frontend.nestedPatternSubst, Bool.and_eq_true]
+
+theorem nestedIntroTransport {α β : Type} (p : α → Prop) (f : α → β) (q : β → Prop)
+    (y : β) (step : ∀ x, p x → q (f x)) : (∃ x, p x ∧ f x = y) → q y :=
+  fun h => Exists.elim h (fun x hx => Eq.subst (motive := q) hx.2 (step x hx.1))
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

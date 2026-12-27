@@ -5401,4 +5401,15 @@ def replayProduct (oldRight oldEnd newRight newEnd : Nat) (parsed : Bool) : Bool
 
 def pairCarrier (prod a b : Expr) : Expr := .app (.app prod a) b
 
+/-- In an existential pattern, the predicate is applied to the newly
+    introduced witness. Its proof provides the next pair to split. -/
+def nestedWitness (predicate : Expr) : Expr :=
+  .app (Expr.lift 1 0 predicate) (.bvar 0)
+
+def nestedIntroTerm (domain body : Expr) : Expr :=
+  .lam domain body
+
+def nestedPatternSubst (last conjunction eqPattern : Bool) : Bool :=
+  last && conjunction && eqPattern
+
 end Titanium.Frontend

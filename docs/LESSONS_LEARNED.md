@@ -751,3 +751,7 @@ Adding a 27th path put the byte copy at SSA ID 8100, already used for the offset
 ### Keep lowering constants visible in both evaluators
 
 The bootstrap emitter resolved a qualified kernel constant. The self-hosted evaluator treated the final name as a projection and emitted four empty constant operands. Open the kernel namespace in the lowering module and reference the same definition by its local name. Compare the complete output after every bootstrap stage. A successful emission exit code alone did not detect the missing operands.
+
+### Keep a nested elimination inside its witness binder
+
+A proof of an existential can supply a conjunction whose type depends on the witness. Instantiate and lift that predicate in the new context. Bind the pair anonymously and split it before closing the outer branch. A trailing equality pattern applies substitution only at its final position. Gate 7b covers both rintro and obtain, including uniqueness and invalid choices of witness.
