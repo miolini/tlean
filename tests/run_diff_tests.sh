@@ -966,6 +966,13 @@ run_expect_rc 1 ./build/tlean tests/negative/cycle_mark_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/cycle_step.lean
 run_expect_rc 1 ./build/tlean tests/negative/cycle_step_bad.lean
 run_expect_rc 1 ./build/tlean tests/negative/cycle_type_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/right_pair.lean
+run_expect_rc 1 ./build/tlean tests/negative/right_pair_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/right_rule.lean
+run_expect_rc 1 ./build/tlean tests/negative/right_rule_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/right_witness.lean
+run_expect_rc 1 ./build/tlean tests/negative/right_witness_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/right_nonpair_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/level_spines.lean
 run_expect_rc 1 ./build/tlean tests/negative/level_spines_bad.lean
 run_expect_rc 1 ./build/tlean tests/negative/level_spines_locked_bad.lean
@@ -1280,6 +1287,21 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/z_same.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/z_witness_bad.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/z_same_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/distrib_rewrite.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/distrib_rewrite_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/distrib_branch.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/distrib_branch_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/distrib_close.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/distrib_close_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/distrib_name_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/distrib_body_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/pair_factors.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/pair_factors_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/pair_right_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/simp_bullets.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/simp_bullets_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/mem_split.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/mem_split_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/carrier_poly.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/carrier_poly_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/carrier_apply.lean

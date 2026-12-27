@@ -5660,4 +5660,39 @@ def directParentChecked (near inherited : Option Expr)
     (goal : Expr) : Option Expr :=
   validateClassPath infer check goal (directParent near inherited proj)
 
+/-- A one-rule rewrite after a disjunction split runs in both contexts.
+    Its rule name must be bound in each branch. -/
+def sharedRewrite (kinds : List Nat) (op rw lhs rhs name : Nat) : Bool :=
+  if bytesEq kinds [70, 45, 71, 1, 34, 1, 35] then
+    op == rw && lhs == name && rhs == name
+  else false
+
+/-- The first branch resumes after the closing bracket. Only its consumed
+    suffix can precede the second branch's continuation. -/
+def rewriteContinuation (bracketEnd consumed limit : Nat) : Option Nat :=
+  if decide (bracketEnd ≤ consumed) && decide (consumed ≤ limit) then some consumed
+  else none
+
+/-- Instantiate the candidate and its target with the same assignments
+    before validation in the local context. -/
+def finishBranch (solve : MVarState → MVarState) (mvs : MVarState)
+    (validate : Expr → Expr → Bool) (target candidate : Expr) : Option Expr :=
+  let resolved := solve mvs
+  let proof := zonkExpr 256 resolved candidate
+  if validate proof (zonkExpr 256 resolved target) then some proof else none
+
+/-- A pair after the second alternative introduces a hidden disjunct.
+    The binder types and the expected proposition are in the outer scope. -/
+def rightBranchPattern (tokens : List Nat) : Bool :=
+  (bytesPrefix [65, 1, 46, 1, 66] tokens).isSome
+
+def disjunctBody (lift : Expr → Expr) (ty target : Expr)
+    (eliminate : Expr → Expr → Expr → Expr) : Expr :=
+  .lam ty (eliminate (.bvar 0) (lift ty) (lift target))
+
+/-- A bullet starts a sibling goal. An unqualified simp must finish its
+    current proof before the enclosing tactic can process that bullet. -/
+def simpContinues (kind : Nat) (starts : Bool) : Bool :=
+  if kind == 49 then false else starts
+
 end Titanium.Frontend

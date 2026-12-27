@@ -791,3 +791,9 @@ An equivalence between two carriers can mention independent universes. Filling e
 Reducing a coerced field to a subtype obscured the source of the zero and one instances. Keep the original carrier when elaborating powers. Compare the type of the selected instance with the full class goal before using it.
 
 A ring homomorphism can request a nonassociative parent through multiple projections. Use the corresponding associative class and preserve its local instance. The tests include a reversed homomorphism, unequal numerals and a projection that fails definitional equality.
+
+### Validate an instantiated branch before leaving its context
+
+A tactic can solve arguments of a proof term while leaving placeholders in the parsed expression. Substitute assignments in the proof and goal in the same context. The inferred type of the resulting proof must still convert to that goal. The mem_split regression combines a subgroup argument with disjunction cases.
+
+A shared rewrite has a common rule range and two branch continuations. Restore the rule cursor in the second context, then resume after the first continuation. A right-hand pair adds a disjunct binder before its fields. Lift both the disjunct type and the goal there. Reject malformed pairs, out-of-scope names, unmatched branches and invalid second proofs.

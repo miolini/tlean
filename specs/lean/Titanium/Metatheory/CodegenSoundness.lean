@@ -4270,6 +4270,72 @@ theorem directParentValid (l p : Option Expr)
     ∃ ty, infer value = some ty ∧ check ty goal = true :=
   validateClassPathSound infer check goal value _ ok
 
+theorem sharedRewriteScope (op rw lhs rhs name : Nat)
+    (ok : Titanium.Frontend.sharedRewrite [70, 45, 71, 1, 34, 1, 35] op rw lhs rhs name =
+      true) : op = rw ∧ lhs = name ∧ rhs = name := by
+  change (op == rw && lhs == name && rhs == name) = true at ok
+  simp only [Bool.and_eq_true, beq_iff_eq] at ok
+  exact ⟨ok.1.1, ok.1.2, ok.2⟩
+
+theorem rewriteContinuationBounds (close first limit next : Nat) :
+    Titanium.Frontend.rewriteContinuation close first limit = some next ↔
+      close ≤ first ∧ first ≤ limit ∧ first = next := by
+  simp [Titanium.Frontend.rewriteContinuation, and_assoc]
+
+/-- Both alternatives supply proofs of the initial motive. Each continuation
+    uses the equation from its own branch. -/
+theorem distributedRewriteSound {α : Type u} (motive : α → Prop) (x a b : α)
+    (alt : x = a ∨ x = b) (left : x = a → motive a)
+    (right : x = b → motive b) : motive x :=
+  Or.elim alt
+    (fun h => Eq.subst (motive := motive) (Eq.symm h) (left h))
+    (fun h => Eq.subst (motive := motive) (Eq.symm h) (right h))
+
+theorem finishBranchSound (solve : Titanium.Frontend.MVarState → Titanium.Frontend.MVarState)
+    (mvs : Titanium.Frontend.MVarState) (check : Expr → Expr → Bool)
+    (target candidate term : Expr)
+    (h : Titanium.Frontend.finishBranch solve mvs check target candidate = some term) :
+    term = Titanium.Frontend.zonkExpr 256 (solve mvs) candidate ∧
+      check term (Titanium.Frontend.zonkExpr 256 (solve mvs) target) = true := by
+  unfold Titanium.Frontend.finishBranch at h
+  dsimp only at h
+  split at h
+  · cases h
+    exact ⟨rfl, by assumption⟩
+  · contradiction
+
+theorem finishBranchReject (solve : Titanium.Frontend.MVarState → Titanium.Frontend.MVarState)
+    (mvs : Titanium.Frontend.MVarState) (target candidate : Expr) :
+    Titanium.Frontend.finishBranch solve mvs (fun _ _ => false) target candidate = none := rfl
+
+theorem rightPairPattern (rest : List Nat) :
+    Titanium.Frontend.rightBranchPattern [65, 1, 46, 1] = false ∧
+    Titanium.Frontend.rightBranchPattern (65 :: 1 :: 46 :: 1 :: 66 :: rest) = true :=
+  ⟨rfl, rfl⟩
+
+theorem rightBranchScope (lift : Expr → Expr) (ty target : Expr)
+    (elim : Expr → Expr → Expr → Expr) :
+    Titanium.Frontend.disjunctBody lift ty target elim =
+      .lam ty (elim (.bvar 0) (lift ty) (lift target)) := rfl
+
+theorem rightPairElimination {P Q R S : Prop} (h : P ∨ (Q ∧ R)) (f : P → S)
+    (g : Q → R → S) : S :=
+  Or.elim h f (fun pair => g pair.1 pair.2)
+
+theorem rightWitnessElimination {α : Type u} {P S : Prop} {q : α → Prop}
+    (h : P ∨ ∃ x, q x) (f : P → S) (g : ∀ x, q x → S) : S :=
+  Or.elim h f (fun pair => Exists.elim pair g)
+
+theorem simpStopsAtBullet (starts : Bool) :
+    Titanium.Frontend.simpContinues 49 starts = false := rfl
+
+theorem simpWithinBranch (kind : Nat) (starts : Bool) (h : kind ≠ 49) :
+    Titanium.Frontend.simpContinues kind starts = starts := by
+  unfold Titanium.Frontend.simpContinues
+  split
+  next eq => exact False.elim (h (beq_iff_eq.mp eq))
+  next => rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
