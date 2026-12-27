@@ -4554,6 +4554,33 @@ theorem applyContraScope (f h a : Expr) :
 theorem numericNondivisor (m n : Nat) (h : n % m ≠ 0) : ¬m ∣ n :=
   fun d => h (Nat.mod_eq_zero_of_dvd d)
 
+theorem constructorAnnotationStart (closed typed : Bool) :
+    Titanium.Frontend.constructorAnnotation 65 closed typed = (closed && typed) := rfl
+
+theorem constructorAnnotationRequiresType (tok : Nat) (closed : Bool) :
+    Titanium.Frontend.constructorAnnotation tok closed false = false := by
+  simp [Titanium.Frontend.constructorAnnotation]
+
+theorem constructorFieldUsesCarrier (sortOf : Expr → Expr) (ty : Expr)
+    (parse : Expr → Option Expr) :
+    Titanium.Frontend.constructorField sortOf ty parse = parse (sortOf ty) := rfl
+
+theorem precedenceFrameConserves (d : Nat) :
+    Titanium.Frontend.parserFrame d false = d := rfl
+
+theorem parserFrameProgress (d : Nat) :
+    Titanium.Frontend.parserFrame d true = d + 1 ∧
+    d < Titanium.Frontend.parserFrame d true := ⟨rfl, Nat.lt_succ_self _⟩
+
+theorem precedenceChainBudget (d : Nat) :
+    let next := fun n => Titanium.Frontend.parserFrame n false
+    Titanium.Frontend.parserFrameOpen (next (next (next (next d)))) =
+      Titanium.Frontend.parserFrameOpen d := rfl
+
+theorem parserFrameLimit (d : Nat) (h : 63 ≤ d) :
+    Titanium.Frontend.parserFrameOpen (Titanium.Frontend.parserFrame d true) = false := by
+  exact decide_eq_false (Nat.not_lt_of_le (Nat.succ_le_succ h))
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

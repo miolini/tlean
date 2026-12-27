@@ -823,3 +823,9 @@ Matching a predicate application can fix the predicate and its index while leavi
 ### Check the numerical propositions used by a rewrite
 
 A valuation rewrite supplies nonzero factors and a non-divisibility proof. Evaluating the product alone cannot discharge these premises. Use the decision procedure on closed numerical propositions. For divisibility, apply the remainder implication under the negated hypothesis, then check the resulting proof. Exercise the individual premises and the complete valuation calculation. Reject a zero factor, a true divisibility assertion under negation and a different final value.
+
+### Keep the expected type through parentheses
+
+The parser failed on parenthesized anonymous constructors when the outer expected type differed from the inner annotation. Read a trailing type at the matching delimiter and elaborate fields against the annotated carrier. A mismatched proof of membership must still fail.
+
+Each fixed precedence transition was consuming a nesting frame. Charge the limit when parsing a nested expression and keep the bound of 64. Test nested subgroup operations inside a typed proof and reject incorrect fields at the same depth.

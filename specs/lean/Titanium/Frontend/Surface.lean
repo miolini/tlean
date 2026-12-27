@@ -5810,4 +5810,20 @@ def applyContra (implication negation domain : Expr) : Expr :=
   .lam domain (.app (Expr.lift 1 0 negation)
     (.app (Expr.lift 1 0 implication) (.bvar 0)))
 
+/-- An explicit type following an anonymous constructor determines the
+    structure before any constructor fields are elaborated. -/
+def constructorAnnotation (first : Nat) (closed typed : Bool) : Bool :=
+  first == tokTag .langle && (closed && typed)
+
+def constructorField (sortOf : Expr → Expr) (ty : Expr) (parse : Expr → Option Expr) : Option Expr :=
+  parse (sortOf ty)
+
+/-- Descending to a tighter precedence on the same operand consumes
+    no nesting budget. Re-entering a precedence or starting a nested
+    expression takes one frame. -/
+def parserFrame (depth : Nat) (nested : Bool) : Nat :=
+  if nested then depth + 1 else depth
+
+def parserFrameOpen (depth : Nat) : Bool := decide (depth < 64)
+
 end Titanium.Frontend

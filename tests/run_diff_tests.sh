@@ -996,6 +996,14 @@ run_expect_rc 0 ./build/tlean tests/positive/compare_sort.lean
 run_expect_rc 1 ./build/tlean tests/negative/compare_sort_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/compare_scope.lean
 run_expect_rc 1 ./build/tlean tests/negative/compare_scope_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/prec_chain.lean
+run_expect_rc 1 ./build/tlean tests/negative/prec_chain_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/prec_eq.lean
+run_expect_rc 1 ./build/tlean tests/negative/prec_eq_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/prec_sum.lean
+run_expect_rc 1 ./build/tlean tests/negative/prec_sum_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/ann_prod.lean
+run_expect_rc 1 ./build/tlean tests/negative/ann_prod_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/let_inline.lean
 run_expect_rc 0 ./build/tlean tests/positive/let_layout.lean
 run_expect_rc 1 ./build/tlean tests/negative/let_layout_bad.lean
@@ -1330,6 +1338,11 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_self_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_family.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/rec_family_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/ann_sub.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/ann_sub_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/ann_element.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/ann_element_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/tw_alias.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/nat_pow_nonzero.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/nat_pow_nonzero_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/nat_not_dvd.lean
