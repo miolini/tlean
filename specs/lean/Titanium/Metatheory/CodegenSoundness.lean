@@ -3948,6 +3948,286 @@ theorem sectionAdjacent (start stop : Nat) (earlier : start < stop) :
 theorem sectionDisconnected (start stop next : Nat) (gap : stop + 1 ≠ next) :
     Titanium.Frontend.sectionPrefixStart start stop next = next := ite_eq_right (fun h => gap h.2)
 
+theorem localCarrierFilter (n idx : Nat) (real localVar : Bool) :
+    (localVar && decide (idx < n) && real) = true ↔
+      localVar = true ∧ idx < n ∧ real = true := by
+  simp [and_assoc]
+
+theorem localCarrierReference (coe carrier target instanceTerm : Expr) (i : Nat) :
+    peelApp 4 (.app (.app (.app (.app coe carrier) target) instanceTerm) (.bvar i)) =
+      some coe :=
+  sortCoercionHead coe carrier target instanceTerm (.bvar i)
+
+theorem fieldProjectionChoice (sub inter parent toSub toInter : Bool) :
+    ((sub || inter) && ((toSub || toInter) || parent)) = true ↔
+      (sub = true ∨ inter = true) ∧ ((toSub = true ∨ toInter = true) ∨ parent = true) := by
+  simp only [Bool.and_eq_true, Bool.or_eq_true]
+
+theorem fieldPreferenceSelection (carrier localField coeSrc coeDst proj act src dst : Bool) :
+    Titanium.Frontend.fieldPreference carrier localField coeSrc coeDst proj act src dst = true ↔
+      ((carrier = true ∨ localField = true) ∧ proj = true) ∨
+      (act = true ∧ ((coeSrc = true ∧ src = true) ∨ (coeDst = true ∧ dst = true))) := by
+  simp only [Titanium.Frontend.fieldPreference, Bool.and_eq_true, Bool.or_eq_true]
+
+theorem fieldPreferenceOnOrdinary (proj act src dst : Bool) :
+    Titanium.Frontend.fieldPreference false false false false proj act src dst = false := by
+  simp [Titanium.Frontend.fieldPreference]
+
+theorem scalarPrefixKeepsCarrier (cls carrier b c d : Expr) :
+    Titanium.Frontend.scalarPrefix 3 (.app (.app (.app (.app cls carrier) b) c) d) =
+      .app cls carrier := rfl
+
+theorem scalarPrefixPeel (n : Nat) (f arg : Expr) :
+    Titanium.Frontend.scalarPrefix (n + 1) (.app f arg) =
+      Titanium.Frontend.scalarPrefix n f := rfl
+
+theorem scalarPriorityCases (usual localField projection : Bool) :
+    Titanium.Frontend.scalarPriority usual localField projection = true ↔
+      usual = true ∨ (localField = true ∧ projection = true) := by
+  simp only [Titanium.Frontend.scalarPriority, Bool.and_eq_true, Bool.or_eq_true]
+
+theorem scalarPriorityRetainsChecks (usual localField projection checked : Bool) :
+    (Titanium.Frontend.scalarPriority usual localField projection && checked) = true →
+      checked = true := by
+  intro h
+  exact (Bool.and_eq_true _ _ |>.mp h).2
+
+theorem sortArgumentCarrier (coerce : Expr → Expr) (u : Level) (arg : Expr) :
+    Titanium.Frontend.sortArgument coerce (.sort u) arg = coerce arg := rfl
+
+theorem sortArgumentOrdinary (coerce : Expr → Expr) (f a arg : Expr) :
+    Titanium.Frontend.sortArgument coerce (.app f a) arg = arg := rfl
+
+theorem sortArgumentChecked (coerce : Expr → Expr) (u : Level) (arg actual : Expr)
+    (infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (typed : infer (Titanium.Frontend.sortArgument coerce (.sort u) arg) = some actual)
+    (ok : check actual (.sort u) = true) :
+    infer (coerce arg) = some actual ∧ check actual (.sort u) = true := ⟨typed, ok⟩
+
+theorem binderSortInferred (inferred fallback : Expr) :
+    Titanium.Frontend.chooseBinderSort inferred fallback true = inferred := rfl
+
+theorem binderSortDefault (inferred fallback : Expr) :
+    Titanium.Frontend.chooseBinderSort inferred fallback false = fallback := rfl
+
+theorem carrierInstanceApplication (cid : Nat) (levels : List Level)
+    (args : List Expr) (item : Expr) :
+    Titanium.Frontend.carrierInstance cid levels args item =
+      (args ++ [item]).foldl Expr.app (.const cid levels) := by
+  simp only [Titanium.Frontend.carrierInstance, List.foldl_append, List.foldl_cons, List.foldl_nil]
+
+theorem checkedCarrierInstanceSound (check : Expr → Expr → Bool) (target t r : Expr)
+    (ok : Titanium.Frontend.checkedCarrierInstance check target t = some r) :
+    check r target = true := by
+  unfold Titanium.Frontend.checkedCarrierInstance at ok
+  split at ok
+  · cases ok
+    assumption
+  · contradiction
+
+theorem viaSubobjectApplication (p i : Nat) (us vs : List Level)
+    (as₁ as₂ : List Expr) (obj : Expr) :
+    Titanium.Frontend.viaSubobject p i us vs as₁ as₂ obj =
+      .app (as₂.foldl Expr.app (.const i vs))
+        (.app (as₁.foldl Expr.app (.const p us)) obj) := rfl
+
+theorem carrierSearchLocal (check : Expr → Expr → Bool)
+    (goal item projected : Expr) (fallback : Option Expr) :
+    Titanium.Frontend.carrierSearch check goal (some item) projected fallback =
+      some item := rfl
+
+theorem carrierSearchAccepted (check : Expr → Expr → Bool)
+    (goal projected : Expr) (fallback : Option Expr) (ok : check projected goal = true) :
+    Titanium.Frontend.carrierSearch check goal none projected fallback =
+      some projected := by
+  simp only [Titanium.Frontend.carrierSearch, Titanium.Frontend.checkedCarrierInstance, ok,
+    ite_true]
+
+theorem carrierSearchFallback (check : Expr → Expr → Bool)
+    (goal projected : Expr) (fallback : Option Expr) (bad : check projected goal = false) :
+    Titanium.Frontend.carrierSearch check goal none projected fallback = fallback := by
+  simp only [Titanium.Frontend.carrierSearch, Titanium.Frontend.checkedCarrierInstance, bad,
+    Bool.false_eq_true, ite_false]
+
+theorem directInstanceCycleExact (known : Bool) (pt ct pf pa cf ca : Nat)
+    (repeated : Titanium.Frontend.directInstanceCycle known pt ct pf pa cf ca = true)
+    (nodes : Nat → Expr) :
+    known = true ∧ pt = 3 ∧ ct = 3 ∧
+    Expr.app (nodes pf) (nodes pa) = Expr.app (nodes cf) (nodes ca) := by
+  simp only [Titanium.Frontend.directInstanceCycle, Bool.and_eq_true, beq_iff_eq] at repeated
+  obtain ⟨⟨⟨⟨h, hp⟩, hc⟩, hf⟩, ha⟩ := repeated
+  exact ⟨h, hp, hc, by rw [hf, ha]⟩
+
+theorem directInstanceCycleNoProof (search : Unit → Option Expr) :
+    Titanium.Frontend.resolveSubgoal true search = none := rfl
+
+theorem directInstanceSearchOrigin (cycle : Bool) (search : Unit → Option Expr) (e : Expr)
+    (found : Titanium.Frontend.resolveSubgoal cycle search = some e) :
+    cycle = false ∧ search () = some e := by
+  cases cycle
+  · exact ⟨rfl, found⟩
+  · contradiction
+
+theorem returnedSortUsesTarget (i k : Nat) (u v : Level) :
+    Titanium.Frontend.returnedSortLevel (i + 1) k (.bvar i) (.sort (.param k))
+      (some u) v = u := by
+  simp [Titanium.Frontend.returnedSortLevel]
+
+theorem returnedSortOtherBinder (i n k : Nat) (u : Option Level) (v : Level)
+    (h : i + 1 ≠ n) :
+    Titanium.Frontend.returnedSortLevel n k (.bvar i) (.sort (.param k)) u v = v := by
+  simp [Titanium.Frontend.returnedSortLevel, h]
+
+theorem returnedSortOtherKey (i n a k : Nat) (u : Option Level) (v : Level)
+    (h : a ≠ k) :
+    Titanium.Frontend.returnedSortLevel n k (.bvar i) (.sort (.param a)) u v = v := by
+  simp [Titanium.Frontend.returnedSortLevel, h]
+
+theorem returnedSortWithoutTarget (i n k : Nat) (v : Level) :
+    Titanium.Frontend.returnedSortLevel n k (.bvar i) (.sort (.param k)) none v = v := by
+  simp [Titanium.Frontend.returnedSortLevel]
+
+theorem ringParentKeepsComm (c owner : Expr) (ld lf : Option Expr)
+    (parent : Bool → Expr → Option Expr) (ring : Expr → Option Expr) :
+    Titanium.Frontend.ringParent false (some c) ld lf owner parent ring = some c := rfl
+
+theorem ringParentKeepsDiv (d owner : Expr) (lc lf : Option Expr)
+    (parent : Bool → Expr → Option Expr) (ring : Expr → Option Expr) :
+    Titanium.Frontend.ringParent true lc (some d) lf owner parent ring = ring d := rfl
+
+theorem ringParentKeepsField (f owner : Expr) (lc : Option Expr)
+    (parent : Bool → Expr → Option Expr) (ring : Expr → Option Expr) :
+    Titanium.Frontend.ringParent true lc none (some f) owner parent ring =
+      (parent true f).bind ring := rfl
+
+theorem ringParentThroughOwner (owner : Expr) (lc : Option Expr)
+    (parent : Bool → Expr → Option Expr) (ring : Expr → Option Expr) :
+    Titanium.Frontend.ringParent true lc none none owner parent ring =
+      (parent true owner).bind ring := rfl
+
+theorem ringParentValidated (asRing : Bool) (lc ld lf : Option Expr) (owner : Expr)
+    (parent : Bool → Expr → Option Expr) (ring : Expr → Option Expr)
+    (check : Expr → Bool) (result : Expr)
+    (ok : Titanium.Frontend.checkedRingParent asRing lc ld lf owner parent ring check = some result) :
+    Titanium.Frontend.ringParent asRing lc ld lf owner parent ring = some result ∧
+      check result = true := by
+  unfold Titanium.Frontend.checkedRingParent at ok
+  cases path : Titanium.Frontend.ringParent asRing lc ld lf owner parent ring with
+  | none => rw [path] at ok; contradiction
+  | some term =>
+    rw [path] at ok
+    change (if check term then some term else none) = some result at ok
+    split at ok
+    · cases ok
+      exact ⟨rfl, by assumption⟩
+    · contradiction
+
+theorem classPathStep (p : Expr → Nat → Option Expr) (x y : Expr) (i : Nat) (is : List Nat)
+    (step : p x i = some y) :
+    Titanium.Frontend.classPath p x (i :: is) = Titanium.Frontend.classPath p y is := by
+  simp only [Titanium.Frontend.classPath, step]
+
+theorem classPathFailure (p : Expr → Nat → Option Expr) (x : Expr) (i : Nat) (is : List Nat)
+    (missing : p x i = none) : Titanium.Frontend.classPath p x (i :: is) = none := by
+  simp only [Titanium.Frontend.classPath, missing]
+
+theorem scalarExtensionSpine (decl : Nat) (u v : Level) (K L fk fl alg sub comm action tower : Expr) :
+    Titanium.Frontend.scalarExtension decl u v K L fk fl alg sub comm action tower =
+      .app (.app (.app (.app
+        (Titanium.Frontend.carrierInstance decl [u, u, v] [K, K, L, fk, fl, alg] sub)
+        comm) action) alg) tower := rfl
+
+theorem validateClassPathSound (infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal result : Expr) (candidate : Option Expr)
+    (ok : Titanium.Frontend.validateClassPath infer check goal candidate = some result) :
+    candidate = some result ∧ ∃ ty, infer result = some ty ∧ check ty goal = true := by
+  unfold Titanium.Frontend.validateClassPath at ok
+  split at ok
+  next => contradiction
+  next x =>
+    split at ok
+    next => contradiction
+    next ty h =>
+      split at ok
+      next matchesGoal =>
+        cases ok
+        exact ⟨rfl, ty, h, matchesGoal⟩
+      next => contradiction
+
+theorem validateClassPathFailure (infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal result ty : Expr) (found : infer result = some ty) (bad : check ty goal = false) :
+    Titanium.Frontend.validateClassPath infer check goal (some result) = none := by
+  simp only [Titanium.Frontend.validateClassPath, found, bad, Bool.false_eq_true, ite_false]
+
+theorem setLikeKeepsInstance (p owner : Expr)
+    (s c infer : Expr → Option Expr) (check : Expr → Expr → Bool) (goal : Expr) :
+    Titanium.Frontend.sortFromSetLike (some p) owner s c infer check goal = some p := rfl
+
+theorem setLikeChecked (owner : Expr)
+    (s c infer : Expr → Option Expr) (check : Expr → Expr → Bool) (goal p : Expr)
+    (ok : Titanium.Frontend.sortFromSetLike none owner s c infer check goal = some p) :
+    (s owner).bind c = some p ∧ ∃ ty, infer p = some ty ∧ check ty goal = true :=
+  validateClassPathSound infer check goal p _ ok
+
+theorem setLikeRequiresOwner (owner : Expr) (s c infer : Expr → Option Expr)
+    (check : Expr → Expr → Bool) (goal : Expr) (noOwner : s owner = none) :
+    Titanium.Frontend.sortFromSetLike none owner s c infer check goal = none := by
+  rw [Titanium.Frontend.sortFromSetLike, noOwner]
+  rfl
+
+theorem implicitLevelRigid (bad sort : Bool) (f : Expr) (replay : Expr → Option Expr) :
+    Titanium.Frontend.implicitLevelReplay true bad sort f replay = f := rfl
+
+theorem implicitLevelNoReplay (fixed sort : Bool) (f : Expr) (replay : Expr → Option Expr) :
+    Titanium.Frontend.implicitLevelReplay fixed false sort f replay = f := by
+  cases fixed <;> rfl
+
+theorem implicitLevelChanged (f g : Expr) (replay : Expr → Option Expr)
+    (ok : replay f = some g) :
+    Titanium.Frontend.implicitLevelReplay false true true f replay = g := by
+  unfold Titanium.Frontend.implicitLevelReplay
+  rw [ok]
+  rfl
+
+theorem replayResultRechecked (fn arg : Expr) (old : Option Expr)
+    (infer : Expr → Option Expr) :
+    Titanium.Frontend.replayResultType true fn arg old infer = infer (.app fn arg) := rfl
+
+theorem firstVisibleImmediate (n : Nat) (dom body : Expr) :
+    Titanium.Frontend.firstVisibleDomain (n+1) 0 (.forallE dom body) = some dom := rfl
+
+theorem firstVisibleStep (n mask : Nat) (dom body : Expr)
+    (hidden : (mask % 4 == 0) = false) :
+    Titanium.Frontend.firstVisibleDomain (n+1) mask (.forallE dom body) =
+      Titanium.Frontend.firstVisibleDomain n (mask / 4) body := by
+  change (if mask % 4 == 0 then some dom else Titanium.Frontend.firstVisibleDomain n (mask / 4) body) = _
+  rw [hidden]
+  rfl
+
+theorem firstVisibleBound (mask : Nat) (ty : Expr) :
+    Titanium.Frontend.firstVisibleDomain 0 mask ty = none := rfl
+
+theorem localArgumentLevelPrior (prior head actual hint : Nat)
+    (set : (prior == 0) = false) :
+    Titanium.Frontend.localArgumentLevel prior head actual hint = prior := by
+  unfold Titanium.Frontend.localArgumentLevel
+  rw [set]
+  rfl
+
+theorem localArgumentLevelMismatch (head actual hint : Nat)
+    (mismatch : (head == actual) = false) :
+    Titanium.Frontend.localArgumentLevel 0 head actual hint = 0 := by
+  unfold Titanium.Frontend.localArgumentLevel
+  rw [mismatch]
+  cases head <;> rfl
+
+theorem localArgumentLevelMatched (head actual hint : Nat)
+    (known : (head != 0) = true) (matchHead : (head == actual) = true) :
+    Titanium.Frontend.localArgumentLevel 0 head actual hint = hint := by
+  unfold Titanium.Frontend.localArgumentLevel
+  rw [known, matchHead]
+  rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

@@ -5466,4 +5466,170 @@ def sectionUnavailable (mentioned inContext : Bool) : Bool :=
 def sectionPrefixStart (prevStart prevEnd next : Nat) : Nat :=
   if prevStart < prevEnd ∧ prevEnd + 1 = next then prevStart else next
 
+/-- Field projections may be relevant to either a local field or a subobject
+    taken as a type. Scalar actions can use either argument as a carrier. -/
+def fieldPreference (carrier localField coeSrc coeDst projection action source target : Bool) : Bool :=
+  ((carrier || localField) && projection) ||
+    (action && ((coeSrc && source) || (coeDst && target)))
+
+/-- Recover the first partially applied class from an application spine.
+    Fuel is the number of outer arguments remaining to strip. -/
+def scalarPrefix (fuel : Nat) (term : Expr) : Expr :=
+  match fuel with
+  | 0 => term
+  | n + 1 =>
+    match term with
+    | .app f _ => scalarPrefix n f
+    | .bvar _ | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+    | .lit _ | .proj _ _ _ => term
+termination_by structural fuel
+
+/-- A local field on the first parameter can supply scalar actions and
+    unary parents. Priority is independent of candidate validation. -/
+def scalarPriority (usual localField projection : Bool) : Bool :=
+  usual || (localField && projection)
+
+/-- A type argument may be a carrier presented by an instance of CoeSort.
+Perform this conversion before comparing the sort or inferring its level.
+The application still checks the inferred type of the returned term. -/
+def sortArgument (coerce : Expr → Expr) (domain arg : Expr) : Expr :=
+  match domain with
+  | .sort _ => coerce arg
+  | .bvar _ | .const _ _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+  | .lit _ | .proj _ _ _ => arg
+
+/-- A binder that names a collection needs its carrier. Prefer the sort
+    inferred from the collection before trying the default level. -/
+def chooseBinderSort (inferred fallback : Expr) (changed : Bool) : Expr :=
+  if changed then inferred else fallback
+
+/-- Apply a carrier instance at the original declaration universes and
+    arguments, followed by the subobject itself. -/
+def carrierInstance (cid : Nat) (levels : List Level) (args : List Expr) (item : Expr) : Expr :=
+  .app (args.foldl Expr.app (.const cid levels)) item
+
+def checkedCarrierInstance (check : Expr → Expr → Bool) (goal term : Expr) : Option Expr :=
+  if check term goal then some term else none
+
+/-- Compose the two owner projections, taking parameters from the owner
+    of each projection. The level lists can differ. -/
+def viaSubobject (projection instanceId : Nat) (us vs : List Level)
+    (ownerArgs baseArgs : List Expr) (obj : Expr) : Expr :=
+  carrierInstance instanceId vs baseArgs (carrierInstance projection us ownerArgs obj)
+
+/-- A local instance has priority at every search depth. A projected
+    instance is eligible only after successful validation at this target. -/
+def carrierSearch (check : Expr → Expr → Bool) (goal : Expr)
+    (found : Option Expr) (term : Expr) (fallback : Option Expr) : Option Expr :=
+  match found with
+  | some v => some v
+  | none =>
+    match checkedCarrierInstance check goal term with
+    | some out => some out
+    | none => fallback
+
+/-- A repeated ground application is a failed candidate. A later rule
+    must still build the requested instance. Compare both child ids. -/
+def directInstanceCycle (known : Bool) (parentTag childTag pf pa cf ca : Nat) : Bool :=
+  known && parentTag == 3 && childTag == 3 && pf == cf && pa == ca
+
+def resolveSubgoal (cycle : Bool) (search : Unit → Option Expr) : Option Expr :=
+  if cycle then none else search ()
+
+/-- A telescope returning its first parameter can recover a missing universe
+from the sort of the expected type. The index counts intervening binders. -/
+def returnedSortLevel (arity key : Nat) (result domain : Expr)
+    (expected : Option Level) (fallback : Level) : Level :=
+  match result with
+  | .bvar i =>
+    match domain with
+    | .sort u =>
+      match u with
+      | .param k => if i + 1 == arity && k == key then expected.getD fallback else fallback
+      | .zero | .succ _ | .max _ _ | .imax _ _ => fallback
+    | .bvar _ | .const _ _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+    | .lit _ | .proj _ _ _ => fallback
+  | .sort _ | .const _ _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+  | .lit _ | .proj _ _ _ => fallback
+
+/-- A ring is projected through a division ring, a commutative ring
+    directly through the field. Check the local instance for the selected
+    parent before deriving it from the field on the carrier. -/
+def ringParent (asRing : Bool) (localComm localDiv localField : Option Expr)
+    (owner : Expr) (parent : Bool → Expr → Option Expr)
+    (ring : Expr → Option Expr) : Option Expr :=
+  let source := match (if asRing then localDiv else localComm) with
+    | some c => some c
+    | none => parent asRing (localField.getD owner)
+  if asRing then source.bind ring else source
+
+def checkedRingParent (asRing : Bool) (localComm localDiv localField : Option Expr)
+    (owner : Expr) (parent : Bool → Expr → Option Expr)
+    (ring : Expr → Option Expr) (check : Expr → Bool) : Option Expr :=
+  (ringParent asRing localComm localDiv localField owner parent ring).bind fun x =>
+    if check x then some x else none
+
+/-- Compose projections only when the preceding instance was found. -/
+def classPath (project : Expr → Nat → Option Expr) (start : Expr) :
+    List Nat → Option Expr
+  | [] => some start
+  | p :: ps =>
+    match project start p with
+    | none => none
+    | some next => classPath project next ps
+
+/-- Extend the base field's action to the carrier of an intermediate field.
+The extra scalar universe and type are those of the base field. -/
+def scalarExtension (decl : Nat) (u v : Level) (K L fieldK fieldL alg subfield
+    comm action tower : Expr) : Expr :=
+  [K, K, L, fieldK, fieldL, alg, subfield, comm, action, alg, tower].foldl
+    Expr.app (.const decl [u, u, v])
+
+/-- A class projection path gives only a candidate. Require the complete
+inferred instance type to match the original goal at the current binders. -/
+def validateClassPath (infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal : Expr) (candidate : Option Expr) : Option Expr :=
+  match candidate with
+  | none => none
+  | some proof =>
+    match infer proof with
+    | none => none
+    | some ty => if check ty goal then some proof else none
+
+/-- Preserve the levels on an owner when deriving its SetLike instance.
+    An earlier instance takes precedence over the checked projection. -/
+def sortFromSetLike (prior : Option Expr) (owner : Expr)
+    (setLike coeSort infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal : Expr) : Option Expr :=
+  match prior with
+  | some p => some p
+  | none => validateClassPath infer check goal ((setLike owner).bind coeSort)
+
+/-- Replay a polymorphic application after discovering a sort argument.
+    A supplied level is rigid. The type of the extended spine is inferred
+    anew whenever replay changes the function. -/
+def implicitLevelReplay (fixed failed sort : Bool) (original : Expr)
+    (replay : Expr → Option Expr) : Expr :=
+  if !fixed && failed && sort then (replay original).getD original else original
+
+def replayResultType (changed : Bool) (fn arg : Expr)
+    (previous : Option Expr) (infer : Expr → Option Expr) : Option Expr :=
+  if changed then infer (.app fn arg) else previous
+
+/-- Find the first explicit argument without consuming input. The mask
+    encodes two bits per binder, in declaration order. -/
+def firstVisibleDomain (fuel mask : Nat) (ty : Expr) : Option Expr :=
+  Nat.rec (motive := fun _ => Nat → Expr → Option Expr) (fun _ _ => none)
+    (fun _ tail info t =>
+      match t with
+      | .forallE dom body =>
+        if info % 4 == 0 then some dom else tail (info / 4) body
+      | .bvar _ | .sort _ | .const _ _ | .app _ _ | .lam _ _
+      | .letE _ _ _ | .lit _ | .proj _ _ _ => none) fuel mask ty
+
+/-- Use a local argument's type only when no level has been determined
+    and both types have the same known head. -/
+def localArgumentLevel (prior head actual hint : Nat) : Nat :=
+  if prior == 0 && head != 0 && head == actual then hint else prior
+
 end Titanium.Frontend

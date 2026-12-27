@@ -765,3 +765,23 @@ The levels of a constant are ordered by its declaration. A later type argument c
 Testing only the first binder in a variable command misses a later dependent name. Replaying the entire command also adds unrelated parameters and can expose hypotheses in theorem proofs. Parse each domain with the declaration grammar before recording the range. Track the dependencies of selected groups, then select individual names within a shared domain. Require a matching local for earlier names in an automatic instance. A declaration signature determines the section variables for a theorem.
 
 Gate 7 checks adjacent commands, shadowing, dependent binders, dotted names and unused siblings. Empty groups, invalid domains, unmatched delimiters, out-of-scope proof hypotheses and extra arguments must fail. Use distinct SSA names when writing the validated range and moving the cursor. Gate 5 detected the duplicate name in the first lowering.
+
+### Use the scalar parameter when ordering local field projections
+
+A class can have arguments after its scalar type. Looking only at the final argument sends synthesis through unrelated global projections. Read the scalar parameter from the spine, retain local carrier applications and try matching field parents first. Check their types and arguments before returning a term. Gate 7b rejects mismatched scalar types and unrelated endomorphism equalities.
+
+### Search local instances before trying carrier projections
+
+An intermediate field can inhabit a higher universe. Inferring the sort of a binder from that field keeps the carrier level and its element types consistent. A projection must use the owner's arguments, including the original levels. A subalgebra can have different arguments, so infer its type before applying the next projection. Search the local context first and compare the projected proof's inferred type with the requested class.
+
+A recursive candidate can ask for the same class on the same carrier. Matching the heads alone would also reject recursion on a smaller parameter. Require two application nodes with identical function and argument ids and a ground parent before returning failure for that candidate. The cycle tests distinguish a self-dependency from descent through a product. The carrier tests cover ordinary binders, instance binders, shadowing, coercion, application and a dependent choice.
+
+### Preserve the universe and scalar action of a carrier
+
+The elaborator selected the correct local instance but applied inferInstance at the default universe. Recover a missing level from the expected sort only when the declared result references the corresponding binder. Preserve explicit universe annotations. Test a polymorphic field and a mismatched fixed universe.
+
+Comparing a subalgebra action against an inherited field action expanded two different semiring projection paths. Build the base scalar action using the field algebra and its tower, then infer and check the complete candidate type. Keep the local parent first. A shadowing local instance and a wrong module action must fail the same equality checks.
+
+### Infer levels before introducing implicit arguments
+
+An equivalence between two carriers can mention independent universes. Filling every level with zero before seeing the first argument forces an invalid constraint on the implicit binders. Match the declared input against the type of the local argument, then check each application as usual. When a sort argument changes a level, recheck earlier arguments and infer the new result type. Keep explicit levels fixed. The inherited application and locked level tests exercise both cases.
