@@ -5970,4 +5970,37 @@ def etaPredicatePair (current localCount : Nat) (hole : Option Expr)
     | none => none
   else none
 
+/-- Check the complete application spine before projecting a group operand.
+    Homogeneous multiplication has two fewer type arguments than HMul. -/
+def groupOperandHead (inverse : Bool) (name arity mul hmul inv : Nat) : Bool :=
+  if inverse then name == inv && arity == 3
+  else (name == mul && arity == 4) || (name == hmul && arity == 6)
+
+def groupInverseRank (localGroup goalInverse toInv prior : Bool) : Bool :=
+  prior || (localGroup && goalInverse && toInv)
+
+/-- Read the three arguments of the source of associativity. The
+    explicit projections must succeed before building the rule. -/
+def tripleProduct (mulLeft mulRight : Expr → Option Expr) (e : Expr) :
+    Option (Expr × Expr × Expr) :=
+  match mulLeft e with
+  | none => none
+  | some ab =>
+    match mulRight e with
+    | none => none
+    | some c =>
+      match mulLeft ab with
+      | none => none
+      | some a =>
+        match mulRight ab with
+        | none => none
+        | some b => some (a, b, c)
+
+def applyAssociativity (rule carrier inst a b c : Expr) : Expr :=
+  .app (.app (.app (.app (.app rule carrier) inst) a) b) c
+
+def associateCandidate (goal : Expr) (quick : Option Expr)
+    (infer : Expr → Option Expr) (same : Expr → Expr → Bool) :
+    Option Expr := validateClassPath infer same goal quick
+
 end Titanium.Frontend

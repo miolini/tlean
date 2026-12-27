@@ -853,3 +853,7 @@ Each placeholder inherits the preceding right endpoint. Validate the proof at ev
 ### Elaborate cardinalities before exploring unrelated instances
 
 A subgroup can appear as a coercion to a sort or as a subtype. Match the actual carrier and give its finite or nonempty instance priority. The finite subtype rule can contain `fun x => p x` even when the goal uses a named predicate. Match only a fresh predicate on the nearest binder, check the domain and run the ordinary scope and occurs checks in the outer context. Verify the resulting application. Keep tests with a missing ambient instance and a changed subgroup conclusion.
+
+### Compare complete group applications
+
+After witness substitution, an expression can contain both `Mul.mul` and `HMul.hMul`. Check arity before extracting operands. Instantiate associativity with the semigroup obtained from the local group and compare its inferred type with the oriented equation before applying symmetry. Check the final proof at the original goal. Cover reordered and repeated factors with negative examples.

@@ -4869,6 +4869,71 @@ theorem etaPredicatePairMissing (n m : Nat) (fn : Expr) (ok : Bool) :
 theorem etaPredicatePairExt {α : Sort u} {β : α → Sort u} (f : (x : α) → β x) :
     (fun x => f x) = f := rfl
 
+theorem groupMulOperand (m h i : Nat) :
+    Titanium.Frontend.groupOperandHead false m 4 m h i = true := by
+  unfold Titanium.Frontend.groupOperandHead
+  have self : (m == m) = true := Nat.beq_refl m
+  rw [self]
+  rfl
+
+theorem groupHMulOperand (m h i : Nat) :
+    Titanium.Frontend.groupOperandHead false h 6 m h i = true := by
+  unfold Titanium.Frontend.groupOperandHead
+  have self : (h == h) = true := Nat.beq_refl h
+  rw [self]
+  cases h == m <;> rfl
+
+theorem groupOperandsIncomplete (id m h i : Nat) :
+    Titanium.Frontend.groupOperandHead false id 3 m h i = false := by
+  unfold Titanium.Frontend.groupOperandHead
+  cases id == m <;> cases id == h <;> rfl
+
+theorem groupInverseRankLocal :
+    Titanium.Frontend.groupInverseRank true true true false = true := rfl
+
+theorem groupInverseRankOther (inv parent rank : Bool) :
+    Titanium.Frontend.groupInverseRank false inv parent rank = rank := by
+  cases rank <;> rfl
+
+theorem tripleProductNested (l r : Expr → Option Expr) (p q a b c : Expr)
+    (hp : l p = some q) (hr : r p = some c) (ha : l q = some a) (hb : r q = some b) :
+    Titanium.Frontend.tripleProduct l r p = some (a, b, c) := by
+  unfold Titanium.Frontend.tripleProduct
+  rw [hp, hr]
+  change (match l q with
+    | none => none
+    | some x =>
+      match r q with
+      | none => none
+      | some y => some (x, y, c)) = _
+  rw [ha, hb]
+
+theorem tripleProductLeaf (l r : Expr → Option Expr) (p : Expr) (hp : l p = none) :
+    Titanium.Frontend.tripleProduct l r p = none := by
+  unfold Titanium.Frontend.tripleProduct
+  rw [hp]
+
+theorem applyAssociativityArgs (law ty inst a b c : Expr) :
+    Titanium.Frontend.applyAssociativity law ty inst a b c =
+      [ty, inst, a, b, c].foldl Expr.app law := rfl
+
+theorem associativeOrientation {G : Type u} (op : G → G → G)
+    (assoc : ∀ a b c, op (op a b) c = op a (op b c)) (a b c : G) :
+    op (op a b) c = op a (op b c) ∧ op a (op b c) = op (op a b) c :=
+  ⟨assoc a b c, (assoc a b c).symm⟩
+
+theorem associativeCandidateChecked (goal proof : Expr)
+    (infer : Expr → Option Expr) (same : Expr → Expr → Bool)
+    (ok : Titanium.Frontend.associateCandidate goal (some proof) infer same = some proof) :
+    ∃ type, infer proof = some type ∧ same type goal = true := by
+  unfold Titanium.Frontend.associateCandidate Titanium.Frontend.validateClassPath at ok
+  cases h : infer proof with
+  | none => simp [h] at ok
+  | some actual =>
+    refine ⟨actual, rfl, ?_⟩
+    simp [h] at ok
+    exact ok
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
