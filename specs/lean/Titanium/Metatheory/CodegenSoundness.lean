@@ -5241,6 +5241,38 @@ theorem rewriteLiftVariable (n : Nat) (a : Expr) :
 theorem rewriteLiftBudget : 32 < Titanium.Frontend.rewriteLiftDepth ∧
     Titanium.Frontend.rewriteLiftDepth = 128 := by decide
 
+theorem finAlternativesComplete (step : Nat → Expr → Expr → Option Expr)
+    (empty pick : Nat → Option Expr) (n start : Nat) (proof : Expr)
+    (h : Titanium.Frontend.finAlternatives step empty pick n start = some proof) :
+    ∀ i, i < n → ∃ p, pick (start + i) = some p := by
+  induction n generalizing start proof with
+  | zero => intro i hlt; exact False.elim (Nat.not_lt_zero i hlt)
+  | succ n ih =>
+    cases hs : pick start with
+    | none => simp [Titanium.Frontend.finAlternatives, hs] at h
+    | some first =>
+      cases hr : Titanium.Frontend.finAlternatives step empty pick n (start + 1) with
+      | none => simp [Titanium.Frontend.finAlternatives, hs, hr] at h
+      | some rest =>
+        intro i hlt
+        cases i with
+        | zero => exact ⟨first, hs⟩
+        | succ j =>
+          rw [show start + j.succ = start + 1 + j by omega]
+          exact ih _ _ hr j (Nat.lt_of_succ_lt_succ hlt)
+
+theorem finAlternativesZero (P : Fin 0 → Prop) : ∀ x, P x :=
+  fun x => Fin.elim0 x
+
+theorem finAlternativesSucc (n : Nat) (P : Fin (n + 1) → Prop) (h : P 0)
+    (t : ∀ i : Fin n, P i.succ) : ∀ x, P x :=
+  fun x => Fin.cases h t x
+
+theorem finAlternativesUsed {n : Nat} (P : Fin n → Prop) (h : ∀ x, P x)
+    (i : Fin n) : P i := h i
+
+theorem finMultipleNeedsBranches : Titanium.Frontend.finContinuation 2 false true = false := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

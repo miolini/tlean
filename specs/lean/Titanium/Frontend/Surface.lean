@@ -6161,4 +6161,21 @@ def rewriteLiftPair (left right : Expr) : Expr × Expr :=
 
 def rewriteLiftDepth : Nat := 128
 
+/-- Splitting a finite domain requires a proof at zero and for every
+    successor. An unavailable branch fails the entire construction. -/
+def finAlternatives (step : Nat → Expr → Expr → Option Expr)
+    (empty : Nat → Option Expr) (pick : Nat → Option Expr) : Nat → Nat → Option Expr
+  | 0, start => empty start
+  | n + 1, start => do
+    let here ← pick start
+    let rest ← finAlternatives step empty pick n (start + 1)
+    step n here rest
+
+def finContinuation (cases : Nat) (shared bare : Bool) : Bool :=
+  cases == 0 || shared || (cases == 1 && bare)
+
+/-- The finite index is abstracted from the lifted goal. -/
+def finAbstract (replace : Expr → Expr → Expr → Expr) (ty x goal : Expr) : Expr :=
+  .forallE ty (replace (Expr.lift 1 0 x) (.bvar 0) (Expr.lift 1 0 goal))
+
 end Titanium.Frontend

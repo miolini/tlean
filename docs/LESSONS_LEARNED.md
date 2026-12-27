@@ -909,3 +909,7 @@ A single simplifier rule can occur with different arguments on both sides. Speci
 ### Keep the full application depth in a rewrite motive
 
 Lifting at a depth limit of 32 left an outer variable unchanged inside a dependent power, so a new binder captured its reference. Use the same 128 levels as rewrite type inference for both terms of the lift. Check nested binary applications at and beyond the former limit. Changing the innermost variable must still fail.
+
+### Check every branch of finite elimination
+
+A tactic can close the first case and leave later ones false. Prove the zero case by empty elimination. At successor size check the head and the entire smaller tail, using the same script boundaries. Gate 7 checks two nested finite variables and rejects a proposition failing at the final index.
