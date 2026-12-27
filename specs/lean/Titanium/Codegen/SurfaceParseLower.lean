@@ -2249,8 +2249,43 @@ def lowerSurfUnifyCtx : MLIRFunc :=
                                       , .selectI64 (R "a_nei_fb") (R "a_eq_fb") (R "c0") (R "c1")
                                       , .cmpi64 (R "a_ne_fb") .eq (R "a_nei_fb") (R "c1")
                                       , .andi1 (R "bv_diff") (R "both_bv") (R "a_ne_fb")
+                                      , .cmpi64 (R "etaRightLam") .eq (R "tg2") (R "c4")
+                                      , .ori1 (R "etaOneLam") (R "t_lam") (R "etaRightLam")
                                       ]
-                                  , .ifI64 (R "rw_fb") (R "bv_diff")
+                                  , .ifI64 (R "tryEta") (R "etaOneLam")
+                                      [ .ops
+                                          (stLoadSP (R "etaLocals") S_NLOC 3100 ++
+                                           [ .selectI64 (R "etaBody") (R "t_lam") (R "b1") (R "b2")
+                                           , .selectI64 (R "etaOther") (R "t_lam") (R "d2") (R "d1")
+                                           , .selectI64 (R "etaDomain") (R "t_lam") (R "a1") (R "a2")
+                                           , .callI64 (R "etaFn") "tlean_surf_eta_hole" [R "st", R "etaBody"]
+                                           , .cmpi64 (R "etaFresh") .ugt (R "etaFn") (R "c0")
+                                           , .cmpi64 (R "etaOuter") .eq (R "cur_nloc") (R "etaLocals")
+                                           , .andi1 (R "etaCan") (R "etaFresh") (R "etaOuter") ])
+                                      , .ifI64 (R "etaInfer") (R "etaCan")
+                                          [ .ops
+                                              ([ .callI64 (R "etaType") "tlean_surf_infer_m" [R "st", R "etaOther", R "f128"]
+                                               , .callI64 (R "etaPi") "tlean_k_whnf" [R "st", R "etaType", R "f128"] ] ++
+                                               stLoadSPArr (R "etaTag") OFF_E_TAG (R "etaPi") 3110 ++
+                                               stLoadSPArr (R "etaIn") OFF_E_A (R "etaPi") 3120 ++
+                                               [ .cmpi64 (R "etaIsPi") .eq (R "etaTag") (R "c5") ])
+                                          , .ifI64 (R "etaCompare") (R "etaIsPi")
+                                              [ .ops
+                                                  [ .callI64 (R "etaDomOk") "tlean_surf_unify_ctx" [R "st", R "etaDomain", R "etaIn", R "cur_nloc", R "f1"]
+                                                  , .cmpi64 (R "etaFit") .eq (R "etaDomOk") (R "c1") ]
+                                              , .ifI64 (R "etaAssign") (R "etaFit")
+                                                  [ .ops [ .callI64 (R "etaBind") "tlean_surf_unify_ctx" [R "st", R "etaFn", R "etaOther", R "cur_nloc", R "f1"] ] ]
+                                                  (R "etaBind") [] (R "c0")
+                                              ]
+                                              (R "etaAssign") [] (R "c0")
+                                          ]
+                                          (R "etaCompare") [] (R "c0")
+                                      ]
+                                      (R "etaInfer") [] (R "c0")
+                                  , .ops [ .cmpi64 (R "etaDone") .eq (R "tryEta") (R "c1") ]
+                                  , .ifI64 (R "etaFallback") (R "etaDone")
+                                      [] (R "c1")
+                                      [ .ifI64 (R "rw_fb") (R "bv_diff")
                                       [] (R "c0")
                                       [ .ops
                                           [ .callI64 (R "r1_fb") "tlean_surf_is_rigid_head" [R "st", R "d1"]
@@ -2319,7 +2354,9 @@ def lowerSurfUnifyCtx : MLIRFunc :=
                                       ]
                                       (R "rw_fb2")
                                   ]
-                                  (R "rw_fb")
+                                      (R "rw_fb")
+                                  ]
+                                  (R "etaFallback")
                               ]
                               (R "r_pj")
                           ]
@@ -4501,7 +4538,33 @@ def lowerSurfSynthBounded : MLIRFunc :=
                       , .andi1 (R "scalarEarly") (R "coercedAction") (R "scalarGoal")
                       , .ori1 (R "fieldEarly") (R "projectField") (R "scalarEarly")
                       , .ori1 (R "extraEarly") (R "parentEarly") (R "fieldEarly")
-                      , .ori1 (R "earlyPath") (R "scalarOrQuot") (R "extraEarly")
+                      , .ori1 (R "priorPath") (R "scalarOrQuot") (R "extraEarly")
+                      , .constI64 (R "sgCardKey0") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112]) -- Subgroup
+                      , .cmpi64 (R "sgCardHit0") .eq (R "carrierName") (R "sgCardKey0")
+                      , .andi1 (R "subgroupCard") (R "lookInside") (R "sgCardHit0")
+                      , .constI64 (R "unitCardKey0") (surfHashBytes [85, 110, 105, 116, 115]) -- Units
+                      , .cmpi64 (R "unitCardHit0") .eq (R "rawName") (R "unitCardKey0")
+                      , .andi1 (R "unitsCard") (R "unaryGoal") (R "unitCardHit0")
+                      , .ori1 (R "hasGroupCard") (R "subgroupCard") (R "unitsCard")
+                      , .constI64 (R "natCardKey0") (surfHashBytes [78, 111, 110, 101, 109, 112, 116, 121]) -- Nonempty
+                      , .cmpi64 (R "natCardHit0") .eq (R "actionClass") (R "natCardKey0")
+                      , .constI64 (R "natCardKey1") (surfHashBytes [79, 110, 101]) -- One
+                      , .cmpi64 (R "natCardHit1") .eq (R "actionClass") (R "natCardKey1")
+                      , .ori1 (R "natCardUnion1") (R "natCardHit0") (R "natCardHit1")
+                      , .constI64 (R "natCardKey2") (surfHashBytes [70, 105, 110, 105, 116, 101]) -- Finite
+                      , .cmpi64 (R "natCardHit2") .eq (R "actionClass") (R "natCardKey2")
+                      , .ori1 (R "natCardUnion2") (R "natCardUnion1") (R "natCardHit2")
+                      , .andi1 (R "carrierCard") (R "hasGroupCard") (R "natCardUnion2")
+                      , .constI64 (R "resCardKey0") (surfHashBytes [70, 105, 110, 116, 121, 112, 101]) -- Fintype
+                      , .cmpi64 (R "resCardHit0") .eq (R "actionClass") (R "resCardKey0")
+                      , .ori1 (R "finiteClass") (R "resCardHit0") (R "natCardHit2")
+                      , .andi1 (R "finiteResidue") (R "residue") (R "finiteClass")
+                      , .ori1 (R "priorCard") (R "finiteResidue") (R "carrierCard")
+                      , .constI64 (R "subtypeName") (surfHashBytes [83, 117, 98, 116, 121, 112, 101]) -- Subtype
+                      , .cmpi64 (R "isSubtype") .eq (R "rawName") (R "subtypeName")
+                      , .andi1 (R "subtypeFinite") (R "isSubtype") (R "natCardHit2")
+                      , .ori1 (R "cardGoal") (R "subtypeFinite") (R "priorCard")
+                      , .ori1 (R "earlyPath") (R "priorPath") (R "cardGoal")
                       , .ori1 (R "prepass") (R "preferParam") (R "earlyPath")
                       , .selectI64 (R "beginPass") (R "prepass") (R "c0") (R "c1")
                       ])
@@ -4728,7 +4791,36 @@ def lowerSurfSynthBounded : MLIRFunc :=
                                    , .andi1 (R "plainParentRank") (R "plainParent") (R "groupParents")
                                    , .ori1 (R "parentRank") (R "commParentRank") (R "plainParentRank")
                                    , .ori1 (R "extraRank") (R "parentRank") (R "fieldRank")
-                                   , .ori1 (R "earlyRank") (R "usualRank") (R "extraRank")
+                                   , .ori1 (R "priorRank") (R "usualRank") (R "extraRank")
+                                   , .constI64 (R "cardLawKey0") (surfHashBytes [79, 110, 101, 46, 105, 110, 115, 116, 78, 111, 110, 101, 109, 112, 116, 121]) -- One.instNonempty
+                                   , .cmpi64 (R "cardLawHit0") .eq (R "ihash") (R "cardLawKey0")
+                                   , .constI64 (R "cardLawKey1") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112, 46, 111, 110, 101]) -- Subgroup.one
+                                   , .cmpi64 (R "cardLawHit1") .eq (R "ihash") (R "cardLawKey1")
+                                   , .ori1 (R "cardLawUnion1") (R "cardLawHit0") (R "cardLawHit1")
+                                   , .constI64 (R "cardLawKey2") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112, 46, 105, 110, 115, 116, 70, 105, 110, 105, 116, 101, 83, 117, 98, 116, 121, 112, 101, 77, 101, 109]) -- Subgroup.instFiniteSubtypeMem
+                                   , .cmpi64 (R "cardLawHit2") .eq (R "ihash") (R "cardLawKey2")
+                                   , .ori1 (R "cardLawUnion2") (R "cardLawUnion1") (R "cardLawHit2")
+                                   , .constI64 (R "cardLawKey3") (surfHashBytes [85, 110, 105, 116, 115, 46, 105, 110, 115, 116, 79, 110, 101]) -- Units.instOne
+                                   , .cmpi64 (R "cardLawHit3") .eq (R "ihash") (R "cardLawKey3")
+                                   , .ori1 (R "cardLawUnion3") (R "cardLawUnion2") (R "cardLawHit3")
+                                   , .constI64 (R "cardLawKey4") (surfHashBytes [90, 77, 111, 100, 46, 105, 110, 115, 116, 70, 105, 110, 105, 116, 101, 90, 77, 111, 100, 85, 110, 105, 116, 115]) -- ZMod.instFiniteZModUnits
+                                   , .cmpi64 (R "cardLawHit4") .eq (R "ihash") (R "cardLawKey4")
+                                   , .ori1 (R "cardLawUnion4") (R "cardLawUnion3") (R "cardLawHit4")
+                                   , .constI64 (R "cardLawKey5") (surfHashBytes [90, 77, 111, 100, 46, 102, 105, 110, 116, 121, 112, 101]) -- ZMod.fintype
+                                   , .cmpi64 (R "cardLawHit5") .eq (R "ihash") (R "cardLawKey5")
+                                   , .ori1 (R "cardLawUnion5") (R "cardLawUnion4") (R "cardLawHit5")
+                                   , .constI64 (R "cardLawKey6") (surfHashBytes [70, 105, 110, 105, 116, 101, 46, 111, 102, 95, 102, 105, 110, 116, 121, 112, 101]) -- Finite.of_fintype
+                                   , .cmpi64 (R "cardLawHit6") .eq (R "ihash") (R "cardLawKey6")
+                                   , .andi1 (R "finiteFallback") (R "finiteResidue") (R "cardLawHit6")
+                                   , .ori1 (R "cardFamily") (R "cardLawUnion5") (R "finiteFallback")
+                                   , .constI64 (R "subtypeLaw") (surfHashBytes [83, 117, 98, 116, 121, 112, 101, 46, 102, 105, 110, 105, 116, 101]) -- Subtype.finite
+                                   , .cmpi64 (R "subtypeCandidate") .eq (R "ihash") (R "subtypeLaw")
+                                   , .selectI64 (R "subtypeRank") (R "subtypeCandidate") (R "c1") (R "c0")
+                                   , .selectI64 (R "generalRank") (R "cardFamily") (R "c1") (R "c0")
+                                   , .selectI64 (R "selectedRank") (R "subtypeFinite") (R "subtypeRank") (R "generalRank")
+                                   , .cmpi64 (R "useRank") .eq (R "selectedRank") (R "c1")
+                                   , .andi1 (R "cardRank") (R "cardGoal") (R "useRank")
+                                   , .ori1 (R "earlyRank") (R "priorRank") (R "cardRank")
                                    , .constI64 (R "zpowName") (surfHashBytes [90, 80, 111, 119, 46, 116, 111, 80, 111, 119]) -- ZPow.toPow
                                    , .constI64 (R "divInvName") (surfHashBytes [68, 105, 118, 73, 110, 118, 77, 111, 110, 111, 105, 100, 46, 116, 111, 90, 80, 111, 119]) -- DivInvMonoid.toZPow
                                    , .cmpi64 (R "zpowMatch") .eq (R "ihash") (R "zpowName")

@@ -5943,4 +5943,31 @@ def calcLine (check : Expr → Expr → Option Expr)
 def nextCalcLine (kind name eq hole : Nat) : Bool :=
   kind == 1 && name == hole && eq == 41
 
+/-- Order candidates for cardinality goals. Keep the ordinary search
+    available when no preferred instance typechecks. -/
+def cardinalityPriority (subgroup units residue nonempty one finite fintype : Bool) : Bool :=
+  (subgroup && (nonempty || one || finite)) ||
+    (units && (nonempty || one || finite)) || (residue && (finite || fintype))
+
+def cardinalityCandidate (active : Bool) (candidate : Option Expr)
+    (infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal : Expr) : Option Expr :=
+  if active then validateClassPath infer check goal candidate else none
+
+/-- A normalized subtype can obtain finiteness from its ambient type.
+    This optimization changes only the initial set of candidates. -/
+def preferSubtypeFinite (subtype finite prior : Bool) : Bool :=
+  (subtype && finite) || prior
+
+/-- When one side is a lambda applying a fresh predicate to its
+    nearest bound variable, compare the predicate in the outer context.
+    Only consider a function whose domain unifies with the binder type. -/
+def etaPredicatePair (current localCount : Nat) (hole : Option Expr)
+    (fn : Expr) (domFits : Bool) : Option (Expr × Expr) :=
+  if current == localCount && domFits then
+    match hole with
+    | some p => some (p, fn)
+    | none => none
+  else none
+
 end Titanium.Frontend

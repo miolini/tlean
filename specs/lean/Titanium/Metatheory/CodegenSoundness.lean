@@ -4811,6 +4811,64 @@ theorem nextCalcLineShape (k n e h : Nat) :
     Titanium.Frontend.nextCalcLine k n e h = true ↔ (k = 1 ∧ n = h) ∧ e = 41 := by
   simp only [Titanium.Frontend.nextCalcLine, Bool.and_eq_true, beq_iff_eq]
 
+theorem cardinalityOnSubgroup (u r : Bool) :
+    Titanium.Frontend.cardinalityPriority true u r true false false false = true := by
+  cases u <;> cases r <;> rfl
+
+theorem cardinalityOnUnits (r : Bool) :
+    Titanium.Frontend.cardinalityPriority false true r false false true false = true := by
+  cases r <;> rfl
+
+theorem cardinalityOtherCarrier (n o f t : Bool) :
+    Titanium.Frontend.cardinalityPriority false false false n o f t = false := rfl
+
+theorem cardinalityCandidateChecked (active : Bool) (candidate : Option Expr)
+    (infer : Expr → Option Expr) (check : Expr → Expr → Bool) (goal term : Expr)
+    (ok : Titanium.Frontend.cardinalityCandidate active candidate infer check goal = some term) :
+    candidate = some term ∧ ∃ ty, infer term = some ty ∧ check ty goal = true := by
+  cases active with
+  | false => cases ok
+  | true => exact validateClassPathSound infer check goal term candidate ok
+
+theorem subtypeFiniteActive (prior : Bool) :
+    Titanium.Frontend.preferSubtypeFinite true true prior = true := by
+  cases prior <;> rfl
+
+theorem subtypeFiniteUnrelated (subtype prior : Bool) :
+    Titanium.Frontend.preferSubtypeFinite subtype false prior = prior := by
+  cases subtype <;> rfl
+
+theorem subtypeFiniteOther (finite prior : Bool) :
+    Titanium.Frontend.preferSubtypeFinite false finite prior = prior := rfl
+
+theorem etaPredicatePairHere (n : Nat) (p fn : Expr) :
+    Titanium.Frontend.etaPredicatePair n n (some p) fn true = some (p, fn) := by
+  unfold Titanium.Frontend.etaPredicatePair
+  cases he : (n == n) with
+  | false => exact False.elim (Bool.false_ne_true (he.symm.trans (Nat.beq_refl n)))
+  | true => rfl
+
+theorem etaPredicatePairScope (n m : Nat) (hole : Option Expr) (fn : Expr)
+    (fits : Bool) (h : n ≠ m) :
+    Titanium.Frontend.etaPredicatePair n m hole fn fits = none := by
+  unfold Titanium.Frontend.etaPredicatePair
+  cases he : (n == m) with
+  | false => rfl
+  | true => exact False.elim (h (Nat.eq_of_beq_eq_true he))
+
+theorem etaPredicatePairDomain (n m : Nat) (hole : Option Expr) (fn : Expr) :
+    Titanium.Frontend.etaPredicatePair n m hole fn false = none := by
+  unfold Titanium.Frontend.etaPredicatePair
+  cases n == m <;> rfl
+
+theorem etaPredicatePairMissing (n m : Nat) (fn : Expr) (ok : Bool) :
+    Titanium.Frontend.etaPredicatePair n m none fn ok = none := by
+  unfold Titanium.Frontend.etaPredicatePair
+  split <;> rfl
+
+theorem etaPredicatePairExt {α : Sort u} {β : α → Sort u} (f : (x : α) → β x) :
+    (fun x => f x) = f := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

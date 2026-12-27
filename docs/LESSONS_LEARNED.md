@@ -849,3 +849,7 @@ A collection after a membership binder can refer to the new witness. Reusing the
 ### Check both endpoints of a calculation
 
 Each placeholder inherits the preceding right endpoint. Validate the proof at every line, compose checked equalities with transitivity and check the whole result against the enclosing proposition. Limit line proofs by the column of their starting token. Test incorrect endpoints, a false middle link and a misaligned tactic.
+
+### Elaborate cardinalities before exploring unrelated instances
+
+A subgroup can appear as a coercion to a sort or as a subtype. Match the actual carrier and give its finite or nonempty instance priority. The finite subtype rule can contain `fun x => p x` even when the goal uses a named predicate. Match only a fresh predicate on the nearest binder, check the domain and run the ordinary scope and occurs checks in the outer context. Verify the resulting application. Keep tests with a missing ambient instance and a changed subgroup conclusion.
