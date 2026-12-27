@@ -6379,4 +6379,17 @@ def natCalcStep (check : Expr → Expr → Option Expr) (a b c : Expr)
     pure (natCalcExtend a b c prior (natCalcEvidence b c byEq line))
   else none
 
+/-- A set abbreviation is expanded when the term is constructed.
+    Recognize the lifted expansion at a membership site to avoid
+    selecting a rule instance from inside the abbreviation first. -/
+def expandedCollection (same : Expr → Expr → Bool) (slot : Option Expr)
+    (shift : Nat) (collection : Expr) : Bool :=
+  match slot with
+  | none => false
+  | some val => same (Expr.lift shift 0 val) collection
+
+def membershipSearch (isMembership isAlias : Bool) (left element : Expr)
+    (equality : Bool) : Option Expr :=
+  if equality then some left else if isMembership && isAlias then some element else none
+
 end Titanium.Frontend

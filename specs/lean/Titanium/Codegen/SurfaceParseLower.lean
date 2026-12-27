@@ -18448,12 +18448,37 @@ def lowerSurfTacRwCore : MLIRFunc :=
                        stLoadSPArr (R "ruleLhs") OFF_E_B (R "ruleFn") 7220 ++
                        stLoadSPArr (R "goalFn") OFF_E_A (R "goal") 7230 ++
                        stLoadSPArr (R "goalLhs") OFF_E_B (R "goalFn") 7240 ++
-                       [ .selectI64 (R "pattern") (R "is_rev") (R "ruleRhs") (R "ruleLhs")
-                       , .constI64 (R "rwDepth") 12
-                       ])
-                  , .ifI64 (R "subterm") (R "goalEquality")
+                       stLoadSPArr (R "goalElem") OFF_E_B (R "goal") 25250 ++
+                       stLoadSP (R "localsHere") S_NLOC 7260 ++
+                       [ .constI64 (R "localLimit") (S_LOC_CAP + 1)
+                       , .constI64 (R "aliasFuel") 256
+                       , .cmpi64 (R "boundLocals") .ult (R "localsHere") (R "localLimit")
+                       , .andi1 (R "testSet") (R "memSite") (R "boundLocals")
+                       , .selectI64 (R "pattern") (R "is_rev") (R "ruleRhs") (R "ruleLhs")
+                       , .constI64 (R "rwDepth") 12 ])
+                  , .ifI64 (R "aliasFound") (R "testSet")
+                      [ .whileStmts "boundSet" [R "c0", R "c0"] [R "ls", R "seen"]
+                          [ .cmpi64 (R "inScope") .ult (R "ls") (R "localsHere")
+                          , .cmpi64 (R "searching") .eq (R "seen") (R "c0")
+                          , .andi1 (R "trySlot") (R "inScope") (R "searching") ]
+                          (R "trySlot") [R "slotAt", R "previousHit"]
+                          [ .ops (stLoadSPArr (R "bindingVal") OFF_S_LOC_VALUE (R "slotAt") 7280 ++
+                                  [ .addi64 (R "nextSlot") (R "slotAt") (R "c1")
+                                  , .cmpi64 (R "defined") .ugt (R "bindingVal") (R "c0") ])
+                          , .ifI64 (R "aliasHit") (R "defined")
+                              [ .ops [ .subi64 (R "shiftBy") (R "localsHere") (R "slotAt")
+                                     , .callI64 (R "asLocal") "tlean_k_e_lift"
+                                         [R "st", R "bindingVal", R "c0", R "shiftBy", R "aliasFuel"]
+                                     , .callI64 (R "sameLocal") "tlean_surf_e_eq"
+                                         [R "st", R "asLocal", R "goalLhs", R "aliasFuel"] ] ]
+                              (R "sameLocal") [] (R "c0") ]
+                          [R "nextSlot", R "aliasHit"] ] (.proj "boundSet" 1) [] (R "c0")
+                  , .ops [ .cmpi64 (R "setGoal") .eq (R "aliasFound") (R "c1")
+                         , .ori1 (R "preferSide") (R "goalEquality") (R "setGoal")
+                         , .selectI64 (R "preferred") (R "goalEquality") (R "goalLhs") (R "goalElem") ]
+                  , .ifI64 (R "subterm") (R "preferSide")
                       [ .ops
-                          [ .callI64 (R "sub_gl") "tlean_surf_rewrite_target" [R "st", R "goalLhs", R "pattern", R "c0", R "rwDepth"]
+                          [ .callI64 (R "sub_gl") "tlean_surf_rewrite_target" [R "st", R "preferred", R "pattern", R "c0", R "rwDepth"]
                           , .cmpi64 (R "got_gl") .ugt (R "sub_gl") (R "c0")
                           ]
                       , .ifI64 (R "sub_eqf") (R "got_gl") [] (R "sub_gl")

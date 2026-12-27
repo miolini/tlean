@@ -5534,6 +5534,20 @@ theorem natCalcCheckedEquality (check : Expr → Expr → Option Expr)
 theorem natCalcTransport {a b c : Nat} (p : a ≤ b) (q : b = c) : a ≤ c :=
   Nat.le_trans p (Eq.subst (motive := Nat.le b) q (Nat.le_refl b))
 
+theorem expandedCollectionBound (eq : Expr → Expr → Bool) (collection v : Expr) (n : Nat) :
+    Titanium.Frontend.expandedCollection eq (some v) n collection =
+      eq (Expr.lift n 0 v) collection := rfl
+
+theorem membershipSearchElement (left x : Expr) :
+    Titanium.Frontend.membershipSearch true true left x false = some x := rfl
+
+theorem membershipSearchOrdinary (left x : Expr) :
+    Titanium.Frontend.membershipSearch true false left x false = none := rfl
+
+theorem membershipSearchTransport {α : Type} (holds : α → Prop) {x y : α}
+    (step : x = y) (after : holds y) : holds x :=
+  Eq.subst (motive := holds) step.symm after
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

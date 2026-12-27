@@ -977,3 +977,7 @@ Simplifying a product multiplication exposes multiplication of the components. A
 ### Check every relation in a chain of natural number bounds
 
 A calc line can use equality in a proof of an inequality. Check that line at its own declared type. Transport reflexivity along a checked equality to build the bound, then compose adjacent bounds. Reject a reversed proof, a changed endpoint or an unknown term.
+
+### Keep local collection abbreviations out of the first rewrite search
+
+Expanding the set in a membership goal can expose a second candidate for the same rule. Matching inside a generating set before the visible member changes the inferred arguments. Recognize the lifted local expansion and search the element first. Check the instantiated equality and the complete proof of membership.
