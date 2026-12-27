@@ -865,3 +865,7 @@ An unbounded `by` after `have` let a final `simp` consume the next local declara
 ### Resolve membership types before applying an order proof
 
 A nested argument can assign the carrier variable of a membership proof. Comparing its stale type with the domain of a subgroup inclusion misses the implicit element. Resolve assignments on both sides before checking definitional equality. Preserve ordinary application on mismatch. Test applications followed by another argument and reject results with the wrong carrier element or subgroup.
+
+### Compare applied lambdas after substitution
+
+Comparing a lambda body with a partially applied constant can unfold a large definition on an arbitrary bound variable. The actual application can substitute a value that makes the comparison immediate. If either function is a lambda, defer structural application comparison until weak head reduction. A failed fast path cannot establish equality. Test a closure on an explicit set, a local equality proof and unequal endpoints.

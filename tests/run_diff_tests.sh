@@ -830,6 +830,10 @@ run_expect_rc 0 ./build/tlean tests/positive/scope_depth.lean
 run_expect_rc 0 ./build/tlean tests/positive/scope_fields.lean
 run_expect_rc 1 ./build/tlean tests/negative/scope_capture.lean
 run_expect_rc 1 ./build/tlean tests/negative/scope_swap.lean
+run_expect_rc 0 ./build/tlean tests/positive/bt_same.lean
+run_expect_rc 1 ./build/tlean tests/negative/bt_same_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/bt_other.lean
+run_expect_rc 1 ./build/tlean tests/negative/bt_other_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/sec_later.lean
 run_expect_rc 1 ./build/tlean tests/negative/sec_later_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/sec_prefix.lean
@@ -1424,6 +1428,8 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/bc_hc.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/ct_le_bad.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/cc_extra_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/bt_cl.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/bt_cl_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_rotate.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_rotate_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_flip.lean

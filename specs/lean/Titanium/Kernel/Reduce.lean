@@ -259,4 +259,16 @@ def checkedReflMajor (infer : Expr → Option Expr) (conv : Expr → Expr → Bo
         if conv source target && conv major candidate then some candidate else none
   else none
 
+/-- An applied lambda must reach weak head reduction before comparing
+    the two functions in isolation. The reduction path still decides
+    the equality of the full applications. -/
+def immediateBeta (fn : Expr) : Bool :=
+  match fn with
+  | .lam _ _ => true
+  | .bvar _ | .sort _ | .const _ _ | .app _ _ | .forallE _ _ | .letE _ _ _
+  | .lit _ | .proj _ _ _ => false
+
+def tryApplicationCongruence (f g : Expr) (converted congruent : Bool) : Bool :=
+  if converted || immediateBeta f || immediateBeta g then converted else congruent
+
 end Titanium.Kernel

@@ -2680,9 +2680,16 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           [ .ops [ .callI64 (R "eqOpened") "tlean_k_is_def_eq" [R "st", R "opened", R "target", R "f1"] ] ]
                                           (R "eqOpened") [] (R "c0")
                                       ] (R "retry") [] (R "c0")
-                                  , .ops [ .cmpi64 (R "doneDelta") .eq (R "converted") (R "c1") ]
-                                  , .ifI64 (R "congruent") (R "doneDelta")
-                                      [] (R "c1")
+                                  , .ops
+                                      (stLoadArr (R "fnTagLeft") OFF_E_TAG (R "ra1") 725 ++
+                                       stLoadArr (R "fnTagRight") OFF_E_TAG (R "ra2") 735 ++
+                                       [ .cmpi64 (R "doneDelta") .eq (R "converted") (R "c1")
+                                       , .cmpi64 (R "betaLeft") .eq (R "fnTagLeft") (R "c4")
+                                       , .cmpi64 (R "betaRight") .eq (R "fnTagRight") (R "c4")
+                                       , .ori1 (R "hasBeta") (R "betaLeft") (R "betaRight")
+                                       , .ori1 (R "deferPair") (R "doneDelta") (R "hasBeta") ])
+                                  , .ifI64 (R "congruent") (R "deferPair")
+                                      [] (R "converted")
                                       [ .ops
                                       [ .callI64 (R "fe_f") "tlean_k_is_def_eq" [R "st", R "ra1", R "ra2", R "f1"]
                                       , .cmpi64 (R "fe_f1") .eq (R "fe_f") (R "c1")

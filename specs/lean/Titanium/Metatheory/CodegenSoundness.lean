@@ -4972,6 +4972,30 @@ theorem orderMemberFallback (resolve : Expr → Expr) (same : Expr → Expr → 
 theorem applyMembershipOrder {α : Sort u} {S T : α → Prop}
     (le : ∀ ⦃x : α⦄, S x → T x) (x : α) (mem : S x) : T x := @le x mem
 
+theorem betaCompareLeft (ty body other : Expr) (congruent : Bool) :
+    tryApplicationCongruence (.lam ty body) other false congruent = false := rfl
+
+theorem betaCompareRight (ty body other : Expr) (congruent : Bool) :
+    tryApplicationCongruence other (.lam ty body) false congruent = false := by
+  cases other <;> rfl
+
+theorem betaCompareCongruent (a b : Nat) (us vs : List Level) (congruent : Bool) :
+    tryApplicationCongruence (.const a us) (.const b vs) false congruent = congruent := rfl
+
+theorem betaComparePreservesCheck (f g : Expr) (converted congruent : Bool)
+    (hit : tryApplicationCongruence f g converted congruent = true) :
+    converted = true ∨ congruent = true := by
+  unfold tryApplicationCongruence at hit
+  split at hit
+  · exact Or.inl hit
+  · exact Or.inr hit
+
+theorem betaCompareReduces (env : Env) (ty body arg target : Expr)
+    (compare : Expr → Expr → Bool) (fuel : Nat) :
+    compare (whnf (fuel + 2) env (.app (.lam ty body) arg)) target =
+      compare (whnf (fuel + 1) env (Expr.instantiate arg 0 body)) target := by
+  rw [constructorFieldBeta]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
