@@ -945,3 +945,7 @@ The two multiplication constants have different implicit parameters. Matching on
 ### Resolve the witness before entering a dependent predicate
 
 Lifting a term with open assignments under a later universal binder can shift the local variables of a solved refinement. Resolve the assignments in their original context. Keep the witness in Exists.intro and check the complete application. Test a pair homomorphism whose multiplication proof uses independent projection subgoals.
+
+### Keep product identity equivalences typed
+
+A product identity can contain another product. Check the input against the specialized left side of the imported equivalence. Compose the nested equivalence under conjunction before introducing the new hypothesis. Reject a nonidentity right side and conclusions about the wrong factor.

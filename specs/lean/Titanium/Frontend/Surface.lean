@@ -6271,4 +6271,17 @@ def witnessTarget (zonk : Nat → Expr → Expr) (app : Expr → Expr → Expr)
     (context : Nat) (predicate witness : Expr) : Expr :=
   app predicate (zonk context witness)
 
+/-- Compose a verified step for a pair with a step on its right
+    component. The result has to prove the equivalence at the input. -/
+def productOneStep (check : Expr → Expr → Bool)
+    (liftRight : Expr → Expr → Expr) (input step : Expr)
+    (sub : Option Expr) : Option Expr :=
+  let term := match sub with
+    | some p => liftRight step p
+    | none => step
+  if check term input then some term else none
+
+def productOneSelected (single global unshadowed : Bool) : Bool :=
+  single && global && unshadowed
+
 end Titanium.Frontend

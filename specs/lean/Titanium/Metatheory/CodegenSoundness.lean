@@ -5410,6 +5410,21 @@ theorem witnessTargetTransport {α : Sort _} (p : α → Prop) (w w' : α)
     (same : w' = w) (h : p w') : ∃ a, p a :=
   ⟨w, same ▸ h⟩
 
+theorem productOneExtend {a b c d : Prop} (rule : a ↔ b ∧ c)
+    (rest : c ↔ d) : a ↔ b ∧ d :=
+  Iff.trans rule (and_congr Iff.rfl rest)
+
+theorem productOneChecked (check : Expr → Expr → Bool) (liftRight : Expr → Expr → Expr)
+    (input step p : Expr) (sub : Option Expr)
+    (h : Titanium.Frontend.productOneStep check liftRight input step sub = some p) :
+    check p input = true := by
+  cases sub <;> simp only [Titanium.Frontend.productOneStep] at h <;>
+    split at h <;> cases h <;> assumption
+
+theorem productOneShadowed (single global : Bool) :
+    Titanium.Frontend.productOneSelected single global false = false := by
+  cases single <;> cases global <;> rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
