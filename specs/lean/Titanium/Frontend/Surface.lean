@@ -5412,4 +5412,28 @@ def nestedIntroTerm (domain body : Expr) : Expr :=
 def nestedPatternSubst (last conjunction eqPattern : Bool) : Bool :=
   last && conjunction && eqPattern
 
+/-- Infer an omitted level from a domain of the form Sort u or Type u. -/
+def argumentLevel (decl actual : Level) : Option (Nat × Level) :=
+  match decl with
+  | .param name => some (name, actual)
+  | .succ base =>
+    match base with
+    | .param name =>
+      match actual with
+      | .succ u => some (name, u)
+      | .zero | .max _ _ | .imax _ _ | .param _ => none
+    | .zero | .succ _ | .max _ _ | .imax _ _ => none
+  | .zero | .max _ _ | .imax _ _ => none
+
+/-- A level replacement preserves the parameter order. -/
+def reviseLevels (name : Nat) (value : Level) : List (Nat × Level) → List Level
+  | [] => []
+  | (n, u) :: us => (if n == name then value else u) :: reviseLevels name value us
+
+/-- After revising a head constant, check each prior argument in order. -/
+def replayLevels (check : Expr → Expr → Bool) (head : Expr) : List Expr → Option Expr
+  | [] => some head
+  | arg :: rest =>
+    if check head arg then replayLevels check (.app head arg) rest else none
+
 end Titanium.Frontend

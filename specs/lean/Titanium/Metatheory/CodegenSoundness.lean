@@ -3870,6 +3870,34 @@ theorem nestedIntroTransport {α β : Type} (p : α → Prop) (f : α → β) (q
     (y : β) (step : ∀ x, p x → q (f x)) : (∃ x, p x ∧ f x = y) → q y :=
   fun h => Exists.elim h (fun x hx => Eq.subst (motive := q) hx.2 (step x hx.1))
 
+theorem inferTypeParameter (n : Nat) (u : Level) :
+    Titanium.Frontend.argumentLevel (.succ (.param n)) (.succ u) = some (n, u) := rfl
+
+theorem reviseLevelsAgrees (name : Nat) (v : Level) (xs : List (Nat × Level)) :
+    Titanium.Frontend.reviseLevels name v xs =
+      xs.map (fun p => if p.1 == name then v else p.2) := by
+  induction xs with
+  | nil => rfl
+  | cons p xs ih =>
+    cases p
+    simp only [Titanium.Frontend.reviseLevels, List.map_cons, ih]
+
+theorem replayLevelsSpine (check : Expr → Expr → Bool) (head term : Expr) (args : List Expr)
+    (ok : Titanium.Frontend.replayLevels check head args = some term) :
+    term = args.foldl Expr.app head := by
+  induction args generalizing head with
+  | nil => exact (Option.some.inj ok).symm
+  | cons a rest ih =>
+    simp only [Titanium.Frontend.replayLevels] at ok
+    split at ok
+    · exact ih _ ok
+    · contradiction
+
+theorem replayLevelFailure (check : Expr → Expr → Bool) (f a : Expr) (xs : List Expr)
+    (bad : check f a = false) :
+    Titanium.Frontend.replayLevels check f (a :: xs) = none := by
+  simp [Titanium.Frontend.replayLevels, bad]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

@@ -755,3 +755,7 @@ The bootstrap emitter resolved a qualified kernel constant. The self-hosted eval
 ### Keep a nested elimination inside its witness binder
 
 A proof of an existential can supply a conjunction whose type depends on the witness. Instantiate and lift that predicate in the new context. Bind the pair anonymously and split it before closing the outer branch. A trailing equality pattern applies substitution only at its final position. Gate 7b covers both rintro and obtain, including uniqueness and invalid choices of witness.
+
+### Replay a dependent spine when changing a universe parameter
+
+The levels of a constant are ordered by its declaration. A later type argument can determine a level that earlier arguments left open. Replace only the inferred parameter, preserve explicit levels and check each earlier application under the new head. Gate 7b checks nested products, reversed carriers, explicit levels and repeated parameters.
