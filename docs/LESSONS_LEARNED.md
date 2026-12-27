@@ -877,3 +877,7 @@ A list of membership rules and a single equation have different elaboration path
 ### Check a positivity premise after resolving its numeral
 
 A later local proof can determine the multiplier of a cancellation lemma. Once the argument is resolved, distinguish a positive natural literal from a symbolic successor or a power. Guard subtraction by a strict nonzero test. A positive right operand alone cannot justify a strict inequality. Compare the inferred type with the complete proposition, including its left operand.
+
+### Preserve type arguments in dependent coercions
+
+Applying a bundled map can expose its result as a lambda applied to the input. Reducing the entire quotient before matching loses the expected subgroup. Instantiate just the immediate binder. Unify the result against the original expected type and check the complete application, including an explicitly supplied subgroup.

@@ -5052,6 +5052,17 @@ theorem literalSuccessorChecked {cid n : Nat} {proof : Expr} {accept : Expr → 
 theorem positiveFactorCancellation {a b n : Nat} (h : a * (n + 1) = b * (n + 1)) :
     a = b := Nat.eq_of_mul_eq_mul_right (Nat.succ_pos n) h
 
+theorem resultBetaApplication (ty body arg : Expr) :
+    Titanium.Frontend.resultBetaStep (.app (.lam ty body) arg) = Expr.instantiate arg 0 body := rfl
+
+theorem resultBetaHead (cid : Nat) (us : List Level) (arg : Expr) :
+    Titanium.Frontend.resultBetaStep (.app (.const cid us) arg) = .app (.const cid us) arg := rfl
+
+theorem resultBetaWeakHead (ty body arg : Expr) (env : Env) (fuel : Nat) :
+    whnf (fuel + 1) env (Titanium.Frontend.resultBetaStep (.app (.lam ty body) arg)) =
+    whnf (fuel + 2) env (.app (.lam ty body) arg) := by
+  rw [constructorFieldBeta, resultBetaApplication]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

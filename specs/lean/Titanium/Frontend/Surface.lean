@@ -6044,4 +6044,17 @@ def literalSuccessorProof (succPos : Nat) (n : Nat) (accept : Expr → Bool) : O
     let proof := Expr.app (.const succPos []) (.lit (.natVal n))
     if accept proof then some proof else none
 
+/-- A dependent coercion can expose its result as a lambda applied to
+    the term argument. Instantiate just this binder before matching the
+    expected type, keeping the head of a quotient or subtype visible. -/
+def resultBetaStep (actual : Expr) : Expr :=
+  match actual with
+  | .app f arg =>
+    match f with
+    | .lam _ body => Expr.instantiate arg 0 body
+    | .app _ _ | .bvar _ | .sort _ | .const _ _ | .forallE _ _ | .letE _ _ _
+    | .lit _ | .proj _ _ _ => actual
+  | .lam _ _ | .bvar _ | .sort _ | .const _ _ | .forallE _ _ | .letE _ _ _
+  | .lit _ | .proj _ _ _ => actual
+
 end Titanium.Frontend
