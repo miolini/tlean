@@ -845,3 +845,7 @@ The operand of `↑` belongs to the cast. Clearing the type hint at an applicati
 ### Resolve the membership expression under the witness binder
 
 A collection after a membership binder can refer to the new witness. Reusing the outer expression captured a different variable in a shadowing example. Infer a provisional domain, parse the expression under the binder and check its membership proposition. Test a dependent collection, conflicting names and missing membership evidence.
+
+### Check both endpoints of a calculation
+
+Each placeholder inherits the preceding right endpoint. Validate the proof at every line, compose checked equalities with transitivity and check the whole result against the enclosing proposition. Limit line proofs by the column of their starting token. Test incorrect endpoints, a false middle link and a misaligned tactic.

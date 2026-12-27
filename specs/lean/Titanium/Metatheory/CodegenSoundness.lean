@@ -4785,6 +4785,32 @@ theorem boundedExistsElim {α : Sort u} {P Q : α → Prop} {R : Prop}
     (h : ∃ x, P x ∧ Q x) (k : ∀ x, P x → Q x → R) : R :=
   Exists.elim h (fun x p => k x p.1 p.2)
 
+theorem calcLineFirst (u : Level) (α a b c p : Expr) :
+    Titanium.Frontend.calcExtend u α a b c none p = p := rfl
+
+theorem calcLineTrans (u : Level) (α a b c p q : Expr) :
+    Titanium.Frontend.calcExtend u α a b c (some p) q =
+      .app (.app (.app (.app (.app (.app (.const SCID_EQ_TRANS [u]) α) a) b) c) p) q := rfl
+
+theorem calcLineEvidence (check : Expr → Expr → Option Expr) (u : Level)
+    (α a b c proof out : Expr) (prior : Option Expr)
+    (h : Titanium.Frontend.calcLine check u α a b c prior proof = some out) :
+    ∃ p, check (Titanium.Frontend.calcEquation u α b c) proof = some p ∧
+      out = Titanium.Frontend.calcExtend u α a b c prior p := by
+  unfold Titanium.Frontend.calcLine at h
+  cases hp : check (Titanium.Frontend.calcEquation u α b c) proof with
+  | none => simp [hp] at h
+  | some p =>
+    simp [hp] at h
+    exact ⟨p, rfl, h.symm⟩
+
+theorem calcEndpoints {α : Sort u} {a b c : α} (p : a = b) (q : b = c) : a = c :=
+  Eq.trans p q
+
+theorem nextCalcLineShape (k n e h : Nat) :
+    Titanium.Frontend.nextCalcLine k n e h = true ↔ (k = 1 ∧ n = h) ∧ e = 41 := by
+  simp only [Titanium.Frontend.nextCalcLine, Bool.and_eq_true, beq_iff_eq]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

@@ -5924,4 +5924,23 @@ def boundedExists (existsId andId : Nat) (u : Level) (domain collection body : E
     let pair := Expr.app (.app (.const andId []) test) body
     some (.app (.app (.const existsId [u]) domain) (.lam domain pair))
 
+/-- Each equality line checks a proof against its own endpoints. -/
+def calcEquation (u : Level) (α a b : Expr) : Expr :=
+  .app (.app (.app (.const cidEq [u]) α) a) b
+
+def calcExtend (u : Level) (α a b c : Expr) (prior : Option Expr)
+    (line : Expr) : Expr :=
+  match prior with
+  | none => line
+  | some p =>
+    .app (.app (.app (.app (.app (.app (.const cidEqTrans [u]) α) a) b) c) p) line
+
+def calcLine (check : Expr → Expr → Option Expr)
+    (u : Level) (α a b c : Expr) (prior : Option Expr) (proof : Expr) : Option Expr := do
+  let line ← check (calcEquation u α b c) proof
+  pure (calcExtend u α a b c prior line)
+
+def nextCalcLine (kind name eq hole : Nat) : Bool :=
+  kind == 1 && name == hole && eq == 41
+
 end Titanium.Frontend

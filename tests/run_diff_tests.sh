@@ -996,6 +996,12 @@ run_expect_rc 0 ./build/tlean tests/positive/compare_sort.lean
 run_expect_rc 1 ./build/tlean tests/negative/compare_sort_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/compare_scope.lean
 run_expect_rc 1 ./build/tlean tests/negative/compare_scope_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/calc_chain.lean
+run_expect_rc 1 ./build/tlean tests/negative/calc_middle_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/calc_source_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/calc_target_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/calc_single.lean
+run_expect_rc 1 ./build/tlean tests/negative/calc_single_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/prec_chain.lean
 run_expect_rc 1 ./build/tlean tests/negative/prec_chain_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/prec_eq.lean
@@ -1376,6 +1382,11 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/exists_unknown_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/exists_scope.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/exists_scope_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/calc_product.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/calc_product_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/calc_lift.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/calc_lift_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/calc_layout_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_rotate.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_rotate_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_flip.lean

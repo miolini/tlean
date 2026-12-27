@@ -16464,7 +16464,10 @@ def lowerSurfIsTacStartAt : MLIRFunc :=
                   , .ori1 (R "mall5") (R "mall4") (R "nonlinear")
                   , .constI64 (R "groupKey") (surfHashBytes [103, 114, 111, 117, 112])
                   , .cmpi64 (R "isGroup") .eq (R "v0") (R "groupKey")
-                  , .ori1 (R "mall") (R "mall5") (R "isGroup")
+                  , .ori1 (R "mall6") (R "mall5") (R "isGroup")
+                  , .constI64 (R "calcKey") (surfHashBytes [99, 97, 108, 99])
+                  , .cmpi64 (R "isCalc") .eq (R "v0") (R "calcKey")
+                  , .ori1 (R "mall") (R "mall6") (R "isCalc")
                   , .selectI64 (R "idv") (R "mall") (R "c1") (R "c0")
                   ]
               ] (R "idv") [] (R "c0")
@@ -29476,6 +29479,80 @@ def lowerSurfFirst : MLIRFunc :=
           [ .ops (stStoreSP S_ERR (R "o") 30) ] (R "z") ]
   }
 
+/-- Read an equality chain. Each line uses the preceding right endpoint.
+    The final proof must also check against the enclosing goal. -/
+def lowerSurfCalcEqualities : MLIRFunc :=
+  { name := "tlean_surf_calc_equalities"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64)]
+  , retTy := .i64, retVal := R "result", ops := []
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "eqId") SCID_EQ
+           , .constI64 (R "trId") SCID_EQ_TRANS, .constI64 (R "eq") 41
+           , .constI64 (R "assign") 38
+           , .constI64 (R "placeholder") (surfHashBytes [95])
+           , .constI64 (R "fuel") 256
+           , .callI64 (R "solve") "tlean_surf_resolve_insts_from" [R "st", R "z", R "two"]
+           , .callI64 (R "target") "tlean_surf_zonk" [R "st", R "goal", R "fuel"]
+           , .callI64 (R "head") "tlean_surf_app_head" [R "st", R "target", R "app", R "eqId"]
+           , .cmpi64 (R "isEq") .ugt (R "head") (R "z") ] ++
+           stLoadSP (R "anchor") S_POS 10)
+      , .ifI64 (R "term") (R "isEq")
+          [ .ops
+              (stLoadSPArr (R "levels") OFF_E_B (R "head") 20 ++
+               stLoadSPArr (R "leftApp") OFF_E_A (R "target") 30 ++
+               stLoadSPArr (R "relation") OFF_E_A (R "leftApp") 40 ++
+               stLoadSPArr (R "carrier") OFF_E_B (R "relation") 50 ++
+               [ .callI64 (R "first") "tlean_surf_parse_add" [R "st", R "carrier", R "depth"]
+               , .callI64 (R "tr") "tlean_k_alloc_e" [R "st", R "two", R "trId", R "levels", R "z"]
+               , .callI64 (R "trA") "tlean_k_alloc_e" [R "st", R "app", R "tr", R "carrier", R "z"]
+               , .callI64 (R "trB") "tlean_k_alloc_e" [R "st", R "app", R "trA", R "first", R "z"] ])
+          , .whileStmts "lines" [R "first", R "z", R "anchor", R "one"]
+              [R "cursor", R "acc", R "mark", R "more"]
+              [ .cmpi64 (R "again") .eq (R "more") (R "one") ]
+              (R "again") [R "left", R "prior", R "begin", R "enter"]
+              [ .ops
+                  [ .callI64 (R "equates") "tlean_surf_expect" [R "st", R "eq"]
+                  , .callI64 (R "endTerm") "tlean_surf_parse_add" [R "st", R "carrier", R "depth"]
+                  , .callI64 (R "defines") "tlean_surf_expect" [R "st", R "assign"]
+                  , .callI64 (R "inst") "tlean_surf_resolve_insts_from" [R "st", R "z", R "two"]
+                  , .callI64 (R "right") "tlean_surf_zonk" [R "st", R "endTerm", R "fuel"]
+                  , .callI64 (R "lhs") "tlean_k_alloc_e" [R "st", R "app", R "relation", R "left", R "z"]
+                  , .callI64 (R "line") "tlean_k_alloc_e" [R "st", R "app", R "lhs", R "right", R "z"]
+                  , .callI64 (R "body") "tlean_surf_let_value"
+                      [R "st", R "line", R "depth", R "begin"] ]
+              , .ops
+                  [ .callI64 (R "checked") "tlean_surf_require_proof" [R "st", R "line", R "body"]
+                  , .cmpi64 (R "extend") .ugt (R "prior") (R "z") ]
+              , .ifI64 (R "proof") (R "extend")
+                  [ .ops
+                      [ .callI64 (R "trC") "tlean_k_alloc_e" [R "st", R "app", R "trB", R "left", R "z"]
+                      , .callI64 (R "trD") "tlean_k_alloc_e" [R "st", R "app", R "trC", R "right", R "z"]
+                      , .callI64 (R "trP") "tlean_k_alloc_e" [R "st", R "app", R "trD", R "prior", R "z"]
+                      , .callI64 (R "trQ") "tlean_k_alloc_e" [R "st", R "app", R "trP", R "checked", R "z"] ] ]
+                  (R "trQ") [] (R "checked")
+              , .ops
+                  (stLoadSP (R "next") S_POS 60 ++ stLoadSP (R "error") S_ERR 70 ++
+                   [ .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "z"]
+                   , .callI64 (R "name") "tlean_surf_peek_val_at" [R "st", R "z"]
+                   , .callI64 (R "op") "tlean_surf_peek_kind_at" [R "st", R "one"]
+                   , .cmpi64 (R "identifier") .eq (R "kind") (R "one")
+                   , .cmpi64 (R "hole") .eq (R "name") (R "placeholder")
+                   , .cmpi64 (R "equals") .eq (R "op") (R "eq")
+                   , .cmpi64 (R "clean") .eq (R "error") (R "z")
+                   , .cmpi64 (R "advanced") .ugt (R "next") (R "begin")
+                   , .andi1 (R "token") (R "identifier") (R "hole")
+                   , .andi1 (R "shape") (R "token") (R "equals")
+                   , .andi1 (R "progress") (R "clean") (R "advanced")
+                   , .andi1 (R "follow") (R "progress") (R "shape") ])
+              , .ifI64 (R "resume") (R "follow")
+                  [ .ops [ .callI64 (R "skip") "tlean_surf_bump" [R "st"] ] ] (R "one") [] (R "z") ]
+              [R "right", R "proof", R "next", R "resume"] ]
+          (.proj "lines" 1) [] (R "z")
+      , .ops [ .callI64 (R "result") "tlean_surf_require_proof" [R "st", R "goal", R "term"] ] ]
+  }
+
 /-- `@tlean_surf_parse_tactic_ext(%st, %exp, %depth, %v0) -> i64` -/
 def lowerSurfParseTacticExt : MLIRFunc :=
   let hObtain := surfHashBytes [111, 98, 116, 97, 105, 110]
@@ -29550,8 +29627,13 @@ def lowerSurfParseTacticExt : MLIRFunc :=
           , .cmpi64 (R "nonlinear") .eq (R "v0") (R "nl")
           , .constI64 (R "groupKey") (surfHashBytes [103, 114, 111, 117, 112])
           , .cmpi64 (R "groupTactic") .eq (R "v0") (R "groupKey")
+          , .constI64 (R "calcKey") (surfHashBytes [99, 97, 108, 99])
+          , .cmpi64 (R "calcTactic") .eq (R "v0") (R "calcKey")
           ]
-      , .ifI64 (R "res") (R "groupTactic")
+      , .ifI64 (R "res") (R "calcTactic")
+          [ .ops [ .callI64 (R "calculated") "tlean_surf_calc_equalities" [R "st", R "exp", R "depth"] ] ]
+          (R "calculated")
+          [ .ifI64 (R "nonCalc") (R "groupTactic")
           [ .ops [ .constI64 (R "fuelEq") 256, .constI64 (R "eqId") SCID_EQ
                  , .constI64 (R "steps") 48
                  , .callI64 (R "resolved") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
@@ -29662,7 +29744,7 @@ def lowerSurfParseTacticExt : MLIRFunc :=
                   ] (R "r3")
               ] (R "r2")
           ] (R "r1") ] (R "usual") ] (R "other") ] (R "otherTac") ] (R "res_set")
-          ] (R "regular") ] (R "usualExt")
+          ] (R "regular") ] (R "usualExt") ] (R "nonCalc")
       ]
   }
 
@@ -34123,7 +34205,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfRequireProof, lowerSurfSimpContradiction, lowerSurfLiteralBound, lowerSurfProductBound
   , lowerSurfApplyPremises, lowerSurfLocalExpr, lowerSurfSetClear, lowerSurfSet, lowerSurfSetBody, lowerSurfNatStrict, lowerSurfLocalEq, lowerSurfSubtractEq, lowerSurfSumBound, lowerSurfReduceCast, lowerSurfPushCast, lowerSurfRestoreSum, lowerSurfSubstFacts, lowerSurfNatCommute, lowerSurfNatSum, lowerSurfNatSumProof, lowerSurfNormCastAt, lowerSurfCastNonneg, lowerSurfParseTacticExt
   , lowerSurfFirstRules, lowerSurfFirstStep, lowerSurfFirstTry, lowerSurfFirst
-  , lowerSurfParseTactic
+  , lowerSurfCalcEqualities, lowerSurfParseTactic
   , lowerSurfSectionRef, lowerSurfSectionBoundary false, lowerSurfSectionBoundary true
   , lowerSurfSectionMentions, lowerSurfSectionEdge false, lowerSurfSectionEdge true
   , lowerSurfSectionName, lowerSurfSectionMask, lowerSurfSectionCursor
