@@ -957,3 +957,7 @@ The remaining depth after reaching a bound variable can be too small to lift its
 ### Infer remaining arguments of projected rules
 
 Field notation can supply the subgroup while leaving its element implicit. Use elaborator inference on the open function, match its conclusion to the goal, and check the finished application. Exercise both field notation and an explicit subgroup argument. A premise about a different element must fail.
+
+### Check identity membership at the rewritten element
+
+A local rewrite can turn a commutator into the identity. The membership theorem needs the subgroup instance of the actual container. Check both a single equation and a chain of two. Reject a different element and an incomplete chain.

@@ -6302,4 +6302,11 @@ def applicationRuleType (infer kernel : Expr → Option Expr) (openArgs : Bool)
 def applicationRuleResult (check : Expr → Expr → Bool) (p goal : Expr) : Option Expr :=
   if check p goal then some p else none
 
+/-- A closing membership lemma must use the carrier and instance from
+    the type of the actual subgroup. Check its result at the rewritten goal. -/
+def subgroupIdentity (check : Expr → Expr → Bool) (goal lemma type group subgroup : Expr) :
+    Option Expr :=
+  let proof := Expr.app (.app (.app lemma type) group) subgroup
+  if check proof goal then some proof else none
+
 end Titanium.Frontend

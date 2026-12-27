@@ -18773,8 +18773,12 @@ def lowerSurfTacRwCore : MLIRFunc :=
                                      , .cmpi64 (R "noPower") .eq (R "powProof") (R "c0")
                                      , .constI64 (R "simpDepth") 16 ]
                               , .ifI64 (R "finish") (R "noPower")
-                                  [ .ops [ .callI64 (R "simpProof") "tlean_surf_simp_imported" [R "st", R "next_g", R "simpDepth"] ] ]
-                                  (R "simpProof") [] (R "powProof") ]
+                                  [ .ops [ .callI64 (R "unitProof") "tlean_surf_subgroup_identity" [R "st", R "next_g"]
+                                         , .cmpi64 (R "noUnit") .eq (R "unitProof") (R "c0") ]
+                                  , .ifI64 (R "fallback") (R "noUnit")
+                                      [ .ops [ .callI64 (R "simpProof") "tlean_surf_simp_imported" [R "st", R "next_g", R "simpDepth"] ] ]
+                                      (R "simpProof") [] (R "unitProof") ]
+                                  (R "fallback") [] (R "powProof") ]
                               (R "finish") [] (R "autoClose") ]
                           (R "afterSimp")
                           [ .ifI64 (R "rflClose") (R "eqTarget")
@@ -22760,6 +22764,55 @@ private def tacticSymbol (name found : String) (bytes : List Nat) (i : Nat) : Li
   , .selectI64 (Reg.tmp (i + 6)) (R found) (Reg.tmp (i + 5)) (R "c0")
   ] ++ stLoadSPArr (R name) OFF_S_SYM_CID (Reg.tmp (i + 6)) i
 
+
+/-- After rewriting an element, try the imported identity membership
+    theorem with the arguments of the subgroup type. -/
+def lowerSurfSubgroupIdentity : MLIRFunc :=
+  { name := "tlean_surf_subgroup_identity"
+  , params := [(R "st", .ptr), (R "goal", .i64)]
+  , retTy := .i64, ops := [], retVal := R "proof"
+  , stmts :=
+    [ .ops
+        ([ .constI64 (R "c0") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+         , .constI64 (R "c3") 3, .constI64 (R "five") 5, .constI64 (R "fuel") 256
+         , .constI64 (R "nf") S_SYM_CAP
+         , .constI64 (R "mem") (surfHashBytes [77, 101, 109, 98, 101, 114, 115, 104, 105, 112, 46, 109, 101, 109])
+         , .constI64 (R "sg") (surfHashBytes [83, 117, 98, 103, 114, 111, 117, 112])
+         , .callI64 (R "id") "tlean_k_app_head" [R "st", R "goal"]
+         , .callI64 (R "head") "tlean_surf_app_head" [R "st", R "goal", R "five", R "id"] ] ++
+         stLoadSPArr (R "name") OFF_S_C_NAME_HASH (R "id") 10 ++
+         [ .cmpi64 (R "hasHead") .ugt (R "head") (R "c0")
+         , .cmpi64 (R "membership") .eq (R "name") (R "mem")
+         , .andi1 (R "possible") (R "hasHead") (R "membership") ])
+    , .ifI64 (R "proof") (R "possible")
+      [ .ops
+          (stLoadSPArr (R "prefix") OFF_E_A (R "goal") 20 ++
+           stLoadSPArr (R "container") OFF_E_B (R "prefix") 30 ++
+           [ .callI64 (R "type") "tlean_k_infer_type" [R "st", R "container", R "fuel"]
+           , .callI64 (R "tid") "tlean_k_app_head" [R "st", R "type"]
+           , .callI64 (R "carrier") "tlean_surf_app_head" [R "st", R "type", R "two", R "tid"] ] ++
+           stLoadSPArr (R "hash") OFF_S_C_NAME_HASH (R "tid") 40 ++
+           tacticSymbol "lemma" "available" [83, 117, 98, 103, 114, 111, 117, 112, 46, 111, 110, 101, 95, 109, 101, 109] 50 ++
+           [ .cmpi64 (R "subgroup") .eq (R "hash") (R "sg")
+           , .cmpi64 (R "binary") .ugt (R "carrier") (R "c0")
+           , .andi1 (R "shape") (R "binary") (R "subgroup")
+           , .andi1 (R "ready") (R "available") (R "shape") ])
+      , .ifI64 (R "term") (R "ready")
+        [ .ops
+            (stLoadSPArr (R "us") OFF_E_B (R "carrier") 60 ++
+             stLoadSPArr (R "params") OFF_E_A (R "type") 70 ++
+             stLoadSPArr (R "base") OFF_E_B (R "params") 80 ++
+             stLoadSPArr (R "inst") OFF_E_B (R "type") 90 ++
+             [ .callI64 (R "poly") "tlean_k_alloc_e" [R "st", R "two", R "lemma", R "us", R "c0"]
+             , tacticApp "specialized" "poly" "base", tacticApp "rule" "specialized" "inst"
+             , tacticApp "candidate" "rule" "container"
+             , .callI64 (R "actual") "tlean_k_infer_type" [R "st", R "candidate", R "fuel"]
+             , .callI64 (R "same") "tlean_k_is_def_eq" [R "st", R "actual", R "goal", R "fuel"]
+             , .cmpi64 (R "valid") .eq (R "same") (R "one")
+             , .selectI64 (R "out") (R "valid") (R "candidate") (R "c0") ]) ]
+        (R "out") [] (R "c0") ]
+      (R "term") [] (R "c0") ]
+  }
 
 /-- A bare rule can use the universe of an equality nested in a
     conjunction or disjunction. This is only a hint for specialization. -/
@@ -35551,7 +35604,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfAppliedLevel
   , lowerSurfSortFromSetLike, lowerSurfAsSort
   , lowerSurfBraceTerm
-  , lowerSurfInsertProof, lowerSurfSimpMem
+  , lowerSurfInsertProof, lowerSurfSimpMem, lowerSurfSubgroupIdentity
   , lowerSurfSubsetHint
   , lowerSurfResultBeta, lowerSurfMatchResult
   , lowerSurfAppHead

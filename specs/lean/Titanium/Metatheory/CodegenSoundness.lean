@@ -5450,6 +5450,18 @@ theorem applicationRuleChecked (check : Expr → Expr → Bool) (p goal q : Expr
     assumption
   · cases h
 
+theorem subgroupIdentityChecked (check : Expr → Expr → Bool) (g l t i s p : Expr)
+    (h : Titanium.Frontend.subgroupIdentity check g l t i s = some p) :
+    check p g = true := by
+  simp only [Titanium.Frontend.subgroupIdentity] at h
+  split at h
+  · cases h
+    assumption
+  · cases h
+
+theorem subgroupIdentityTransport {α : Type} {s : α → Prop} {x e : α}
+    (eq : x = e) (id : s e) : s x := eq.symm ▸ id
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
