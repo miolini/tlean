@@ -5027,6 +5027,31 @@ theorem selectedEquationChecked (before after result : Expr) (step : Option Expr
 theorem selectedEquationTransport {α : Sort u} (motive : α → Prop)
     {a b : α} (eq : a = b) (p : motive b) : motive a := eq.symm ▸ p
 
+theorem literalSuccessorZero (cid : Nat) (accept : Expr → Bool) :
+    Titanium.Frontend.literalSuccessorProof cid 0 accept = none := rfl
+
+theorem literalSuccessorAccepted (cid n : Nat) (accept : Expr → Bool)
+    (h : accept (.app (.const cid []) (.lit (.natVal n))) = true) :
+    Titanium.Frontend.literalSuccessorProof cid (n + 1) accept =
+      some (.app (.const cid []) (.lit (.natVal n))) := by
+  simp only [Titanium.Frontend.literalSuccessorProof, h, ite_true]
+
+theorem literalSuccessorChecked {cid n : Nat} {proof : Expr} {accept : Expr → Bool}
+    (h : Titanium.Frontend.literalSuccessorProof cid n accept = some proof) :
+    0 < n ∧ accept proof = true := by
+  cases n with
+  | zero => contradiction
+  | succ n =>
+    simp only [Titanium.Frontend.literalSuccessorProof] at h
+    split at h
+    · rename_i ok
+      cases h
+      exact ⟨Nat.succ_pos n, ok⟩
+    · contradiction
+
+theorem positiveFactorCancellation {a b n : Nat} (h : a * (n + 1) = b * (n + 1)) :
+    a = b := Nat.eq_of_mul_eq_mul_right (Nat.succ_pos n) h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

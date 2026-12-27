@@ -873,3 +873,7 @@ Comparing a lambda body with a partially applied constant can unfold a large def
 ### Keep single equation simplification scoped to its rule
 
 A list of membership rules and a single equation have different elaboration paths. Check the delimiters, resolve the declared name and reject an unknown or shadowed identifier before attempting a single equation. Transport the proof of the rewritten goal back through the equation. An invalid residual goal or an unrelated rule must fail.
+
+### Check a positivity premise after resolving its numeral
+
+A later local proof can determine the multiplier of a cancellation lemma. Once the argument is resolved, distinguish a positive natural literal from a symbolic successor or a power. Guard subtraction by a strict nonzero test. A positive right operand alone cannot justify a strict inequality. Compare the inferred type with the complete proposition, including its left operand.

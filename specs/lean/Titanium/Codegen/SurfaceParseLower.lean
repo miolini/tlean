@@ -26889,6 +26889,51 @@ def lowerSurfCommuteBound : MLIRFunc :=
       (R "checked") [] (R "c0") ]
   }
 
+/-- Specialize Nat.succ_pos at the predecessor of the positive literal
+    in a strict bound. Check the entire inferred proposition, including
+    the left operand, before returning the candidate. -/
+def lowerSurfLiteralPositive : MLIRFunc :=
+  { name := "tlean_surf_literal_positive"
+  , params := [(R "st", .ptr), (R "goal", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+    [ .ops
+        ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+         , .constI64 (R "c3") 3, .constI64 (R "lit") 7, .constI64 (R "nf") S_SYM_CAP
+         , .constI64 (R "fuel") 256, .constI64 (R "lt") SCID_LT_LT, .constI64 (R "natLt") SCID_NAT_LT
+         , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+         , .callI64 (R "exp") "tlean_surf_zonk" [R "st", R "goal", R "fuel"]
+         , .callI64 (R "head") "tlean_k_app_head" [R "st", R "exp"] ] ++
+         stLoadSPArr (R "kind") OFF_E_TAG (R "exp") 10 ++
+         stLoadSPArr (R "rhs") OFF_E_B (R "exp") 20 ++
+         [ .cmpi64 (R "applied") .eq (R "kind") (R "c3")
+         , .cmpi64 (R "generic") .eq (R "head") (R "lt")
+         , .cmpi64 (R "natural") .eq (R "head") (R "natLt")
+         , .ori1 (R "strict") (R "generic") (R "natural")
+         , .andi1 (R "relation") (R "applied") (R "strict") ])
+    , .ifI64 (R "result") (R "relation")
+        [ .ops
+            ([ .callI64 (R "value") "tlean_k_whnf" [R "st", R "rhs", R "fuel"] ] ++
+             stLoadSPArr (R "tag") OFF_E_TAG (R "value") 30 ++
+             stLoadSPArr (R "number") OFF_E_A (R "value") 40 ++
+             tacticSymbol "succId" "succOk" [78, 97, 116, 46, 115, 117, 99, 99, 95, 112, 111, 115] 50 ++
+             [ .cmpi64 (R "numeric") .eq (R "tag") (R "lit")
+             , .cmpi64 (R "positive") .ugt (R "number") (R "c0")
+             , .andi1 (R "nonzero") (R "numeric") (R "positive")
+             , .andi1 (R "ready") (R "succOk") (R "nonzero") ])
+        , .ifI64 (R "candidate") (R "ready")
+            [ .ops [ .subi64 (R "pred") (R "number") (R "c1")
+                   , .callI64 (R "n") "tlean_k_alloc_e" [R "st", R "lit", R "pred", R "c0", R "c0"]
+                   , .callI64 (R "rule") "tlean_k_alloc_e" [R "st", R "c2", R "succId", R "c0", R "c0"]
+                   , tacticApp "proof" "rule" "n"
+                   , .callI64 (R "ty") "tlean_k_infer_type" [R "st", R "proof", R "fuel"]
+                   , .callI64 (R "fit") "tlean_k_is_def_eq" [R "st", R "ty", R "exp", R "fuel"]
+                   , .cmpi64 (R "ok") .eq (R "fit") (R "c1")
+                   , .selectI64 (R "checked") (R "ok") (R "proof") (R "c0") ] ]
+            (R "checked") [] (R "c0") ]
+        (R "candidate") [] (R "c0") ]
+  }
+
 /-- Discharge a negated numeric relation by kernel reduction. For natural
     divisibility the decision is on the equality of the remainder to zero. -/
 def lowerSurfNumericNegation : MLIRFunc :=
@@ -29991,8 +30036,12 @@ def lowerSurfParseTacticExt : MLIRFunc :=
                               , .ops [ .cmpi64 (R "solved") .ugt (R "ineq") (R "c0") ]
                               , .ifI64 (R "decision") (R "solved") [] (R "ineq")
                                   [ .ifI64 (R "numericPf") (R "is_nn")
-                                      [ .ops [ .callI64 (R "byReduction") "tlean_surf_numeric_negation" [R "st", R "exp", R "depth"] ] ]
-                                      (R "byReduction") [] (R "c0")
+                                      [ .ops [ .callI64 (R "positiveLit") "tlean_surf_literal_positive" [R "st", R "exp"]
+                                             , .cmpi64 (R "literalOk") .ugt (R "positiveLit") (R "c0") ]
+                                      , .ifI64 (R "literalOrNeg") (R "literalOk") [] (R "positiveLit")
+                                          [ .ops [ .callI64 (R "byReduction") "tlean_surf_numeric_negation" [R "st", R "exp", R "depth"] ] ]
+                                          (R "byReduction") ]
+                                      (R "literalOrNeg") [] (R "c0")
                                   , .ops [ .cmpi64 (R "numericHit") .ugt (R "numericPf") (R "c0") ]
                                   , .ifI64 (R "closedGoal") (R "numericHit") [] (R "numericPf")
                                       [ .ops [ .callI64 (R "dec") "tlean_surf_tac_decision" [R "st", R "exp", R "depth"] ] ] (R "dec")
@@ -34484,7 +34533,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfNRingMulPoly
   , lowerSurfNRingNorm
   , lowerSurfNRingEq
-  , lowerSurfTacDecide, lowerSurfNumericNegation
+  , lowerSurfTacDecide, lowerSurfLiteralPositive, lowerSurfNumericNegation
   , lowerSurfSummandBound, lowerSurfCommuteBound, lowerSurfTacDecision
   , lowerSurfOrderLemma, lowerSurfOrderLocal, lowerSurfOrderPositive, lowerSurfOrderReverse
   , lowerSurfDifferenceBound, lowerSurfStrictDifference, lowerSurfSuccessorPositive

@@ -6035,4 +6035,13 @@ def selectedEquationProof (before after : Expr) (step : Option Expr)
       let result := pull rule proof
       if verify result before then some result else none
 
+/-- A natural literal supplies a predecessor for a positivity proof only
+    when it is nonzero. The inferred proposition must match the entire goal. -/
+def literalSuccessorProof (succPos : Nat) (n : Nat) (accept : Expr → Bool) : Option Expr :=
+  match n with
+  | 0 => none
+  | n + 1 =>
+    let proof := Expr.app (.const succPos []) (.lit (.natVal n))
+    if accept proof then some proof else none
+
 end Titanium.Frontend
