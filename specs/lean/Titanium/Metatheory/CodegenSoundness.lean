@@ -5229,6 +5229,18 @@ theorem selectedRepeatSound (same check : Expr → Expr → Bool)
       | inl he => rw [he] at rest; exact rest
       | inr he => exact convert _ _ he rest
 
+theorem rewriteLiftInputs (a b value : Expr) :
+    let p := Titanium.Frontend.rewriteLiftPair a b
+    Expr.instantiate value 0 p.1 = a ∧ Expr.instantiate value 0 p.2 = b :=
+  ⟨instantiateLiftedArgument a value 0, instantiateLiftedArgument b value 0⟩
+
+theorem rewriteLiftVariable (n : Nat) (a : Expr) :
+    (Titanium.Frontend.rewriteLiftPair a (.bvar n)).2 = .bvar (n+1) := by
+  simp [Titanium.Frontend.rewriteLiftPair, Expr.lift]
+
+theorem rewriteLiftBudget : 32 < Titanium.Frontend.rewriteLiftDepth ∧
+    Titanium.Frontend.rewriteLiftDepth = 128 := by decide
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

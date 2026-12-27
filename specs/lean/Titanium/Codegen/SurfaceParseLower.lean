@@ -16761,8 +16761,8 @@ def lowerSurfReplaceExpr : MLIRFunc :=
                   [ .ifI64 (R "r_b") (R "is_bind")
                       [ .ops
                           [ .callI64 (R "na_b") "tlean_surf_replace_expr" [R "st", R "pat", R "repl", R "ea", R "nf"]
-                          , .callI64 (R "pat1") "tlean_k_e_lift" [R "st", R "pat", R "c0", R "c1", R "f32"]
-                          , .callI64 (R "repl1") "tlean_k_e_lift" [R "st", R "repl", R "c0", R "c1", R "f32"]
+                          , .callI64 (R "pat1") "tlean_k_e_lift" [R "st", R "pat", R "c0", R "c1", R "f128"]
+                          , .callI64 (R "repl1") "tlean_k_e_lift" [R "st", R "repl", R "c0", R "c1", R "f128"]
                           , .callI64 (R "nb_b") "tlean_surf_replace_expr" [R "st", R "pat1", R "repl1", R "eb", R "nf"]
                           , .callI64 (R "bind_e") "tlean_k_alloc_e" [R "st", R "tg", R "na_b", R "nb_b", R "c0"]
                           ]
@@ -16771,8 +16771,8 @@ def lowerSurfReplaceExpr : MLIRFunc :=
                           [ .ops
                               [ .callI64 (R "na_l") "tlean_surf_replace_expr" [R "st", R "pat", R "repl", R "ea", R "nf"]
                               , .callI64 (R "nb_l") "tlean_surf_replace_expr" [R "st", R "pat", R "repl", R "eb", R "nf"]
-                              , .callI64 (R "pat1l") "tlean_k_e_lift" [R "st", R "pat", R "c0", R "c1", R "f32"]
-                              , .callI64 (R "repl1l") "tlean_k_e_lift" [R "st", R "repl", R "c0", R "c1", R "f32"]
+                              , .callI64 (R "pat1l") "tlean_k_e_lift" [R "st", R "pat", R "c0", R "c1", R "f128"]
+                              , .callI64 (R "repl1l") "tlean_k_e_lift" [R "st", R "repl", R "c0", R "c1", R "f128"]
                               , .callI64 (R "nc_l") "tlean_surf_replace_expr" [R "st", R "pat1l", R "repl1l", R "ec", R "nf"]
                               , .callI64 (R "let_e") "tlean_k_alloc_e" [R "st", R "c6", R "na_l", R "nb_l", R "nc_l"]
                               ]
@@ -18771,8 +18771,8 @@ def lowerSurfTacRwCore : MLIRFunc :=
                   ] (R "r_rb") ] (R "manualStep")
                   ] (R "tail")
               , .ops
-                  [ .callI64 (R "g1") "tlean_k_e_lift" [R "st", R "goal", R "c0", R "c1", R "f32"]
-                  , .callI64 (R "s1") "tlean_k_e_lift" [R "st", R "redex", R "c0", R "c1", R "f32"]
+                  [ .callI64 (R "g1") "tlean_k_e_lift" [R "st", R "goal", R "c0", R "c1", R "f128"]
+                  , .callI64 (R "s1") "tlean_k_e_lift" [R "st", R "redex", R "c0", R "c1", R "f128"]
                   , .callI64 (R "bv0") "tlean_k_alloc_e" [R "st", R "c0", R "c0", R "c0", R "c0"]
                   , .callI64 (R "mot_b") "tlean_surf_replace_expr" [R "st", R "s1", R "bv0", R "g1", R "f64"]
                   , .callI64 (R "mot") "tlean_k_alloc_e" [R "st", R "c4", R "eff_meta", R "mot_b", R "c0"]

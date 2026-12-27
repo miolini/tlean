@@ -6154,4 +6154,11 @@ def selectedRepeat (same check : Expr → Expr → Bool) (resolve : Expr → Opt
     let next := selectedConversion check resolve e
     if same next e then e else selectedRepeat same check resolve n next
 
+/-- Both the search term and its enclosing target cross a new binder.
+    This also applies when a replacement descends under a let. -/
+def rewriteLiftPair (left right : Expr) : Expr × Expr :=
+  (Expr.lift 1 0 left, Expr.lift 1 0 right)
+
+def rewriteLiftDepth : Nat := 128
+
 end Titanium.Frontend
