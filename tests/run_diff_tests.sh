@@ -1525,6 +1525,10 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib.o
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/mx_interchange.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/mx_hom_bad.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/mx_interchange_bad.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/wt_exist.lean
+  run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/wt_bound.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/wt_wrong_bad.lean
+  run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/wt_proof_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_rotate.lean
   run_expect_rc 1 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_rotate_bad.lean
   run_expect_rc 0 env LEAN_PATH="$RIEMANN_LP" ./build/tlean tests/imports/group_flip.lean

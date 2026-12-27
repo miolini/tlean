@@ -5402,6 +5402,14 @@ theorem matchProductsChecked (unify : Expr → Expr → Bool)
     (h : Titanium.Frontend.matchProducts unify assign p t = true) :
     unify (assign p) (assign t) = true := h
 
+theorem witnessTargetAtDepth (z : Nat → Expr → Expr) (app : Expr → Expr → Expr)
+    (n : Nat) (p w : Expr) :
+    Titanium.Frontend.witnessTarget z app n p w = app p (z n w) := rfl
+
+theorem witnessTargetTransport {α : Sort _} (p : α → Prop) (w w' : α)
+    (same : w' = w) (h : p w') : ∃ a, p a :=
+  ⟨w, same ▸ h⟩
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

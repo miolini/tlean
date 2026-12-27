@@ -941,3 +941,7 @@ A subset premise quantifies over a point. Match the set and select the point of 
 ### Check the complete multiplication after operand matching
 
 The two multiplication constants have different implicit parameters. Matching only their heads can miss a homomorphism rewrite. Use corresponding operands to infer the missing parameters, then unify the complete terms. The tests reject a changed factor and a repeated factor.
+
+### Resolve the witness before entering a dependent predicate
+
+Lifting a term with open assignments under a later universal binder can shift the local variables of a solved refinement. Resolve the assignments in their original context. Keep the witness in Exists.intro and check the complete application. Test a pair homomorphism whose multiplication proof uses independent projection subgoals.

@@ -6264,4 +6264,11 @@ def productConstraints (split : Expr → Option (Expr × Expr × Expr)) :
 def matchProducts (unify : Expr → Expr → Bool) (assign : Expr → Expr)
     (p t : Expr) : Bool := unify (assign p) (assign t)
 
+/-- Instantiate solved assignments in the context of the witness
+    before substituting under a dependent predicate. The enclosing
+    constructor still uses the original witness. -/
+def witnessTarget (zonk : Nat → Expr → Expr) (app : Expr → Expr → Expr)
+    (context : Nat) (predicate witness : Expr) : Expr :=
+  app predicate (zonk context witness)
+
 end Titanium.Frontend

@@ -6680,7 +6680,8 @@ def lowerSurfParseAnonBody : MLIRFunc :=
                ])
           , constrain "ka" "eA" "openFieldA" "constraintA" "syncA" "fieldTyA" "fitA"
           , .ifI64 (R "bt_exp") (R "do_pka")
-              [ .ops [ .callI64 (R "pka") "tlean_k_alloc_e" [R "st", R "c3", R "eB", R "ka", R "c0"] ] ]
+              [ .ops [ .callI64 (R "witness") "tlean_surf_zonk" [R "st", R "ka", R "f512_ab"]
+                     , .callI64 (R "pka") "tlean_k_alloc_e" [R "st", R "c3", R "eB", R "witness", R "c0"] ] ]
               (R "pka")
               []
               (R "eB")
