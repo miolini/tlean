@@ -989,3 +989,11 @@ A signed power followed by multiplication needs a base type before the parser re
 ### Count parser depth across nested tactic sequences
 
 A tactic that rewrites a hypothesis parses the continuation in a new context. Repeating the tactic can consume many frames before the last term. Use one bounded limit at all parser entries and test repeated rewrites and deep motives with matching and mismatched conclusions.
+
+### Keep pair elimination binders in scope
+
+Inserting a hidden pair after parsing the continuation used a lift with depth 128. A deep reference could point to an adjacent hypothesis, causing a wrong source proof to pass when the kernel checked the generated term. Push the hidden pair before its projections and parse the continuation in that context. Check correct and incorrect neighbors at 72 and 172 nested have bindings.
+
+### Budget for the proof term after elaboration
+
+Each `have` may add a lambda and an application. A long continuation can parse successfully and still exhaust a shorter kernel traversal at declaration closure. Cover both explicit proof blocks and lists of rewrites. Change their final conclusions to check rejection after the entire continuation.

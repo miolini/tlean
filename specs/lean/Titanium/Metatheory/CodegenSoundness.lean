@@ -5575,6 +5575,47 @@ theorem tupleFirstMissing (other : Expr) :
 theorem tupleFirstChecked {α β : Type} (a : α) (b : β) :
     Prod.fst (a, b) = a := rfl
 
+theorem pairElimOuter (p a b : Expr) (Γ : List Expr) (i : Nat) :
+    Titanium.Frontend.pairElimAt (Titanium.Frontend.pairElimContext p a b Γ) (i + 3) =
+    Titanium.Frontend.pairElimAt Γ i := rfl
+
+theorem pairElimScrutinee (p a b : Expr) (Γ : List Expr) :
+    Titanium.Frontend.pairElimAt (Titanium.Frontend.pairElimContext p a b Γ) 2 = some p := rfl
+
+theorem pairElimScopedBody (cid : Nat) (p v a b body : Expr) :
+    Titanium.Frontend.pairElimBody cid p v a b body =
+    .letE p v (.letE (Expr.lift 1 0 a) (.proj cid 0 (.bvar 0))
+      (.letE (Expr.lift 2 0 b) (.proj cid 1 (.bvar 1)) body)) := rfl
+
+theorem pairElimAnd {A B C : Prop} (h : A ∧ B) (k : A → B → C) : C :=
+  k h.left h.right
+
+theorem pairElimProduct {A B : Type} {C : Prop} (p : A × B) (k : A → B → C) : C :=
+  k p.1 p.2
+
+theorem declarationDepthBudget :
+    Titanium.Frontend.declarationDepth = 512 := rfl
+
+theorem closedDeclarationEvidence (env : Env) (ty val s t : Expr)
+    (h : Titanium.Frontend.closedDeclarationTypes env ty val = some (s, t)) :
+    inferType 512 env [] ty = .ok s ∧ inferType 512 env [] val = .ok t := by
+  unfold Titanium.Frontend.closedDeclarationTypes at h
+  rw [declarationDepthBudget] at h
+  split at h
+  · contradiction
+  · split at h
+    · contradiction
+    · cases h
+      exact ⟨by assumption, by assumption⟩
+
+theorem closedDeclarationError (env : Env) (ty val : Expr) (msg : String)
+    (h : inferType Titanium.Frontend.declarationDepth env [] val = .error msg) :
+    Titanium.Frontend.closedDeclarationTypes env ty val = none := by
+  unfold Titanium.Frontend.closedDeclarationTypes
+  split
+  · rfl
+  · rw [h]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

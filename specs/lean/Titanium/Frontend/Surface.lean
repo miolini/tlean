@@ -6405,4 +6405,32 @@ def tupleFirstHint (separated deferred : Bool) (fallback : Expr)
   else if separated then productDomain.getD fallback
   else fallback
 
+/- Include the hidden scrutinee in the context before elaborating
+   either projection or the rest of the proof. -/
+def pairElimContext (pair left right : Expr) (outer : List Expr) : List Expr :=
+  Expr.lift 2 0 right :: Expr.lift 1 0 left :: pair :: outer
+
+def pairElimAt : List Expr → Nat → Option Expr
+  | [], _ => none
+  | x :: _, 0 => some x
+  | _ :: xs, n + 1 => pairElimAt xs n
+
+def pairElimBody (cid : Nat) (pair value left right body : Expr) : Expr :=
+  .letE pair value
+    (.letE (Expr.lift 1 0 left) (.proj cid 0 (.bvar 0))
+      (.letE (Expr.lift 2 0 right) (.proj cid 1 (.bvar 1)) body))
+
+/-- A have introduces a lambda and an application. Reserve two
+    expression frames per parser frame when checking closed terms. -/
+def declarationDepth : Nat := parserFrameBudget * 2
+
+def closedDeclarationTypes (env : Env) (ty value : Expr) :
+    Option (Expr × Expr) :=
+  match inferType declarationDepth env [] ty with
+  | .error _ => none
+  | .ok sort =>
+    match inferType declarationDepth env [] value with
+    | .error _ => none
+    | .ok inferred => some (sort, inferred)
+
 end Titanium.Frontend
