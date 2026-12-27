@@ -10185,7 +10185,9 @@ def lowerSurfParseAtom : MLIRFunc :=
                                            , .ori1 (R "kb_a") (R "kb_17") (R "kb_18")
                                            , .ori1 (R "kb_b") (R "kb_19") (R "kb_61")
                                            , .ori1 (R "kb_c") (R "kb_a") (R "kb_b")
-                                           , .ori1 (R "is_bnd_lp") (R "kb_c") (R "kb_83")
+                                           , .ori1 (R "otherBinder") (R "kb_c") (R "kb_83")
+                                              , .cmpi64 (R "byBlock") .eq (R "ka_lp") (R "c56")
+                                              , .ori1 (R "is_bnd_lp") (R "otherBinder") (R "byBlock")
                                            ])
                                       , .whileI64 "lps" [R "c0", R "c1", R "c0", R "c0", R "c0"]
                                           [R "li_p", R "ld_p", R "lco_p", R "comma_p", R "directComma"]
@@ -10203,8 +10205,23 @@ def lowerSurfParseAtom : MLIRFunc :=
                                               , .cmpi64 (R "parenClose") .eq (R "blk_p") (R "c31_lp")
                                               , .cmpi64 (R "angleOpen") .eq (R "blk_p") (R "c65")
                                               , .cmpi64 (R "angleClose") .eq (R "blk_p") (R "c66")
-                                              , .ori1 (R "is_o_p") (R "parenOpen") (R "angleOpen")
-                                              , .ori1 (R "is_c_p") (R "parenClose") (R "angleClose")
+                                              , .ori1 (R "openTerm") (R "parenOpen") (R "angleOpen")
+                                              , .ori1 (R "closeTerm") (R "parenClose") (R "angleClose")
+                                              , .constI64 (R "braceLKind") 32
+                                              , .cmpi64 (R "braceL") .eq (R "blk_p") (R "braceLKind")
+                                              , .constI64 (R "braceRKind") 33
+                                              , .cmpi64 (R "braceR") .eq (R "blk_p") (R "braceRKind")
+                                              , .constI64 (R "bracketLKind") 34
+                                              , .cmpi64 (R "bracketL") .eq (R "blk_p") (R "bracketLKind")
+                                              , .constI64 (R "bracketRKind") 35
+                                              , .cmpi64 (R "bracketR") .eq (R "blk_p") (R "bracketRKind")
+                                              , .constI64 (R "uniLKind") 36
+                                              , .cmpi64 (R "uniL") .eq (R "blk_p") (R "uniLKind")
+                                              , .ori1 (R "openBrace") (R "braceL") (R "uniL")
+                                              , .ori1 (R "openList") (R "openBrace") (R "bracketL")
+                                              , .ori1 (R "closeList") (R "braceR") (R "bracketR")
+                                              , .ori1 (R "is_o_p") (R "openTerm") (R "openList")
+                                              , .ori1 (R "is_c_p") (R "closeTerm") (R "closeList")
                                           , .cmpi64 (R "at_d1") .eq (R "bld_p") (R "c1")
                                           , .cmpi64 (R "is_co_p") .eq (R "blk_p") (R "c37_lp")
                                           , .andi1 (R "hit_co") (R "at_d1") (R "is_co_p")

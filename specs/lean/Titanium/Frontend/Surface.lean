@@ -6188,4 +6188,17 @@ def finBranchTarget (reduce : Expr → Expr) (check : Expr → Expr → Bool)
   let target := reduce goal
   if (!requested || progressed) && check goal target then some target else none
 
+/-- Count every delimiter that can enclose separators while looking
+    ahead for an outer tuple. The parser checks matching token kinds. -/
+def hintDepth (depth token : Nat) : Nat :=
+  if token == 30 || token == 32 || token == 34 || token == 36 || token == 65 then depth + 1
+  else if token == 31 || token == 33 || token == 35 || token == 66 then depth - 1
+  else depth
+
+def hintComma (depth token : Nat) : Bool := token == 46 && depth == 1
+
+def hintAnnotation (first : Nat) (colon : Bool) : Bool :=
+  colon && !(first == 17 || first == 18 || first == 19 || first == 56 ||
+             first == 61 || first == 83)
+
 end Titanium.Frontend

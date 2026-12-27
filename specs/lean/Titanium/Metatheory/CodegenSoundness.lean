@@ -5289,6 +5289,21 @@ theorem finBranchConversion (reduce : Expr → Expr) (check : Expr → Expr → 
     exact ⟨pair.2, fun e => by simpa [e] using pair.1⟩
   · cases h
 
+theorem hintBrackets (n : Nat) :
+    Titanium.Frontend.hintDepth (Titanium.Frontend.hintDepth n 34) 35 = n := rfl
+
+theorem hintBraces (n : Nat) :
+    Titanium.Frontend.hintDepth (Titanium.Frontend.hintDepth n 32) 33 = n ∧
+    Titanium.Frontend.hintDepth (Titanium.Frontend.hintDepth n 36) 33 = n := ⟨rfl, rfl⟩
+
+theorem hintRewriteComma :
+    Titanium.Frontend.hintComma (Titanium.Frontend.hintDepth 1 34) 46 = false ∧
+    Titanium.Frontend.hintComma 1 46 = true := ⟨rfl, rfl⟩
+
+theorem hintByAnnotation (colon : Bool) :
+    Titanium.Frontend.hintAnnotation 56 colon = false := by
+  cases colon <;> rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

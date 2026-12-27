@@ -917,3 +917,7 @@ A tactic can close the first case and leave later ones false. Prove the zero cas
 ### Match a local rule before requesting its arguments
 
 A universally quantified local rule can determine an index from its conclusion. Specialize its explicit arguments and check the resulting application. Check a finite branch after reducing the applied motive. Require a changing, convertible target for an explicit dsimp step and check the proof against the original branch.
+
+### Keep separators inside tactic arguments local
+
+A lookahead that ignores brackets can mistake a comma in a rewrite list for a tuple. A local type annotation can also hide the expected type of the enclosing proof. Test nested tactics both directly and inside constructors. Reject mismatched goals, annotations and fields.
