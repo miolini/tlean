@@ -28056,6 +28056,176 @@ def lowerSurfSimpOnlyMembership : MLIRFunc :=
     , .ops [ .callI64 (R "proof") "tlean_surf_require_proof" [R "st", R "goal", R "candidate"] ] ]
   }
 
+/-- Use the instantiated membership equation to check a predicate
+    application. The reduced type must also convert to the source before
+    it can replace a goal or serve as the type of a local let. -/
+def lowerSurfPredicateBody : MLIRFunc :=
+  { name := "tlean_surf_predicate_body"
+  , params := [(R "st", .ptr), (R "prop", .i64), (R "lemma", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+    [ .ops
+        ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+         , .constI64 (R "c3") 3, .constI64 (R "lam") 4, .constI64 (R "five") 5
+         , .constI64 (R "nf") S_SYM_CAP, .constI64 (R "fuel") 256, .constI64 (R "eq") SCID_EQ ] ++
+         tacticSymbol "memId" "memOk" [77, 101, 109, 98, 101, 114, 115, 104, 105, 112, 46, 109, 101, 109] 10 ++
+         tacticSymbol "setId" "setOk" [83, 101, 116] 20 ++
+         [ .callI64 (R "head") "tlean_surf_app_head" [R "st", R "prop", R "five", R "memId"]
+         , .cmpi64 (R "proper") .ugt (R "head") (R "c0")
+         , .andi1 (R "known") (R "memOk") (R "setOk")
+         , .andi1 (R "member") (R "known") (R "proper") ])
+    , .ifI64 (R "result") (R "member")
+        [ .ops
+            (stLoadSPArr (R "fn") OFF_E_A (R "prop") 30 ++
+             stLoadSPArr (R "x") OFF_E_B (R "prop") 40 ++
+             stLoadSPArr (R "instance") OFF_E_A (R "fn") 50 ++
+             stLoadSPArr (R "collection") OFF_E_B (R "fn") 60 ++
+             stLoadSPArr (R "pair") OFF_E_A (R "instance") 70 ++
+             stLoadSPArr (R "setType") OFF_E_B (R "pair") 80 ++
+             [ .callI64 (R "isSet") "tlean_surf_app_head" [R "st", R "setType", R "c1", R "setId"]
+             , .cmpi64 (R "set") .ugt (R "isSet") (R "c0") ])
+        , .ifI64 (R "converted") (R "set")
+            [ .ops
+                ([ .callI64 (R "predicate") "tlean_k_whnf" [R "st", R "collection", R "fuel"] ] ++
+                 stLoadSPArr (R "kind") OFF_E_TAG (R "predicate") 90 ++
+                 [ .cmpi64 (R "lambda") .eq (R "kind") (R "lam") ])
+            , .ifI64 (R "applied") (R "lambda")
+                [ .ops
+                    (stLoadSPArr (R "body") OFF_E_B (R "predicate") 100 ++
+                     stLoadSPArr (R "element") OFF_E_B (R "setType") 110 ++
+                     stLoadSPArr (R "levels") OFF_E_B (R "isSet") 120 ++
+                     [ .callI64 (R "rule") "tlean_k_alloc_e" [R "st", R "c2", R "lemma", R "levels", R "c0"]
+                     , tacticApp "typed" "rule" "element", tacticApp "bound" "typed" "x"
+                     , tacticApp "proof" "bound" "predicate"
+                     , .callI64 (R "type") "tlean_k_infer_type" [R "st", R "proof", R "fuel"]
+                     , .callI64 (R "equation") "tlean_surf_app_head" [R "st", R "type", R "c3", R "eq"]
+                     , .cmpi64 (R "typedRule") .ugt (R "equation") (R "c0") ])
+                , .ifI64 (R "candidate") (R "typedRule")
+                    [ .ops
+                        (stLoadSPArr (R "prefix") OFF_E_A (R "type") 130 ++
+                         stLoadSPArr (R "rhs") OFF_E_B (R "type") 140 ++
+                         stLoadSPArr (R "lhs") OFF_E_B (R "prefix") 150 ++
+                         [ .callI64 (R "value") "tlean_k_e_inst" [R "st", R "body", R "x", R "c0", R "fuel"]
+                         , .callI64 (R "left") "tlean_k_is_def_eq" [R "st", R "prop", R "lhs", R "fuel"]
+                         , .callI64 (R "right") "tlean_k_is_def_eq" [R "st", R "value", R "rhs", R "fuel"]
+                         , .callI64 (R "same") "tlean_k_is_def_eq" [R "st", R "prop", R "value", R "fuel"]
+                         , .andi64 (R "ends") (R "left") (R "right")
+                         , .andi64 (R "valid") (R "ends") (R "same")
+                         , .cmpi64 (R "fit") .eq (R "valid") (R "c1")
+                         , .selectI64 (R "out") (R "fit") (R "value") (R "c0") ]) ]
+                    (R "out") [] (R "c0") ]
+                (R "candidate") [] (R "c0") ]
+            (R "applied") [] (R "c0") ]
+        (R "converted") [] (R "c0") ]
+  }
+
+/-- Visit only the locals that existed before simplification. A named
+    fact with a changed predicate is rebound by a checked let, scoped
+    to the remaining tactics. -/
+def lowerSurfPredicateScope : MLIRFunc :=
+  { name := "tlean_surf_predicate_scope"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64), (R "lemma", .i64),
+               (R "idx", .i64), (R "limit", .i64), (R "changed", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+    [ .ops
+        (stLoadSP (R "locals") S_NLOC 10 ++
+         [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "let") 6
+         , .constI64 (R "fuel") 256
+         , .cmpi64 (R "more") .ult (R "idx") (R "limit")
+         , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"] ])
+    , .ifI64 (R "result") (R "more")
+        [ .ops
+            (stLoadSPArr (R "raw") OFF_S_LOC_TY (R "idx") 20 ++
+             stLoadSPArr (R "name") OFF_S_LOC_HASH (R "idx") 30 ++
+             [ .subi64 (R "shift") (R "locals") (R "idx")
+             , .subi64 (R "db") (R "shift") (R "c1")
+             , .addi64 (R "next") (R "idx") (R "c1")
+             , .callI64 (R "lifted") "tlean_k_e_lift" [R "st", R "raw", R "c0", R "shift", R "fuel"]
+             , .callI64 (R "ty") "tlean_surf_zonk" [R "st", R "lifted", R "fuel"]
+             , .callI64 (R "newTy") "tlean_surf_predicate_body" [R "st", R "ty", R "lemma"]
+             , .cmpi64 (R "found") .ugt (R "newTy") (R "c0") ])
+        , .ifI64 (R "visit") (R "found")
+            [ .ops
+                [ .callI64 (R "bound") "tlean_surf_push_loc" [R "st", R "name", R "newTy"]
+                , .callI64 (R "under") "tlean_k_e_lift" [R "st", R "goal", R "c0", R "c1", R "fuel"]
+                , .callI64 (R "rest") "tlean_surf_predicate_scope"
+                    [R "st", R "under", R "depth", R "lemma", R "next", R "limit", R "c1"]
+                , .callI64 (R "pop") "tlean_surf_pop_locs" [R "st", R "locals"]
+                , .callI64 (R "restore") "tlean_surf_sync_ctx" [R "st"]
+                , .cmpi64 (R "done") .ugt (R "rest") (R "c0") ]
+            , .ifI64 (R "scope") (R "done")
+                [ .ops
+                    [ .callI64 (R "ref") "tlean_k_alloc_e" [R "st", R "c0", R "db", R "c0", R "c0"]
+                    , .callI64 (R "value") "tlean_k_alloc_e" [R "st", R "let", R "newTy", R "ref", R "rest"] ] ]
+                (R "value") [] (R "c0") ]
+            (R "scope")
+            [ .ops [ .callI64 (R "later") "tlean_surf_predicate_scope"
+                       [R "st", R "goal", R "depth", R "lemma", R "next", R "limit", R "changed"] ] ]
+            (R "later") ]
+        (R "visit")
+        [ .ops [ .cmpi64 (R "progress") .ugt (R "changed") (R "c0") ]
+        , .ifI64 (R "finish") (R "progress")
+            [ .ops
+                [ .callI64 (R "sep") "tlean_surf_skip_tac_sep" [R "st"]
+                , .callI64 (R "start") "tlean_surf_is_tac_start" [R "st"]
+                , .cmpi64 (R "tactic") .eq (R "start") (R "c1") ]
+            , .ifI64 (R "continuation") (R "tactic")
+                [ .ops [ .callI64 (R "body") "tlean_surf_parse_tactic" [R "st", R "goal", R "depth"] ] ]
+                (R "body")
+                [ .ops [ .callI64 (R "simple") "tlean_surf_tac_trivial" [R "st", R "goal"] ] ]
+                (R "simple") ]
+            (R "continuation") [] (R "c0") ]
+        (R "finish") ]
+  }
+
+/-- Parse a selected predicate equation, its optional following rewrite,
+    or the wildcard location. Require a change before the continuation. -/
+def lowerSurfSimpPredicate : MLIRFunc :=
+  { name := "tlean_surf_simp_predicate"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64), (R "slot", .i64)]
+  , retTy := .i64, ops := [], retVal := R "proof"
+  , stmts :=
+    [ .ops
+        (stLoadSPArr (R "lemma") OFF_S_SYM_CID (R "slot") 10 ++
+         stLoadSP (R "locals") S_NLOC 20 ++
+         [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+         , .constI64 (R "lb") 34, .constI64 (R "rb") 35, .constI64 (R "comma") 46
+         , .constI64 (R "star") 68, .constI64 (R "at") (surfHashBytes [97, 116]), .constI64 (R "fuel") 256
+         , .callI64 (R "word") "tlean_surf_expect" [R "st", R "c1"]
+         , .callI64 (R "begin") "tlean_surf_expect" [R "st", R "lb"]
+         , .callI64 (R "name") "tlean_surf_expect" [R "st", R "c1"]
+         , .callI64 (R "sep") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+         , .cmpi64 (R "more") .eq (R "sep") (R "comma")
+         , .callI64 (R "resolve") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
+         , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+         , .callI64 (R "original") "tlean_surf_zonk" [R "st", R "goal", R "fuel"]
+         , .callI64 (R "normal") "tlean_surf_predicate_body" [R "st", R "original", R "lemma"]
+         , .cmpi64 (R "advanced") .ugt (R "normal") (R "c0")
+         , .selectI64 (R "target") (R "advanced") (R "normal") (R "original") ])
+    , .ifI64 (R "proof") (R "more")
+        [ .ops [ .callI64 (R "separator") "tlean_surf_bump" [R "st"] ]
+        , .ifI64 (R "step") (R "advanced")
+            [ .ops [ .callI64 (R "tail") "tlean_surf_tac_rw_loop" [R "st", R "target", R "depth", R "c0"] ] ]
+            (R "tail") [] (R "c0") ]
+        (R "step")
+        [ .ops
+            [ .callI64 (R "end") "tlean_surf_expect" [R "st", R "rb"]
+            , .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+            , .callI64 (R "text") "tlean_surf_peek_val_at" [R "st", R "c0"]
+            , .cmpi64 (R "id") .eq (R "kind") (R "c1")
+            , .cmpi64 (R "location") .eq (R "text") (R "at")
+            , .andi1 (R "all") (R "id") (R "location") ]
+        , .ifI64 (R "limit") (R "all")
+            [ .ops
+                [ .callI64 (R "eat") "tlean_surf_bump" [R "st"]
+                , .callI64 (R "wild") "tlean_surf_expect" [R "st", R "star"] ] ]
+            (R "locals") [] (R "c0")
+        , .ops [ .callI64 (R "scoped") "tlean_surf_predicate_scope"
+                   [R "st", R "target", R "depth", R "lemma", R "c0", R "limit", R "normal"] ] ]
+        (R "scoped") ]
+  }
+
 /-- Keep membership lists on their context-aware path. A single visible
     equation uses the ordinary checked rewrite and its explicit continuation,
     without the ambient simp set. -/
@@ -28090,13 +28260,22 @@ def lowerSurfSimpOnly : MLIRFunc :=
         , .andi1 (R "ok") (R "visible") (R "single")
         , .selectI64 (R "select") (R "ok") (R "c1") (R "c0")
         , .selectI64 (R "route") (R "special") (R "c0") (R "select")
-        , .cmpi64 (R "ordinary") .eq (R "route") (R "c1") ]
-    , .ifI64 (R "candidate") (R "ordinary")
-        [ .ops [ .callI64 (R "word") "tlean_surf_expect" [R "st", R "c1"]
-               , .callI64 (R "equation") "tlean_surf_tac_rw" [R "st", R "goal", R "depth", R "c0"] ] ]
-        (R "equation")
-        [ .ops [ .callI64 (R "list") "tlean_surf_simp_only_membership" [R "st", R "goal", R "depth"] ] ]
-        (R "list")
+        , .cmpi64 (R "ordinary") .eq (R "route") (R "c1")
+        , .constI64 (R "predKey") (surfHashBytes [83, 101, 116, 46, 109, 101, 109, 95, 111, 102, 80, 114, 101, 100, 95, 101, 113])
+        , .cmpi64 (R "byPredicate") .eq (R "rule") (R "predKey")
+        , .andi1 (R "declared") (R "visible") (R "byPredicate")
+        , .andi1 (R "first") (R "open") (R "ident")
+        , .andi1 (R "predicate") (R "first") (R "declared") ]
+    , .ifI64 (R "candidate") (R "predicate")
+        [ .ops [ .callI64 (R "reduced") "tlean_surf_simp_predicate" [R "st", R "goal", R "depth", R "slot"] ] ]
+        (R "reduced")
+        [ .ifI64 (R "other") (R "ordinary")
+            [ .ops [ .callI64 (R "word") "tlean_surf_expect" [R "st", R "c1"]
+                   , .callI64 (R "equation") "tlean_surf_tac_rw" [R "st", R "goal", R "depth", R "c0"] ] ]
+            (R "equation")
+            [ .ops [ .callI64 (R "list") "tlean_surf_simp_only_membership" [R "st", R "goal", R "depth"] ] ]
+            (R "list") ]
+        (R "other")
     , .ops [ .callI64 (R "proof") "tlean_surf_require_proof" [R "st", R "goal", R "candidate"] ] ]
   }
 
@@ -34577,6 +34756,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfFindContra
   , lowerSurfTacTrivial, lowerSurfDisjunctProof, lowerSurfTacDisjuncts
   , lowerSurfExtendMembership, lowerSurfMembershipRule
+  , lowerSurfPredicateBody, lowerSurfPredicateScope, lowerSurfSimpPredicate
   , lowerSurfFinishMembership, lowerSurfMembershipAt, lowerSurfSimpOnlyMembership, lowerSurfSimpOnly
   , lowerSurfTacContradiction
   , lowerSurfTacIntroLoop

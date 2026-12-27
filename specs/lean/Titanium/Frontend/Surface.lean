@@ -6076,4 +6076,19 @@ def rewriteGoal (project : Expr → Expr) (simpMode : Bool) (goal : Expr) : Expr
   let reduced := resultBetaStep goal
   if simpMode then project reduced else reduced
 
+/-- Reduce a membership predicate only after matching the instantiated
+    declaration to both sides and checking conversion of the result. -/
+def checkedPredicateBody (lemmaMatches : Bool) (convert : Expr → Expr → Bool)
+    (original body value : Expr) : Option Expr :=
+  let reduced := Expr.instantiate value 0 body
+  if lemmaMatches && convert original reduced then some reduced else none
+
+/-- A shadowing fact is local to the continuation and has the original
+    proof as its value. No local assumption is discarded. -/
+def predicateScope (ty : Expr) (db : Nat) (continuation : Expr) : Expr :=
+  .letE ty (.bvar db) continuation
+
+def predicateProgress (targetChanged contextChanged : Bool) : Bool :=
+  targetChanged || contextChanged
+
 end Titanium.Frontend

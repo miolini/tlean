@@ -889,3 +889,7 @@ The multiplication and identity fields of a subgroup belong to two different par
 ### Expose the witness before specializing a rewrite
 
 An existential introduction supplies a witness but the expected proposition can still be a lambda application. Instantiate its body before finding rewrite sites. Keep the original expected proposition for the enclosing proof. Check both a power map and a product, including witnesses that leave the rewritten equality open.
+
+### Preserve proofs during predicate simplification
+
+Simplifying a set predicate at all locations can change the target and several hypotheses together. Check the equation at each occurrence. Rebind a changed fact to the old proof in a scoped let, lifting the continuation under the new binder. Exercise multiple facts, an additional rewrite, reversed products, unrelated targets and mismatched elements.

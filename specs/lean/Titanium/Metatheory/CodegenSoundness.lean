@@ -5095,6 +5095,30 @@ theorem rewriteProjectedMotive (project : Expr → Expr) (ty body witness : Expr
 theorem rewriteMotiveProof {α : Sort u} (p : α → Prop) (x : α) (proof : p x) :
     (fun y => p y) x := proof
 
+theorem predicateBodyChecked (ok : Bool) (convert : Expr → Expr → Bool)
+    (original body value result : Expr)
+    (h : Titanium.Frontend.checkedPredicateBody ok convert original body value = some result) :
+    ok = true ∧ convert original result = true ∧ result = Expr.instantiate value 0 body := by
+  simp only [Titanium.Frontend.checkedPredicateBody] at h
+  split at h
+  · rename_i pair
+    cases h
+    exact ⟨(Bool.and_eq_true _ _).mp pair |>.1, (Bool.and_eq_true _ _).mp pair |>.2, rfl⟩
+  · contradiction
+
+theorem predicateLocalLet (ty : Expr) (db : Nat) (continuation : Expr) :
+    Titanium.Frontend.predicateScope ty db continuation =
+      Expr.letE ty (.bvar db) continuation := rfl
+
+theorem predicateTransport {α : Type u} (p : α → Prop) (x : α)
+    {goal : Prop} (h : goal = p x) (body : p x) : goal := h.mpr body
+
+theorem predicateContext {P Q R : Prop} (h : P = Q) (original : P)
+    (next : Q → R) : R := next (h.mp original)
+
+theorem predicateNoChange :
+    Titanium.Frontend.predicateProgress false false = false := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
