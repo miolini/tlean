@@ -5755,4 +5755,50 @@ def explicitLevelSource (marker name following : Nat) (head : Expr) : Option Nat
     | .lit _ | .proj _ _ _ => none
   else none
 
+/-- Dereferenced applications in the ambient scope may be compared directly
+    when every name lies below the reserved range for unknowns. -/
+def directComparison (cap locals context depth : Nat) (a b : Expr) : Bool :=
+  (depth == locals && depth == context) && (a.constsBelow cap && b.constsBelow cap)
+
+/-- Only the kernel can decide equality in the direct branch. -/
+def groundUnification (cap locals context depth : Nat) (a b : Expr)
+    (check : Expr → Expr → Bool) : Option Bool :=
+  if directComparison cap locals context depth a b then some (check a b)
+  else none
+
+/-- An application can infer an earlier type argument from a value assigned
+    to a later implicit parameter. Both slots must be local to this call. -/
+def implicitTypeRange (start target child stop limit owner value depth : Nat) : Bool :=
+  decide (start ≤ target) && decide (target < child) && decide (child < stop) &&
+  decide (stop ≤ limit) && owner == depth && value == depth
+
+/-- Only a fresh, ordinary sort parameter may receive a type this way.
+    Both the solution and its inferred type must be free of unknown names. -/
+def implicitTypeSource (bound target : Nat) (slot arg : MVarEntry) : Option (Expr × Expr) :=
+  match slot.val with
+  | some _ => none
+  | none =>
+    if slot.isInst || arg.isInst then none
+    else
+      match slot.ty with
+      | .sort u =>
+        match arg.val with
+        | none => none
+        | some value =>
+          match arg.ty with
+          | .const name _ =>
+            if name == mvarBase + target && value.constsBelow bound then some (value, .sort u)
+            else none
+          | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+          | .lit _ | .proj _ _ _ => none
+      | .bvar _ | .const _ _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+      | .lit _ | .proj _ _ _ => none
+
+def implicitTypeHint (bound : Nat) (infer : Expr → Option Expr)
+    (check : Expr → Expr → Bool) (value sort : Expr) : Option Expr :=
+  match infer value with
+  | none => none
+  | some proposal =>
+    if proposal.constsBelow bound && check proposal sort then some proposal else none
+
 end Titanium.Frontend

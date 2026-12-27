@@ -3426,6 +3426,28 @@ theorem constBoundStable (e : Expr) (assign : Nat → Expr)
     simp [replaceHigh, ha h.2]
   | _ => rfl
 
+/-- A direct comparison sees exactly the same pair under any assignment of
+    pending metavariables. It cannot change a failure into a success. -/
+theorem groundUnificationStable (locals context depth : Nat) (a b : Expr)
+    (assign : Nat → Expr) (check : Expr → Expr → Bool) (result : Bool)
+    (h : Titanium.Frontend.groundUnification C_CAP locals context depth a b check =
+        some result) :
+    depth = locals ∧ depth = context ∧
+    check (replaceHigh S_MVAR_BASE assign a) (replaceHigh S_MVAR_BASE assign b) = result := by
+  unfold Titanium.Frontend.groundUnification at h
+  split at h
+  next ok =>
+    simp only [Titanium.Frontend.directComparison, Bool.and_eq_true, beq_iff_eq] at ok
+    rw [constBoundStable a assign ok.2.1, constBoundStable b assign ok.2.2]
+    exact ⟨ok.1.1, ok.1.2, Option.some.inj h⟩
+  next => cases h
+
+theorem groundUnificationPostpone (locals context depth : Nat) (a b : Expr)
+    (check : Expr → Expr → Bool) (h : depth ≠ locals) :
+    Titanium.Frontend.groundUnification C_CAP locals context depth a b check = none := by
+  simp [Titanium.Frontend.groundUnification, Titanium.Frontend.directComparison,
+    beq_eq_false_iff_ne.mpr h]
+
 /-- Writing one certificate preserves every other bit of the word. -/
 theorem constBoundWordUpdate (word bits code : Nat) (hw : word < 2^64)
     (hb : bits ≤ 63) (hc : code < 2) :
@@ -4492,6 +4514,33 @@ theorem explicitApplicationLocked (marker name : Nat) (head : Expr) :
 theorem explicitApplicationLocal (i n : Nat) :
     Titanium.Frontend.explicitLevelSource 75 1 n (.bvar i) = none := by
   simp [Titanium.Frontend.explicitLevelSource]
+
+theorem implicitTypeRangeLocal (start target child stop limit owner value depth : Nat)
+    (h : Titanium.Frontend.implicitTypeRange start target child stop limit owner value depth = true) :
+    start ≤ target ∧ target < child ∧ child < stop ∧ stop ≤ limit ∧
+    owner = depth ∧ value = depth := by
+  simp only [Titanium.Frontend.implicitTypeRange, Bool.and_eq_true, decide_eq_true_eq,
+    beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨⟨a, b⟩, c⟩, d⟩, e⟩, f⟩ := h
+  exact ⟨a, b, c, d, e, f⟩
+
+theorem implicitTypeNoOverwrite (bound target : Nat) (old ty : Expr) (flag : Bool)
+    (arg : Titanium.Frontend.MVarEntry) :
+    Titanium.Frontend.implicitTypeSource bound target ⟨some old, ty, flag⟩ arg = none := by
+  rfl
+
+theorem implicitTypeHintChecked (bound : Nat) (infer : Expr → Option Expr)
+    (check : Expr → Expr → Bool) (value sort result : Expr)
+    (ok : Titanium.Frontend.implicitTypeHint bound infer check value sort = some result) :
+    infer value = some result ∧ result.constsBelow bound = true ∧ check result sort = true := by
+  unfold Titanium.Frontend.implicitTypeHint at ok
+  split at ok
+  · contradiction
+  · split at ok
+    next checked =>
+      cases ok
+      exact ⟨by assumption, Bool.and_eq_true _ _ |>.mp checked⟩
+    next => contradiction
 
 end OleanAndMVarSafetyProofs
 

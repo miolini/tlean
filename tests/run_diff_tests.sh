@@ -986,6 +986,16 @@ run_expect_rc 1 ./build/tlean tests/negative/motive_result_type_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/memo_scope.lean
 run_expect_rc 1 ./build/tlean tests/negative/memo_scope_bad.lean
 run_expect_rc 1 ./build/tlean tests/negative/memo_context_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/compare_spine.lean
+run_expect_rc 1 ./build/tlean tests/negative/compare_spine_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/compare_binder.lean
+run_expect_rc 1 ./build/tlean tests/negative/compare_binder_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/compare_hole.lean
+run_expect_rc 1 ./build/tlean tests/negative/compare_hole_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/compare_sort.lean
+run_expect_rc 1 ./build/tlean tests/negative/compare_sort_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/compare_scope.lean
+run_expect_rc 1 ./build/tlean tests/negative/compare_scope_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/let_inline.lean
 run_expect_rc 0 ./build/tlean tests/positive/let_layout.lean
 run_expect_rc 1 ./build/tlean tests/negative/let_layout_bad.lean

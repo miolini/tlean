@@ -813,3 +813,9 @@ A recursor motive can have a function type ending in a sort. Compare the two res
 ### Separate the explicit term marker from level annotations
 
 The marker in `@Eq.rec` exposes implicit arguments. Only a following universe list fixes the levels. Look up the actual constant and recheck the typed application after inferring a missing level. Keep the evaluator's recursor environment synchronized with the lowered calls.
+
+### Resolve application arguments in their original local context
+
+The unifier revisited both children of concrete applications before comparing each parent again. Use kernel definitional equality when both name bounds exclude holes and the unifier, local and kernel depths coincide. Keep the recursive path for unresolved arguments.
+
+Matching a predicate application can fix the predicate and its index while leaving the index type unassigned. Limit refinement to a direct reference to an earlier ordinary type parameter in the same call at the same depth. Infer the solution type, check its sort and pass it to the usual unifier. Keep all subsequent term checks. Test mismatches of index, predicate and local binder.
