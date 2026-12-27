@@ -4951,6 +4951,27 @@ theorem haveProofDispatch (kind : Nat) :
     Titanium.Frontend.haveValueParser kind = true ↔ kind = 56 := by
   exact beq_iff_eq
 
+theorem orderMemberResolved (resolve : Expr → Expr) (same : Expr → Expr → Bool)
+    (fn member elementType domain : Expr)
+    (ok : same (resolve elementType) (resolve domain) = true) :
+    Titanium.Frontend.orderMemberApplication resolve same fn member elementType domain =
+      .app fn member := by
+  unfold Titanium.Frontend.orderMemberApplication
+  rw [ok]
+  rfl
+
+theorem orderMemberFallback (resolve : Expr → Expr) (same : Expr → Expr → Bool)
+    (fn member elementType domain : Expr)
+    (bad : same (resolve elementType) (resolve domain) = false) :
+    Titanium.Frontend.orderMemberApplication resolve same fn member elementType domain =
+      fn := by
+  unfold Titanium.Frontend.orderMemberApplication
+  rw [bad]
+  rfl
+
+theorem applyMembershipOrder {α : Sort u} {S T : α → Prop}
+    (le : ∀ ⦃x : α⦄, S x → T x) (x : α) (mem : S x) : T x := @le x mem
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

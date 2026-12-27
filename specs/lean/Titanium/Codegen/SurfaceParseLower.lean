@@ -13130,7 +13130,9 @@ def lowerSurfParseApp : MLIRFunc :=
                                           , .ifI64 (R "useElem") (R "isOrderPi")
                                               [ .ops
                                                   [ .callI64 (R "memberTy") "tlean_surf_infer_m" [R "st", R "member", R "f128"]
-                                                  , .callI64 (R "matchElem") "tlean_k_is_def_eq" [R "st", R "memberTy", R "orderDom", R "f128"]
+                                                  , .callI64 (R "elementType") "tlean_surf_zonk" [R "st", R "memberTy", R "f128"]
+                                                  , .callI64 (R "elementDomain") "tlean_surf_zonk" [R "st", R "orderDom", R "f128"]
+                                                  , .callI64 (R "matchElem") "tlean_k_is_def_eq" [R "st", R "elementType", R "elementDomain", R "f128"]
                                                   , .cmpi64 (R "fitsElem") .eq (R "matchElem") (R "c1")
                                                   , .callI64 (R "orderApp") "tlean_k_alloc_e" [R "st", R "c3", R "orderProof", R "member", R "c0"]
                                                   , .selectI64 (R "chosen") (R "fitsElem") (R "orderApp") (R "before") ] ]

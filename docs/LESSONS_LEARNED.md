@@ -861,3 +861,7 @@ After witness substitution, an expression can contain both `Mul.mul` and `HMul.h
 ### Stop local proofs before the enclosing tactic resumes
 
 An unbounded `by` after `have` let a final `simp` consume the next local declaration. That changed the goal at a later `apply`. Parse a local tactic proof with the declaration column as its indentation boundary, then restore the surrounding limit. Test nested tactics, a changed conclusion and an unproved local proposition.
+
+### Resolve membership types before applying an order proof
+
+A nested argument can assign the carrier variable of a membership proof. Comparing its stale type with the domain of a subgroup inclusion misses the implicit element. Resolve assignments on both sides before checking definitional equality. Preserve ordinary application on mismatch. Test applications followed by another argument and reject results with the wrong carrier element or subgroup.

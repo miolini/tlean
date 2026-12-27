@@ -1,0 +1,10 @@
+import Mathlib.GroupTheory.Subgroup.Center
+import Mathlib.GroupTheory.Commutator.Basic
+import Mathlib.Tactic.Group
+
+open Subgroup
+open scoped commutatorElement
+variable {H : Type} [Group H]
+
+theorem isComm (b y : H) : ⁅b, y⁆ ∈ commutator H :=
+  Subgroup.commutator_mem_commutator (Subgroup.mem_top b) (Subgroup.mem_top y)

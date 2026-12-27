@@ -6011,4 +6011,11 @@ def haveProofEnd (kind anchor start limit : Nat) (cells : List (Nat × Nat)) : N
 
 def haveValueParser (kind : Nat) : Bool := kind == 56
 
+/-- When applying an order proof to a membership proof, compare the
+    resolved element type with the first binder of the reduced relation.
+    A mismatch preserves the original function for ordinary elaboration. -/
+def orderMemberApplication (resolve : Expr → Expr) (same : Expr → Expr → Bool)
+    (fn member elementType domain : Expr) : Expr :=
+  if same (resolve elementType) (resolve domain) then .app fn member else fn
+
 end Titanium.Frontend
