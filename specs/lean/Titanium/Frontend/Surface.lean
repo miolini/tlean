@@ -6392,4 +6392,13 @@ def membershipSearch (isMembership isAlias : Bool) (left element : Expr)
     (equality : Bool) : Option Expr :=
   if equality then some left else if isMembership && isAlias then some element else none
 
+/-- During parenthesized lookahead, a top-level comma selects the
+    first component of a known product as the expected type. The
+    constructor parser still checks every field. -/
+def tupleFirstHint (separated deferred : Bool) (fallback : Expr)
+    (productDomain : Option Expr) : Expr :=
+  if deferred then fallback
+  else if separated then productDomain.getD fallback
+  else fallback
+
 end Titanium.Frontend

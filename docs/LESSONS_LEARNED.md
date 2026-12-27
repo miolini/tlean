@@ -981,3 +981,7 @@ A calc line can use equality in a proof of an inequality. Check that line at its
 ### Keep local collection abbreviations out of the first rewrite search
 
 Expanding the set in a membership goal can expose a second candidate for the same rule. Matching inside a generating set before the visible member changes the inferred arguments. Recognize the lifted local expansion and search the element first. Check the instantiated equality and the complete proof of membership.
+
+### Supply the product domain before parsing the first component
+
+A signed power followed by multiplication needs a base type before the parser reaches the first comma. If the expected type reduces to a product and lookahead indicates a tuple, pass its first type to that expression. Keep deferred annotations and projections on their original paths. Exercise a nested product and mutations to its exponent, multiplier and second component.

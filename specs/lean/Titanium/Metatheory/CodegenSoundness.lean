@@ -5548,6 +5548,18 @@ theorem membershipSearchTransport {α : Type} (holds : α → Prop) {x y : α}
     (step : x = y) (after : holds y) : holds x :=
   Eq.subst (motive := holds) step.symm after
 
+theorem tupleFirstDomain (a other : Expr) :
+    Titanium.Frontend.tupleFirstHint true false other (some a) = a := rfl
+
+theorem tupleFirstDeferred (sep : Bool) (a : Option Expr) (other : Expr) :
+    Titanium.Frontend.tupleFirstHint sep true other a = other := rfl
+
+theorem tupleFirstMissing (other : Expr) :
+    Titanium.Frontend.tupleFirstHint true false other none = other := rfl
+
+theorem tupleFirstChecked {α β : Type} (a : α) (b : β) :
+    Prod.fst (a, b) = a := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

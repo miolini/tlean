@@ -10290,9 +10290,25 @@ def lowerSurfParseAtom : MLIRFunc :=
                                           , .andi1 (R "typedTerm") (R "needsHint") (R "closedType")
                                           ]
                                       -- Elaborate the annotation before the enclosed constructor or signed term.
+                                      , .ops [ .cmpi64 (R "tupleKnown") .ugt (R "exp") (R "c0")
+                                             , .selectI64 (R "tupleAllowed") (R "deferWhole") (R "c0") (R "c1")
+                                             , .cmpi64 (R "tupleCanUse") .eq (R "tupleAllowed") (R "c1")
+                                             , .andi1 (R "tupleLead") (R "tupleKnown") (R "directSep")
+                                             , .andi1 (R "inspectTuple") (R "tupleLead") (R "tupleCanUse") ]
+                                      , .ifI64 (R "componentHint") (R "inspectTuple")
+                                          [ .ops [ .constI64 (R "prodIdLP") SCID_PROD
+                                                 , .callI64 (R "prodTyLP") "tlean_k_whnf" [R "st", R "exp", R "f32"]
+                                                 , .callI64 (R "prodRootLP") "tlean_surf_app_head"
+                                                     [R "st", R "prodTyLP", R "c2", R "prodIdLP"]
+                                                 , .cmpi64 (R "prodKnownLP") .ugt (R "prodRootLP") (R "c0") ]
+                                          , .ifI64 (R "componentType") (R "prodKnownLP")
+                                              [ .ops (stLoadSPArr (R "prodLeftLP") OFF_E_A (R "prodTyLP") 8060 ++
+                                                      stLoadSPArr (R "prodAlphaLP") OFF_E_B (R "prodLeftLP") 8070) ]
+                                              (R "prodAlphaLP") [] (R "outerExp") ]
+                                          (R "componentType") [] (R "outerExp")
                                       , .ifI64 (R "projectionInput") (R "af_dt")
                                           [ .ops [ .callI64 (R "inputTy") "tlean_surf_projection_input" [R "st", R "exp", .proj "lps" 0] ] ]
-                                          (R "inputTy") [] (R "outerExp")
+                                          (R "inputTy") [] (R "componentHint")
                                       , .ifI64 (R "ein_exp") (R "typedTerm")
                                           [ .ops
                                               ([ .addi64 (R "annStart") (R "lp_pos") (.proj "lps" 2) ] ++
