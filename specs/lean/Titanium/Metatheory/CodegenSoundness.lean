@@ -5151,6 +5151,84 @@ theorem rewriteBeforeFirstRefl (explicit convertible : Bool) :
 theorem rewriteNoCloser (syntactic convertible : Bool) :
     Titanium.Frontend.rewriteAutoClose false false syntactic convertible = convertible := rfl
 
+theorem groupHintMatches (fits : Nat → Bool) (first second : Nat → Nat)
+    (fuel term : Nat) (h : Titanium.Frontend.groupHint fits first second fuel term ≠ 0) :
+    fits (Titanium.Frontend.groupHint fits first second fuel term) = true := by
+  induction fuel generalizing term with
+  | zero => exact False.elim (h rfl)
+  | succ fuel ih =>
+    simp only [Titanium.Frontend.groupHint] at h ⊢
+    split at h
+    · contradiction
+    · rename_i ne
+      rw [ite_eq_right ne]
+      split at h
+      · rename_i yes
+        rw [ite_eq_left yes]
+        exact yes
+      · rename_i miss
+        rw [ite_eq_right miss]
+        split at h
+        · rename_i hit
+          rw [ite_eq_left hit]
+          exact ih _ h
+        · rename_i absent
+          rw [ite_eq_right absent]
+          exact ih _ h
+
+theorem groupHintMiss (goal : Expr) (hint fallback : Expr → Option Expr)
+    (h : hint goal = none) :
+    Titanium.Frontend.groupHintSearch goal hint fallback = fallback goal := by
+  simp [Titanium.Frontend.groupHintSearch, h]
+
+theorem groupHintChecked (check : Expr → Expr → Prop) (goal proof : Expr)
+    (hint fallback : Expr → Option Expr)
+    (hh : ∀ p, hint goal = some p → check goal p)
+    (hf : ∀ p, fallback goal = some p → check goal p)
+    (h : Titanium.Frontend.groupHintSearch goal hint fallback = some proof) :
+    check goal proof := by
+  cases he : hint goal with
+  | none =>
+    rw [groupHintMiss goal hint fallback he] at h
+    exact hf proof h
+  | some p =>
+    simp [Titanium.Frontend.groupHintSearch, he] at h
+    subst p
+    exact hh proof he
+
+theorem groupHintRightCancel (same : Nat → Nat → Bool) (unit : Nat → Bool)
+    (l r i ll lr rl il ir ilr irl ii ilhs : Nat) :
+    Titanium.Frontend.groupRuleFits same unit 0 l r i ll lr rl il ir ilr irl ii ilhs =
+      (lr != 0 && ir != 0 && same lr ir) := rfl
+
+theorem selectedConversionSound (check : Expr → Expr → Bool)
+    (resolve : Expr → Option Expr) (e : Expr) :
+    Titanium.Frontend.selectedConversion check resolve e = e ∨
+    check e (Titanium.Frontend.selectedConversion check resolve e) = true := by
+  unfold Titanium.Frontend.selectedConversion
+  split
+  · split
+    · exact .inr (by assumption)
+    · exact .inl rfl
+  · exact .inl rfl
+
+theorem selectedRepeatSound (same check : Expr → Expr → Bool)
+    (resolve : Expr → Option Expr) (holds : Expr → Prop)
+    (convert : ∀ a b, check a b = true → holds b → holds a)
+    (fuel : Nat) (e : Expr)
+    (h : holds (Titanium.Frontend.selectedRepeat same check resolve fuel e)) :
+    holds e := by
+  induction fuel generalizing e with
+  | zero => exact h
+  | succ n ih =>
+    simp only [Titanium.Frontend.selectedRepeat] at h
+    split at h
+    · exact h
+    · have rest := ih _ h
+      cases selectedConversionSound check resolve e with
+      | inl he => rw [he] at rest; exact rest
+      | inr he => exact convert _ _ he rest
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

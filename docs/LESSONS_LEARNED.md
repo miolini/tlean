@@ -901,3 +901,7 @@ A name in a nested quantified type occupied the same slot as the enclosing param
 ### Preserve explicit alternatives after a rewrite
 
 A goal can be convertible even though rewriting has left a tactic to run. Preserve the continuation for `first` under the same syntactic reflexivity rule used for explicit closing tactics. Test both directions, an impossible equality and a block without a successful alternative.
+
+### Inspect both sides before searching for cancellations
+
+A single simplifier rule can occur with different arguments on both sides. Specialize it again for each additional reduction and check the replacement by conversion. Look for group factors that fit the cancellation rule before elaborating a lemma. Keep the full proof check and the ordinary fallback. Gate 7 changes a factor and the expected inverse product in separate rejection cases.

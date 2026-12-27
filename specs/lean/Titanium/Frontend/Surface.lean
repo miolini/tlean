@@ -6103,4 +6103,55 @@ def pendingBinderSlot (base index : Nat) : Nat := base + index
 def rewriteAutoClose (explicit first syntactic convertible : Bool) : Bool :=
   if explicit || first then syntactic else convertible
 
+/-- A bounded syntactic hint for the group equations. A zero identifier
+    means an absent operand. The hint never supplies an equality proof. -/
+def groupRuleFits (same : Nat → Nat → Bool) (unit : Nat → Bool)
+    (rule left right inv ll lr rl il ir ilr irl ii ilhs : Nat) : Bool :=
+  let pair := fun (a b : Nat) => a != 0 && b != 0 && same a b
+  match rule with
+  | 0 => pair lr ir
+  | 1 => pair ilr right
+  | 2 => pair left irl
+  | 3 => pair il rl
+  | 4 => pair left ir
+  | 5 => pair il right
+  | 6 => ii != 0
+  | 7 => unit inv
+  | 8 => unit right
+  | 9 => unit left
+  | 10 => ilhs != 0
+  | 11 => ll != 0
+  | _ => false
+
+def groupHint (fits : Nat → Bool) (first second : Nat → Nat) :
+    Nat → Nat → Nat
+  | 0, _ => 0
+  | fuel + 1, term =>
+    if term == 0 then 0
+    else if fits term then term
+    else
+      let a := groupHint fits first second fuel (first term)
+      if a != 0 then a else groupHint fits first second fuel (second term)
+
+def groupHintSearch (goal : Expr) (hint fallback : Expr → Option Expr) : Option Expr :=
+  match hint goal with
+  | some proof => some proof
+  | none => fallback goal
+
+/-- Additional instances of the selected equation can be replaced
+    directly when they convert. All other sites keep the ordinary
+    rewrite proof and the original continuation. -/
+def selectedConversion (check : Expr → Expr → Bool)
+    (resolve : Expr → Option Expr) (original : Expr) : Expr :=
+  match resolve original with
+  | some target => if check original target then target else original
+  | none => original
+
+def selectedRepeat (same check : Expr → Expr → Bool) (resolve : Expr → Option Expr) :
+    Nat → Expr → Expr
+  | 0, e => e
+  | n + 1, e =>
+    let next := selectedConversion check resolve e
+    if same next e then e else selectedRepeat same check resolve n next
+
 end Titanium.Frontend
