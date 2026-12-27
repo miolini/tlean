@@ -29786,7 +29786,9 @@ def lowerSurfApplyPremises : MLIRFunc :=
     , .ops [ .cmpi64 (R "hasImplicit") .ugt (.proj "prefix" 3) (R "c0")
            , .ori1 (R "hiddenOrGlobal") (R "hasImplicit") (R "global")
            , .cmpi64 (R "localRule") .eq (R "tag") (R "c0")
-           , .ori1 (R "specialize") (R "hiddenOrGlobal") (R "localRule") ]
+           , .cmpi64 (R "appliedRule") .eq (R "tag") (R "c3")
+           , .ori1 (R "namedRule") (R "hiddenOrGlobal") (R "localRule")
+           , .ori1 (R "specialize") (R "namedRule") (R "appliedRule") ]
     , .ifI64 (R "rule") (R "specialize")
       [ .whileI64 "peel" [(.proj "prefix" 1), R "c0", .proj "prefix" 0, .proj "prefix" 2]
           [R "schema0", R "arity", R "spine0", R "modes0"]
@@ -31394,11 +31396,23 @@ def lowerSurfParseTactic : MLIRFunc :=
                                                   ([ .callI64 (R "beforeApply") "tlean_surf_resolve_insts_from" [R "st", R "c0", R "c2"]
                                                    , .callI64 (R "applyGoal") "tlean_surf_zonk" [R "st", R "exp", R "f128"]
                                                    , .callI64 (R "applyContext") "tlean_surf_sync_ctx" [R "st"]
-                                                   , .callI64 (R "ruleType") "tlean_k_infer_type" [R "st", .proj "applyArgs" 0, R "f128"]
-                                                   , .callI64 (R "kf") "tlean_surf_injective_at" [R "st", .proj "applyArgs" 0, R "ruleType", R "applyGoal"] ])
+                                                   , .callI64 (R "readyRule") "tlean_surf_zonk" [R "st", .proj "applyArgs" 0, R "f128"]
+                                                   , .constI64 (R "anyVar") 9999999
+                                                   , .callI64 (R "metas") "tlean_surf_has_mvar" [R "st", R "readyRule", R "anyVar", R "f128"]
+                                                   , .cmpi64 (R "openRule") .eq (R "metas") (R "c1") ])
+                                              , .ifI64 (R "ruleType") (R "openRule")
+                                                  [ .ops [ .callI64 (R "provisional") "tlean_surf_infer_m" [R "st", R "readyRule", R "f128"] ] ]
+                                                  (R "provisional")
+                                                  [ .ops [ .callI64 (R "fixedType") "tlean_k_infer_type" [R "st", R "readyRule", R "f128"] ] ]
+                                                  (R "fixedType")
+                                              , .ops [ .callI64 (R "kf") "tlean_surf_injective_at" [R "st", R "readyRule", R "ruleType", R "applyGoal"]
+                                                     , .cmpi64 (R "sameRule") .eq (R "kf") (R "readyRule") ]
+                                              , .ifI64 (R "fty") (R "sameRule") [] (R "ruleType")
+                                                  [ .ops [ .callI64 (R "specType") "tlean_k_infer_type" [R "st", R "kf", R "f128"] ] ]
+                                                  (R "specType")
                                               , .ops
-                                                  [ .callI64 (R "fty") "tlean_k_infer_type" [R "st", R "kf", R "f128"]
-                                              , .callI64 (R "deq_f") "tlean_k_is_def_eq" [R "st", R "fty", R "exp", R "f32"]
+                                                  [ .callI64 (R "currentGoal") "tlean_surf_zonk" [R "st", R "exp", R "f128"]
+                                              , .callI64 (R "deq_f") "tlean_k_is_def_eq" [R "st", R "fty", R "currentGoal", R "f32"]
                                               , .cmpi64 (R "hit_f") .eq (R "deq_f") (R "c1")
                                               ]
                                           , .ifI64 (R "ap_v") (R "hit_f")

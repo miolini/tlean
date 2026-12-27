@@ -953,3 +953,7 @@ A product identity can contain another product. Check the input against the spec
 ### Shift complete arguments when substituting under binders
 
 The remaining depth after reaching a bound variable can be too small to lift its replacement. An application with a product of unit groups exposed an unchanged variable inside an instance argument. Test a dependent product homomorphism with a nonconstant exponent, and reject changing the projected component or the map.
+
+### Infer remaining arguments of projected rules
+
+Field notation can supply the subgroup while leaving its element implicit. Use elaborator inference on the open function, match its conclusion to the goal, and check the finished application. Exercise both field notation and an explicit subgroup argument. A premise about a different element must fail.

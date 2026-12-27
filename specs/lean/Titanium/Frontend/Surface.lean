@@ -6291,4 +6291,15 @@ def dependentApplicationBody (arg body : Expr) : Expr :=
 
 def applicationSubstitutionDepth : Nat := 128
 
+/-- A projected rule can already carry some implicit arguments. Infer
+    the missing arguments against its conclusion before supplying premises. -/
+def applicationRuleOpen (tag : Nat) : Bool := tag == 0 || tag == 2 || tag == 3
+
+def applicationRuleType (infer kernel : Expr → Option Expr) (openArgs : Bool)
+    (fn : Expr) : Option Expr :=
+  if openArgs then infer fn else kernel fn
+
+def applicationRuleResult (check : Expr → Expr → Bool) (p goal : Expr) : Option Expr :=
+  if check p goal then some p else none
+
 end Titanium.Frontend

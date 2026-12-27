@@ -5435,6 +5435,21 @@ theorem applicationArgumentAtBinder (arg : Expr) :
 theorem applicationSubstitutionBudget :
     32 < Titanium.Frontend.applicationSubstitutionDepth := by decide
 
+theorem applicationProjectedRule :
+    Titanium.Frontend.applicationRuleOpen 3 = true := rfl
+
+theorem applicationClosedType (infer kernel : Expr → Option Expr) (f : Expr) :
+    Titanium.Frontend.applicationRuleType infer kernel false f = kernel f := rfl
+
+theorem applicationRuleChecked (check : Expr → Expr → Bool) (p goal q : Expr)
+    (h : Titanium.Frontend.applicationRuleResult check p goal = some q) :
+    check q goal = true := by
+  unfold Titanium.Frontend.applicationRuleResult at h
+  split at h
+  · cases h
+    assumption
+  · cases h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
