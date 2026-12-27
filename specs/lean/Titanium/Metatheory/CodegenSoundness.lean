@@ -5462,6 +5462,20 @@ theorem subgroupIdentityChecked (check : Expr → Expr → Bool) (g l t i s p : 
 theorem subgroupIdentityTransport {α : Type} {s : α → Prop} {x e : α}
     (eq : x = e) (id : s e) : s x := eq.symm ▸ id
 
+theorem branchOrderTwice {α : Type} (swap : Bool) (a b : α) :
+    let p := Titanium.Frontend.branchOrder swap a b
+    Titanium.Frontend.branchOrder swap p.1 p.2 = (a, b) := by
+  cases swap <;> rfl
+
+theorem branchSwapElim {P Q R : Prop} (h : P ∨ Q) (first : Q → R) (second : P → R) :
+    R := Or.elim h second first
+
+theorem branchSwapPairRejected :
+    Titanium.Frontend.namedBranchSwap true true true true = false := rfl
+
+theorem branchSwapRequiresImport (named swap pair : Bool) :
+    Titanium.Frontend.namedBranchSwap false named swap pair = false := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

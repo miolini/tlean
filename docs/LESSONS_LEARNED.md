@@ -961,3 +961,7 @@ Field notation can supply the subgroup while leaving its element implicit. Use e
 ### Check identity membership at the rewritten element
 
 A local rewrite can turn a commutator into the identity. The membership theorem needs the subgroup instance of the actual container. Check both a single equation and a chain of two. Reject a different element and an incomplete chain.
+
+### Preserve eliminator order when a tactic swaps the goals
+
+The names and their propositions move together when swap exchanges the pending cases. Restore the original order before applying Or.elim. Test distinct and repeated names, a wrong proof in either branch and an attempt to use the tactic without its imported provider.

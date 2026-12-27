@@ -6309,4 +6309,13 @@ def subgroupIdentity (check : Expr → Expr → Bool) (goal lemma type group sub
   let proof := Expr.app (.app (.app lemma type) group) subgroup
   if check proof goal then some proof else none
 
+/-- The order of scripts may differ from the order in Or.elim.
+    Bind each local with the corresponding proposition and restore
+    constructor order when assembling the two functions. -/
+def branchOrder {α : Type} (swap : Bool) (a b : α) : α × α :=
+  if swap then (b, a) else (a, b)
+
+def namedBranchSwap (imported isIdent isSwap rightPair : Bool) : Bool :=
+  imported && isIdent && isSwap && !rightPair
+
 end Titanium.Frontend

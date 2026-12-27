@@ -21890,17 +21890,38 @@ def lowerSurfTacObtain : MLIRFunc :=
                                   (R "endPair")
                                   [ .ops [ .callI64 (R "ex_yo") "tlean_surf_expect" [R "st", R "c1"] ] ]
                                   (R "ex_yo")
+                              , .ops
+                                  [ .constI64 (R "swapKey") (surfHashBytes [115, 119, 97, 112])
+                                  , .callI64 (R "swapToken") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                                  , .callI64 (R "swapName") "tlean_surf_peek_val_at" [R "st", R "c0"]
+                                  , .cmpi64 (R "swapId") .eq (R "swapToken") (R "c1")
+                                  , .cmpi64 (R "swapWord") .eq (R "swapName") (R "swapKey")
+                                  , .constI64 (R "provider") (surfHashBytes [66, 97, 116, 116, 101, 114, 105, 101, 115, 46, 84, 97, 99, 116, 105, 99, 46, 80, 101, 114, 109, 117, 116, 101, 71, 111, 97, 108, 115])
+                                  , .callI64 (R "state") "tlean_surf_imp_lookup" [R "st", R "provider"]
+                                  , .cmpi64 (R "loaded") .eq (R "state") (R "c2")
+                                  , .andi1 (R "wordSwap") (R "swapId") (R "swapWord")
+                                  , .andi1 (R "swapCmd") (R "wordSwap") (R "loaded")
+                                  , .selectI64 (R "canSwap") (R "rightPair") (R "c0") (R "c1")
+                                  , .cmpi64 (R "plain") .eq (R "canSwap") (R "c1")
+                                  , .andi1 (R "swapOrder") (R "plain") (R "swapCmd")
+                                  , .selectI64 (R "firstName") (R "swapOrder") (R "yn_o") (R "xn_o")
+                                  , .selectI64 (R "nextName") (R "swapOrder") (R "xn_o") (R "yn_o")
+                                  , .selectI64 (R "firstType") (R "swapOrder") (R "ob_o") (R "oa_o")
+                                  , .selectI64 (R "nextType") (R "swapOrder") (R "oa_o") (R "ob_o") ]
+                              , .ifI64 (R "swapped") (R "swapOrder")
+                                  [ .ops [ .callI64 (R "consumeSwap") "tlean_surf_bump" [R "st"] ] ]
+                                  (R "consumeSwap") [] (R "c0")
                               , .ops (stLoadSP (R "branchStart") S_POS 8650)
                               , .ops
                                   [ .callI64 (R "branchKind") "tlean_surf_peek_kind_at" [R "st", R "c0"]
-                                  , .callI64 (R "exp_l") "tlean_k_e_lift" [R "st", R "exp", R "c0", R "c1", R "f32"]
-                                  , .callI64 (R "p1o") "tlean_surf_push_loc" [R "st", R "xn_o", R "oa_o"]
-                                  , .callI64 (R "kt1") "tlean_surf_alternative"
+                                  , .callI64 (R "exp_l") "tlean_k_e_lift" [R "st", R "exp", R "c0", R "c1", R "f128"]
+                                  , .callI64 (R "p1o") "tlean_surf_push_loc" [R "st", R "firstName", R "firstType"]
+                                  , .callI64 (R "firstProof") "tlean_surf_alternative"
                                       [R "st", R "exp_l", R "d1", R "branchKind", R "branchStart", R "xn_o", R "yn_o"]
                                   , .callI64 (R "pp1") "tlean_surf_pop_locs" [R "st", R "nloc_or"]
-                                  , .callI64 (R "p2o") "tlean_surf_push_loc" [R "st", R "yn_o", R "ob_o"]
+                                  , .callI64 (R "p2o") "tlean_surf_push_loc" [R "st", R "nextName", R "nextType"]
                                   ]
-                              , .ifI64 (R "kt2") (R "rightPair")
+                              , .ifI64 (R "nextProof") (R "rightPair")
                                   [ .ops
                                       [ .callI64 (R "pairValue") "tlean_k_alloc_e"
                                           [R "st", R "c0", R "c0", R "c0", R "c0"]
@@ -21917,6 +21938,8 @@ def lowerSurfTacObtain : MLIRFunc :=
                                   (R "namedBranch")
                               , .ops
                                   [ .callI64 (R "pp2") "tlean_surf_pop_locs" [R "st", R "nloc_or"]
+                                  , .selectI64 (R "kt1") (R "swapOrder") (R "nextProof") (R "firstProof")
+                                  , .selectI64 (R "kt2") (R "swapOrder") (R "firstProof") (R "nextProof")
                                   , .callI64 (R "lam1") "tlean_k_alloc_e" [R "st", R "c4", R "oa_o", R "kt1", R "c0"]
                                   , .callI64 (R "lam2") "tlean_k_alloc_e" [R "st", R "c4", R "ob_o", R "kt2", R "c0"]
                                   , .callI64 (R "oec") "tlean_k_alloc_e" [R "st", R "c2", R "corel", R "c0", R "c0"]
