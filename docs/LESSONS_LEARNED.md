@@ -885,3 +885,7 @@ Applying a bundled map can expose its result as a lambda applied to the input. R
 ### Use parent types to build inherited records
 
 The multiplication and identity fields of a subgroup belong to two different parents. Infer the parent type after applying each constructor to the actual type and instance. Check each named field at its domain and check the final term. Reject duplicate, missing or unknown field names and proofs for the wrong product or inverse.
+
+### Expose the witness before specializing a rewrite
+
+An existential introduction supplies a witness but the expected proposition can still be a lambda application. Instantiate its body before finding rewrite sites. Keep the original expected proposition for the enclosing proof. Check both a power map and a product, including witnesses that leave the rewritten equality open.

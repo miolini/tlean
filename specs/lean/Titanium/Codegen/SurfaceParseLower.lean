@@ -9050,6 +9050,30 @@ def lowerSurfSubsetHint : MLIRFunc :=
       ]
   }
 
+/-- Expose an applied result family without delta-reducing its head. -/
+def lowerSurfResultBeta : MLIRFunc :=
+  { name := "tlean_surf_result_beta"
+  , params := [(R "st", .ptr), (R "actual", .i64), (R "depth", .i64)]
+  , retTy := .i64, retVal := R "exposed", ops := []
+  , stmts :=
+    [ .ops [ .constI64 (R "zero") 0 ]
+    , .ops
+        (stLoadSPArr (R "actualTag") OFF_E_TAG (R "actual") 30 ++
+         stLoadSPArr (R "actualFn") OFF_E_A (R "actual") 40 ++
+         [ .constI64 (R "appTag") 3, .constI64 (R "lambdaTag") 4
+         , .cmpi64 (R "isApp") .eq (R "actualTag") (R "appTag")
+         , .selectI64 (R "fn") (R "isApp") (R "actualFn") (R "zero") ] ++
+         stLoadSPArr (R "fnTag") OFF_E_TAG (R "fn") 50 ++
+         [ .cmpi64 (R "lambda") .eq (R "fnTag") (R "lambdaTag")
+         , .andi1 (R "redex") (R "isApp") (R "lambda") ])
+    , .ifI64 (R "exposed") (R "redex")
+        [ .ops
+            (stLoadSPArr (R "arg") OFF_E_B (R "actual") 60 ++
+             stLoadSPArr (R "body") OFF_E_B (R "fn") 70 ++
+             [ .callI64 (R "reduced") "tlean_k_e_inst" [R "st", R "body", R "arg", R "zero", R "depth"] ]) ]
+        (R "reduced") [] (R "actual") ]
+  }
+
 /-- Compare fully instantiated membership goals before the unifier reduces their containers. -/
 def lowerSurfMatchResult : MLIRFunc :=
   { name := "tlean_surf_match_result"
@@ -9084,22 +9108,8 @@ def lowerSurfMatchResult : MLIRFunc :=
           ] (R "equal") [] (R "zero")
       , .ops [ .cmpi64 (R "success") .eq (R "checked") (R "one") ]
       , .ifI64 (R "result") (R "success") [] (R "one")
-          [ .ops
-              (stLoadSPArr (R "actualTag") OFF_E_TAG (R "actual") 30 ++
-               stLoadSPArr (R "actualFn") OFF_E_A (R "actual") 40 ++
-               [ .constI64 (R "appTag") 3, .constI64 (R "lambdaTag") 4
-               , .cmpi64 (R "isApp") .eq (R "actualTag") (R "appTag")
-               , .selectI64 (R "fn") (R "isApp") (R "actualFn") (R "zero") ] ++
-               stLoadSPArr (R "fnTag") OFF_E_TAG (R "fn") 50 ++
-               [ .cmpi64 (R "lambda") .eq (R "fnTag") (R "lambdaTag")
-               , .andi1 (R "redex") (R "isApp") (R "lambda") ])
-          , .ifI64 (R "exposed") (R "redex")
-              [ .ops
-                  (stLoadSPArr (R "arg") OFF_E_B (R "actual") 60 ++
-                   stLoadSPArr (R "body") OFF_E_B (R "fn") 70 ++
-                   [ .callI64 (R "reduced") "tlean_k_e_inst" [R "st", R "body", R "arg", R "zero", R "depth"] ]) ]
-              (R "reduced") [] (R "actual")
-          , .ops [ .callI64 (R "fallback") "tlean_surf_unify" [R "st", R "exposed", R "goal", R "fuel"] ] ]
+          [ .ops [ .callI64 (R "exposed") "tlean_surf_result_beta" [R "st", R "actual", R "depth"]
+                 , .callI64 (R "fallback") "tlean_surf_unify" [R "st", R "exposed", R "goal", R "fuel"] ] ]
           (R "fallback")
       ]
   }
@@ -18066,11 +18076,12 @@ def lowerSurfTacRwCore : MLIRFunc :=
   , ops := []
   , retVal := R "res"
   , stmts :=
-      [ .ops [ .constI64 (R "simpRule") 1
+      [ .ops [ .constI64 (R "simpRule") 1, .constI64 (R "betaFuel") 256
+             , .callI64 (R "betaGoal") "tlean_surf_result_beta" [R "st", R "original", R "betaFuel"]
              , .cmpi64 (R "normalize") .eq (R "is_simp") (R "simpRule") ]
       , .ifI64 (R "goal") (R "normalize")
-          [ .ops [ .callI64 (R "exposed") "tlean_surf_simp_project_goal" [R "st", R "original"] ] ]
-          (R "exposed") [] (R "original")
+          [ .ops [ .callI64 (R "exposed") "tlean_surf_simp_project_goal" [R "st", R "betaGoal"] ] ]
+          (R "exposed") [] (R "betaGoal")
       , .ops
           [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2, .constI64 (R "c3") 3
           , .constI64 (R "c4") 4, .constI64 (R "c5") 5, .constI64 (R "c12_rt") 12
@@ -34538,7 +34549,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfBraceTerm
   , lowerSurfInsertProof, lowerSurfSimpMem
   , lowerSurfSubsetHint
-  , lowerSurfMatchResult
+  , lowerSurfResultBeta, lowerSurfMatchResult
   , lowerSurfAppHead
   , lowerSurfSymmetryInput, lowerSurfLocalInput, lowerSurfProjectionInput, lowerSurfNextLocal
   , lowerSurfQuotedName, lowerSurfQuoteSplice, lowerSurfQuoteGlobal, lowerSurfParseAtom

@@ -5084,6 +5084,17 @@ theorem subgroupConstructorRejected (verify : Expr → Expr → Bool)
     Titanium.Frontend.checkedSubgroupRecord verify expected s m g p mul one inv = none := by
   simp [Titanium.Frontend.checkedSubgroupRecord, h]
 
+theorem rewriteGoalMotive (project : Expr → Expr) (ty body witness : Expr) :
+    Titanium.Frontend.rewriteGoal project false (.app (.lam ty body) witness) =
+      Expr.instantiate witness 0 body := rfl
+
+theorem rewriteProjectedMotive (project : Expr → Expr) (ty body witness : Expr) :
+    Titanium.Frontend.rewriteGoal project true (.app (.lam ty body) witness) =
+      project (Expr.instantiate witness 0 body) := rfl
+
+theorem rewriteMotiveProof {α : Sort u} (p : α → Prop) (x : α) (proof : p x) :
+    (fun y => p y) x := proof
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

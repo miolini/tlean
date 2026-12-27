@@ -6070,4 +6070,10 @@ def checkedSubgroupRecord (verify : Expr → Expr → Bool)
   let record := subgroupRecord semigroup monoid group carrier mulMem oneMem invMem
   if verify record expected then some record else none
 
+/-- A rewrite searches the proposition of an applied motive. Reducing
+    the immediate binder preserves the equality head and its operands. -/
+def rewriteGoal (project : Expr → Expr) (simpMode : Bool) (goal : Expr) : Expr :=
+  let reduced := resultBetaStep goal
+  if simpMode then project reduced else reduced
+
 end Titanium.Frontend
