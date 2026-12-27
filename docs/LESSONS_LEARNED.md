@@ -857,3 +857,7 @@ A subgroup can appear as a coercion to a sort or as a subtype. Match the actual 
 ### Compare complete group applications
 
 After witness substitution, an expression can contain both `Mul.mul` and `HMul.hMul`. Check arity before extracting operands. Instantiate associativity with the semigroup obtained from the local group and compare its inferred type with the oriented equation before applying symmetry. Check the final proof at the original goal. Cover reordered and repeated factors with negative examples.
+
+### Stop local proofs before the enclosing tactic resumes
+
+An unbounded `by` after `have` let a final `simp` consume the next local declaration. That changed the goal at a later `apply`. Parse a local tactic proof with the declaration column as its indentation boundary, then restore the surrounding limit. Test nested tactics, a changed conclusion and an unproved local proposition.

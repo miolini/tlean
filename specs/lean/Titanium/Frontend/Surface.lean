@@ -6003,4 +6003,12 @@ def associateCandidate (goal : Expr) (quick : Option Expr)
     (infer : Expr → Option Expr) (same : Expr → Expr → Bool) :
     Option Expr := validateClassPath infer same goal quick
 
+/-- A tactic proof attached to a local fact ends before the next
+    ungrouped token at or to the left of the declaration column.
+    The surrounding tactic continues with its original token limit. -/
+def haveProofEnd (kind anchor start limit : Nat) (cells : List (Nat × Nat)) : Nat :=
+  if kind == 56 then min limit (letValueLimit anchor start cells) else limit
+
+def haveValueParser (kind : Nat) : Bool := kind == 56
+
 end Titanium.Frontend

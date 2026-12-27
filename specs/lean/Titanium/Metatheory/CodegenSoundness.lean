@@ -4934,6 +4934,23 @@ theorem associativeCandidateChecked (goal proof : Expr)
     simp [h] at ok
     exact ok
 
+theorem haveProofLimit (kind col start limit : Nat) (cells : List (Nat × Nat)) :
+    Titanium.Frontend.haveProofEnd kind col start limit cells ≤ limit := by
+  unfold Titanium.Frontend.haveProofEnd
+  split
+  · exact Nat.min_le_left _ _
+  · exact Nat.le_refl _
+
+theorem haveProofBlock : Titanium.Frontend.haveProofEnd 56 2 5 12
+    [(0, 15), (0, 4), (1, 0), (0, 4), (0, 2), (0, 4)] = 9 := rfl
+
+theorem haveTermLimit (col start limit : Nat) (cells : List (Nat × Nat)) :
+    Titanium.Frontend.haveProofEnd 1 col start limit cells = limit := rfl
+
+theorem haveProofDispatch (kind : Nat) :
+    Titanium.Frontend.haveValueParser kind = true ↔ kind = 56 := by
+  exact beq_iff_eq
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

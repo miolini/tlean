@@ -30313,7 +30313,9 @@ def lowerSurfParseTactic : MLIRFunc :=
                                       -- 6. have h : T := v; body
                                       [ .ifI64 (R "r6") (R "is_hv")
                                           [ .ifI64 (R "r_hv") (R "has_exp")
-                                              [ .ops
+                                              [ .ops (stLoadSP (R "afterHave") S_POS 9340 ++
+                                                 [ .subi64 (R "haveAt") (R "afterHave") (R "c1") ])
+                                        , .ops
                                             [ .callI64 (R "haveKind") "tlean_surf_peek_kind_at" [R "st", R "c0"]
                                             , .cmpi64 (R "namedHave") .eq (R "haveKind") (R "c1")
                                             , .constI64 (R "thisName") (surfHashBytes [116, 104, 105, 115])
@@ -30332,8 +30334,15 @@ def lowerSurfParseTactic : MLIRFunc :=
                                                    , .callI64 (R "haveType") "tlean_surf_zonk" [R "st", R "haveTypeRaw", R "f128"] ] ]
                                             (R "haveType")
                                         , .ops [ .callI64 (R "ex_ceh") "tlean_surf_expect" [R "st", R "c38"]
-                                               , .callI64 (R "hval") "tlean_surf_parse_expr" [R "st", R "hint", R "d1"]
-                                               , .constI64 (R "nf_hv") 9999999
+                                               , .callI64 (R "haveToken") "tlean_surf_peek_kind_at" [R "st", R "c0"]
+                                               , .constI64 (R "byProof") 56
+                                               , .cmpi64 (R "haveBy") .eq (R "haveToken") (R "byProof") ]
+                                        , .ifI64 (R "hval") (R "haveBy")
+                                            [ .ops [ .callI64 (R "factValue") "tlean_surf_let_value" [R "st", R "hint", R "d1", R "haveAt"] ] ]
+                                            (R "factValue")
+                                            [ .ops [ .callI64 (R "plainValue") "tlean_surf_parse_expr" [R "st", R "hint", R "d1"] ] ]
+                                            (R "plainValue")
+                                        , .ops [ .constI64 (R "nf_hv") 9999999
                                                , .callI64 (R "openHv") "tlean_surf_has_mvar" [R "st", R "hval", R "nf_hv", R "f128"]
                                                , .cmpi64 (R "hasHint") .ugt (R "hint") (R "c0")
                                                , .cmpi64 (R "openHv1") .eq (R "openHv") (R "c1")
