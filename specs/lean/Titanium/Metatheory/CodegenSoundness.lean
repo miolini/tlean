@@ -3898,6 +3898,56 @@ theorem replayLevelFailure (check : Expr → Expr → Bool) (f a : Expr) (xs : L
     Titanium.Frontend.replayLevels check f (a :: xs) = none := by
   simp [Titanium.Frontend.replayLevels, bad]
 
+theorem sectionPrefixChecked (n : Nat) (parsed complete : Bool)
+    (ok : Titanium.Frontend.sectionPrefix n parsed complete = true) :
+    0 < n ∧ parsed = true ∧ complete = true := by
+  simp [Titanium.Frontend.sectionPrefix] at ok
+  exact ⟨ok.1.1, ok.1.2, ok.2⟩
+
+theorem sectionKeepsDependency (direct required prior : Bool)
+    (selected : Titanium.Frontend.sectionDemand direct required = true) :
+    Titanium.Frontend.sectionDependency direct required prior true = true := by
+  rw [Titanium.Frontend.sectionDependency, selected]
+  cases prior <;> rfl
+
+theorem sectionDropsIndependent (direct required : Bool) :
+    Titanium.Frontend.sectionDependency direct required false false = false := by
+  cases direct <;> cases required <;> rfl
+
+theorem sectionReplaySelected (instanceGroup ready : Bool) :
+    Titanium.Frontend.sectionReplay true instanceGroup ready = true := rfl
+
+theorem sectionReplayExtra (cls ready : Bool)
+    (used : Titanium.Frontend.sectionReplay false cls ready = true) :
+    cls = true ∧ ready = true := by
+  cases cls <;> cases ready <;> first | exact ⟨rfl, rfl⟩ | contradiction
+
+theorem sectionReplayEnd (stop body : Nat) :
+    Titanium.Frontend.sectionCursor stop stop body = body := ite_eq_left rfl
+
+theorem sectionReplayInside (prev stop body : Nat) (h : prev ≠ stop) :
+    Titanium.Frontend.sectionCursor prev stop body = prev := ite_eq_right h
+
+theorem sectionValidationAll (single direct required : Bool) :
+    Titanium.Frontend.sectionName true single direct required = true := rfl
+
+theorem sectionGroupSelection (direct required : Bool) :
+    Titanium.Frontend.sectionName false false direct required =
+      Titanium.Frontend.sectionDemand direct required := rfl
+
+theorem sectionMissingDependency :
+    Titanium.Frontend.sectionUnavailable true false = true := rfl
+
+theorem sectionAvailable (seen : Bool) :
+    Titanium.Frontend.sectionUnavailable seen true = false := by
+  cases seen <;> rfl
+
+theorem sectionAdjacent (start stop : Nat) (earlier : start < stop) :
+    Titanium.Frontend.sectionPrefixStart start stop (stop + 1) = start := ite_eq_left ⟨earlier, rfl⟩
+
+theorem sectionDisconnected (start stop next : Nat) (gap : stop + 1 ≠ next) :
+    Titanium.Frontend.sectionPrefixStart start stop next = next := ite_eq_right (fun h => gap h.2)
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

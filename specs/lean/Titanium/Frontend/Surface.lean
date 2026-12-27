@@ -5436,4 +5436,34 @@ def replayLevels (check : Expr → Expr → Bool) (head : Expr) : List Expr → 
   | arg :: rest =>
     if check head arg then replayLevels check (.app head arg) rest else none
 
+/-- The parser reads variable declarations with the ordinary binder grammar.
+    Only a nonempty, completely parsed prefix can be replayed. -/
+def sectionPrefix (count : Nat) (parsed complete : Bool) : Bool :=
+  decide (0 < count) && parsed && complete
+
+/-- Visit binder groups from right to left. A group used by the declaration
+    or a later selected domain also requires its own prerequisites. -/
+def sectionDemand (direct required : Bool) : Bool := direct || required
+
+def sectionDependency (direct required prior mentions : Bool) : Bool :=
+  prior || (sectionDemand direct required && mentions)
+
+/-- An anonymous instance can join the telescope when all local names
+    occurring in its domain are available. -/
+def sectionReplay (requested instanceGroup dependenciesReady : Bool) : Bool :=
+  requested || (instanceGroup && dependenciesReady)
+
+def sectionCursor (prev stop body : Nat) : Nat := if prev = stop then body else prev
+
+/-- A declaration may need only part of a shared binder. Keep all
+    names during validation, and only the required ones during replay. -/
+def sectionName (validating single direct required : Bool) : Bool :=
+  validating || single || sectionDemand direct required
+
+def sectionUnavailable (mentioned inContext : Bool) : Bool :=
+  mentioned && !inContext
+
+def sectionPrefixStart (prevStart prevEnd next : Nat) : Nat :=
+  if prevStart < prevEnd ∧ prevEnd + 1 = next then prevStart else next
+
 end Titanium.Frontend

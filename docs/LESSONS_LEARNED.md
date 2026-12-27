@@ -759,3 +759,9 @@ A proof of an existential can supply a conjunction whose type depends on the wit
 ### Replay a dependent spine when changing a universe parameter
 
 The levels of a constant are ordered by its declaration. A later type argument can determine a level that earlier arguments left open. Replace only the inferred parameter, preserve explicit levels and check each earlier application under the new head. Gate 7b checks nested products, reversed carriers, explicit levels and repeated parameters.
+
+### Validate a section prefix before choosing names
+
+Testing only the first binder in a variable command misses a later dependent name. Replaying the entire command also adds unrelated parameters and can expose hypotheses in theorem proofs. Parse each domain with the declaration grammar before recording the range. Track the dependencies of selected groups, then select individual names within a shared domain. Require a matching local for earlier names in an automatic instance. A declaration signature determines the section variables for a theorem.
+
+Gate 7 checks adjacent commands, shadowing, dependent binders, dotted names and unused siblings. Empty groups, invalid domains, unmatched delimiters, out-of-scope proof hypotheses and extra arguments must fail. Use distinct SSA names when writing the validated range and moving the cursor. Gate 5 detected the duplicate name in the first lowering.
