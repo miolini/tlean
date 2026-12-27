@@ -6230,4 +6230,19 @@ def groupRuleIndex (start index : Nat) : Nat := start + index
 
 def associationRule : Nat := 11
 
+/-- Applying a subset to a membership goal inserts the implicit point
+    before parsing the proof of membership in the smaller set. -/
+def applyInclusion (check : Expr → Expr → Bool) (goal inclusion point : Expr)
+    (premise : Option Expr) : Option Expr :=
+  match premise with
+  | none => none
+  | some h =>
+    let candidate := Expr.app (.app inclusion point) h
+    if check candidate goal then some candidate else none
+
+def inclusionSetArgument (check : Expr → Bool) (last : Option Expr) : Option Expr :=
+  match last with
+  | some s => if check s then some s else none
+  | none => none
+
 end Titanium.Frontend

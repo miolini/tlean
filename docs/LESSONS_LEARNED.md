@@ -933,3 +933,7 @@ A final done contributes no proof term. Bound each parenthesized alternative to 
 ### Preserve rule identity in a reduced search table
 
 An entry at index zero of a restricted table can denote rule eleven in the full group tactic. Passing the original index enables the operand matcher on long products. Exercise reassociation through seven factors and reject an exchange of the final two.
+
+### Check the point of a subset inclusion
+
+A subset premise quantifies over a point. Match the set and select the point of the membership goal before solving the premise. A proof about a different point must fail even when its set agrees.

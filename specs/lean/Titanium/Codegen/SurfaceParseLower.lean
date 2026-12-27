@@ -9032,11 +9032,15 @@ def lowerSurfSubsetHint : MLIRFunc :=
                   (stLoadSPArr (R "fn") OFF_E_A (R "goal") 30 ++
                    stLoadSPArr (R "elem") OFF_E_B (R "goal") 40 ++
                    stLoadSPArr (R "container") OFF_E_B (R "fn") 50 ++
-                   [ .cmpi64 (R "needSet") .eq (R "mode") (R "zero") ])
+                   [ .cmpi64 (R "directSet") .ugt (R "mode") (R "one")
+                   , .cmpi64 (R "unfoldSet") .eq (R "mode") (R "zero")
+                   , .ori1 (R "needSet") (R "directSet") (R "unfoldSet") ])
               , .ifI64 (R "guess") (R "needSet")
-                  [ .ops
-                      ([ .callI64 (R "expanded") "tlean_k_delta_app" [R "st", R "container", R "fuel"] ] ++
-                       stLoadSPArr (R "tag") OFF_E_TAG (R "expanded") 60 ++
+                  [ .ifI64 (R "expanded") (R "unfoldSet")
+                      [ .ops [ .callI64 (R "unfoldedSet") "tlean_k_delta_app" [R "st", R "container", R "fuel"] ] ]
+                      (R "unfoldedSet") [] (R "container")
+                  , .ops
+                      (stLoadSPArr (R "tag") OFF_E_TAG (R "expanded") 60 ++
                        stLoadSPArr (R "last") OFF_E_B (R "expanded") 70 ++
                        [ .cmpi64 (R "applied") .eq (R "tag") (R "app")
                        , .selectI64 (R "setArg") (R "applied") (R "last") (R "zero") ]) ]
@@ -29554,6 +29558,17 @@ def lowerSurfSumBound : MLIRFunc :=
                   (R "expanded") ] (R "path") [] (R "c0") ] (R "bound") [] (R "c0") ]
   }
 
+/-- Use a checked set argument or keep the ordinary implicit parameter. -/
+def lowerSurfApplyArgument : MLIRFunc :=
+  { name := "tlean_surf_apply_argument"
+  , params := [(R "st", .ptr), (R "dom", .i64), (R "cls", .i64), (R "hint", .i64)]
+  , retTy := .i64, ops := [], retVal := R "arg"
+  , stmts :=
+    [ .ops [ .constI64 (R "z") 0, .cmpi64 (R "present") .ugt (R "hint") (R "z") ]
+    , .ifI64 (R "arg") (R "present") [] (R "hint")
+        [ .ops [ .callI64 (R "fresh") "tlean_surf_mvar_alloc" [R "st", R "dom", R "cls"] ] ] (R "fresh") ]
+  }
+
 /-- Fill leading implicit parameters from the conclusion, then check
     each premise in order against the type of the partially applied rule. -/
 def lowerSurfApplyPremises : MLIRFunc :=
@@ -29584,7 +29599,8 @@ def lowerSurfApplyPremises : MLIRFunc :=
        stLoadSPArr (R "cod") OFF_E_B (R "schema") 70 ++
        [ .andi64 (R "b") (R "mask") (R "c3"), .cmpi64 (R "cls") .eq (R "b") (R "c2")
        , .selectI64 (R "request") (R "cls") (R "c1") (R "c0")
-       , .callI64 (R "hole") "tlean_surf_mvar_alloc" [R "st", R "dom", R "request"]
+       , .callI64 (R "setArg") "tlean_surf_subset_hint" [R "st", R "cod", R "goal", R "dom", R "c2"]
+       , .callI64 (R "hole") "tlean_surf_apply_argument" [R "st", R "dom", R "request", R "setArg"]
        , tacticApp "inst" "prev" "hole"
        , .callI64 (R "instTy") "tlean_k_e_inst" [R "st", R "cod", R "hole", R "c0", R "fuel"]
        , .shrui64 (R "rest") (R "mask") (R "c2"), .addi64 (R "inc") (R "count") (R "c1") ])
@@ -29654,9 +29670,12 @@ def lowerSurfApplyPremises : MLIRFunc :=
           [ .ops ([ .callI64 (R "aty") "tlean_surf_infer_m" [R "st", R "previous", R "fuel"]
                   , .callI64 (R "wt") "tlean_k_whnf" [R "st", R "aty", R "fuel"] ] ++
                   stLoadSPArr (R "premise") OFF_E_A (R "wt") 130 ++
-                  [ .callI64 (R "proof") "tlean_surf_parse_tactic" [R "st", R "premise", R "depth"]
-                  , tacticApp "applied" "previous" "proof"
-                  , .addi64 (R "next") (R "index") (R "c1") ]) ] [R "applied", R "next"] ]
+                  [ .callI64 (R "point") "tlean_surf_subset_hint" [R "st", R "aty", R "goal", R "premise", R "c1"]
+                  , .cmpi64 (R "foundPoint") .ugt (R "point") (R "c0") ])
+          , .ifI64 (R "proof") (R "foundPoint") [] (R "point")
+              [ .ops [ .callI64 (R "supplied") "tlean_surf_parse_tactic" [R "st", R "premise", R "depth"] ] ] (R "supplied")
+          , .ops [ tacticApp "applied" "previous" "proof"
+                 , .addi64 (R "next") (R "index") (R "c1") ] ] [R "applied", R "next"] ]
       (.proj "apply" 0) [ .ops (stStoreSP S_ERR (R "c1") 140) ] (R "c0") ]
   }
 
@@ -35427,7 +35446,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfOrderLemma, lowerSurfOrderLocal, lowerSurfOrderPositive, lowerSurfOrderReverse
   , lowerSurfDifferenceBound, lowerSurfStrictDifference, lowerSurfSuccessorPositive
   , lowerSurfRequireProof, lowerSurfSimpContradiction, lowerSurfLiteralBound, lowerSurfProductBound
-  , lowerSurfApplyPremises, lowerSurfLocalExpr, lowerSurfSetClear, lowerSurfSet, lowerSurfSetBody, lowerSurfNatStrict, lowerSurfLocalEq, lowerSurfSubtractEq, lowerSurfSumBound, lowerSurfReduceCast, lowerSurfPushCast, lowerSurfRestoreSum, lowerSurfSubstFacts, lowerSurfNatCommute, lowerSurfNatSum, lowerSurfNatSumProof, lowerSurfNormCastAt, lowerSurfCastNonneg, lowerSurfParseTacticExt
+  , lowerSurfApplyArgument, lowerSurfApplyPremises, lowerSurfLocalExpr, lowerSurfSetClear, lowerSurfSet, lowerSurfSetBody, lowerSurfNatStrict, lowerSurfLocalEq, lowerSurfSubtractEq, lowerSurfSumBound, lowerSurfReduceCast, lowerSurfPushCast, lowerSurfRestoreSum, lowerSurfSubstFacts, lowerSurfNatCommute, lowerSurfNatSum, lowerSurfNatSumProof, lowerSurfNormCastAt, lowerSurfCastNonneg, lowerSurfParseTacticExt
   , lowerSurfFirstRules, lowerSurfFirstStep, lowerSurfFirstTry, lowerSurfFirst
   , lowerSurfFinBranch, lowerSurfFinAll, lowerSurfFinCases
   , lowerSurfCalcEqualities, lowerSurfParseTactic

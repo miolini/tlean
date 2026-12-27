@@ -5359,6 +5359,33 @@ theorem associationUnderContext {α : Type} (op : α → α → α)
   rw [law]
   exact h
 
+theorem applyInclusionChecked (check : Expr → Expr → Bool) (g i x r : Expr)
+    (h : Option Expr) (hit : Titanium.Frontend.applyInclusion check g i x h = some r) :
+    check r g = true ∧ ∃ p, h = some p ∧ r = .app (.app i x) p := by
+  cases h with
+  | none => cases hit
+  | some p =>
+    unfold Titanium.Frontend.applyInclusion at hit
+    dsimp only at hit
+    split at hit
+    · cases hit
+      exact ⟨by assumption, p, rfl, rfl⟩
+    · cases hit
+
+theorem inclusionSetChecked (check : Expr → Bool) (c : Option Expr) (s : Expr)
+    (hit : Titanium.Frontend.inclusionSetArgument check c = some s) :
+    check s = true := by
+  unfold Titanium.Frontend.inclusionSetArgument at hit
+  split at hit
+  · split at hit
+    · cases hit
+      assumption
+    · cases hit
+  · cases hit
+
+theorem inclusionAtPoint {α : Type} (s t : α → Prop) (x : α)
+    (h : ∀ ⦃y⦄, s y → t y) (hx : s x) : t x := h hx
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
