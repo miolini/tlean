@@ -138,6 +138,10 @@ def lowerSurfCanStartAtom : MLIRFunc :=
 def S_NO_IMPL : Nat := 77700031
 def OFF_S_IAP_SCRATCH : Nat := 77771000
 
+/-- Declaration parameters remain pending while the expression parser
+    uses OFF_S_BIND_HASH for binders in their domains. -/
+def OFF_S_DECL_BIND_HASH : Nat := 77770500
+
 /-- A fresh metavariable slot starts with no saved context. Explicit holes
 save a list of (name hash, type) pairs in oldest-first order. -/
 def OFF_S_HOLE_CTX : Nat := 677300000
@@ -31396,7 +31400,7 @@ def lowerSurfDeclBinders : MLIRFunc :=
                        , .callI64 (R "nv") "tlean_surf_peek_val_at" [R "st", R "c0"]
                        , .callI64 (R "bmn") "tlean_surf_bump" [R "st"]
                        ] ++
-                       stStoreSPArr OFF_S_BIND_HASH (R "bni") (R "nv") 210 ++
+                       stStoreSPArr OFF_S_DECL_BIND_HASH (R "bni") (R "nv") 210 ++
                        stStoreSPArr OFF_S_BIND_BI (R "bni") (R "bi_g") 215 ++
                        [ .addi64 (R "bni1") (R "bni") (R "takeName") ])
                       [R "bni1"]
@@ -31439,7 +31443,7 @@ def lowerSurfDeclBinders : MLIRFunc :=
                           (R "starSort")
                           [] (R "bty")
                       , .ops
-                          (stLoadSPArr (R "ph") OFF_S_BIND_HASH (R "bpi") 220 ++
+                          (stLoadSPArr (R "ph") OFF_S_DECL_BIND_HASH (R "bpi") 220 ++
                        [ .constI64 (R "f32_l") 32
                        , .subi64 (R "lsh") (R "bpi") (R "bnb")
                        , .callI64 (R "bty_l") "tlean_k_e_lift" [R "st", R "binderType", R "c0", R "lsh", R "f32_l"]
@@ -31672,7 +31676,7 @@ def lowerSurfCheckInst : MLIRFunc :=
                        , .callI64 (R "nv") "tlean_surf_peek_val_at" [R "st", R "c0"]
                        , .callI64 (R "bmn") "tlean_surf_bump" [R "st"]
                        ] ++
-                       stStoreSPArr OFF_S_BIND_HASH (R "bni") (R "nv") 150 ++
+                       stStoreSPArr OFF_S_DECL_BIND_HASH (R "bni") (R "nv") 150 ++
                        stStoreSPArr OFF_S_BIND_BI (R "bni") (R "bi_g") 160 ++
                        [ .addi64 (R "bni1") (R "bni") (R "takeName") ])
                       [R "bni1"]
@@ -31686,7 +31690,7 @@ def lowerSurfCheckInst : MLIRFunc :=
                       [ .cmpi64 (R "plt") .ult (R "pi") (.proj "ibn" 0) ]
                       (R "plt")
                       [R "bpi"]
-                      (stLoadSPArr (R "ph") OFF_S_BIND_HASH (R "bpi") 170 ++
+                      (stLoadSPArr (R "ph") OFF_S_DECL_BIND_HASH (R "bpi") 170 ++
                        [ .subi64 (R "lsh") (R "bpi") (R "bnb")
                        , .callI64 (R "bty_l") "tlean_k_e_lift" [R "st", R "bty", R "c0", R "lsh", R "f32"]
                        , .callI64 (R "plb") "tlean_surf_push_loc" [R "st", R "ph", R "bty_l"]

@@ -6091,4 +6091,11 @@ def predicateScope (ty : Expr) (db : Nat) (continuation : Expr) : Expr :=
 def predicateProgress (targetChanged contextChanged : Bool) : Bool :=
   targetChanged || contextChanged
 
+/-- Pending names of declaration parameters survive parsing quantifiers
+    in the domain. Each writer updates only the addressed slot. -/
+def pendingBinderWrite (names : Nat → Nat) (slot name : Nat) : Nat → Nat :=
+  fun i => if i == slot then name else names i
+
+def pendingBinderSlot (base index : Nat) : Nat := base + index
+
 end Titanium.Frontend

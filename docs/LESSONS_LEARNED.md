@@ -893,3 +893,7 @@ An existential introduction supplies a witness but the expected proposition can 
 ### Preserve proofs during predicate simplification
 
 Simplifying a set predicate at all locations can change the target and several hypotheses together. Check the equation at each occurrence. Rebind a changed fact to the old proof in a scoped let, lifting the continuation under the new binder. Exercise multiple facts, an additional rewrite, reversed products, unrelated targets and mismatched elements.
+
+### Keep pending declaration names separate from domain binders
+
+A name in a nested quantified type occupied the same slot as the enclosing parameter. This hid the parameter and made a name from its domain visible outside the quantifier. Store pending parameter names separately, prove separation for the 64 permitted slots and reject use of a nested name outside its scope.

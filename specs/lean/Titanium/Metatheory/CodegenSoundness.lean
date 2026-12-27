@@ -5119,6 +5119,27 @@ theorem predicateContext {P Q R : Prop} (h : P = Q) (original : P)
 theorem predicateNoChange :
     Titanium.Frontend.predicateProgress false false = false := rfl
 
+theorem pendingBinderRead (names : Nat → Nat) (base i h : Nat) :
+    Titanium.Frontend.pendingBinderWrite names (base + i) h
+      (Titanium.Frontend.pendingBinderSlot base i) = h := by
+  simp [Titanium.Frontend.pendingBinderWrite, Titanium.Frontend.pendingBinderSlot]
+
+theorem pendingBinderLayout (i j : Nat) (hi : i < 64) (hj : j < 64) :
+    OFF_S_BIND_HASH + j < Titanium.Frontend.pendingBinderSlot OFF_S_DECL_BIND_HASH i ∧
+    OFF_S_FIELD_SLEN + j < Titanium.Frontend.pendingBinderSlot OFF_S_DECL_BIND_HASH i ∧
+    Titanium.Frontend.pendingBinderSlot OFF_S_DECL_BIND_HASH i < OFF_S_OPEN_DOT_H := by
+  unfold OFF_S_BIND_HASH OFF_S_DECL_BIND_HASH OFF_S_FIELD_SLEN OFF_S_OPEN_DOT_H
+    Titanium.Frontend.pendingBinderSlot
+  omega
+
+theorem pendingBinderPreserved (names : Nat → Nat) (i j inner : Nat)
+    (hi : i < 64) (hj : j < 64) :
+    Titanium.Frontend.pendingBinderWrite names (OFF_S_BIND_HASH + j) inner
+      (OFF_S_DECL_BIND_HASH + i) = names (OFF_S_DECL_BIND_HASH + i) := by
+  have h : OFF_S_DECL_BIND_HASH + i ≠ OFF_S_BIND_HASH + j :=
+    Nat.ne_of_gt (pendingBinderLayout i j hi hj).1
+  simp [Titanium.Frontend.pendingBinderWrite, h]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
