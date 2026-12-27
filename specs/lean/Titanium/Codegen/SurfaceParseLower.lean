@@ -21299,6 +21299,82 @@ def lowerSurfTacElimPair : MLIRFunc :=
       ]
   }
 
+/-- Derive the branch type from Prod.rec applied to the whole motive.
+    Recurse on the right component before introducing the trailing names. -/
+def lowerSurfProductIntro : MLIRFunc :=
+  { name := "tlean_surf_product_intro"
+  , params := [(R "st", .ptr), (R "goal", .i64), (R "depth", .i64),
+               (R "x", .i64), (R "y", .i64), (R "zname", .i64), (R "nested", .i64)]
+  , retTy := .i64, retVal := R "result", ops := []
+  , stmts :=
+    [ .ops
+        ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+         , .constI64 (R "c3") 3, .constI64 (R "lam") 4, .constI64 (R "pi") 5
+         , .constI64 (R "fuel") 512, .constI64 (R "prod") SCID_PROD
+         , .constI64 (R "recName") (surfHashBytes [80, 114, 111, 100, 46, 114, 101, 99])
+         , .callI64 (R "sync") "tlean_surf_sync_ctx" [R "st"]
+         , .callI64 (R "all") "tlean_k_whnf" [R "st", R "goal", R "fuel"] ] ++
+         stLoadSPArr (R "tag") OFF_E_TAG (R "all") 10 ++
+         stLoadSPArr (R "dom") OFF_E_A (R "all") 20 ++
+         stLoadSPArr (R "cod") OFF_E_B (R "all") 30 ++
+         [ .cmpi64 (R "binder") .eq (R "tag") (R "pi")
+         , .selectI64 (R "safe") (R "binder") (R "dom") (R "c0")
+         , .callI64 (R "pair") "tlean_k_whnf" [R "st", R "safe", R "fuel"]
+         , .callI64 (R "head") "tlean_surf_app_head" [R "st", R "pair", R "c2", R "prod"]
+         , .cmpi64 (R "matched") .ugt (R "head") (R "c0") ])
+    , .ifI64 (R "proof") (R "matched")
+        [ .ops
+            (stLoadSPArr (R "levels") OFF_E_B (R "head") 40 ++
+             stLoadSPArr (R "prefix") OFF_E_A (R "pair") 50 ++
+             stLoadSPArr (R "beta") OFF_E_B (R "pair") 60 ++
+             stLoadSPArr (R "alpha") OFF_E_B (R "prefix") 70 ++
+             [ .callI64 (R "us") "tlean_k_pool_cons" [R "st", R "c0", R "levels"]
+             , .callI64 (R "rec") "tlean_surf_meta_const" [R "st", R "recName", R "us"]
+             , .callI64 (R "motive") "tlean_k_alloc_e" [R "st", R "lam", R "dom", R "cod", R "c0"]
+             , tacticApp "atA" "rec" "alpha", tacticApp "atB" "atA" "beta"
+             , tacticApp "rule" "atB" "motive"
+             , .callI64 (R "type") "tlean_k_infer_type" [R "st", R "rule", R "fuel"] ] ++
+             stLoadSPArr (R "ruleKind") OFF_E_TAG (R "type") 80 ++
+             stLoadSPArr (R "branch") OFF_E_A (R "type") 90 ++
+             [ .cmpi64 (R "ok") .eq (R "ruleKind") (R "pi") ])
+        , .ifI64 (R "step") (R "ok")
+            [ .ops
+                (stLoadSPArr (R "kind") OFF_E_TAG (R "branch") 100 ++
+                 stLoadSPArr (R "leftTy") OFF_E_A (R "branch") 110 ++
+                 stLoadSPArr (R "rest") OFF_E_B (R "branch") 120 ++
+                 stLoadSP (R "base") S_NLOC 130 ++
+                 [ .cmpi64 (R "hasLeft") .eq (R "kind") (R "pi") ])
+            , .ifI64 (R "term") (R "hasLeft")
+                [ .ops [ .callI64 (R "left") "tlean_surf_push_loc" [R "st", R "x", R "leftTy"]
+                       , .cmpi64 (R "more") .eq (R "nested") (R "c1")
+                       , .addi64 (R "d1") (R "depth") (R "c1") ]
+                , .ifI64 (R "right") (R "more")
+                    [ .ops [ .callI64 (R "nestedBranch") "tlean_surf_product_intro"
+                        [R "st", R "rest", R "d1", R "y", R "zname", R "c0", R "c0"] ] ]
+                    (R "nestedBranch")
+                    [ .ops
+                        (stLoadSPArr (R "rightKind") OFF_E_TAG (R "rest") 140 ++
+                         stLoadSPArr (R "rightTy") OFF_E_A (R "rest") 150 ++
+                         stLoadSPArr (R "body") OFF_E_B (R "rest") 160 ++
+                         [ .cmpi64 (R "hasRight") .eq (R "rightKind") (R "pi") ])
+                    , .ifI64 (R "last") (R "hasRight")
+                        [ .ops
+                            [ .callI64 (R "pushed") "tlean_surf_push_loc" [R "st", R "y", R "rightTy"]
+                            , .callI64 (R "exposed") "tlean_surf_result_beta" [R "st", R "body", R "fuel"]
+                            , .callI64 (R "target") "tlean_surf_result_beta" [R "st", R "exposed", R "fuel"]
+                            , .callI64 (R "value") "tlean_surf_tac_intro_loop" [R "st", R "target", R "d1"]
+                            , .callI64 (R "solved") "tlean_surf_require_proof" [R "st", R "target", R "value"]
+                            , .callI64 (R "abstracted") "tlean_k_alloc_e" [R "st", R "lam", R "rightTy", R "solved", R "c0"] ] ]
+                        (R "abstracted") [] (R "c0") ] (R "last")
+                , .ops [ .callI64 (R "pop") "tlean_surf_pop_locs" [R "st", R "base"]
+                       , .callI64 (R "minor") "tlean_k_alloc_e" [R "st", R "lam", R "leftTy", R "right", R "c0"]
+                       , tacticApp "candidate" "rule" "minor" ] ]
+                (R "candidate") [] (R "c0") ]
+            (R "term") [] (R "c0") ]
+        (R "step") [] (R "c0")
+    , .ops [ .callI64 (R "result") "tlean_surf_require_proof" [R "st", R "goal", R "proof"] ] ]
+  }
+
 /-- Introduce a hypothesis with a three-component pattern. The second
     component is itself eliminated inside the first elimination branch. -/
 def lowerSurfNestedIntro : MLIRFunc :=
@@ -21344,18 +21420,28 @@ def lowerSurfNestedIntro : MLIRFunc :=
             , .selectI64 (R "x") (R "skipA") (R "z") (R "a")
             , .selectI64 (R "y") (R "skipB") (R "z") (R "b")
             , .selectI64 (R "last") (R "skipC") (R "z") (R "c")
-            , .callI64 (R "names") "tlean_k_pool_cons" [R "st", R "last", R "z"]
-            , .callI64 (R "push") "tlean_surf_push_loc" [R "st", R "z", R "dom"]
-            , .callI64 (R "h") "tlean_k_alloc_e" [R "st", R "z", R "z", R "z", R "z"]
-            , .callI64 (R "lift") "tlean_k_e_lift" [R "st", R "dom", R "z", R "one", R "fuel"]
-            , .callI64 (R "ty") "tlean_k_whnf" [R "st", R "lift", R "fuel"]
-            , .callI64 (R "proof") "tlean_surf_tac_elim_pair"
-                [R "st", R "cod", R "depth", R "x", R "y", R "h", R "ty", R "names", R "one"]
-            , .callI64 (R "body") "tlean_surf_zonk" [R "st", R "proof", R "fuel"]
-            , .callI64 (R "pop") "tlean_surf_pop_locs" [R "st", R "n"]
-            , .callI64 (R "term") "tlean_k_alloc_e" [R "st", R "lam", R "dom", R "body", R "z"]
-            , .callI64 (R "verified") "tlean_surf_require_proof" [R "st", R "exp", R "term"] ] ]
-        (R "verified") [ .ops (stStoreSP S_ERR (R "one") 60) ] (R "z") ]
+            , .constI64 (R "prod") SCID_PROD, .constI64 (R "two") 2
+            , .callI64 (R "subject") "tlean_k_whnf" [R "st", R "dom", R "fuel"]
+            , .callI64 (R "root") "tlean_surf_app_head" [R "st", R "subject", R "two", R "prod"]
+            , .cmpi64 (R "isProduct") .ugt (R "root") (R "z") ]
+        , .ifI64 (R "result") (R "isProduct")
+            [ .ops [ .callI64 (R "triple") "tlean_surf_product_intro"
+                [R "st", R "exp", R "depth", R "x", R "y", R "last", R "one"] ] ]
+            (R "triple")
+            [ .ops
+                [ .callI64 (R "names") "tlean_k_pool_cons" [R "st", R "last", R "z"]
+                , .callI64 (R "push") "tlean_surf_push_loc" [R "st", R "z", R "dom"]
+                , .callI64 (R "h") "tlean_k_alloc_e" [R "st", R "z", R "z", R "z", R "z"]
+                , .callI64 (R "lift") "tlean_k_e_lift" [R "st", R "dom", R "z", R "one", R "fuel"]
+                , .callI64 (R "ty") "tlean_k_whnf" [R "st", R "lift", R "fuel"]
+                , .callI64 (R "proof") "tlean_surf_tac_elim_pair"
+                    [R "st", R "cod", R "depth", R "x", R "y", R "h", R "ty", R "names", R "one"]
+                , .callI64 (R "body") "tlean_surf_zonk" [R "st", R "proof", R "fuel"]
+                , .callI64 (R "pop") "tlean_surf_pop_locs" [R "st", R "n"]
+                , .callI64 (R "term") "tlean_k_alloc_e" [R "st", R "lam", R "dom", R "body", R "z"]
+                , .callI64 (R "verified") "tlean_surf_require_proof" [R "st", R "exp", R "term"] ] ]
+            (R "verified") ]
+        (R "result") [ .ops (stStoreSP S_ERR (R "one") 60) ] (R "z") ]
   }
 
 /-- Replay a shared rewrite in the current alternative. The two calls get
@@ -35287,7 +35373,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfCasesNat
   , lowerSurfParseNatCases
   , lowerSurfTacCases
-  , lowerSurfTacElimPair, lowerSurfNestedIntro
+  , lowerSurfTacElimPair, lowerSurfProductIntro, lowerSurfNestedIntro
   , lowerSurfAlternative, lowerSurfTacObtain
   , lowerSurfTacUnfold
   , lowerSurfTacByCases

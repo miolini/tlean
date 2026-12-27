@@ -5304,6 +5304,24 @@ theorem hintByAnnotation (colon : Bool) :
     Titanium.Frontend.hintAnnotation 56 colon = false := by
   cases colon <;> rfl
 
+theorem productIntroDependent {A B : Type} (P : A × B → Prop)
+    (h : ∀ a b, P (a, b)) : ∀ x, P x :=
+  @Prod.rec A B P h
+
+theorem productIntroTriple {A B C : Type} (P : A × B × C → Prop)
+    (h : ∀ a b c, P (a, b, c)) : ∀ x, P x :=
+  productIntroDependent P fun a =>
+    productIntroDependent (fun y => P (a, y)) (h a)
+
+theorem productIntroChecked (check : Expr → Expr → Bool) (g p q : Expr)
+    (h : Titanium.Frontend.productIntroProof check g p = some q) :
+    check q g = true := by
+  unfold Titanium.Frontend.productIntroProof at h
+  split at h
+  · cases h
+    assumption
+  · cases h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

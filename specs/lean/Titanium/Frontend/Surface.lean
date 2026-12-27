@@ -6201,4 +6201,14 @@ def hintAnnotation (first : Nat) (colon : Bool) : Bool :=
   colon && !(first == 17 || first == 18 || first == 19 || first == 56 ||
              first == 61 || first == 83)
 
+/-- Build an eliminator for a goal quantified over a product. The motive
+    keeps the entire original codomain, including any later hypotheses. -/
+def productMotive (ty body : Expr) : Expr := .lam ty body
+
+def productIntro (recursor alpha beta motive branch : Expr) : Expr :=
+  .app (.app (.app (.app recursor alpha) beta) motive) branch
+
+def productIntroProof (check : Expr → Expr → Bool) (goal proof : Expr) : Option Expr :=
+  if check proof goal then some proof else none
+
 end Titanium.Frontend

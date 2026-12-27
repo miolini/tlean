@@ -921,3 +921,7 @@ A universally quantified local rule can determine an index from its conclusion. 
 ### Keep separators inside tactic arguments local
 
 A lookahead that ignores brackets can mistake a comma in a rewrite list for a tuple. A local type annotation can also hide the expected type of the enclosing proof. Test nested tactics both directly and inside constructors. Reject mismatched goals, annotations and fields.
+
+### Preserve dependencies when destructuring a product
+
+A trailing premise can depend on all three components. Instantiate the product recursor with the original motive before introducing names. Check both the displayed tuple and a premise using the innermost projection. Changing the component order must fail.
