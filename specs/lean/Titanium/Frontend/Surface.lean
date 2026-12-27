@@ -5632,4 +5632,32 @@ def firstVisibleDomain (fuel mask : Nat) (ty : Expr) : Option Expr :=
 def localArgumentLevel (prior head actual hint : Nat) : Nat :=
   if prior == 0 && head != 0 && head == actual then hint else prior
 
+/-- Powers on a quotient or coerced type keep their original carrier.
+This retains the instance head needed by a following numeral. -/
+def powerCarrier (quotient coerced : Bool) (written reduced : Expr) : Expr :=
+  if quotient || coerced then written else reduced
+
+/-- Give local zero and one instances priority. The numeral projection
+is usable only when its inferred type matches the whole OfNat goal. -/
+def identityLiteral (n : Nat) (localValue inherited : Option Expr)
+    (project infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal : Expr) : Option Expr :=
+  if n < 2 then
+    let source := match localValue with
+      | some inst => some inst
+      | none => inherited
+    validateClassPath infer check goal (source.bind project)
+  else none
+
+/-- For a carrier with several paths to a nonassociative parent, choose a
+    direct projection of the requested associative class. Select the local
+    instance of that class before the field-derived one. -/
+def directParent (near inherited : Option Expr) (proj : Expr → Option Expr) :
+    Option Expr := (near.orElse fun _ => inherited).bind proj
+
+def directParentChecked (near inherited : Option Expr)
+    (proj infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal : Expr) : Option Expr :=
+  validateClassPath infer check goal (directParent near inherited proj)
+
 end Titanium.Frontend

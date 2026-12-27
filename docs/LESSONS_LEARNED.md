@@ -785,3 +785,9 @@ Comparing a subalgebra action against an inherited field action expanded two dif
 ### Infer levels before introducing implicit arguments
 
 An equivalence between two carriers can mention independent universes. Filling every level with zero before seeing the first argument forces an invalid constraint on the implicit binders. Match the declared input against the type of the local argument, then check each application as usual. When a sort argument changes a level, recheck earlier arguments and infer the new result type. Keep explicit levels fixed. The inherited application and locked level tests exercise both cases.
+
+### Preserve the carrier of a power
+
+Reducing a coerced field to a subtype obscured the source of the zero and one instances. Keep the original carrier when elaborating powers. Compare the type of the selected instance with the full class goal before using it.
+
+A ring homomorphism can request a nonassociative parent through multiple projections. Use the corresponding associative class and preserve its local instance. The tests include a reversed homomorphism, unequal numerals and a projection that fails definitional equality.

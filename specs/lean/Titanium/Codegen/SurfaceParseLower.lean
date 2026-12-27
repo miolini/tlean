@@ -3492,6 +3492,52 @@ def lowerSurfBaseAlgebra : MLIRFunc :=
           (R "result") [] (R "z") ]
   }
 
+/-- Use the associative parent of each nonassociative structure.
+    A noncommutative semiring projects directly from Semiring. -/
+def lowerSurfNonAssocParent : MLIRFunc :=
+  { name := "tlean_surf_non_assoc_parent"
+  , params := [(R "st", .ptr), (R "term", .i64), (R "field", .i64),
+               (R "key", .i64), (R "comm", .i64), (R "ncRing", .i64), (R "ncSemi", .i64)]
+  , retTy := .i64, retVal := R "result", ops := []
+  , stmts :=
+      [ .ops
+          [ .constI64 (R "z") 0, .constI64 (R "one") 1
+          , .constI64 (R "toRing") (surfHashBytes [67, 111, 109, 109, 82, 105, 110, 103, 46, 116, 111, 78, 111, 110, 65, 115, 115, 111, 99, 67, 111, 109, 109, 82, 105, 110, 103]) -- CommRing.toNonAssocCommRing
+          , .constI64 (R "toComm") (surfHashBytes [78, 111, 110, 65, 115, 115, 111, 99, 67, 111, 109, 109, 82, 105, 110, 103, 46, 116, 111, 78, 111, 110, 65, 115, 115, 111, 99, 67, 111, 109, 109, 83, 101, 109, 105, 114, 105, 110, 103]) -- NonAssocCommRing.toNonAssocCommSemiring
+          , .constI64 (R "toSemi") (surfHashBytes [83, 101, 109, 105, 114, 105, 110, 103, 46, 116, 111, 78, 111, 110, 65, 115, 115, 111, 99, 83, 101, 109, 105, 114, 105, 110, 103]) -- Semiring.toNonAssocSemiring
+          , .constI64 (R "semiring") (surfHashBytes [83, 101, 109, 105, 114, 105, 110, 103]) -- Semiring
+          , .cmpi64 (R "wantRing") .eq (R "key") (R "ncRing")
+          , .cmpi64 (R "wantComm") .eq (R "key") (R "ncSemi")
+          , .ori1 (R "commutative") (R "wantRing") (R "wantComm") ]
+      , .ifI64 (R "result") (R "commutative")
+          [ .ops
+              [ .callI64 (R "localRing") "tlean_surf_local_unary" [R "st", R "ncRing", R "term"]
+              , .cmpi64 (R "foundRing") .ugt (R "localRing") (R "z") ]
+          , .ifI64 (R "ring") (R "foundRing") [] (R "localRing")
+              [ .ops
+                  [ .callI64 (R "base") "tlean_surf_ring_parent" [R "st", R "term", R "field", R "comm", R "comm"]
+                  , .callI64 (R "parent") "tlean_surf_project_class"
+                      [R "st", R "base", R "comm", R "toRing", R "one"] ] ]
+              (R "parent")
+          , .ifI64 (R "chosen") (R "wantRing") [] (R "ring")
+              [ .ops
+                  [ .callI64 (R "parentSemi") "tlean_surf_project_class"
+                      [R "st", R "ring", R "ncRing", R "toComm", R "one"] ] ]
+              (R "parentSemi") ]
+          (R "chosen")
+          [ .ops
+              [ .callI64 (R "localSemi") "tlean_surf_local_unary" [R "st", R "semiring", R "term"]
+              , .cmpi64 (R "foundSemi") .ugt (R "localSemi") (R "z") ]
+          , .ifI64 (R "semi") (R "foundSemi") [] (R "localSemi")
+              [ .ops
+                  [ .callI64 (R "inherited") "tlean_surf_semiring_parent" [R "st", R "term", R "field"] ] ]
+              (R "inherited")
+          , .ops
+              [ .callI64 (R "plain") "tlean_surf_project_class"
+                  [R "st", R "semi", R "semiring", R "toSemi", R "one"] ] ]
+          (R "plain") ]
+  }
+
 /-- Project an intermediate field's instances at the carrier universes.
     The specialized subalgebra construction avoids searching the full set of
     scalar towers. A candidate must inhabit the original class application. -/
@@ -3524,7 +3570,16 @@ def lowerSurfCarrierInstance : MLIRFunc :=
            , .cmpi64 (R "isField") .eq (R "key") (R "field")
            , .cmpi64 (R "isComm") .eq (R "key") (R "commRing")
            , .cmpi64 (R "isRing") .eq (R "key") (R "ring")
-           , .ori1 (R "hasParent") (R "isComm") (R "isRing")
+           , .constI64 (R "ncRing") (surfHashBytes [78, 111, 110, 65, 115, 115, 111, 99, 67, 111, 109, 109, 82, 105, 110, 103]) -- NonAssocCommRing
+           , .constI64 (R "ncSemi") (surfHashBytes [78, 111, 110, 65, 115, 115, 111, 99, 67, 111, 109, 109, 83, 101, 109, 105, 114, 105, 110, 103]) -- NonAssocCommSemiring
+           , .constI64 (R "naSemi") (surfHashBytes [78, 111, 110, 65, 115, 115, 111, 99, 83, 101, 109, 105, 114, 105, 110, 103]) -- NonAssocSemiring
+           , .cmpi64 (R "isNcRing") .eq (R "key") (R "ncRing")
+           , .cmpi64 (R "isNcSemi") .eq (R "key") (R "ncSemi")
+           , .cmpi64 (R "isNaSemi") .eq (R "key") (R "naSemi")
+           , .ori1 (R "nc") (R "isNcRing") (R "isNcSemi")
+           , .ori1 (R "nonAssoc") (R "nc") (R "isNaSemi")
+           , .ori1 (R "regularParent") (R "isComm") (R "isRing")
+           , .ori1 (R "hasParent") (R "regularParent") (R "nonAssoc")
            , .ori1 (R "viaField") (R "isField") (R "hasParent")
            , .ori1 (R "unary") (R "isSemi") (R "viaField")
            , .ori1 (R "scalar") (R "isAlg") (R "isModule")
@@ -3579,9 +3634,15 @@ def lowerSurfCarrierInstance : MLIRFunc :=
                       [ .ops [ .callI64 (R "ctx") "tlean_surf_sync_ctx" [R "st"] ]
                       , .ifI64 (R "candidate") (R "direct")
                           [ .ifI64 (R "parent") (R "hasParent")
-                              [ .ops
-                                  [ .callI64 (R "via") "tlean_surf_ring_parent"
-                                      [R "st", R "term", R "path", R "key", R "commRing"] ] ]
+                              [ .ifI64 (R "via") (R "nonAssoc")
+                                  [ .ops
+                                      [ .callI64 (R "nonAssocProof") "tlean_surf_non_assoc_parent"
+                                          [R "st", R "term", R "path", R "key", R "commRing", R "ncRing", R "ncSemi"] ] ]
+                                  (R "nonAssocProof")
+                                  [ .ops
+                                      [ .callI64 (R "ringProof") "tlean_surf_ring_parent"
+                                          [R "st", R "term", R "path", R "key", R "commRing"] ] ]
+                                  (R "ringProof") ]
                               (R "via")
                               [ .ifI64 (R "semi") (R "isSemi")
                                   [ .ops
@@ -3860,6 +3921,99 @@ def lowerSurfTransportGoal : MLIRFunc :=
               (R "selected") [] (R "goal")
           ] (R "selectedGoal") [] (R "goal")
       ]
+  }
+
+/-- Build zero and one instances on a field carrier from the additive
+    or multiplicative parent. Check the complete OfNat application. -/
+def lowerSurfIdentityLiteral : MLIRFunc :=
+  { name := "tlean_surf_identity_literal"
+  , params := [(R "st", .ptr), (R "goal", .i64)]
+  , retTy := .i64, ops := [], retVal := R "result"
+  , stmts :=
+      [ .ops
+          ([ .constI64 (R "z") 0, .constI64 (R "one") 1, .constI64 (R "two") 2
+           , .constI64 (R "app") 3, .constI64 (R "lit") 7
+           , .constI64 (R "fuel") 512, .constI64 (R "limit") S_SYM_CAP
+           , .constI64 (R "ofNat") SCID_OF_NAT
+           , .callI64 (R "root") "tlean_surf_app_head" [R "st", R "goal", R "two", R "ofNat"]
+           , .cmpi64 (R "full") .ugt (R "root") (R "z") ] ++
+           stLoadSPArr (R "fn") OFF_E_A (R "goal") 10 ++
+           stLoadSPArr (R "n") OFF_E_B (R "goal") 20 ++
+           [ .selectI64 (R "number") (R "full") (R "n") (R "z") ] ++
+           stLoadSPArr (R "kind") OFF_E_TAG (R "number") 30 ++
+           stLoadSPArr (R "value") OFF_E_A (R "number") 40 ++
+           [ .cmpi64 (R "literal") .eq (R "kind") (R "lit")
+           , .cmpi64 (R "small") .ult (R "value") (R "two")
+           , .andi1 (R "fits") (R "literal") (R "small")
+           , .andi1 (R "eligible") (R "full") (R "fits") ])
+      , .ifI64 (R "result") (R "eligible")
+          [ .ops
+              (stLoadSPArr (R "carrier") OFF_E_B (R "fn") 50 ++
+               stLoadSPArr (R "levels") OFF_E_B (R "root") 60 ++
+               [ .constI64 (R "zeroClass") (surfHashBytes [90, 101, 114, 111])
+               , .constI64 (R "oneClass") (surfHashBytes [79, 110, 101])
+               , .constI64 (R "mkZero") (surfHashBytes [90, 101, 114, 111, 46, 116, 111, 79, 102, 78, 97, 116, 48])
+               , .constI64 (R "mkOne") (surfHashBytes [79, 110, 101, 46, 116, 111, 79, 102, 78, 97, 116, 49])
+               , .constI64 (R "ring") (surfHashBytes [82, 105, 110, 103])
+               , .constI64 (R "semi") (surfHashBytes [83, 101, 109, 105, 114, 105, 110, 103])
+               , .cmpi64 (R "unit") .eq (R "value") (R "one")
+               , .selectI64 (R "parent") (R "unit") (R "oneClass") (R "zeroClass")
+               , .selectI64 (R "toNat") (R "unit") (R "mkOne") (R "mkZero")
+               , .selectI64 (R "source") (R "unit") (R "ring") (R "semi")
+               , .callI64 (R "ctx") "tlean_surf_sync_ctx" [R "st"]
+               , .callI64 (R "local") "tlean_surf_local_unary" [R "st", R "parent", R "carrier"]
+               , .cmpi64 (R "present") .ugt (R "local") (R "z") ])
+          , .ifI64 (R "inst") (R "present") [] (R "local")
+              [ .ops [ .callI64 (R "slot") "tlean_surf_lookup_sym" [R "st", R "source"]
+                     , .cmpi64 (R "known") .ult (R "slot") (R "limit") ]
+              , .ifI64 (R "inherited") (R "known")
+                  [ .ops
+                      (stLoadSPArr (R "cid") OFF_S_SYM_CID (R "slot") 70 ++
+                       [ .callI64 (R "cls") "tlean_k_alloc_e" [R "st", R "two", R "cid", R "levels", R "z"]
+                       , .callI64 (R "request") "tlean_k_alloc_e" [R "st", R "app", R "cls", R "carrier", R "z"]
+                       , .callI64 (R "algebra") "tlean_surf_carrier_instance"
+                           [R "st", R "request", R "cid", R "source"] ])
+                  , .ifI64 (R "selected") (R "unit")
+                      [ .ops
+                          [ .constI64 (R "addGroup") (surfHashBytes [65, 100, 100, 71, 114, 111, 117, 112, 87, 105, 116, 104, 79, 110, 101])
+                          , .constI64 (R "addMonoid") (surfHashBytes [65, 100, 100, 77, 111, 110, 111, 105, 100, 87, 105, 116, 104, 79, 110, 101])
+                          , .constI64 (R "toGroup") (surfHashBytes [82, 105, 110, 103, 46, 116, 111, 65, 100, 100, 71, 114, 111, 117, 112, 87, 105, 116, 104, 79, 110, 101])
+                          , .constI64 (R "toMonoid") (surfHashBytes [65, 100, 100, 71, 114, 111, 117, 112, 87, 105, 116, 104, 79, 110, 101, 46, 116, 111, 65, 100, 100, 77, 111, 110, 111, 105, 100, 87, 105, 116, 104, 79, 110, 101])
+                          , .constI64 (R "toOne") (surfHashBytes [65, 100, 100, 77, 111, 110, 111, 105, 100, 87, 105, 116, 104, 79, 110, 101, 46, 116, 111, 79, 110, 101])
+                          , .callI64 (R "g") "tlean_surf_project_class"
+                              [R "st", R "algebra", R "ring", R "toGroup", R "one"]
+                          , .callI64 (R "m") "tlean_surf_project_class"
+                              [R "st", R "g", R "addGroup", R "toMonoid", R "one"]
+                          , .callI64 (R "o") "tlean_surf_project_class"
+                              [R "st", R "m", R "addMonoid", R "toOne", R "one"] ] ]
+                      (R "o")
+                      [ .ops
+                          [ .constI64 (R "mulZero") (surfHashBytes [77, 117, 108, 90, 101, 114, 111, 67, 108, 97, 115, 115])
+                          , .constI64 (R "toMulZero") (surfHashBytes [105, 110, 115, 116, 77, 117, 108, 90, 101, 114, 111, 67, 108, 97, 115, 115, 79, 102, 83, 101, 109, 105, 114, 105, 110, 103])
+                          , .constI64 (R "toZero") (surfHashBytes [77, 117, 108, 90, 101, 114, 111, 67, 108, 97, 115, 115, 46, 116, 111, 90, 101, 114, 111])
+                          , .callI64 (R "mul") "tlean_surf_project_class"
+                              [R "st", R "algebra", R "semi", R "toMulZero", R "one"]
+                          , .callI64 (R "zero") "tlean_surf_project_class"
+                              [R "st", R "mul", R "mulZero", R "toZero", R "one"] ] ]
+                      (R "zero") ]
+                  (R "selected") [] (R "z") ]
+              (R "inherited")
+          , .ops [ .callI64 (R "candidate") "tlean_surf_project_class"
+                     [R "st", R "inst", R "parent", R "toNat", R "one"]
+                 , .cmpi64 (R "exists") .ugt (R "candidate") (R "z") ]
+          , .ifI64 (R "checked") (R "exists")
+              [ .ops
+                  ([ .callI64 (R "ty") "tlean_k_infer_type" [R "st", R "candidate", R "fuel"]
+                   , .callI64 (R "matches") "tlean_k_is_def_eq" [R "st", R "ty", R "goal", R "fuel"] ] ++
+                   stLoadSP (R "error") K_ERR 80 ++
+                   [ .cmpi64 (R "valid") .eq (R "error") (R "z")
+                   , .cmpi64 (R "typed") .ugt (R "ty") (R "z")
+                   , .cmpi64 (R "same") .eq (R "matches") (R "one")
+                   , .andi1 (R "correct") (R "typed") (R "same")
+                   , .andi1 (R "accept") (R "correct") (R "valid")
+                   , .selectI64 (R "proof") (R "accept") (R "candidate") (R "z") ]) ]
+              (R "proof") [] (R "z") ]
+          (R "checked") [] (R "z") ]
   }
 
 /-- `@tlean_surf_synth_bounded(%st, %goal_ty, %depth, %search_depth, %order) -> i64` (`0` = fail) -/
@@ -4169,8 +4323,15 @@ def lowerSurfSynthBounded : MLIRFunc :=
               , .ifI64 (R "special") (R "hd_isc")
                   [ .ops
                       (stLoadSPArr (R "instanceKey") OFF_S_C_NAME_HASH (R "hcid") 4100 ++
-                       [ .callI64 (R "ownerProof") "tlean_surf_carrier_instance"
-                           [R "st", R "gty", R "hcid", R "instanceKey"] ]) ]
+                       [ .constI64 (R "ofNatHead") SCID_OF_NAT
+                       , .cmpi64 (R "natural") .eq (R "hcid") (R "ofNatHead")
+                       , .andi1 (R "numeral") (R "natural") (R "g_is_ground") ])
+                  , .ifI64 (R "ownerProof") (R "numeral")
+                      [ .ops [ .callI64 (R "literalProof") "tlean_surf_identity_literal" [R "st", R "gty"] ] ]
+                      (R "literalProof")
+                      [ .ops [ .callI64 (R "projectedClass") "tlean_surf_carrier_instance"
+                                 [R "st", R "gty", R "hcid", R "instanceKey"] ] ]
+                      (R "projectedClass") ]
                   (R "ownerProof") [] (R "c0")
               , .ops [ .cmpi64 (R "noSpecial") .eq (R "special") (R "c0")
                      , .andi1 (R "searchGlobal") (R "hd_isc") (R "noSpecial") ]
@@ -6178,7 +6339,18 @@ def lowerSurfSynthHPow : MLIRFunc :=
           , .callI64 (R "powerHead") "tlean_k_app_head" [R "st", R "ty1nf"]
           , .constI64 (R "quotientId") SCID_QUOT
           , .cmpi64 (R "quotientBase") .eq (R "powerHead") (R "quotientId")
-          , .selectI64 (R "ty1") (R "quotientBase") (R "ty1_z") (R "ty1nf")
+          , .constI64 (R "carrierName") (surfHashBytes [67, 111, 101, 83, 111, 114, 116, 46, 99, 111, 101])
+          , .constI64 (R "carrierCap") S_SYM_CAP
+          , .callI64 (R "writtenHead") "tlean_k_app_head" [R "st", R "ty1_z"]
+          , .cmpi64 (R "inRange") .ult (R "writtenHead") (R "carrierCap")
+          , .selectI64 (R "safeHead") (R "inRange") (R "writtenHead") (R "c0")
+          ]
+      , .ops
+          (stLoadSPArr (R "writtenKey") OFF_S_C_NAME_HASH (R "safeHead") 4100 ++
+           [ .cmpi64 (R "isCarrier") .eq (R "writtenKey") (R "carrierName")
+           , .ori1 (R "keepCarrier") (R "quotientBase") (R "isCarrier") ])
+      , .ops
+          [ .selectI64 (R "ty1") (R "keepCarrier") (R "ty1_z") (R "ty1nf")
           , .callI64 (R "ty2_r") "tlean_surf_infer_m" [R "st", R "rhs", R "f32"]
           , .callI64 (R "ty2_z") "tlean_surf_zonk" [R "st", R "ty2_r", R "f32"]
           , .callI64 (R "ty2") "tlean_k_whnf" [R "st", R "ty2_z", R "f32"]
@@ -32840,9 +33012,9 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfExprHash
   , lowerSurfTransportGoal, lowerSurfSynthBounded
   , lowerSurfFinalParameter
-  , lowerSurfLocalParent, lowerSurfLocalUnary, lowerSurfRingParent
+  , lowerSurfLocalParent, lowerSurfLocalUnary, lowerSurfRingParent, lowerSurfNonAssocParent
   , lowerSurfProjectClass, lowerSurfSemiringParent, lowerSurfBaseAlgebra
-  , lowerSurfCarrierInstance, lowerSurfSynthInst
+  , lowerSurfCarrierInstance, lowerSurfIdentityLiteral, lowerSurfSynthInst
   , lowerSurfPointwise
   , lowerSurfInstReadyOutParamRaw
   , lowerSurfInstReadyOutParam

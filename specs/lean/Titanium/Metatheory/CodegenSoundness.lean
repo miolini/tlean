@@ -4228,6 +4228,48 @@ theorem localArgumentLevelMatched (head actual hint : Nat)
   rw [known, matchHead]
   rfl
 
+theorem powerCarrierCoerced (q : Bool) (written reduced : Expr) :
+    Titanium.Frontend.powerCarrier q true written reduced = written := by
+  cases q <;> rfl
+
+theorem powerCarrierOrdinary (written reduced : Expr) :
+    Titanium.Frontend.powerCarrier false false written reduced = reduced := rfl
+
+theorem identityLiteralLocal (n : Nat) (inst : Expr) (inherited : Option Expr)
+    (proj infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal : Expr) (small : n < 2) :
+    Titanium.Frontend.identityLiteral n (some inst) inherited proj infer check goal =
+      Titanium.Frontend.validateClassPath infer check goal (proj inst) := by
+  simp [Titanium.Frontend.identityLiteral, small]
+
+theorem identityLiteralChecked (n : Nat) (l r : Option Expr)
+    (proj infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (goal p : Expr)
+    (ok : Titanium.Frontend.identityLiteral n l r proj infer check goal = some p) :
+    n < 2 ∧ ∃ ty, infer p = some ty ∧ check ty goal = true := by
+  unfold Titanium.Frontend.identityLiteral at ok
+  split at ok
+  next h => exact ⟨h, (validateClassPathSound infer check goal p _ ok).2⟩
+  next => contradiction
+
+theorem directParentLocal (localParent : Expr) (parent : Option Expr)
+    (project : Expr → Option Expr) :
+    Titanium.Frontend.directParent (some localParent) parent project =
+    project localParent := rfl
+
+theorem directParentDerived (parent : Expr) (project : Expr → Option Expr) :
+    Titanium.Frontend.directParent none (some parent) project = project parent := rfl
+
+theorem directParentNone (project : Expr → Option Expr) :
+    Titanium.Frontend.directParent none none project = none := rfl
+
+theorem directParentValid (l p : Option Expr)
+    (project infer : Expr → Option Expr) (check : Expr → Expr → Bool) (goal value : Expr)
+    (ok : Titanium.Frontend.directParentChecked l p project infer check goal = some value) :
+    Titanium.Frontend.directParent l p project = some value ∧
+    ∃ ty, infer value = some ty ∧ check ty goal = true :=
+  validateClassPathSound infer check goal value _ ok
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
