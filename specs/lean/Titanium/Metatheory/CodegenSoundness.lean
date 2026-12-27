@@ -4696,6 +4696,70 @@ theorem groupProofSearchChecked (goal proof : Expr) (mode : Bool)
       cases ok
       exact a _ h
 
+theorem explicitCastToken : Titanium.Frontend.tokTag .upArrow = 114 ∧
+    Titanium.Frontend.canStartAtom [.upArrow] = true ∧
+    Titanium.Frontend.tokenizeBytes [226, 134, 145, 120] =
+      some [.upArrow, .ident [120]] := by
+  exact ⟨rfl, rfl, rfl⟩
+
+theorem explicitCastChecked (target operand : Option Expr) (convert : Expr → Expr → Expr)
+    (infer : Expr → Option Expr) (unify : Expr → Expr → Bool) (result : Expr)
+    (ok : Titanium.Frontend.explicitCast target operand convert infer unify = some result) :
+    ∃ t x a, target = some t ∧ operand = some x ∧ result = convert x t ∧
+      infer result = some a ∧ unify a t = true := by
+  cases target with
+  | none => contradiction
+  | some t =>
+    cases operand with
+    | none => contradiction
+    | some x =>
+      change ((infer (convert x t)).bind fun a =>
+        if unify a t then some (convert x t) else none) = some result at ok
+      cases hi : infer (convert x t) with
+      | none => rw [hi] at ok; contradiction
+      | some a =>
+        rw [hi] at ok
+        change (if unify a t then some (convert x t) else none) = some result at ok
+        split at ok
+        · cases ok
+          exact ⟨t, x, a, rfl, rfl, rfl, hi, by assumption⟩
+        · contradiction
+
+theorem explicitCastRejects (t x : Expr) (convert : Expr → Expr → Expr)
+    (infer : Expr → Option Expr) (unify : Expr → Expr → Bool)
+    (diff : ∀ a, infer (convert x t) = some a → unify a t = false) :
+    Titanium.Frontend.explicitCast (some t) (some x) convert infer unify = none := by
+  change ((infer (convert x t)).bind fun a =>
+    if unify a t then some (convert x t) else none) = none
+  cases hi : infer (convert x t) with
+  | none => rfl
+  | some a =>
+    change (if unify a t then some (convert x t) else none) = none
+    rw [diff a hi]
+    rfl
+
+theorem castHeadPreservesTarget (more intrinsic : Bool) (expected : Option Expr) :
+    Titanium.Frontend.castHeadTarget (Titanium.Frontend.tokTag .upArrow) more intrinsic expected =
+      expected := by
+  cases intrinsic <;> rfl
+
+theorem ordinaryHeadWithArgument (expected : Option Expr) :
+    Titanium.Frontend.castHeadTarget 1 true false expected = none := rfl
+
+theorem equalityNaturalOperand (rhs : Expr) (coerce : Expr → Expr) :
+    Titanium.Frontend.equalityOperand true false true rhs coerce = coerce rhs := rfl
+
+theorem equalityOperandUnresolved (actual target : Bool) (rhs : Expr) (coerce : Expr → Expr) :
+    Titanium.Frontend.equalityOperand actual target false rhs coerce = rhs := by
+  cases actual <;> cases target <;> rfl
+
+theorem equalityOperandIdentity (known : Bool) (rhs : Expr) (coerce : Expr → Expr) :
+    Titanium.Frontend.equalityOperand true true known rhs coerce = rhs := rfl
+
+theorem equalityCarrierRetained (eq lhs rhs ty : Expr) (coerce : Expr → Expr) :
+    Titanium.Frontend.equalityWithOperand eq lhs rhs ty true false true coerce =
+      .app (.app (.app eq ty) lhs) (coerce rhs) := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

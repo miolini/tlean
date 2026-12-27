@@ -1898,7 +1898,11 @@ def lowerSurfLex : MLIRFunc :=
                , .andi1 (R "triTail") (R "triSecond") (R "triThird")
                , .andi1 (R "transport") (R "b_226") (R "triTail")
                , .ori1 (R "otherWithMod") (R "otherRel") (R "modRel")
-               , .ori1 (R "u_len3") (R "otherWithMod") (R "transport")
+               , .constI64 (R "upLast") 145
+               , .cmpi64 (R "upTail") .eq (R "b2") (R "upLast")
+               , .andi1 (R "upArrow") (R "u_ar0") (R "upTail")
+               , .ori1 (R "withTransport") (R "otherWithMod") (R "transport")
+               , .ori1 (R "u_len3") (R "withTransport") (R "upArrow")
                , .ori1 (R "u_2a") (R "u_not") (R "u_cd")
                , .ori1 (R "u_2b") (R "u_tms") (R "u_lam")
                , .ori1 (R "u_2c") (R "u_2b") (R "u_unit")
@@ -2146,7 +2150,9 @@ def lowerSurfLex : MLIRFunc :=
                                            , .constI64 (R "modRelTk") 111
                                            , .selectI64 (R "afterMod") (R "modRel") (R "modRelTk") (R "withGoal")
                                            , .constI64 (R "transportTk") 112
-                                           , .selectI64 (R "ukGoal") (R "transport") (R "transportTk") (R "afterMod")
+                                           , .selectI64 (R "withoutUp") (R "transport") (R "transportTk") (R "afterMod")
+                                           , .constI64 (R "upKind") 114
+                                           , .selectI64 (R "ukGoal") (R "upArrow") (R "upKind") (R "withoutUp")
                                            , .addi64 (R "bp3") (R "bp") (R "c3")
                                            , .selectI64 (R "uadv2") (R "u_len2") (R "bp2") (R "bp3")
                                            -- The suffixes in ∑' and ∃! belong to the operator.

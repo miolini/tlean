@@ -40,7 +40,7 @@ inductive Tok where
   | kwClass | kwInstance | kwFrom
   | lparen | rparen | lbrace | rbrace | lbrack | rbrack | dotBrace
   | colon | colonEq | arrow | fatArrow | eq | plus | orOp | andOp | semi | comma | pipe | dot | cdot
-  | larrow | caretOp | sumOp | memOp | lfloorOp | rfloorOp | subPlus | modEqOp | transportOp | vectorOpen
+  | larrow | caretOp | sumOp | memOp | lfloorOp | rfloorOp | subPlus | modEqOp | transportOp | vectorOpen | upArrow
 
 def tokTag : Tok → Nat
   | .ident _ => 1 | .natLit _ => 2 | .strLit _ => 3
@@ -62,7 +62,7 @@ def tokTag : Tok → Nat
   | .eq => 41 | .plus => 42 | .orOp => 43 | .andOp => 44
   | .semi => 45 | .comma => 46 | .pipe => 47 | .dot => 48 | .cdot => 49
   | .larrow => 80 | .caretOp => 82 | .sumOp => 83 | .memOp => 84
-  | .lfloorOp => 85 | .rfloorOp => 86 | .subPlus => 87 | .modEqOp => 111 | .transportOp => 112 | .vectorOpen => 113
+  | .lfloorOp => 85 | .rfloorOp => 86 | .subPlus => 87 | .modEqOp => 111 | .transportOp => 112 | .vectorOpen => 113 | .upArrow => 114
 
 def tokIdent? : Tok → Option (List Nat)
   | .ident nm => some nm
@@ -75,7 +75,7 @@ def tokIdent? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen | .upArrow => none
 
 def tokNat? : Tok → Option Nat
   | .natLit n => some n
@@ -88,7 +88,7 @@ def tokNat? : Tok → Option Nat
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen | .upArrow => none
 
 def tokStr? : Tok → Option (List Nat)
   | .strLit s => some s
@@ -101,7 +101,7 @@ def tokStr? : Tok → Option (List Nat)
   | .ltOp | .gtOp | .leOp | .geOp | .timesOp | .atOp | .kwIn | .kwSetOption
   | .kwClass | .kwInstance | .kwFrom
   | .lparen | .rparen | .lbrace | .rbrace | .lbrack | .rbrack | .dotBrace
-  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen => none
+  | .colon | .colonEq | .arrow | .fatArrow | .eq | .plus | .orOp | .andOp | .semi | .comma | .pipe | .dot | .cdot | .larrow | .caretOp | .sumOp | .memOp | .lfloorOp | .rfloorOp | .subPlus | .modEqOp | .transportOp | .vectorOpen | .upArrow => none
 
 def isSpace (b : Nat) : Bool :=
   b == 32 || b == 9 || b == 10 || b == 13
@@ -151,6 +151,7 @@ def takeNatAux (acc : Nat) : List Nat → Nat × List Nat
 def isSpecialUtf8Prefix (bs : List Nat) : Bool :=
   (bytesPrefix [226, 136, 128] bs).isSome || -- ∀
   (bytesPrefix [226, 136, 131] bs).isSome || -- ∃
+  (bytesPrefix [226, 134, 145] bs).isSome || -- ↑
   (bytesPrefix [226, 134, 146] bs).isSome || -- →
   (bytesPrefix [226, 134, 144] bs).isSome || -- ←
   (bytesPrefix [226, 134, 166] bs).isSome || -- ↦
@@ -336,6 +337,9 @@ def tokLoop (fuel : Nat) (acc : List Tok) (bs : List Nat) : Option (List Tok) :=
         | none =>
         match bytesPrefix [226, 136, 131] bs with
         | some r2 => tokLoop fuel' (.kwExists :: acc) r2
+        | none =>
+        match bytesPrefix [226, 134, 145] bs with
+        | some r2 => tokLoop fuel' (.upArrow :: acc) r2
         | none =>
         match bytesPrefix [226, 134, 146] bs with
         | some r2 => tokLoop fuel' (.arrow :: acc) r2
@@ -699,7 +703,7 @@ def canStartAtom (ts : List Tok) : Bool :=
   | [] => false
   | t :: _ =>
     let k := tokTag t
-    k == 1 || k == 2 || k == 3 || k == 20 || k == 21 || k == 22 || k == 30 || k == 56 || k == 57 || k == 62 || k == 65 || k == 75
+    k == 1 || k == 2 || k == 3 || k == 20 || k == 21 || k == 22 || k == 30 || k == 56 || k == 57 || k == 62 || k == 65 || k == 75 || k == 114
 
 def parseAtomSuffix (e : SExpr) (ts : List Tok) : SExpr × List Tok :=
   match ts with
@@ -5877,5 +5881,32 @@ def groupProofSearch (goal : Expr) (useAssoc : Bool)
   match (if useAssoc then assoc goal else none) with
   | some proof => some proof
   | none => general goal
+
+/-- Elaborate an explicit coercion at a known expected type. A conversion
+    can return the operand itself only if the resulting type still matches. -/
+def explicitCast (target operand : Option Expr) (convert : Expr → Expr → Expr)
+    (infer : Expr → Option Expr) (unify : Expr → Expr → Bool) : Option Expr := do
+  let ty ← target
+  let term ← operand
+  let result := convert term ty
+  let found ← infer result
+  if unify found ty then some result else none
+
+/-- A prefix operand belongs to its cast. It must not discard the result
+type as a following argument of an ordinary application would. -/
+def castHeadTarget (kind : Nat) (more intrinsic : Bool) (expected : Option Expr) :
+    Option Expr :=
+  if intrinsic || kind == 114 then expected
+  else if more then none else expected
+
+/-- At equality formation, a natural number on the right can be
+    coerced to a known target. No conversion proves the equality. -/
+def equalityOperand (actualNat targetNat known : Bool)
+    (rhs : Expr) (coerce : Expr → Expr) : Expr :=
+  if actualNat && !targetNat && known then coerce rhs else rhs
+
+def equalityWithOperand (eq : Expr) (lhs rhs type : Expr)
+    (actualNat targetNat known : Bool) (coerce : Expr → Expr) : Expr :=
+  .app (.app (.app eq type) lhs) (equalityOperand actualNat targetNat known rhs coerce)
 
 end Titanium.Frontend

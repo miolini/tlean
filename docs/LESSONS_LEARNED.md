@@ -837,3 +837,7 @@ A tactic token and an applicable rewrite do not prove the goal. Search ordered g
 ### Keep the target of a group calculation
 
 A rewrite followed by `group` can leave a product associated on just one side. Start with cancellation and associativity on explicit multiplication operands. The full rewrite search remains available if those steps cannot build a proof. Validate the proof against the incoming target, including the reversed orientation. Reordering factors without a commutation proof must fail.
+
+### Preserve the target of a prefix cast
+
+The operand of `↑` belongs to the cast. Clearing the type hint at an application boundary discarded the intended target. Retain that target, infer the type of the converted term and check it. For equality and disequality, wait until the left type is known before converting a natural right operand. Test both distinct operands and an invalid source type.
