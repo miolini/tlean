@@ -830,6 +830,14 @@ run_expect_rc 0 ./build/tlean tests/positive/scope_depth.lean
 run_expect_rc 0 ./build/tlean tests/positive/scope_fields.lean
 run_expect_rc 1 ./build/tlean tests/negative/scope_capture.lean
 run_expect_rc 1 ./build/tlean tests/negative/scope_swap.lean
+run_expect_rc 0 ./build/tlean tests/positive/ab_use.lean
+run_expect_rc 0 ./build/tlean tests/positive/ab_vs.lean
+run_expect_rc 1 ./build/tlean tests/negative/ab_wrong_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/ab_wrong_index_bad.lean
+run_expect_rc 0 ./build/tlean tests/positive/ab_nested.lean
+run_expect_rc 0 ./build/tlean tests/positive/ab_two.lean
+run_expect_rc 1 ./build/tlean tests/negative/ab_two_bad.lean
+run_expect_rc 1 ./build/tlean tests/negative/ab_miss_bad.lean
 run_expect_rc 0 ./build/tlean tests/positive/fd_first.lean
 run_expect_rc 0 ./build/tlean tests/positive/fd_last.lean
 run_expect_rc 1 ./build/tlean tests/negative/fd_unsolved_bad.lean

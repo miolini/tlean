@@ -6318,4 +6318,29 @@ def branchOrder {α : Type} (swap : Bool) (a b : α) : α × α :=
 def namedBranchSwap (imported isIdent isSwap rightPair : Bool) : Bool :=
   imported && isIdent && isSwap && !rightPair
 
+/-- A local rewrite theorem obtained by existential elimination
+    can have an applied predicate for its type. Expose the binder
+    before specializing and again after consuming an argument. -/
+def rewriteSchema (type : Expr) : Expr := resultBetaStep type
+
+def rewriteSchemaNext (type arg : Expr) : Expr :=
+  rewriteSchema (Expr.instantiate arg 0 type)
+
+/-- Match the head and arity of applications of a local function.
+    Its index in a nested candidate includes the intervening binders.
+    The caller checks the arguments by unification or conversion. -/
+def localRewriteSpine (shift : Nat) : Nat → Expr → Expr → Bool
+  | 0, _, _ => false
+  | fuel + 1, p, t =>
+    match p with
+    | .app f _ =>
+      match t with
+      | .app g _ => localRewriteSpine shift fuel f g
+      | .bvar _ | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => false
+    | .bvar i =>
+      match t with
+      | .bvar j => i + shift == j
+      | .app _ _ | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => false
+    | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => false
+
 end Titanium.Frontend

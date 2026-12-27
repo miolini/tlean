@@ -17855,7 +17855,41 @@ def lowerSurfRewriteAt : MLIRFunc :=
           [ .ops [ .callI64 (R "want") "tlean_k_app_head" [R "st", R "pattern"]
                  , .callI64 (R "have") "tlean_k_app_head" [R "st", R "term"]
                  , .callI64 (R "compat") "tlean_surf_heads_compat" [R "st", R "want", R "have"]
-                 , .cmpi64 (R "sameHead") .eq (R "compat") (R "one")
+                 , .cmpi64 (R "namedHead") .eq (R "compat") (R "one")
+                 , .cmpi64 (R "openPattern") .eq (R "want") (R "zero")
+                 , .cmpi64 (R "openTerm") .eq (R "have") (R "zero")
+                 , .andi1 (R "unnamed") (R "openPattern") (R "openTerm")
+                 , .andi1 (R "inspectLocal") (R "unnamed") (R "application") ]
+          , .ifI64 (R "localFit") (R "inspectLocal")
+              [ .whileI64 "pairHeads" [R "pattern", R "term", R "check"]
+                  [R "pTerm", R "tTerm", R "budget"]
+                  (stLoadSPArr (R "pKind") OFF_E_TAG (R "pTerm") 670 ++
+                   stLoadSPArr (R "tKind") OFF_E_TAG (R "tTerm") 680 ++
+                   [ .cmpi64 (R "argP") .eq (R "pKind") (R "app")
+                   , .cmpi64 (R "argT") .eq (R "tKind") (R "app")
+                   , .andi1 (R "bothArgs") (R "argP") (R "argT")
+                   , .cmpi64 (R "room") .ugt (R "budget") (R "one")
+                   , .andi1 (R "peel") (R "room") (R "bothArgs") ])
+                  (R "peel") [R "pNode", R "tNode", R "leftFuel"]
+                  (stLoadSPArr (R "pFn") OFF_E_A (R "pNode") 690 ++
+                   stLoadSPArr (R "tFn") OFF_E_A (R "tNode") 700 ++
+                   [ .subi64 (R "lessFuel") (R "leftFuel") (R "one") ])
+                  [R "pFn", R "tFn", R "lessFuel"]
+              , .ops
+                  (stLoadSPArr (R "pk") OFF_E_TAG (.proj "pairHeads" 0) 710 ++
+                   stLoadSPArr (R "tk") OFF_E_TAG (.proj "pairHeads" 1) 720 ++
+                   stLoadSPArr (R "piLoc") OFF_E_A (.proj "pairHeads" 0) 730 ++
+                   stLoadSPArr (R "tiLoc") OFF_E_A (.proj "pairHeads" 1) 740 ++
+                   [ .cmpi64 (R "pLocal") .eq (R "pk") (R "zero")
+                   , .cmpi64 (R "tLocal") .eq (R "tk") (R "zero")
+                   , .andi1 (R "twoLocals") (R "pLocal") (R "tLocal")
+                   , .addi64 (R "adjusted") (R "piLoc") (R "binders")
+                   , .cmpi64 (R "sameIdx") .eq (R "adjusted") (R "tiLoc")
+                   , .andi1 (R "sameLocal") (R "twoLocals") (R "sameIdx")
+                   , .selectI64 (R "fitValue") (R "sameLocal") (R "one") (R "zero") ]) ]
+              (R "fitValue") [] (R "zero")
+          , .ops [ .cmpi64 (R "boundHead") .eq (R "localFit") (R "one")
+                 , .ori1 (R "sameHead") (R "namedHead") (R "boundHead")
                  , .andi1 (R "matchHead") (R "sameHead") (R "application")
                  , .cmpi64 (R "nested") .ugt (R "binders") (R "zero")
                  , .andi1 (R "move") (R "matchHead") (R "nested") ]
@@ -18961,7 +18995,8 @@ def lowerSurfRewriteOccurs : MLIRFunc :=
 /-- Instantiate binders and require every generated argument to resolve. -/
 private def specializeRewrite (scope search : String) : List MLIRStmt :=
           [ remainingRuleInfo "rawLemma"
-          , .whileI64 "specialize" [R "rawLemma", R "rawType", R "c0"]
+          , .ops [ .callI64 (R "schemaStart") "tlean_surf_result_beta" [R "st", R "rawType", R "f128"] ]
+          , .whileI64 "specialize" [R "rawLemma", R "schemaStart", R "c0"]
               [R "lemma", R "schema", R "argIndex"]
               (stLoadSPArr (R "ruleTag") OFF_E_TAG (R "schema") 7170 ++
                [ .cmpi64 (R "moreArgs") .eq (R "ruleTag") (R "piTag")
@@ -18978,7 +19013,8 @@ private def specializeRewrite (scope search : String) : List MLIRStmt :=
                , .selectI64 (R "synthArg") (R "classArg") (R "c1") (R "c0")
                , .callI64 (R "argHole") "tlean_surf_mvar_alloc" [R "st", R "ruleDom", R "synthArg"]
                , .callI64 (R "nextLemma") "tlean_k_alloc_e" [R "st", R "c3", R "prevLemma", R "argHole", R "c0"]
-               , .callI64 (R "nextType") "tlean_k_e_inst" [R "st", R "ruleBody", R "argHole", R "c0", R "f128"]
+               , .callI64 (R "afterArg") "tlean_k_e_inst" [R "st", R "ruleBody", R "argHole", R "c0", R "f128"]
+               , .callI64 (R "nextType") "tlean_surf_result_beta" [R "st", R "afterArg", R "f128"]
                , .addi64 (R "argSucc") (R "argNo") (R "c1") ])
               [R "nextLemma", R "nextType", R "argSucc"]
           , .ops

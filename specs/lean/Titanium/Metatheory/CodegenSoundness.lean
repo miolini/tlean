@@ -5476,6 +5476,32 @@ theorem branchSwapPairRejected :
 theorem branchSwapRequiresImport (named swap pair : Bool) :
     Titanium.Frontend.namedBranchSwap false named swap pair = false := rfl
 
+theorem rewriteSchemaObtained (ty body arg : Expr) :
+    Titanium.Frontend.rewriteSchema (.app (.lam ty body) arg) =
+      Expr.instantiate arg 0 body := rfl
+
+theorem rewriteSchemaForall (ty rest : Expr) :
+    Titanium.Frontend.rewriteSchema (.forallE ty rest) = .forallE ty rest := rfl
+
+theorem rewriteSchemaNextWeakHead (ty body arg : Expr) (env : Env) (fuel : Nat) :
+    whnf (fuel + 1) env (Titanium.Frontend.rewriteSchema (.app (.lam ty body) arg)) =
+      whnf (fuel + 2) env (.app (.lam ty body) arg) :=
+  resultBetaWeakHead ty body arg env fuel
+
+theorem localRewriteArg (shift fuel : Nat) (p a t b : Expr) :
+    Titanium.Frontend.localRewriteSpine shift (fuel + 1) (.app p a) (.app t b) =
+    Titanium.Frontend.localRewriteSpine shift fuel p t := rfl
+
+theorem localRewriteIndex (shift fuel i j : Nat) :
+    Titanium.Frontend.localRewriteSpine shift (fuel + 1) (.bvar i) (.bvar j) = true ↔
+      i + shift = j := by
+  simp only [Titanium.Frontend.localRewriteSpine, beq_iff_eq]
+
+theorem localRewriteMismatch (shift fuel i j : Nat) (a b : Expr) (h : i + shift ≠ j) :
+    Titanium.Frontend.localRewriteSpine shift (fuel + 2)
+      (.app (.bvar i) a) (.app (.bvar j) b) = false := by
+  simp only [Titanium.Frontend.localRewriteSpine, beq_eq_false_iff_ne.mpr h]
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

@@ -965,3 +965,7 @@ A local rewrite can turn a commutator into the identity. The membership theorem 
 ### Preserve eliminator order when a tactic swaps the goals
 
 The names and their propositions move together when swap exchanges the pending cases. Restore the original order before applying Or.elim. Test distinct and repeated names, a wrong proof in either branch and an attempt to use the tactic without its imported provider.
+
+### Expose the quantifier of a local rewrite theorem
+
+An existential predicate applied to its witness can produce a universally quantified theorem. Matching the unreduced application misses the binder. Expose that application before inferring the arguments. A local function has no global constant identifier. Compare its binder index and arity before checking the arguments. Test a rewritten hypothesis, a nested witness, and incorrect conclusions and indices.
