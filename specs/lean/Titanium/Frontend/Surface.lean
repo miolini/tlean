@@ -6245,4 +6245,23 @@ def inclusionSetArgument (check : Expr → Bool) (last : Option Expr) : Option E
   | some s => if check s then some s else none
   | none => none
 
+/-- Products with different implicit argument lists can share both
+    operands. Supplying these constraints precedes full unification. -/
+def productConstraints (split : Expr → Option (Expr × Expr × Expr)) :
+    Nat → Expr → Expr → List (Expr × Expr)
+  | 0, p, t => [(p, t)]
+  | n + 1, p, t =>
+    match split p with
+    | none => [(p, t)]
+    | some lhs =>
+      match split t with
+      | none => [(p, t)]
+      | some rhs =>
+        (lhs.1, rhs.1) ::
+          (productConstraints split n lhs.2.1 rhs.2.1 ++
+           productConstraints split n lhs.2.2 rhs.2.2)
+
+def matchProducts (unify : Expr → Expr → Bool) (assign : Expr → Expr)
+    (p t : Expr) : Bool := unify (assign p) (assign t)
+
 end Titanium.Frontend

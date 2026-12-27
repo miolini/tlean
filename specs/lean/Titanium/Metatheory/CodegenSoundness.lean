@@ -5386,6 +5386,22 @@ theorem inclusionSetChecked (check : Expr → Bool) (c : Option Expr) (s : Expr)
 theorem inclusionAtPoint {α : Type} (s t : α → Prop) (x : α)
     (h : ∀ ⦃y⦄, s y → t y) (hx : s x) : t x := h hx
 
+theorem productConstraintsLeaf (split : Expr → Option (Expr × Expr × Expr))
+    (p t : Expr) (h : split p = none) (n : Nat) :
+    Titanium.Frontend.productConstraints split (n + 1) p t = [(p, t)] := by
+  simp [Titanium.Frontend.productConstraints, h]
+
+theorem productConstraintsBoth (split : Expr → Option (Expr × Expr × Expr))
+    (p t a b x y z w : Expr) (hp : split p = some (a, x, y))
+    (ht : split t = some (b, z, w)) :
+    Titanium.Frontend.productConstraints split 1 p t = [(a, b), (x, z), (y, w)] := by
+  simp [Titanium.Frontend.productConstraints, hp, ht]
+
+theorem matchProductsChecked (unify : Expr → Expr → Bool)
+    (assign : Expr → Expr) (p t : Expr)
+    (h : Titanium.Frontend.matchProducts unify assign p t = true) :
+    unify (assign p) (assign t) = true := h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

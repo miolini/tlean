@@ -937,3 +937,7 @@ An entry at index zero of a restricted table can denote rule eleven in the full 
 ### Check the point of a subset inclusion
 
 A subset premise quantifies over a point. Match the set and select the point of the membership goal before solving the premise. A proof about a different point must fail even when its set agrees.
+
+### Check the complete multiplication after operand matching
+
+The two multiplication constants have different implicit parameters. Matching only their heads can miss a homomorphism rewrite. Use corresponding operands to infer the missing parameters, then unify the complete terms. The tests reject a changed factor and a repeated factor.

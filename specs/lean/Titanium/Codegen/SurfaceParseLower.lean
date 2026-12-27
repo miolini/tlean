@@ -18092,6 +18092,73 @@ def lowerSurfTacRwLoop : MLIRFunc :=
            , .callI64 (R "term") "tlean_surf_tac_rw_core"
                [R "st", R "original", R "depth", R "is_simp", R "noTail"] ] ] }
 
+/-- Match the result type and operands of full multiplication spines
+    without aligning their different implicit parameters. -/
+def lowerSurfProductArguments : MLIRFunc :=
+  { name := "tlean_surf_product_arguments"
+  , params := [(R "st", .ptr), (R "p", .i64), (R "t", .i64), (R "fuel", .i64)]
+  , retTy := .i64, retVal := R "result", ops := []
+  , stmts :=
+    [ .ops
+        [ .constI64 (R "z") 0, .constI64 (R "o") 1, .constI64 (R "limit") 128
+        , .callI64 (R "px") "tlean_surf_group_operand" [R "st", R "p", R "z"]
+        , .callI64 (R "tx") "tlean_surf_group_operand" [R "st", R "t", R "z"]
+        , .cmpi64 (R "a") .ugt (R "px") (R "z")
+        , .cmpi64 (R "b") .ugt (R "tx") (R "z")
+        , .cmpi64 (R "more") .ugt (R "fuel") (R "z")
+        , .andi1 (R "pair") (R "a") (R "b"), .andi1 (R "split") (R "pair") (R "more") ]
+    , .ifI64 (R "result") (R "split")
+        [ .ops
+            (stLoadSPArr (R "p1") OFF_E_A (R "p") 10 ++
+             stLoadSPArr (R "p2") OFF_E_A (R "p1") 20 ++
+             stLoadSPArr (R "p3") OFF_E_A (R "p2") 30 ++
+             stLoadSPArr (R "pt") OFF_E_B (R "p3") 40 ++
+             stLoadSPArr (R "t1") OFF_E_A (R "t") 50 ++
+             stLoadSPArr (R "t2") OFF_E_A (R "t1") 60 ++
+             stLoadSPArr (R "t3") OFF_E_A (R "t2") 70 ++
+             stLoadSPArr (R "tt") OFF_E_B (R "t3") 80 ++
+             stLoadSPArr (R "py") OFF_E_B (R "p") 90 ++
+             stLoadSPArr (R "ty") OFF_E_B (R "t") 100 ++
+             [ .subi64 (R "next") (R "fuel") (R "o")
+             , .callI64 (R "typed") "tlean_surf_unify" [R "st", R "pt", R "tt", R "limit"]
+             , .callI64 (R "left") "tlean_surf_product_arguments" [R "st", R "px", R "tx", R "next"]
+             , .callI64 (R "right") "tlean_surf_product_arguments" [R "st", R "py", R "ty", R "next"]
+             , .andi64 (R "args") (R "left") (R "right")
+             , .andi64 (R "whole") (R "typed") (R "args") ]) ]
+        (R "whole")
+        [ .ops [ .callI64 (R "leaf") "tlean_surf_unify" [R "st", R "p", R "t", R "limit"] ] ] (R "leaf") ]
+  }
+
+/-- Recheck the entire pattern after resolving the operand hints. -/
+def lowerSurfMatchProducts : MLIRFunc :=
+  { name := "tlean_surf_match_products"
+  , params := [(R "st", .ptr), (R "p", .i64), (R "t", .i64), (R "from", .i64)]
+  , retTy := .i64, retVal := R "result", ops := []
+  , stmts :=
+    [ .ops
+        [ .constI64 (R "z") 0, .constI64 (R "o") 1, .constI64 (R "limit") 128
+        , .constI64 (R "layers") 12
+        , .callI64 (R "ph") "tlean_k_app_head" [R "st", R "p"]
+        , .callI64 (R "th") "tlean_k_app_head" [R "st", R "t"]
+        , .cmpi64 (R "same") .eq (R "ph") (R "th")
+        , .callI64 (R "px") "tlean_surf_group_operand" [R "st", R "p", R "z"]
+        , .callI64 (R "tx") "tlean_surf_group_operand" [R "st", R "t", R "z"]
+        , .cmpi64 (R "a") .ugt (R "px") (R "z")
+        , .cmpi64 (R "b") .ugt (R "tx") (R "z")
+        , .andi1 (R "both") (R "a") (R "b")
+        , .selectI64 (R "different") (R "same") (R "z") (R "o")
+        , .cmpi64 (R "cross") .eq (R "different") (R "o")
+        , .andi1 (R "mixed") (R "both") (R "cross") ]
+    , .ifI64 (R "result") (R "mixed")
+        [ .ops [ .callI64 (R "args") "tlean_surf_product_arguments" [R "st", R "p", R "t", R "layers"]
+               , .callI64 (R "ready") "tlean_surf_resolve_insts_from" [R "st", R "from", R "o"]
+               , .callI64 (R "left") "tlean_surf_zonk" [R "st", R "p", R "limit"]
+               , .callI64 (R "right") "tlean_surf_zonk" [R "st", R "t", R "limit"]
+               , .callI64 (R "checked") "tlean_surf_unify" [R "st", R "left", R "right", R "limit"] ] ]
+        (R "checked")
+        [ .ops [ .callI64 (R "plain") "tlean_surf_unify" [R "st", R "p", R "t", R "limit"] ] ] (R "plain") ]
+  }
+
 /-- With a distributed rule, the parser returns to the remaining branch
     tactics immediately after consuming the rule's closing bracket. -/
 def lowerSurfTacRwCore : MLIRFunc :=
@@ -18364,7 +18431,7 @@ def lowerSurfTacRwCore : MLIRFunc :=
                       [ .cmpi64 (R "nested") .ugt (R "subterm") (R "c0")
                       , .selectI64 (R "fallback_t") (R "goalEquality") (R "goalLhs") (R "goal")
                       , .selectI64 (R "target") (R "nested") (R "subterm") (R "fallback_t")
-                      , .callI64 (R "ruleMatch") "tlean_surf_unify" [R "st", R "pattern", R "target", R "f128"]
+                      , .callI64 (R "ruleMatch") "tlean_surf_match_products" [R "st", R "pattern", R "target", R "rwStart"]
                       , .callI64 (R "solvedArgs") "tlean_surf_resolve_insts_from" [R "st", R "rwStart", R "c1"]
                       , .callI64 (R "concrete") "tlean_surf_zonk" [R "st", .proj "specialize" 0, R "f128"]
                       , .callI64 (R "holes") "tlean_surf_has_mvar" [R "st", R "concrete", R "allVars", R "f128"]
@@ -18941,7 +19008,7 @@ private def specializeRewrite (scope search : String) : List MLIRStmt :=
                    , .ops
                        [ .cmpi64 (R "nested") .ugt (R "subterm") (R "c0")
                        , .selectI64 (R "target") (R "nested") (R "subterm") (R scope)
-                       , .callI64 (R "ruleMatch") "tlean_surf_unify" [R "st", R "pattern", R "target", R "f128"]
+                       , .callI64 (R "ruleMatch") "tlean_surf_match_products" [R "st", R "pattern", R "target", R "rwStart"]
                    , .callI64 (R "solvedArgs") "tlean_surf_resolve_insts_from" [R "st", R "rwStart", R "c1"]
                    , .callI64 (R "concrete") "tlean_surf_zonk" [R "st", .proj "specialize" 0, R "f128"]
                    , .callI64 (R "holes") "tlean_surf_has_mvar" [R "st", R "concrete", R "allVars", R "f128"]
@@ -35404,6 +35471,7 @@ def surfaceLowerFuncs : List MLIRFunc :=
   , lowerSurfGroupHint, lowerSurfGroupPick, lowerSurfGroupNarrow
   , lowerSurfGroupRewrite, lowerSurfGroupEquations
   , lowerSurfIdentityEquations, lowerSurfSimpDefinition
+  , lowerSurfProductArguments, lowerSurfMatchProducts
   , lowerSurfRewriteShape, lowerSurfRewriteAt, lowerSurfRewriteTarget, lowerSurfRewriteOccurs, lowerSurfFindConditional, lowerSurfCastRule, lowerSurfTacRwLoop, lowerSurfTacRwCore
   , lowerSurfTacRwAtLoop
   , lowerSurfFindAddHom, lowerSurfSimpAddHom, lowerSurfSimpZero, lowerSurfSimpNatExpr, lowerSurfSimpNatGoal, lowerSurfDvdContra, lowerSurfTacRw
