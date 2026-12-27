@@ -4581,6 +4581,121 @@ theorem parserFrameLimit (d : Nat) (h : 63 ≤ d) :
     Titanium.Frontend.parserFrameOpen (Titanium.Frontend.parserFrame d true) = false := by
   exact decide_eq_false (Nat.not_lt_of_le (Nat.succ_le_succ h))
 
+theorem groupRewriteSearchSound (trivial : Expr → Option Expr)
+    (step : Expr → Option (Expr × Expr)) (validate : Expr → Expr → Expr → Option Expr)
+    (checks : Expr → Expr → Prop)
+    (base : ∀ g e, trivial g = some e → checks g e)
+    (chain : ∀ g n eq sub e, step g = some (n, eq) → checks n sub →
+      validate g eq sub = some e → checks g e)
+    (fuel : Nat) (g e : Expr)
+    (done : Titanium.Frontend.groupRewriteSearch trivial step validate fuel g = some e) :
+    checks g e := by
+  induction fuel generalizing g e with
+  | zero => exact base g e done
+  | succ fuel ih =>
+    rw [Titanium.Frontend.groupRewriteSearch] at done
+    cases ht : trivial g with
+    | some t =>
+      simp only [ht, Option.some.injEq] at done
+      exact done ▸ base g t ht
+    | none =>
+      cases hs : step g with
+      | none => simp [ht, hs] at done
+      | some pair =>
+        obtain ⟨n, eq⟩ := pair
+        cases hn : Titanium.Frontend.groupRewriteSearch trivial step validate fuel n with
+        | none => simp [ht, hs, hn] at done
+        | some sub =>
+          apply chain g n eq sub e hs (ih n sub hn)
+          simp [ht, hs, hn] at done
+          exact done
+
+theorem groupRewriteTransport {α : Type u} (motive : α → Prop) {a b : α}
+    (equation : a = b) (tail : motive b) : motive a :=
+  Eq.subst (motive := motive) (Eq.symm equation) tail
+
+theorem simpIdentityPreservesProof (proof goal : Expr) (trivial : Expr → Option Expr)
+    (step : Expr → Option (Expr × Expr)) (check : Expr → Expr → Expr → Option Expr) :
+    Titanium.Frontend.finishSimpIdentity (some proof) trivial step check goal =
+      some proof := rfl
+
+theorem simpIdentityOrigin (trivial : Expr → Option Expr)
+    (step : Expr → Option (Expr × Expr)) (check : Expr → Expr → Expr → Option Expr)
+    (goal term : Expr) (checks : Expr → Expr → Prop)
+    (base : ∀ g e, trivial g = some e → checks g e)
+    (chain : ∀ g n eq sub e, step g = some (n, eq) → checks n sub →
+      check g eq sub = some e → checks g e)
+    (result : Titanium.Frontend.finishSimpIdentity none trivial step check goal = some term) :
+    checks goal term :=
+  groupRewriteSearchSound trivial step check checks base chain 12 goal term result
+
+theorem groupContinuation (old : Bool) :
+    Titanium.Frontend.equationContinuation old true true = true := by
+  cases old <;> rfl
+
+theorem groupContinuationRejects (old : Bool) :
+    Titanium.Frontend.equationContinuation old false true = old ∧
+    Titanium.Frontend.equationContinuation old true false = old := by
+  cases old <;> exact ⟨rfl, rfl⟩
+
+theorem groupPairLawApplied (law carrier inst a b : Expr) :
+    Titanium.Frontend.groupPairLaw law carrier inst a b =
+      .app (.app (.app (.app law carrier) inst) a) b := rfl
+
+theorem groupLawMissing (goal : Expr) (infer : Expr → Option Expr)
+    (check : Expr → Expr → Bool) (rw : Expr → Option Expr) :
+    Titanium.Frontend.groupLawChoice goal none infer check rw = rw goal := rfl
+
+theorem groupLawChecked (goal term : Expr) (candidate : Option Expr)
+    (infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (rw : Expr → Option Expr)
+    (sound : ∀ t, rw goal = some t → ∃ ty, infer t = some ty ∧ check ty goal = true)
+    (ok : Titanium.Frontend.groupLawChoice goal candidate infer check rw = some term) :
+    ∃ ty, infer term = some ty ∧ check ty goal = true := by
+  unfold Titanium.Frontend.groupLawChoice at ok
+  cases hc : Titanium.Frontend.validateClassPath infer check goal candidate with
+  | none =>
+    rw [hc] at ok
+    exact sound term ok
+  | some t =>
+    rw [hc] at ok
+    cases ok
+    exact (validateClassPathSound infer check goal _ _ hc).2
+
+theorem associateLeftProduct :
+    Titanium.Frontend.associateProducts true true true false = true := rfl
+
+theorem associateRightProduct :
+    Titanium.Frontend.associateProducts true true false true = true := rfl
+
+theorem associateAtoms (lhs rhs : Bool) :
+    Titanium.Frontend.associateProducts lhs rhs false false = false := by
+  cases lhs <;> cases rhs <;> rfl
+
+theorem groupProofSearchFallback (goal : Expr) (assoc general : Expr → Option Expr)
+    (noneFound : assoc goal = none) :
+    Titanium.Frontend.groupProofSearch goal true assoc general = general goal := by
+  unfold Titanium.Frontend.groupProofSearch
+  rw [noneFound]
+  rfl
+
+theorem groupProofSearchChecked (goal proof : Expr) (mode : Bool)
+    (assoc general : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (a : ∀ e, assoc goal = some e → check e goal = true)
+    (g : ∀ e, general goal = some e → check e goal = true)
+    (ok : Titanium.Frontend.groupProofSearch goal mode assoc general = some proof) :
+    check proof goal = true := by
+  cases mode with
+  | false => exact g proof ok
+  | true =>
+    unfold Titanium.Frontend.groupProofSearch at ok
+    cases h : assoc goal with
+    | none => rw [h] at ok; exact g proof ok
+    | some e =>
+      rw [h] at ok
+      cases ok
+      exact a _ h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

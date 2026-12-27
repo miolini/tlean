@@ -829,3 +829,11 @@ A valuation rewrite supplies nonzero factors and a non-divisibility proof. Evalu
 The parser failed on parenthesized anonymous constructors when the outer expected type differed from the inner annotation. Read a trailing type at the matching delimiter and elaborate fields against the annotated carrier. A mismatched proof of membership must still fail.
 
 Each fixed precedence transition was consuming a nesting frame. Charge the limit when parsing a nested expression and keep the bound of 64. Test nested subgroup operations inside a typed proof and reject incorrect fields at the same depth.
+
+### Close group equations by transport
+
+A tactic token and an applicable rewrite do not prove the goal. Search ordered group equations using the inferred carrier, solve the final equation and transport the proof back through each step. Use the same mechanism for the identity laws in bare simp. Check that changing the order of factors or dropping the unit norm hypothesis prevents closure.
+
+### Keep the target of a group calculation
+
+A rewrite followed by `group` can leave a product associated on just one side. Start with cancellation and associativity on explicit multiplication operands. The full rewrite search remains available if those steps cannot build a proof. Validate the proof against the incoming target, including the reversed orientation. Reordering factors without a commutation proof must fail.

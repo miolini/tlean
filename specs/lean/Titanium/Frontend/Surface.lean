@@ -5826,4 +5826,56 @@ def parserFrame (depth : Nat) (nested : Bool) : Nat :=
 
 def parserFrameOpen (depth : Nat) : Bool := decide (depth < 64)
 
+/-- A group tactic closes by reflexivity or pulls a checked equation
+    back across the first matching rewrite. A step at zero fuel fails. -/
+def groupRewriteSearch (trivial : Expr → Option Expr)
+    (step : Expr → Option (Expr × Expr))
+    (validate : Expr → Expr → Expr → Option Expr) : Nat → Expr → Option Expr
+  | 0, goal => trivial goal
+  | fuel + 1, goal =>
+    match trivial goal with
+    | some term => some term
+    | none => do
+      let (next, equation) ← step goal
+      let tail ← groupRewriteSearch trivial step validate fuel next
+      validate goal equation tail
+
+/-- The last bare simp phase uses identity laws only when earlier
+    simplification did not close the equation. -/
+def finishSimpIdentity (first : Option Expr) (trivial : Expr → Option Expr)
+    (step : Expr → Option (Expr × Expr))
+    (check : Expr → Expr → Expr → Option Expr) (goal : Expr) : Option Expr :=
+  match first with
+  | some p => some p
+  | none => groupRewriteSearch trivial step check 12 goal
+
+/-- A group invocation after a rewrite continues the tactic sequence.
+    A separator has already been consumed by lookahead. -/
+def equationContinuation (ordinary identifier groupName : Bool) : Bool :=
+  ordinary || (identifier && groupName)
+
+/-- A group law can discharge a goal in either direction. Preserve the
+    original target when checking the instantiated (possibly reversed)
+    proof. Fall back to rewriting when no checked proof was obtained. -/
+def groupLawChoice (goal : Expr) (candidate : Option Expr)
+    (infer : Expr → Option Expr) (check : Expr → Expr → Bool)
+    (rewrite : Expr → Option Expr) : Option Expr :=
+  match validateClassPath infer check goal candidate with
+  | some p => some p
+  | none => rewrite goal
+
+def groupPairLaw (law carrier inst a b : Expr) : Expr :=
+  .app (.app (.app (.app law carrier) inst) a) b
+
+/-- Associativity can normalize two products with a left nesting. An
+    unsuccessful normalization leaves the original goal to the full tactic. -/
+def associateProducts (lhs rhs nestedL nestedR : Bool) : Bool :=
+  lhs && rhs && (nestedL || nestedR)
+
+def groupProofSearch (goal : Expr) (useAssoc : Bool)
+    (assoc general : Expr → Option Expr) : Option Expr :=
+  match (if useAssoc then assoc goal else none) with
+  | some proof => some proof
+  | none => general goal
+
 end Titanium.Frontend
