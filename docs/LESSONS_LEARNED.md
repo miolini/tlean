@@ -949,3 +949,7 @@ Lifting a term with open assignments under a later universal binder can shift th
 ### Keep product identity equivalences typed
 
 A product identity can contain another product. Check the input against the specialized left side of the imported equivalence. Compose the nested equivalence under conjunction before introducing the new hypothesis. Reject a nonidentity right side and conclusions about the wrong factor.
+
+### Shift complete arguments when substituting under binders
+
+The remaining depth after reaching a bound variable can be too small to lift its replacement. An application with a product of unit groups exposed an unchanged variable inside an instance argument. Test a dependent product homomorphism with a nonconstant exponent, and reject changing the projected component or the map.

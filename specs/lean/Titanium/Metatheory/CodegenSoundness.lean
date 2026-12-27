@@ -5425,6 +5425,16 @@ theorem productOneShadowed (single global : Bool) :
     Titanium.Frontend.productOneSelected single global false = false := by
   cases single <;> cases global <;> rfl
 
+theorem applicationArgumentUnchanged (arg body : Expr) :
+    Titanium.Frontend.dependentApplicationBody arg (Expr.lift 1 0 body) = body :=
+  instantiateLiftedArgument body arg 0
+
+theorem applicationArgumentAtBinder (arg : Expr) :
+    Titanium.Frontend.dependentApplicationBody arg (.bvar 0) = Expr.lift 0 0 arg := rfl
+
+theorem applicationSubstitutionBudget :
+    32 < Titanium.Frontend.applicationSubstitutionDepth := by decide
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

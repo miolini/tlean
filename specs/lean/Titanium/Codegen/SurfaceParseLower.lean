@@ -12656,7 +12656,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                                   [ .ops [ .callI64 (R "fresh") "tlean_surf_mvar_alloc" [R "st", R "ct_dom", R "iflg"] ] ] (R "fresh")
                                               , .ops
                                                   ([ .callI64 (R "nc_mv") "tlean_k_alloc_e" [R "st", R "c3", R "bcur", R "mv", R "c0"]
-                                                   , .callI64 (R "nty_mv") "tlean_k_e_inst" [R "st", R "ct_cod", R "mv", R "c0", R "f32"]
+                                                   , .callI64 (R "nty_mv") "tlean_k_e_inst" [R "st", R "ct_cod", R "mv", R "c0", R "f128"]
                                                    , .addi64 (R "nbi_mv") (R "bbi_i") (R "c1")
                                                    ] ++
                                                    stStoreSPArr OFF_S_IAP_SCRATCH (R "slot0") (R "nty_mv") 1330 ++
@@ -12778,7 +12778,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                                               (stLoadSPArr (R "bep_dom") OFF_E_A (R "bep_c") 8500 ++
                                                                stLoadSPArr (R "bep_cod") OFF_E_B (R "bep_c") 3408 ++
                                                                [ .callI64 (R "bep_mv") "tlean_surf_mvar_alloc" [R "st", R "bep_dom", R "c0"]
-                                                               , .callI64 (R "nepc") "tlean_k_e_inst" [R "st", R "bep_cod", R "bep_mv", R "c0", R "f32"]
+                                                               , .callI64 (R "nepc") "tlean_k_e_inst" [R "st", R "bep_cod", R "bep_mv", R "c0", R "f128"]
                                                                , .addi64 (R "bepi1") (R "bep_i") (R "c1")
                                                                ])
                                                               [R "nepc", R "bepi1"]
@@ -12927,7 +12927,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                                       (R "asFn")
                                                   , .ops [ .callI64 (R "nc_ag") "tlean_k_alloc_e" [R "st", R "c3", R "currentFn", R "barg_fin_i", R "c0"] ]
                                                   , .ifI64 (R "u_arg") (R "sameBinder")
-                                                      [ .ops [ .callI64 (R "nty_ag") "tlean_k_e_inst" [R "st", R "ct_cod", R "barg_fin_i", R "c0", R "f32"] ] ]
+                                                      [ .ops [ .callI64 (R "nty_ag") "tlean_k_e_inst" [R "st", R "ct_cod", R "barg_fin_i", R "c0", R "f128"] ] ]
                                                       (R "nty_ag")
                                                       [ .ops [ .callI64 (R "resultType") "tlean_surf_infer_m" [R "st", R "nc_ag", R "f32"] ] ]
                                                       (R "resultType")
@@ -13027,7 +13027,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                                                    , .callI64 (R "vol_v") "tlean_k_alloc_e" [R "st", R "c3", R "vol_1_v", R "ms_i_v", R "c0"]
                                                                    , .callI64 (R "vol_ty_v") "tlean_surf_infer_m" [R "st", R "vol_v", R "f32"]
                                                                    , .callI64 (R "uok_vol_v") "tlean_surf_unify" [R "st", R "vol_ty_v", R "fn1_in_v", R "f32"]
-                                                                   , .callI64 (R "nty_v") "tlean_k_e_inst" [R "st", R "ct_cod", R "vol_v", R "c0", R "f32"]
+                                                                   , .callI64 (R "nty_v") "tlean_k_e_inst" [R "st", R "ct_cod", R "vol_v", R "c0", R "f128"]
                                                                    , .callI64 (R "nc_v") "tlean_k_alloc_e" [R "st", R "c3", R "bcur", R "vol_v", R "c0"]
                                                                    , .addi64 (R "nbi_v") (R "bbi_i") (R "c1")
                                                                    ] ++
@@ -13284,7 +13284,7 @@ def lowerSurfParseApp : MLIRFunc :=
                                                           (R "ep_go_ap")
                                                           [R "bep_c_ap", R "bep_i_ap"]
                                                           (stLoadSPArr (R "bep_cod_ap") OFF_E_B (R "bep_c_ap") 3538 ++
-                                                           [ .callI64 (R "nepc_ap") "tlean_k_e_inst" [R "st", R "bep_cod_ap", R "eProp_ep_ap", R "c0", R "f32"]
+                                                           [ .callI64 (R "nepc_ap") "tlean_k_e_inst" [R "st", R "bep_cod_ap", R "eProp_ep_ap", R "c0", R "f128"]
                                                            , .addi64 (R "bepi1_ap") (R "bep_i_ap") (R "c1")
                                                            ])
                                                           [R "nepc_ap", R "bepi1_ap"]

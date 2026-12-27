@@ -6284,4 +6284,11 @@ def productOneStep (check : Expr → Expr → Bool)
 def productOneSelected (single global unshadowed : Bool) : Bool :=
   single && global && unshadowed
 
+/-- Instantiate the codomain of each argument in an application.
+    Occurrences under further binders lift the whole argument. -/
+def dependentApplicationBody (arg body : Expr) : Expr :=
+  Expr.instantiate arg 0 body
+
+def applicationSubstitutionDepth : Nat := 128
+
 end Titanium.Frontend
