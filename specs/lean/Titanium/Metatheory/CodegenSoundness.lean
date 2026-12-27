@@ -5140,6 +5140,17 @@ theorem pendingBinderPreserved (names : Nat → Nat) (i j inner : Nat)
     Nat.ne_of_gt (pendingBinderLayout i j hi hj).1
   simp [Titanium.Frontend.pendingBinderWrite, h]
 
+theorem rewriteBeforeFirst (explicit convertible : Bool) :
+    Titanium.Frontend.rewriteAutoClose explicit true false convertible = false := by
+  cases explicit <;> rfl
+
+theorem rewriteBeforeFirstRefl (explicit convertible : Bool) :
+    Titanium.Frontend.rewriteAutoClose explicit true true convertible = true := by
+  cases explicit <;> rfl
+
+theorem rewriteNoCloser (syntactic convertible : Bool) :
+    Titanium.Frontend.rewriteAutoClose false false syntactic convertible = convertible := rfl
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

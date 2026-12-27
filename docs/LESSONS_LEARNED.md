@@ -897,3 +897,7 @@ Simplifying a set predicate at all locations can change the target and several h
 ### Keep pending declaration names separate from domain binders
 
 A name in a nested quantified type occupied the same slot as the enclosing parameter. This hid the parameter and made a name from its domain visible outside the quantifier. Store pending parameter names separately, prove separation for the 64 permitted slots and reject use of a nested name outside its scope.
+
+### Preserve explicit alternatives after a rewrite
+
+A goal can be convertible even though rewriting has left a tactic to run. Preserve the continuation for `first` under the same syntactic reflexivity rule used for explicit closing tactics. Test both directions, an impossible equality and a block without a successful alternative.

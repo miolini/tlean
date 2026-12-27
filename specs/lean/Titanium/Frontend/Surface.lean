@@ -6098,4 +6098,9 @@ def pendingBinderWrite (names : Nat → Nat) (slot name : Nat) : Nat → Nat :=
 
 def pendingBinderSlot (base index : Nat) : Nat := base + index
 
+/-- After rewriting, an explicit closing tactic, including a first
+    alternative block, owns goals requiring conversion. -/
+def rewriteAutoClose (explicit first syntactic convertible : Bool) : Bool :=
+  if explicit || first then syntactic else convertible
+
 end Titanium.Frontend
