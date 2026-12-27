@@ -6343,4 +6343,14 @@ def localRewriteSpine (shift : Nat) : Nat → Expr → Expr → Bool
       | .app _ _ | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => false
     | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => false
 
+/-- A comma after the first visible global starts a list of rewrite
+    rules. Only the selected entries are eligible for conversion. -/
+def equationListStart (visible opened ident closed comma : Bool) : Bool :=
+  visible && opened && ident && (closed || comma)
+
+/-- Recursion can expose another occurrence of the operator on a
+    proper subterm. Refuse a replacement containing the whole redex. -/
+def equationRepeat (inside containsSource : Bool) : Bool :=
+  inside && !containsSource
+
 end Titanium.Frontend

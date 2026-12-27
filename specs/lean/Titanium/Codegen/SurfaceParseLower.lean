@@ -23413,7 +23413,7 @@ def lowerSurfRepeatConversion : MLIRFunc :=
         [ .ops
             (stLoadSPArr (R "name") OFF_S_C_NAME_HASH (R "rule") 40 ++
              [ .callI64 (R "inside") "tlean_surf_rewrite_occurs" [R "st", R "goal", .proj "root" 0, R "fuel"]
-             , .callI64 (R "cycle") "tlean_surf_rewrite_occurs" [R "st", R "dst", .proj "root" 0, R "fuel"]
+             , .callI64 (R "cycle") "tlean_surf_rewrite_occurs" [R "st", R "dst", R "src", R "fuel"]
              , .cmpi64 (R "present") .eq (R "inside") (R "one")
              , .cmpi64 (R "eliminates") .eq (R "cycle") (R "z")
              , .andi1 (R "again") (R "present") (R "eliminates") ])
@@ -28908,7 +28908,13 @@ def lowerSurfSimpOnly : MLIRFunc :=
         , .andi1 (R "closed") (R "open") (R "close")
         , .andi1 (R "single") (R "closed") (R "ident")
         , .andi1 (R "ok") (R "visible") (R "single")
-        , .selectI64 (R "select") (R "ok") (R "c1") (R "c0")
+        , .constI64 (R "commaKind") 46
+        , .cmpi64 (R "comma") .eq (R "stop") (R "commaKind")
+        , .andi1 (R "prefixOK") (R "open") (R "ident")
+        , .andi1 (R "listed") (R "prefixOK") (R "comma")
+        , .andi1 (R "moreRules") (R "listed") (R "visible")
+        , .ori1 (R "lookupRule") (R "ok") (R "moreRules")
+        , .selectI64 (R "select") (R "lookupRule") (R "c1") (R "c0")
         , .selectI64 (R "route") (R "special") (R "c0") (R "select")
         , .cmpi64 (R "ordinary") .eq (R "route") (R "c1")
         , .constI64 (R "predKey") (surfHashBytes [83, 101, 116, 46, 109, 101, 109, 95, 111, 102, 80, 114, 101, 100, 95, 101, 113])

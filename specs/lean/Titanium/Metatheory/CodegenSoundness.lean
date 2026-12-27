@@ -5502,6 +5502,17 @@ theorem localRewriteMismatch (shift fuel i j : Nat) (a b : Expr) (h : i + shift 
       (.app (.bvar i) a) (.app (.bvar j) b) = false := by
   simp only [Titanium.Frontend.localRewriteSpine, beq_eq_false_iff_ne.mpr h]
 
+theorem equationListComma : Titanium.Frontend.equationListStart true true true false true = true := rfl
+theorem equationListShadowed (opened ident closed comma : Bool) :
+    Titanium.Frontend.equationListStart false opened ident closed comma = false := rfl
+
+theorem equationRepeatCycle (inside : Bool) :
+    Titanium.Frontend.equationRepeat inside true = false := by cases inside <;> rfl
+
+theorem equationListTransport {α : Type} (p : α → Prop) {a b c : α} (h : a = b)
+    (k : b = c) (u : p c) : p a :=
+  Eq.subst (motive := p) h.symm (Eq.subst (motive := p) k.symm u)
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

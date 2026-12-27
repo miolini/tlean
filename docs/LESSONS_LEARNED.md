@@ -969,3 +969,7 @@ The names and their propositions move together when swap exchanges the pending c
 ### Expose the quantifier of a local rewrite theorem
 
 An existential predicate applied to its witness can produce a universally quantified theorem. Matching the unreduced application misses the binder. Expose that application before inferring the arguments. A local function has no global constant identifier. Compare its binder index and arity before checking the arguments. Test a rewritten hypothesis, a nested witness, and incorrect conclusions and indices.
+
+### Repeated operations on product components
+
+Simplifying a product multiplication exposes multiplication of the components. A test for the same head in the new expression can stop before simplifying the nested pair. Test for the whole source term in the replacement, bound the iteration, and check each equality. Exercise a repeated operation, an incorrect exponent and a missing rule.
