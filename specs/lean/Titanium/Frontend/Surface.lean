@@ -6211,4 +6211,17 @@ def productIntro (recursor alpha beta motive branch : Expr) : Expr :=
 def productIntroProof (check : Expr → Expr → Bool) (goal proof : Expr) : Option Expr :=
   if check proof goal then some proof else none
 
+/-- A terminal done in a parenthesized alternative closes the parser
+    span only if the prefix consumes every token and solves the goal. -/
+def terminalDone (group semi named : Bool) (stop : Nat) : Nat :=
+  if group && semi && named && 2 < stop then stop - 2 else stop
+
+def closedAlternative (check : Expr → Expr → Bool) (goal : Expr)
+    (atPos stop : Nat) (proof : Option Expr) : Option Expr :=
+  if atPos == stop then
+    match proof with
+    | some e => if check e goal then some e else none
+    | none => none
+  else none
+
 end Titanium.Frontend

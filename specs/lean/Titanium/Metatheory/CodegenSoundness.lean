@@ -5322,6 +5322,28 @@ theorem productIntroChecked (check : Expr → Expr → Bool) (g p q : Expr)
     assumption
   · cases h
 
+theorem terminalDoneSpan (stop : Nat) (h : 2 < stop) :
+    Titanium.Frontend.terminalDone true true true stop + 2 = stop := by
+  simp [Titanium.Frontend.terminalDone, h]
+  omega
+
+theorem closedAlternativeChecked (check : Expr → Expr → Bool) (goal proof : Expr)
+    (i n : Nat) (candidate : Option Expr)
+    (h : Titanium.Frontend.closedAlternative check goal i n candidate = some proof) :
+    i = n ∧ candidate = some proof ∧ check proof goal = true := by
+  unfold Titanium.Frontend.closedAlternative at h
+  split at h
+  · rename_i endPos
+    cases candidate with
+    | none => cases h
+    | some e =>
+      dsimp only at h
+      split at h
+      · cases h
+        exact ⟨eq_of_beq endPos, rfl, by assumption⟩
+      · cases h
+  · cases h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory

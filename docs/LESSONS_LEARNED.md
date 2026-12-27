@@ -925,3 +925,7 @@ A lookahead that ignores brackets can mistake a comma in a rewrite list for a tu
 ### Preserve dependencies when destructuring a product
 
 A trailing premise can depend on all three components. Instantiate the product recursor with the original motive before introducing names. Check both the displayed tuple and a premise using the innermost projection. Changing the component order must fail.
+
+### Require a closed goal before accepting done
+
+A final done contributes no proof term. Bound each parenthesized alternative to its prefix and demand complete consumption and a checked result before advancing. Exercise the last alternative and reject an unsolved final branch of a finite split.
