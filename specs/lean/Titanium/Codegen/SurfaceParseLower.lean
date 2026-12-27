@@ -5,6 +5,9 @@ namespace Titanium.Codegen
 /-- Each reader reserves one extra byte to distinguish a full input from overflow. -/
 def surfaceSourceBytes : Nat := 1048576
 
+/-- Common bound for syntax frames in the expression and tactic parsers. -/
+def surfaceParserFrames : Nat := 256
+
 private def R (s : String) : Reg := Reg.named s
 
 private def stLoadSP (dst : Reg) (idx : Nat) (tid : Nat) : List MLIROp :=
@@ -7756,7 +7759,8 @@ def lowerSurfTupleTail : MLIRFunc :=
           , .constI64 (R "c2") 2, .constI64 (R "c3") 3
           , .constI64 (R "rp") 31, .constI64 (R "comma") 46
           , .constI64 (R "limit") 64, .constI64 (R "pm") SCID_PROD_MK
-          , .cmpi64 (R "ok") .ult (R "depth") (R "limit")
+          , .constI64 (R "frameCap") surfaceParserFrames
+          , .cmpi64 (R "ok") .ult (R "depth") (R "frameCap")
           ]
       , .ifI64 (R "res") (R "ok")
           [ .ops
@@ -9761,7 +9765,8 @@ def lowerSurfParseAtom : MLIRFunc :=
           , .constI64 (R "f32") 32
           , .constI64 (R "f128") 128
           , .constI64 (R "nf") 9999999
-          , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+          , .constI64 (R "frameCap") surfaceParserFrames
+          , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
           , .addi64 (R "d1") (R "depth") (R "c1")
           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
           , .callI64 (R "v0") "tlean_surf_peek_val_at" [R "st", R "c0"]
@@ -15439,7 +15444,8 @@ def lowerSurfParseExpr : MLIRFunc :=
            , .constI64 (R "c61") 61
            , .constI64 (R "c64") 64
            , .constI64 (R "f32") 32
-           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+           , .constI64 (R "frameCap") surfaceParserFrames
+           , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
            , .addi64 (R "d1") (R "depth") (R "c1")
            , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
            , .cmpi64 (R "is_fa") .eq (R "k0") (R "c19")
@@ -17419,7 +17425,8 @@ def lowerSurfTacIntroLoop : MLIRFunc :=
       [ .ops
           [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c4") 4, .constI64 (R "c5") 5
           , .constI64 (R "c64") 64, .constI64 (R "f32") 32
-          , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+          , .constI64 (R "frameCap") surfaceParserFrames
+          , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
           , .addi64 (R "d1") (R "depth") (R "c1")
           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
           , .cmpi64 (R "is_id") .eq (R "k0") (R "c1")
@@ -18238,7 +18245,8 @@ def lowerSurfTacRwCore : MLIRFunc :=
           , .constI64 (R "cfalse") SCID_FALSE, .constI64 (R "cfe") SCID_FALSE_ELIM
           , .constI64 (R "ctrue") SCID_TRUE, .constI64 (R "cti") SCID_TRUE_INTRO
           , .constI64 (R "h_pe") hPropext, .constI64 (R "h_ii") hIffIntro
-          , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+          , .constI64 (R "frameCap") surfaceParserFrames
+          , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
           , .addi64 (R "d1") (R "depth") (R "c1")
           ]
       , .ifI64 (R "res") (R "dok")
@@ -19155,7 +19163,8 @@ def lowerSurfTacRwAtLoop : MLIRFunc :=
           , .constI64 (R "c80") 80, .constI64 (R "c64") 64, .constI64 (R "f32") 32, .constI64 (R "f64") 64
           , .constI64 (R "f128") 128, .constI64 (R "nf") 9999999
           , .constI64 (R "ceq") SCID_EQ, .constI64 (R "ceqs") SCID_EQ_SYMM, .constI64 (R "cequ") SCID_EQ_SUBST
-          , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+          , .constI64 (R "frameCap") surfaceParserFrames
+          , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
           , .addi64 (R "d1") (R "depth") (R "c1")
           , .callI64 (R "idx") "tlean_surf_lookup_loc" [R "st", R "hnm"]
           , .cmpi64 (R "idx_ok") .ult (R "idx") (R "nf")
@@ -21694,7 +21703,8 @@ def lowerSurfTacObtain : MLIRFunc :=
           , .constI64 (R "f128") 128, .constI64 (R "nf") 9999999
           , .constI64 (R "h_with") hWith, .constI64 (R "cor") SCID_OR, .constI64 (R "corel") SCID_OR_ELIM
           , .addi64 (R "d1") (R "depth") (R "c1")
-          , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+          , .constI64 (R "frameCap") surfaceParserFrames
+          , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
           , .cmpi64 (R "is_obt") .eq (R "mode") (R "c0")
           ]
       , .ifI64 (R "res") (R "dok")
@@ -22053,7 +22063,8 @@ def lowerSurfTacUnfold : MLIRFunc :=
            , .constI64 (R "c64") 64, .constI64 (R "f32") 32, .constI64 (R "f64") 64, .constI64 (R "nf") 9999999
            , .constI64 (R "h_at") hAt
            , .addi64 (R "d1") (R "depth") (R "c1")
-           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+           , .constI64 (R "frameCap") surfaceParserFrames
+           , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
            ] ++
            stLoadSP (R "uf_pos") S_POS 100 ++
            [ .callI64 (R "fnm") "tlean_surf_peek_val_at" [R "st", R "c0"]
@@ -22151,7 +22162,8 @@ def lowerSurfTacByCases : MLIRFunc :=
            , .constI64 (R "corel") SCID_OR_ELIM, .constI64 (R "cem") SCID_CLASSICAL_EM
            , .constI64 (R "cbc") SCID_CLASSICAL_BY_CONTRA, .constI64 (R "dh") 104
            , .addi64 (R "d1") (R "depth") (R "c1")
-           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+           , .constI64 (R "frameCap") surfaceParserFrames
+           , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
            , .cmpi64 (R "do_bc") .eq (R "is_contra") (R "c1")
            ] ++ stLoadSP (R "nloc") S_NLOC 10)
       , .ifI64 (R "res") (R "dok")
@@ -22301,7 +22313,8 @@ def lowerSurfTacPushNeg : MLIRFunc :=
            , .constI64 (R "f128") 128, .constI64 (R "nf") 9999999
            , .constI64 (R "h_at") hAt, .constI64 (R "cnot") SCID_NOT, .constI64 (R "cbc") SCID_CLASSICAL_BY_CONTRA
            , .addi64 (R "d1") (R "depth") (R "c1")
-           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+           , .constI64 (R "frameCap") surfaceParserFrames
+           , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
            , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
            , .callI64 (R "v0") "tlean_surf_peek_val_at" [R "st", R "c0"]
            , .cmpi64 (R "ka1") .eq (R "k0") (R "c1")
@@ -22414,7 +22427,8 @@ def lowerSurfTacCongrSubst : MLIRFunc :=
            , .constI64 (R "ccga") SCID_CONGR_ARG, .constI64 (R "ccg") SCID_CONGR
            , .constI64 (R "cfal") SCID_FALSE, .constI64 (R "cfe") SCID_FALSE_ELIM
            , .addi64 (R "d1") (R "depth") (R "c1")
-           , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+           , .constI64 (R "frameCap") surfaceParserFrames
+           , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
            , .cmpi64 (R "namedSubst") .eq (R "op") (R "c0")
            , .cmpi64 (R "patternSubst") .eq (R "op") (R "c6")
            , .ori1 (R "is0") (R "namedSubst") (R "patternSubst")
@@ -30300,7 +30314,8 @@ def lowerSurfSetBody : MLIRFunc :=
             , .callI64 (R "key") "tlean_surf_peek_val_at" [R "st", R "c0"]
             , .callI64 (R "kind") "tlean_surf_peek_kind_at" [R "st", R "c0"]
             , .cmpi64 (R "id") .eq (R "kind") (R "c1")
-            , .cmpi64 (R "room") .ult (R "depth") (R "limit")
+            , .constI64 (R "frameCap") surfaceParserFrames
+            , .cmpi64 (R "room") .ult (R "depth") (R "frameCap")
             , .cmpi64 (R "fact") .eq (R "key") (R "have")
             , .cmpi64 (R "finish") .eq (R "key") (R "clear")
             , .ori1 (R "known") (R "fact") (R "finish")
@@ -31354,7 +31369,8 @@ def lowerSurfParseTactic : MLIRFunc :=
           , .constI64 (R "c18") 18, .constI64 (R "c37") 37, .constI64 (R "c38") 38, .constI64 (R "c61") 61
           , .constI64 (R "c64") 64, .constI64 (R "f32") 32, .constI64 (R "f128") 128
           , .callI64 (R "skp") "tlean_surf_skip_tac_sep" [R "st"]
-          , .cmpi64 (R "dok") .ult (R "depth") (R "c64")
+          , .constI64 (R "frameCap") surfaceParserFrames
+          , .cmpi64 (R "dok") .ult (R "depth") (R "frameCap")
           , .addi64 (R "d1") (R "depth") (R "c1")
           , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "c0"]
           , .callI64 (R "v0") "tlean_surf_peek_val_at" [R "st", R "c0"]

@@ -5828,7 +5828,11 @@ def constructorField (sortOf : Expr → Expr) (ty : Expr) (parse : Expr → Opti
 def parserFrame (depth : Nat) (nested : Bool) : Nat :=
   if nested then depth + 1 else depth
 
-def parserFrameOpen (depth : Nat) : Bool := decide (depth < 64)
+/-- A frame counts nested expressions and pending tactic continuations.
+    Compare before descending and reject exhaustion. -/
+def parserFrameBudget : Nat := 256
+
+def parserFrameOpen (depth : Nat) : Bool := decide (depth < parserFrameBudget)
 
 /-- A group tactic closes by reflexivity or pulls a checked equation
     back across the first matching rewrite. A step at zero fuel fails. -/

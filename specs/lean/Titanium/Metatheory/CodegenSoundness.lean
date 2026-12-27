@@ -4577,9 +4577,24 @@ theorem precedenceChainBudget (d : Nat) :
     Titanium.Frontend.parserFrameOpen (next (next (next (next d)))) =
       Titanium.Frontend.parserFrameOpen d := rfl
 
-theorem parserFrameLimit (d : Nat) (h : 63 ≤ d) :
+theorem parserFrameLimit (d : Nat) (h : 255 ≤ d) :
     Titanium.Frontend.parserFrameOpen (Titanium.Frontend.parserFrame d true) = false := by
   exact decide_eq_false (Nat.not_lt_of_le (Nat.succ_le_succ h))
+
+theorem parserFrameClosed (d : Nat) (h : Titanium.Frontend.parserFrameBudget ≤ d) :
+    Titanium.Frontend.parserFrameOpen d = false :=
+  decide_eq_false (Nat.not_lt_of_le h)
+
+theorem parserFrameBelow (d : Nat) (h : d < Titanium.Frontend.parserFrameBudget) :
+    Titanium.Frontend.parserFrameOpen d = true :=
+  decide_eq_true h
+
+theorem parserFrameTransition :
+    Titanium.Frontend.parserFrameOpen 255 = true ∧
+    Titanium.Frontend.parserFrameOpen 256 = false := ⟨rfl, rfl⟩
+
+theorem parserFrameBudgetMatches :
+    Titanium.Codegen.surfaceParserFrames = Titanium.Frontend.parserFrameBudget := rfl
 
 theorem groupRewriteSearchSound (trivial : Expr → Option Expr)
     (step : Expr → Option (Expr × Expr)) (validate : Expr → Expr → Expr → Option Expr)

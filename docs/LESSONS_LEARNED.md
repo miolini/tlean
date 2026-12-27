@@ -985,3 +985,7 @@ Expanding the set in a membership goal can expose a second candidate for the sam
 ### Supply the product domain before parsing the first component
 
 A signed power followed by multiplication needs a base type before the parser reaches the first comma. If the expected type reduces to a product and lookahead indicates a tuple, pass its first type to that expression. Keep deferred annotations and projections on their original paths. Exercise a nested product and mutations to its exponent, multiplier and second component.
+
+### Count parser depth across nested tactic sequences
+
+A tactic that rewrites a hypothesis parses the continuation in a new context. Repeating the tactic can consume many frames before the last term. Use one bounded limit at all parser entries and test repeated rewrites and deep motives with matching and mismatched conclusions.
