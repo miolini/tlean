@@ -913,3 +913,7 @@ Lifting at a depth limit of 32 left an outer variable unchanged inside a depende
 ### Check every branch of finite elimination
 
 A tactic can close the first case and leave later ones false. Prove the zero case by empty elimination. At successor size check the head and the entire smaller tail, using the same script boundaries. Gate 7 checks two nested finite variables and rejects a proposition failing at the final index.
+
+### Match a local rule before requesting its arguments
+
+A universally quantified local rule can determine an index from its conclusion. Specialize its explicit arguments and check the resulting application. Check a finite branch after reducing the applied motive. Require a changing, convertible target for an explicit dsimp step and check the proof against the original branch.

@@ -6178,4 +6178,14 @@ def finContinuation (cases : Nat) (shared bare : Bool) : Bool :=
 def finAbstract (replace : Expr → Expr → Expr → Expr) (ty x goal : Expr) : Expr :=
   .forallE ty (replace (Expr.lift 1 0 x) (.bvar 0) (Expr.lift 1 0 goal))
 
+/-- A local rule with an explicit dependent parameter may also be
+    specialized by matching its conclusion against the goal. -/
+def applySpecializes (global implicitArg localRule : Bool) : Bool :=
+  (implicitArg || global) || localRule
+
+def finBranchTarget (reduce : Expr → Expr) (check : Expr → Expr → Bool)
+    (requested progressed : Bool) (goal : Expr) : Option Expr :=
+  let target := reduce goal
+  if (!requested || progressed) && check goal target then some target else none
+
 end Titanium.Frontend

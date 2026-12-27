@@ -29485,7 +29485,9 @@ def lowerSurfApplyPremises : MLIRFunc :=
        , .shrui64 (R "rest") (R "mask") (R "c2"), .addi64 (R "inc") (R "count") (R "c1") ])
       [R "inst", R "instTy", R "rest", R "inc"]
     , .ops [ .cmpi64 (R "hasImplicit") .ugt (.proj "prefix" 3) (R "c0")
-           , .ori1 (R "specialize") (R "hasImplicit") (R "global") ]
+           , .ori1 (R "hiddenOrGlobal") (R "hasImplicit") (R "global")
+           , .cmpi64 (R "localRule") .eq (R "tag") (R "c0")
+           , .ori1 (R "specialize") (R "hiddenOrGlobal") (R "localRule") ]
     , .ifI64 (R "rule") (R "specialize")
       [ .whileI64 "peel" [(.proj "prefix" 1), R "c0", .proj "prefix" 0, .proj "prefix" 2]
           [R "schema0", R "arity", R "spine0", R "modes0"]
@@ -30363,8 +30365,42 @@ def lowerSurfFinBranch : MLIRFunc :=
         , .selectI64 (R "stop") (R "stable") (R "z") (R "less") ]
         [R "next", R "stop"]
     , .ops
-        [ .callI64 (R "branch") "tlean_surf_parse_tactic" [R "st", .proj "unfold" 0, R "depth"]
-        , .callI64 (R "result") "tlean_surf_require_proof" [R "st", R "goal", R "branch"] ] ]
+        [ .constI64 (R "two") 2, .constI64 (R "three") 3, .constI64 (R "four") 4
+        , .constI64 (R "five") 5, .constI64 (R "lt") 70, .constI64 (R "semi") 45, .constI64 (R "gt") 71
+        , .constI64 (R "dsimp") (surfHashBytes [100, 115, 105, 109, 112])
+        , .constI64 (R "only") (surfHashBytes [111, 110, 108, 121])
+        , .callI64 (R "k0") "tlean_surf_peek_kind_at" [R "st", R "z"]
+        , .callI64 (R "h0") "tlean_surf_peek_val_at" [R "st", R "z"]
+        , .callI64 (R "k1") "tlean_surf_peek_kind_at" [R "st", R "one"]
+        , .callI64 (R "h1") "tlean_surf_peek_val_at" [R "st", R "one"]
+        , .callI64 (R "k2") "tlean_surf_peek_kind_at" [R "st", R "two"]
+        , .callI64 (R "k3") "tlean_surf_peek_kind_at" [R "st", R "three"]
+        , .callI64 (R "k4") "tlean_surf_peek_kind_at" [R "st", R "four"]
+        , .cmpi64 (R "id0") .eq (R "k0") (R "one"), .cmpi64 (R "id1") .eq (R "k1") (R "one")
+        , .cmpi64 (R "n0") .eq (R "h0") (R "dsimp"), .cmpi64 (R "n1") .eq (R "h1") (R "only")
+        , .cmpi64 (R "l") .eq (R "k2") (R "lt"), .cmpi64 (R "m") .eq (R "k3") (R "semi")
+        , .cmpi64 (R "r") .eq (R "k4") (R "gt")
+        , .andi1 (R "ids") (R "id0") (R "id1"), .andi1 (R "names") (R "n0") (R "n1")
+        , .andi1 (R "prefix") (R "ids") (R "names"), .andi1 (R "lm") (R "l") (R "m")
+        , .andi1 (R "seq") (R "lm") (R "r"), .andi1 (R "explicit") (R "prefix") (R "seq") ]
+    , .ifI64 (R "ready") (R "explicit")
+        [ .ops
+            (stLoadSP (R "pos") S_POS 10 ++
+             [ .callI64 (R "same") "tlean_surf_e_eq" [R "st", R "goal", .proj "unfold" 0, R "fuel"]
+             , .cmpi64 (R "progress") .eq (R "same") (R "z")
+             , .callI64 (R "conv") "tlean_k_is_def_eq" [R "st", R "goal", .proj "unfold" 0, R "fuel"]
+             , .cmpi64 (R "fits") .eq (R "conv") (R "one")
+             , .andi1 (R "ok") (R "progress") (R "fits")
+             , .addi64 (R "end") (R "pos") (R "five")
+             , .selectI64 (R "resume") (R "ok") (R "end") (R "pos")
+             , .selectI64 (R "valid") (R "ok") (R "one") (R "z") ] ++
+             stStoreSP S_POS (R "resume") 20) ]
+        (R "valid") [] (R "one")
+    , .ops [ .cmpi64 (R "run") .eq (R "ready") (R "one") ]
+    , .ifI64 (R "branch") (R "run")
+        [ .ops [ .callI64 (R "candidate") "tlean_surf_parse_tactic" [R "st", .proj "unfold" 0, R "depth"] ] ]
+        (R "candidate") [] (R "z")
+    , .ops [ .callI64 (R "result") "tlean_surf_require_proof" [R "st", R "goal", R "branch"] ] ]
   }
 
 /-- Use the imported equivalences for a universal proposition on Fin.

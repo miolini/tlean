@@ -5273,6 +5273,22 @@ theorem finAlternativesUsed {n : Nat} (P : Fin n → Prop) (h : ∀ x, P x)
 
 theorem finMultipleNeedsBranches : Titanium.Frontend.finContinuation 2 false true = false := rfl
 
+theorem localRuleSpecializes : Titanium.Frontend.applySpecializes false false true = true :=
+  rfl
+
+theorem finBranchConversion (reduce : Expr → Expr) (check : Expr → Expr → Bool)
+    (requested progressed : Bool) (goal target : Expr)
+    (h : Titanium.Frontend.finBranchTarget reduce check requested progressed goal = some target) :
+    check goal target = true ∧ (requested = true → progressed = true) := by
+  unfold Titanium.Frontend.finBranchTarget at h
+  dsimp only at h
+  split at h
+  · rename_i ok
+    cases h
+    have pair := Bool.and_eq_true_iff.mp ok
+    exact ⟨pair.2, fun e => by simpa [e] using pair.1⟩
+  · cases h
+
 end OleanAndMVarSafetyProofs
 
 end Titanium.Metatheory
