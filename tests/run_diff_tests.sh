@@ -2132,6 +2132,46 @@ import Init.Data.Nat.Lemmas
 theorem badRingBinom (a b : Nat) : (a + b) ^ 2 = a ^ 2 + a * b + b ^ 2 := by ring
 EOF"
   run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init
+theorem rintro_plain : ∀ x y : Nat, x = y → x = y := by
+  rintro x y h
+  exact h
+theorem rintro_and (P Q : Prop) : P ∧ Q → Q ∧ P := by
+  rintro ⟨hp, hq⟩
+  exact ⟨hq, hp⟩
+theorem rintro_exists (P : Nat → Prop) : (∃ x : Nat, P x) → ∃ y : Nat, P y := by
+  rintro ⟨x, hx⟩
+  exact ⟨x, hx⟩
+theorem subst_eq (b b' : Bool) (h : b = b') (P : Bool → Prop) (hp : P b) : P b' := by
+  subst h
+  exact hp
+theorem subst_rev (x : Nat) (h : 0 = x) (P : Nat → Prop) (hp : P 0) : P x := by
+  subst h
+  exact hp
+theorem subst_mid (a b : Nat) (P : Nat → Prop) (ha : P a) (h : a = b) (hb : P b → False) : False := by
+  subst h
+  exact hb ha
+theorem subst_after_rintro_fin (n : Nat) (g : Bool → Nat → Nat) :
+    ∀ x y : Bool × Fin (2 ^ (n + 1)), g x.1 (x.2 : Nat) = g y.1 (y.2 : Nat) → x.1 = y.1 → (x.1, x.2) = (y.1, x.2) ∧ g y.1 (x.2 : Nat) = g y.1 (y.2 : Nat) := by
+  rintro ⟨b, k⟩ ⟨b', k'⟩ h hb0
+  have h' : g b (k : Nat) = g b' (k' : Nat) := h
+  have hb : b = b' := hb0
+  subst hb
+  exact ⟨rfl, h'⟩
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init
+theorem bad_rintro_pair : ∀ x y : Bool × Nat, x = y := by
+  rintro ⟨b, k⟩ ⟨b', k'⟩
+  rfl
+EOF"
+  run_expect_rc 1 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
+import Init
+theorem bad_subst (h : Nat) : h = h := by
+  subst h
+  rfl
+EOF"
+  run_expect_rc 0 bash -c "LEAN_PATH=\"$RIEMANN_STD\" ./build/tlean --stdin >/dev/null <<'EOF'
 import Init.Data.Nat.Lemmas
 import Init.Data.Int.Basic
 theorem tNatCases (n : Nat) : n + 0 = n := by
@@ -2366,6 +2406,18 @@ lemma sign_eq (n : ℕ) {b b' : Bool} {k k' : ℕ}
   · exact absurd this (by decide)
   · exact absurd this (by decide)
   · rfl
+
+lemma inj (n : ℕ) : Function.Injective (fun p : Bool × Fin (2 ^ (n + 1)) =>
+    (if p.1 then -1 else 1) * u5_236 (n + 3) ^ (p.2 : ℕ)) := by
+  rintro ⟨b, k⟩ ⟨b', k'⟩ h
+  have h' : (if b then -1 else 1) * u5_236 (n + 3) ^ (k : ℕ) =
+      (if b' then -1 else 1) * u5_236 (n + 3) ^ (k' : ℕ) := h
+  have hb : b = b' := sign_eq n h'
+  subst hb
+  have h2 : u5_236 (n + 3) ^ (k : ℕ) = u5_236 (n + 3) ^ (k' : ℕ) := mul_left_cancel h'
+  have ho : orderOf (u5_236 (n + 3)) = 2 ^ (n + 1) := orderOf_five_units_two_pow (n + 1)
+  rw [pow_inj_mod, ho, Nat.mod_eq_of_lt k.2, Nat.mod_eq_of_lt k'.2] at h2
+  exact Prod.ext rfl (Fin.ext h2)
 
 lemma zpowers_sq {G : Type*} [Group G] [Finite G] {g y : G} (hg : g ^ 2 = 1)
     (hy : y ∈ Subgroup.zpowers g) : y = 1 ∨ y = g := by

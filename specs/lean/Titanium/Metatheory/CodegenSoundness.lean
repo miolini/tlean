@@ -2843,6 +2843,21 @@ theorem natRingNormalizeEqSound (a b norm : Nat)
     (h1 : a = norm) (h2 : b = norm) : a = b :=
   Eq.trans h1 (Eq.symm h2)
 
+/-- `rintro` on `α × β` lowers to `Prod.rec` over the instantiated codomain motive. -/
+theorem rintroProdRecSound {α β : Type} {motive : α × β → Prop}
+    (h : ∀ a : α, ∀ b : β, motive (a, b)) (p : α × β) : motive p :=
+  Prod.rec h p
+
+/-- `rintro` on `a ∧ b` lowers to `And.rec` over the instantiated codomain motive. -/
+theorem rintroAndRecSound {a b : Prop} {motive : a ∧ b → Prop}
+    (h : ∀ ha : a, ∀ hb : b, motive (And.intro ha hb)) (p : a ∧ b) : motive p :=
+  And.rec h p
+
+/-- Generalized `subst` fact transport rewrites dependent `Prop` hypotheses using `Eq.subst`. -/
+theorem substFactTransportSound {α : Type} {x y : α} (h : x = y)
+    {P Q : α → Prop} (hp : P x) (hq : P y → Q y) : Q y :=
+  hq (Eq.subst (motive := P) h hp)
+
 /-- When the closing delimiter is token k + 1, the final inner token is k
     and the next positional argument starts at k + 2. -/
 theorem groupedOffsetSound (k : Nat) (named : Bool) :
