@@ -6433,4 +6433,10 @@ def closedDeclarationTypes (env : Env) (ty value : Expr) :
     | .error _ => none
     | .ok inferred => some (sort, inferred)
 
+/-- Keep the exit status. Only a nonquiet file I/O error carries a path line.
+    The path is the original argument, without any formatting or decoding. -/
+def cliInputPath (status : Nat) (quiet hasFile : Bool) (path : List Nat) :
+    Nat × Option (List Nat) :=
+  (status, if Nat.beq status 2 && !quiet && hasFile then some path else none)
+
 end Titanium.Frontend

@@ -152,4 +152,21 @@ theorem surface_rejects_missing_add_instance :
     checkLeanSource
       [97, 120, 105, 111, 109, 32, 67, 111, 109, 112, 108, 101, 120, 32, 58, 32, 84, 121, 112, 101, 10, 100, 101, 102, 32, 98, 97, 100, 32, 40, 120, 32, 121, 32, 58, 32, 226, 132, 130, 41, 32, 58, 32, 226, 132, 130, 32, 58, 61, 32, 120, 32, 43, 32, 121] = false := rfl
 
+/-- The CLI tests success, quiet mode and rejection before reporting I/O errors. -/
+theorem cliInputPathLowering (status : Nat) (quiet hasFile : Bool) (path : List Nat)
+    (valid : status = 0 ∨ status = 1 ∨ status = 2) :
+    cliInputPath status quiet hasFile path =
+      (if Nat.beq status 0 then (0, none)
+       else if quiet then (status, none)
+       else if Nat.beq status 1 then (1, none)
+       else if hasFile then (2, some path)
+       else (2, none)) := by
+  rcases valid with rfl | rfl | rfl <;> cases quiet <;> cases hasFile <;> rfl
+
+theorem cliInputPathVerbatim (path : List Nat) :
+    cliInputPath 2 false true path = (2, some path) := rfl
+
+theorem cliInputPathStatus (status : Nat) (quiet hasFile : Bool) (path : List Nat) :
+    (cliInputPath status quiet hasFile path).1 = status := rfl
+
 end Titanium.Metatheory

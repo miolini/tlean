@@ -35,6 +35,7 @@ stage2: build
 
 verify:
 	LLVM_BIN="$(LLVM_BIN)" IRONTLA="$(IRONTLA)" bash tests/run_diff_tests.sh
+	bash tests/cli_missing_file.sh
 
 test: verify
 

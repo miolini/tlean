@@ -2567,7 +2567,8 @@ def lowerExportStdinChecker : MLIRFunc :=
   }
 
 /-- Parse CLI flags (`-q`, `--quiet`, `--stats`, `-D...`, `--stdin`, `<file.lean>`) and run the native `.lean` surface checker.
-    Returns `0` (valid), `1` (kernel/parse rejected), or `2` (usage or I/O error). -/
+    Returns `0` (valid), `1` (kernel/parse rejected), or `2` (usage or I/O error).
+    Report the original input argument on file I/O failure as in `cliInputPath`. -/
 def lowerCliCheckLeanArgs : MLIRFunc :=
   { name := "tlean_cli_check_lean_args"
     params := [(R "argc", .i64), (R "argv", .ptr)]
@@ -2725,8 +2726,16 @@ def lowerCliCheckLeanArgs : MLIRFunc :=
                           [ .addrOf (R "p_err_io") "str_err_io"
                           , .callExtern (R "peio_rc") "puts" [R "p_err_io"] [.ptr] .i32
                           ]
+                      , .ifI64 (R "io_rc") (R "end_f")
+                          [ .ops
+                              [ .gepPtr (R "path_slot") (R "argv") (.proj "cliw" 3)
+                              , .loadPtr (R "path_arg") (R "path_slot")
+                              , .callExtern (R "path_written") "puts" [R "path_arg"] [.ptr] .i32
+                              ]
+                          ]
+                          (R "c2") [] (R "c2")
                       ]
-                      (R "c2")
+                      (R "io_rc")
                   ]
                   (R "msg_rc")
               ]

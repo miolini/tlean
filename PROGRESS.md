@@ -3231,3 +3231,11 @@
 - [VERIFIED-IR: LLVM 23] Deterministic MLIR SHA-256 dab209a1d1f669469b0d8fe6a1dd55d671d13a1f3eef464a5fc239d15b4f6224. Provenance, verification, compilation, bootstrap parity and the anti-quine test passed.
 - [DIFF-TESTED: Lean 4] make verify passed including ds_cross_bad, ds_early_bad, ds_late_bad, ds_wrong_bad, ln_h65_bad, ln_inv70_bad, ds_coherent, ds_final, ds_first, ds_outer, ln_h30, ln_h65, ln_l30, ln_l70. Main.lean remains unverified.
 - Commit scope includes the specification, typed lowering, metatheory, regression cases, traceability and lesson for this change.
+
+## 2026-12-27 Missing proof input diagnostic
+
+- Scope limited to ordinary file arguments. Print the supplied path after the open error and preserve exit `2`. Both quiet flags suppress both lines. Added `tests/cli_missing_file.sh` to `make verify` and updated the README and traceability matrix. No commit requested.
+- [PROVED: Lean 4] Lean 4.37.0-rc2 built all 107 jobs including `Audit.lean` without warnings. `cliInputPath`, `cliInputPathLowering`, `cliInputPathVerbatim` and `cliInputPathStatus` use no axioms.
+- [MODEL-CHECKED: IronTLA] IronTLA 1.0.8 checked `SelfHostSafety` (MaxMods, MaxNodes, MaxStage each 3) with 34 distinct of 61 generated states and diameter 12. The mutant violated `BootstrapFixedPoint` at depth 7 (13 distinct of 17). `ElaboratorSafety` (MaxMVar and MaxDepth each 2) had 5241 distinct of 19544 generated states and diameter 17. The mutant violated `NoMVarEscapesToKernel` at depth 3 (4 distinct of 5).
+- [VERIFIED-IR: LLVM 23] Isolated `make stage2` used LLVM 23.1.7. Both builds passed `mlir-opt --verify-diagnostics` and `opt -passes=verify`. The original emission and both self-hosted emissions matched byte for byte.
+- [DIFF-TESTED: Lean 4] Both TLean 0.1.6 binaries matched Lean 4.37.0-rc2 on files and stdin for addition and implication (exit 0) and false equality (exit 1). Both passed all five missing-file cases. The README example printed `0` in Bash and Zsh. Only the focused CLI suite ran against the isolated build from `b7c1b64` plus these changes.

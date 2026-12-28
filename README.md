@@ -30,6 +30,28 @@ TitaniumLEAN is not yet a full replacement for official Lean on every large real
 
 ## Getting started and learning more
 
+### Check a proof
+
+With `build/tlean` already built, run this from the repository root in Bash or Zsh.
+
+```sh
+./build/tlean --stdin <<'LEAN'
+theorem elementary_addition : (2 : Nat) + 3 = 5 := by
+  rfl
+LEAN
+echo $?
+```
+
+TLean accepts this proof silently. The shell prints `0` for the exit code. To check a saved proof, pass its `.lean` file path as the only argument to `./build/tlean`.
+
+| Exit code | Meaning |
+| --- | --- |
+| `0` | TLean accepted the proof. |
+| `1` | TLean rejected the proof. For example, trying to prove `(0 : Nat) = 1` with `rfl` prints `[tlean] error: lean check rejected`. |
+| `2` | Usage or I/O error. Missing arguments print the usage line. For a missing `.lean` file, TLean prints `[tlean] error: cannot open file` and the supplied path on the next line. `-q` and `--quiet` suppress both lines. |
+
+### Build and project documentation
+
 To build, rebuild, or test TitaniumLEAN on your own machine, you need official Lean, IronTLA, and LLVM installed. Full build instructions and project rules are kept in the repository documentation:
 
 - [AGENTS.md](AGENTS.md) explains the project rules and required checks.
