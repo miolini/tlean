@@ -254,4 +254,26 @@ theorem groupPublication (a b : Nat) (types rules : Bool)
     b ≠ 0 ∧ a = b ∧ types = true ∧ rules = true := by
   simpa [groupReady, and_assoc] using ok
 
+theorem primaryRecursorChecked (owner parent : Nat) (recComponent : Bool) :
+    primaryRecursor owner parent recComponent = true ↔ owner = parent ∧ recComponent = true := by
+  simp [primaryRecursor]
+
+theorem ruleSpineChecked (i n f head : Nat) (pre data recs : Bool)
+    (h : validRuleSpine i n f head pre data recs = true) :
+    head + i + 1 = n + f ∧ pre = true ∧ data = true ∧ recs = true := by
+  simp only [validRuleSpine, Bool.and_eq_true, Nat.blt_eq, beq_iff_eq] at h
+  obtain ⟨⟨⟨⟨hi, rfl⟩, hp⟩, hd⟩, hr⟩ := h
+  exact ⟨groupMinorPosition _ _ _ hi, hp, hd, hr⟩
+
+theorem ruleMajorIsField (field localCount fields : Nat) (h : field < fields) :
+    localCount ≤ ruleMajorIndex field localCount ∧
+    ruleMajorIndex field localCount < fields + localCount ∧
+    ruleMajorIndex field localCount - localCount = field := by
+  unfold ruleMajorIndex
+  omega
+
+theorem ruleDomainKeepsEarlier (i cutoff minors : Nat) (h : i < cutoff) :
+    ruleDomain (.bvar i) cutoff minors = .bvar i := by
+  simp [ruleDomain, Expr.lift, h]
+
 end Titanium.Metatheory

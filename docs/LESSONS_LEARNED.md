@@ -1127,3 +1127,7 @@ Conversion repeatedly recovered the type of each prefix of a dependent applicati
 ## 2026-12-29 - Compare complete applications first
 
 Conversion of differently headed partial functions can produce large nested case splits. For `Int.emod_add_mul_ediv`, profiling counted 6,946,234 expression allocations before changing the order and 344,444 afterward. For stream input, defer the prefix comparison until the whole terms have reduced. Do not use the head difference to decide equality. Check `Fin.reverseInduction` and `Nat.mul_lt_mul_left` to cover the deeper reduction of arithmetic tests.
+
+## 2026-12-29 - Check the arguments of a recursor equation
+
+Arity and scope alone cannot distinguish a constructor field from a constant in the same position. Match the minor and every field, then validate the major, parameters, indices and local arguments for each recursive call. Compare field domains at the correct binder depth and allow reduction of wrappers such as `optParam`. The mutation tests replace a field and a recursive major with zero. The positive `Lean.Syntax.getHeadInfo?` export exercises a constructor with a default field.

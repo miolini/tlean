@@ -154,4 +154,24 @@ def groupMotive (motives minors position fields : Nat) : Nat :=
 def groupReady (seen expected : Nat) (checkedTypes checkedRules : Bool) : Bool :=
   expected != 0 && seen == expected && checkedTypes && checkedRules
 
+/-- An ordinary recursor uses the owner's rec component. -/
+def primaryRecursor (owner parent : Nat) (recComponent : Bool) : Bool :=
+  owner == parent && recComponent
+
+/-- Account for local arguments of a function field. -/
+def ruleMajorIndex (field locals : Nat) : Nat := field + locals
+
+def ruleMinorIndex (ordinal minors fields : Nat) : Nat :=
+  groupMinor minors ordinal fields
+
+def validRuleSpine (ordinal minors fields minor : Nat)
+    (prefixOK fieldArgsOK recursiveArgsOK : Bool) : Bool :=
+  Nat.blt ordinal minors && minor == ruleMinorIndex ordinal minors fields &&
+    prefixOK && fieldArgsOK && recursiveArgsOK
+
+/-- A recursive hypothesis on the j-th field uses the field type under
+    the remaining fields. The motive and minors sit before all fields. -/
+def ruleDomain (domain : Expr) (earlier minors : Nat) : Expr :=
+  Expr.lift (minors + 1) earlier domain
+
 end Titanium.Kernel

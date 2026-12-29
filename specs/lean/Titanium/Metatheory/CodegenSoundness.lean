@@ -5627,6 +5627,11 @@ theorem wholeApplicationEvidence (a b : Nat) (delta prefixes normalized : Bool)
   unfold wholeApplicationResult at h
   cases delta <;> cases prefixes <;> cases normalized <;> simp_all
 
+theorem ruleDomainLowering (n j i : Nat) :
+    ruleDomain (.bvar i) j n = .bvar (if i < j then i else i + (n+1)) := by
+  simp only [ruleDomain, Expr.lift]
+  split <;> rfl
+
 theorem differentHeadsRequireConversion (a b : Nat) (p q : Bool)
     (ua : a ≠ 0) (ub : b ≠ 0) (neq : a ≠ b) :
     wholeApplicationResult a b false p q = q := by

@@ -392,6 +392,48 @@ right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("wrong_telescope", x, separators=(",", ":"))
 dump("wrong_data_result", [r for r in x if r.get("thm") != eqs[0]])
 
+# Modify a field or recursive major without changing the number of
+# binders, constructor, minor premise, or universe arguments.
+def altered_equation(owner, ordinal, recursive):
+    data = rows("dataFieldEq")
+    name = next(r["in"] for r in data if r.get("str") == {"pre": 0, "str": owner})
+    i = next(i for i, r in enumerate(data) if "inductive" in r and
+             r["inductive"]["types"][0]["name"] == name)
+    block = data[i]
+    rule = block["inductive"]["recs"][0]["rules"][ordinal]
+    terms = [r for r in data[:i] if "ie" in r]
+    out = data[:i]
+    def add(**node):
+        idx = len(terms)
+        terms.append(dict(node, ie=idx))
+        out.append(terms[-1])
+        return idx
+    t = terms[rule["rhs"]]
+    binders = []
+    while "lam" in t:
+        binders.append(t["lam"])
+        t = terms[t["lam"]["body"]]
+    app = t["app"]
+    arg = terms[app["arg"]]
+    if recursive:
+        arg = terms[arg["app"]["arg"]]
+    assert arg["bvar"] == 0
+    replacement = add(natVal="0")
+    if recursive:
+        replacement = add(app=dict(terms[app["arg"]]["app"], arg=replacement))
+    node = add(app=dict(app, arg=replacement))
+    for b in reversed(binders):
+        node = add(lam=dict(b, body=node))
+    rule["rhs"] = node
+    return out + [block]
+
+dump("ignored_field", altered_equation("DataField", 0, False))
+dump("constant_major", altered_equation("Nat", 1, True))
+x = rows("dataFieldEq")
+owner = next(r["in"] for r in x if r.get("str") == {"pre": 0, "str": "DataField"})
+next(r["str"] for r in x if r.get("str") == {"pre": owner, "str": "rec"})["str"] = "alt"
+dump("wrong_rec_name", x)
+
 # Neither a nonempty record nor an enumeration supports zero-field eta.
 for case in ("dataFieldEq", "colorEq"):
     x = rows(case)
@@ -870,7 +912,8 @@ for stage in "$@"; do
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
+  for name in ignored_field constant_major wrong_rec_name \
+      wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
