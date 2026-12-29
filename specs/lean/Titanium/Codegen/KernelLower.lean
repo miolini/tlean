@@ -2001,7 +2001,9 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                            , .selectI64 (R "is_np_i") (R "is_np") (R "c1") (R "c0")
                            , .cmpi64 (R "not_np") .eq (R "is_np_i") (R "c0")
                            , .cmpi64 (R "matchesHeld") .eq (R "a") held
-                           , .andi1 (R "holdHere") (R "np_anz") (R "matchesHeld")
+                           , .cmpi64 (R "holdAll") .eq held (R "ccap_wc")
+                           , .ori1 (R "holdName") (R "matchesHeld") (R "holdAll")
+                           , .andi1 (R "holdHere") (R "np_anz") (R "holdName")
                            , .selectI64 (R "sameHeld") (R "holdHere") (R "c1") (R "c0")
                            , .cmpi64 (R "pastHeld") .eq (R "sameHeld") (R "c0")
                            , .andi1 (R "use_def") (R "is_defn") (R "pastHeld")
@@ -3140,7 +3142,12 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                               [ .ops [ .callI64 (R "ordinary") "tlean_k_is_def_eq" [R "st", R "ra1", R "ra2", R "f1"] ] ]
                                               (R "ordinary") ]
                                           (R "headTrial")
-                                      , .ops [ .cmpi64 (R "fe_f1") .eq (R "fe_f") (R "c1") ]
+                                      , .ifI64 (R "preferBody") (R "streamHead")
+                                          [ .ops [ .callI64 (R "closedBody") "tlean_k_prefer_body" [R "st", R "ra1"] ] ]
+                                          (R "closedBody") [] (R "c0")
+                                      , .ops [ .cmpi64 (R "sameFunction") .eq (R "fe_f") (R "c1")
+                                             , .cmpi64 (R "inspectArg") .eq (R "preferBody") (R "c0")
+                                             , .andi1 (R "fe_f1") (R "sameFunction") (R "inspectArg") ]
                                       , .ifI64 (R "fe_a") (R "fe_f1")
                                           [ .ops [ .callI64 (R "fe_a1") "tlean_k_is_def_eq" [R "st", R "rb1", R "rb2", R "f1"] ] ]
                                           (R "fe_a1")
@@ -3170,8 +3177,10 @@ def lowerKernelIsDefEq : MLIRFunc :=
                       (R "fh_srt")
                   ]
                   (R "fh_at")
-                  []
-                  (R "c0")
+                  [ .ifI64 (R "holdTrial") (R "memo_fixed") [] (R "c0")
+                      [ .ops [ .callI64 (R "heldHit") "tlean_k_frozen" [R "st", R "e1", R "e2", R "f1"] ] ]
+                      (R "heldHit") ]
+                  (R "holdTrial")
               , .ops
                   [ .cmpi64 (R "fast_ok") .eq (R "fast_hit") (R "c1")
                   , .cmpi64 (R "litStream") .ugt (R "memo_limit") (R "c0")

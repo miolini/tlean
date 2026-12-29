@@ -249,14 +249,59 @@ theorem holdConversionHead (target : Nat) (live : target ≠ 0) :
     unfoldUnlessTarget target target true = false := by
   simp [unfoldUnlessTarget, live]
 
+theorem seekDeltaLowering (target name : Nat) (transparent : Bool)
+    (valid : 0 < name ∧ name < C_CAP) :
+    seekDelta (target == C_CAP) target name transparent =
+      (transparent && !(name == target || target == C_CAP)) := by
+  simp [seekDelta, unfoldUnlessTarget]
+  by_cases h : target = 0
+  · subst target
+    simp [Nat.ne_of_gt valid.1, C_CAP]
+  · have live : (target != 0) = true := by simpa using h
+    simp [live, Bool.and_comm, Bool.and_left_comm]
+
+theorem seekBranchLowering (kind : Nat) (checked : Bool) :
+    seekBranch (kind == 2) checked = true ↔ kind = 2 ∧ checked = true := by
+  simp [seekBranch]
+
 theorem noTargetMemo (target fuel generation : Nat) (live : target ≠ 0) :
     keepWholeWHNF target fuel generation = false := by
   simp [keepWholeWHNF, live]
+
+theorem seekDirectionsLowering (recent earlier : Bool) :
+    seekDirections recent earlier = (earlier || recent) := by
+  cases recent <;> cases earlier <;> rfl
 
 theorem alignmentRequiresConversion (a b : Nat) (ok : Bool)
     (accepted : alignedConversion a b ok = true) :
     b ≠ 0 ∧ a = b ∧ ok = true := by
   simpa [alignedConversion, and_assoc] using accepted
+
+theorem seekThroughBindingLowering (tag a b : Nat) (checked : Bool) :
+    seekThroughBinding tag a b checked = true ↔
+      (tag = 9 ∨ tag = 6) ∧ b ≠ 0 ∧ a = b ∧ checked = true := by
+  simp [seekThroughBinding, alignedConversion, and_assoc]
+
+theorem heldConstantLowering (target name : Nat) (us : List Level)
+    (levels : List Level → Bool) :
+    heldConstantMatch target levels (.const name us) = true ↔
+    target ≠ 0 ∧ name = target ∧ levels us = true := by
+  simp [heldConstantMatch, alignedConversion, and_assoc]
+
+theorem heldConstantNeedsCheck (target : Nat) (levels : List Level → Bool)
+    (result : Expr) (accept : heldConstantMatch target levels result = true) :
+    ∃ us, result = .const target us ∧ levels us = true := by
+  cases result <;> simp [heldConstantMatch, alignedConversion] at accept
+  obtain ⟨⟨_, rfl⟩, hit⟩ := accept
+  exact ⟨_, rfl, hit⟩
+
+theorem preferBodyLowering (transparent lambda : Bool) (scope : Nat) :
+    preferBodyConversion transparent lambda scope = true ↔
+    transparent = true ∧ lambda = true ∧ scope = 1 := by
+  simp [preferBodyConversion, and_assoc]
+
+theorem discardedArgumentConversion (congruent normalized : Bool) :
+    chooseArgumentCheck true congruent normalized = normalized := rfl
 
 theorem alignedApplicationEquality {A : Sort u} (x y z : A)
     (reduce : x = y) (checked : y = z) : x = z := Eq.trans reduce checked

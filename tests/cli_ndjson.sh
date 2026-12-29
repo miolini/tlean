@@ -197,6 +197,16 @@ set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
 theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
 theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
+theorem foldValues (n : Nat) : [2, n, 1].sum = 2 + (n + (1 + 0)) := rfl
+def heldValue : Nat := 9
+def otherValue : Nat := 6
+def selected (b : Bool) : Nat := cond b heldValue otherValue
+theorem takeLeft : selected true = heldValue := rfl
+theorem takeRight : otherValue = selected false := rfl
+def constantBody (_ : Nat) : Nat := heldValue
+theorem dropInput : constantBody 11 = constantBody 12 := rfl
+theorem selectBoth : selected true =
+    Bool.rec (motive := fun _ => Nat) otherValue heldValue true := rfl
 def nextViaRec : Nat → Nat :=
   Nat.rec (motive := fun _ => Nat) 5 (fun _ a => Nat.succ a)
 theorem nextAtTwo : nextViaRec 2 = 7 := rfl
@@ -240,6 +250,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
+      foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
@@ -825,6 +836,38 @@ for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")
     body["body"] = next(i for i, row in terms.items() if row.get("bvar") == 1)
     dump("changed_" + op, x)
 
+# A projected tail and a sum with the same head can differ in one argument.
+x = rows("foldValues")
+terms = {r["ie"]: r for r in x if "ie" in r}
+body = terms[x[-1]["thm"]["type"]]["forallE"]["body"]
+total = terms[terms[body]["app"]["arg"]]["app"]
+inner = terms[total["arg"]]["app"]
+variable = terms[inner["fn"]]["app"]
+assert terms[variable["arg"]]["bvar"] == 0
+variable["arg"] = terms[total["fn"]]["app"]["arg"]
+dump("wrong_foldValues", x)
+
+# Comparing a selected branch with a constant still checks which
+# constructor fired. Changing only the expected result must fail.
+for case, wrong in (("takeLeft", "otherValue"), ("takeRight", "heldValue")):
+    x = rows(case)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    name = next(r["in"] for r in x if r.get("str", {}).get("str") == wrong)
+    result = next(i for i, t in terms.items() if t.get("const", {}).get("name") == name)
+    ty = terms[x[-1]["thm"]["type"]]["app"]
+    slot = ty if case == "takeLeft" else terms[ty["fn"]]["app"]
+    assert result < ty["fn"]
+    slot["arg"] = result
+    dump("wrong_" + case, x)
+
+# Use the type Nat as a term where the discarded argument requires a Nat.
+x = rows("dropInput")
+terms = {r["ie"]: r for r in x if "ie" in r}
+ty = terms[x[-1]["thm"]["type"]]["app"]
+nat_type = terms[terms[ty["fn"]]["app"]["fn"]]["app"]["arg"]
+terms[ty["arg"]]["app"]["arg"] = nat_type
+dump("illTypedDropped", x)
+
 # Change only the final result of the theorem, even if its literal
 # is shared with the expression under test. Keep the proof unchanged.
 for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
@@ -1244,6 +1287,7 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
+      foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
@@ -1279,6 +1323,7 @@ for stage in "$@"; do
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
       wrong_uint8Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
+      wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
       wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       wrong_emptyShift wrong_hugeShift \

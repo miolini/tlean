@@ -445,11 +445,45 @@ def closedPowerResult (original computed : Nat) (closed wide : Bool) : Nat :=
 def unfoldUnlessTarget (target current : Nat) (transparent : Bool) : Bool :=
   transparent && !(target != 0 && current == target)
 
+/-- After the iota step it can be useful to keep every definition
+    folded while contracting the telescope of the recursor rule. -/
+def seekDelta (holdAll : Bool) (target current : Nat) (transparent : Bool) : Bool :=
+  !holdAll && unfoldUnlessTarget target current transparent
+
+def seekBranch (isConstant checked : Bool) : Bool :=
+  isConstant && checked
+
 def keepWholeWHNF (target fuel generation : Nat) : Bool :=
   target == 0 && !(fuel < 32) && generation != 0
 
+/-- Try opening the more recent declaration first. It may already
+    mention the earlier one in its body. A miss tries the reverse. -/
+def seekDirections (recent earlier : Bool) : Bool :=
+  if recent then true else earlier
+
 def alignedConversion (head target : Nat) (converts : Bool) : Bool :=
   target != 0 && head == target && converts
+
+/-- If a projection or let reduces to the other application's head,
+    compare the entire resulting application, including its arguments. -/
+def seekThroughBinding (tag : Nat) (head target : Nat) (checked : Bool) : Bool :=
+  (tag == 9 || tag == 6) && alignedConversion head target checked
+
+/-- Seek the other side with this definition folded. The result must be
+    a constant with the target name and definitionally equal levels. -/
+def heldConstantMatch (target : Nat) (levels : List Level → Bool) (result : Expr) : Bool :=
+  match result with
+  | .const name us => alignedConversion name target (levels us)
+  | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+  | .lit _ | .proj _ _ _ => false
+
+/-- Unfold an application of a constant function before speculative
+    congruence. All arguments still undergo ordinary type inference. -/
+def preferBodyConversion (transparent lambda : Bool) (bodyScope : Nat) : Bool :=
+  transparent && lambda && bodyScope == 1
+
+def chooseArgumentCheck (preferBody congruent normalized : Bool) : Bool :=
+  (!preferBody && congruent) || normalized
 
 /-- The two arithmetic workers differ only in their base and step.
     The exported function starts with one more unit of fuel than x. -/

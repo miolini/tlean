@@ -2186,11 +2186,68 @@ private def kMeet : MLIRFunc :=
     [ nbind out (ncall "tlean_k_seek" [x,nc 96,goal])
     , nbranch (neqv (ncall "tlean_k_app_head" [nv out]) goal)
         (ncall "tlean_k_is_def_eq" [nv out,y,fuel]) (nc 0) ]
-  let run := nbranch (trial "left" t s newer) (nc 1) (trial "right" s t older)
+  let run := nbranch (trial "left" s t older) (nc 1) (trial "right" t s newer)
+  let branch := fun (res : String) (x : NX) (y : NX) => nseq
+    [ nbind res (ncall "tlean_k_seek_rec" [x,nc 96,nc C_CAP])
+    , nbranch (nis (nget OFF_E_TAG (nv res)) 2)
+        (ncall "tlean_k_frozen" [nv res,y,fuel]) (nc 0) ]
+  let recFirst := nbranch (nand (nis (nget OFF_C_DEF newer) 5) (nis (nget OFF_C_DEF older) 2))
+    (branch "earlier" s t)
+    (nbranch (nand (nis (nget OFF_C_DEF older) 5) (nis (nget OFF_C_DEF newer) 2))
+      (branch "later" t s) (nc 0))
   nfunction "tlean_k_meet" ["source","target","newer","older","fuel"]
     (nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF newer) 2,
       nis (nget OFF_C_DEF older) 2,nlt (nc 0) (nget OFF_C_VAL newer),
-      nlt (nc 0) (nget OFF_C_VAL older)]) run (nc 0))
+      nlt (nc 0) (nget OFF_C_VAL older)]) run (nbranch (nlt (nc 1) fuel) recFirst (nc 0)))
+
+/-- Hold a bare transparent constant while looking for it on the other
+    side. Compare every universe argument before accepting the match. -/
+private def kFrozen : MLIRFunc :=
+  let lhs := nv "lhs"
+  let rhs := nv "rhs"
+  let left := nis (nget OFF_E_TAG lhs) 2
+  let goal := nv "goal"
+  let found := nv "found"
+  let trial := nseq
+    [ nbind "found" (ncall "tlean_k_seek" [nv "other",nc 96,goal])
+    , nbranch (nand (nis (nget OFF_E_TAG found) 2) (neqv (nget OFF_E_A found) goal))
+        (ncall "tlean_nd_same_levels" [nget OFF_E_B (nv "held"),nget OFF_E_B found]) (nc 0) ]
+  let findHeld := nseq
+    [ nbind "held" (nbranch left lhs rhs)
+    , nbind "other" (nbranch left rhs lhs)
+    , nbind "goal" (nget OFF_E_A (nv "held"))
+    , nbranch (nand (nrange goal 1 C_CAP) (nrange (nget OFF_E_TAG (nv "other")) 3 10))
+        (nbranch (nand (nis (nget OFF_C_DEF goal) 2) (nlt (nc 0) (nget OFF_C_VAL goal)))
+          trial (nc 0)) (nc 0) ]
+  let app := nis (nget OFF_E_TAG lhs) 3
+  let goalId := nv "goalId"
+  let trialApp := nseq
+    [ nbind "exposed" (ncall "tlean_k_seek" [nv "binding",nc 96,goalId])
+    , nbranch (neqv (ncall "tlean_k_app_head" [nv "exposed"]) goalId)
+        (ncall "tlean_k_is_def_eq" [nv "exposed",nv "application",nminus (nv "fuel") 1]) (nc 0) ]
+  let findApp := nseq
+    [ nbind "application" (nbranch app lhs rhs)
+    , nbind "binding" (nbranch app rhs lhs)
+    , nbind "kind" (nget OFF_E_TAG (nv "binding"))
+    , nbranch (nor (nis (nv "kind") 9) (nis (nv "kind") 6))
+        (nseq [nbind "goalId" (ncall "tlean_k_app_head" [nv "application"]),
+          nbranch (nrange goalId 1 C_CAP) trialApp (nc 0)]) (nc 0) ]
+  nfunction "tlean_k_frozen" ["lhs","rhs","fuel"]
+    (nbranch (nlt (nc 1) (nv "fuel"))
+      (nbranch (nor left (nis (nget OFF_E_TAG rhs) 2)) findHeld
+        (nbranch (nor app (nis (nget OFF_E_TAG rhs) 3)) findApp (nc 0))) (nc 0))
+
+/-- A closed body makes the last argument irrelevant to the reduced
+    application. This flag can only defer congruence to reduction. -/
+private def kPreferBody : MLIRFunc :=
+  let fn := nv "fn"
+  let cid := nget OFF_E_A fn
+  let val := nget OFF_C_VAL cid
+  let closed := nis (ndiv (nget OFF_E_DEF (nget OFF_E_B val)) (nc 4)) 1
+  let trial := nbranch (nand (nis (nget OFF_C_DEF cid) 2) (nlt (nc 0) val))
+    (nbranch (nis (nget OFF_E_TAG val) 4) closed (nc 0)) (nc 0)
+  nfunction "tlean_k_prefer_body" ["fn"]
+    (nbranch (nand (nis (nget OFF_E_TAG fn) 2) (nrange cid 1 C_CAP)) trial (nc 0))
 
 /-- Only apply congruence to the arguments of a proper prefix.
     On a miss, conversion can normalize the complete application. -/
@@ -3671,6 +3728,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , kHeadNode
   , kStructMajor
   , kMeet
+  , kFrozen
+  , kPreferBody
   , kBetaPair
   , kPrefix
   , ndLiteralValues

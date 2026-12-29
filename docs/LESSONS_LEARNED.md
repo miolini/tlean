@@ -1183,3 +1183,7 @@ The application reducer found the correct function but searched for an iota rule
 ## 2026-12-29 - Large expression maps and decimal indices
 
 The earlier legacy scanner saturated an oversized index at a value outside the old table. Increasing capacity made that value a legal reference and allowed distinct indices to alias. Check the decimal prefix and final digit before accumulation. `tests/cli_ndjson.sh` crosses the former 2^21 boundary and checks the last legal legacy index, its successor, a missing reference, a duplicate, and both sides of the unsigned word limit on each stage.
+
+## 2026-12-29 - Conversion of selected terms
+
+Reducing both sides of a branch equation to weak head form can force the same expensive value twice. Keep the target folded during a search and require equality of every level or conversion of the entire resulting application. A closed lambda body permits postponing a speculative argument comparison, never skipping type inference. `tests/cli_ndjson.sh` changes the selected value in both orientations, a projected sum argument and the type of a discarded input.
