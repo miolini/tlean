@@ -297,6 +297,16 @@ theorem wrapPair (p : PSigma (fun _ : Nat => Nat)) :
       (fun x y => (fun a b =>
         a * a * a * a + a * a * a * b + a * a * b * b + a * b * b * b + b) x y) p := rfl
 
+structure WideArgs (A B C D E F G H I J K L M N O P Q : Type) where
+  left : A
+  middle : I
+  right : Q
+  run : A → I → Q
+
+def wideApply {A B C D E F G H I J K L M N O P Q : Type}
+    (w : WideArgs A B C D E F G H I J K L M N O P Q) : Q :=
+  w.run w.left w.middle
+
 structure ApplyAt where
   run : (Nat → Nat) → Nat → Nat
 
@@ -757,7 +767,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
-      projectedMixed projectedMixedRev \
+      projectedMixed projectedMixedRev wideApply \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -1220,6 +1230,19 @@ for name in ("LeftSteps", "Links38"):
     assert a < major["ie"]
     major["app"]["arg"] = a
     dump("wrong_steps_hyp_" + name, data)
+
+for field in (1, 2, 4):
+    data = rows("wideApply")
+    first = next(row["proj"] for row in data if "proj" in row and row["proj"]["idx"] == 0)
+    first["idx"] = field
+    dump(f"wrong_wide_{field}", data)
+
+data = rows("wideApply")
+projection = next(row for row in data if "proj" in row and row["proj"]["idx"] == 3)
+other = next(row["ie"] for row in data if row.get("bvar") == 1)
+assert other < projection["ie"]
+projection["proj"]["struct"] = other
+dump("wrong_wide_target", data)
 
 for name in ("Relates", "Related38"):
     for arity in (1, 3):
@@ -2646,7 +2669,7 @@ for stage in "$@"; do
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev \
-      LeftSteps stepsCross Links38 Relates relatesSelf Related38 \
+      LeftSteps stepsCross Links38 Relates relatesSelf Related38 wideApply \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -2707,6 +2730,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair wrong_projectedCall wrong_projectedLarge \
       wrong_projectedLocal wrong_projectedLocalRev \
       wrong_projectedMixed wrong_projectedMixedRev \
+      wrong_wide_1 wrong_wide_2 wrong_wide_4 wrong_wide_target \
       wrong_fold_1_Relates wrong_fold_3_Relates wrong_fold_argument_Relates \
       wrong_fold_1_Related38 wrong_fold_3_Related38 wrong_fold_argument_Related38 \
       wrong_steps_order wrong_steps_parameter wrong_steps_reflexive \

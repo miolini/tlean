@@ -4136,13 +4136,13 @@ def lowerKernelInferType : MLIRFunc :=
                                                   [ .ops
                                                       ([ .callI64 (R "ts") "tlean_k_infer_type" [R "st", R "c", R "f1"]
                                                        , .callI64 (R "tsw") "tlean_k_whnf" [R "st", R "ts", R "f128_k"]
-                                                       , .constI64 (R "c16p") 16
+                                                       , .constI64 (R "projectionCap") projectionParamCapacity
                                                        ])
                                                   , .whileI64 "pspw" [R "tsw", R "c0"]
                                                       [R "pcur", R "pcnt"]
                                                       (stLoadArr (R "ptg") OFF_E_TAG (R "pcur") 300 ++
                                                        [ .cmpi64 (R "pis_app") .eq (R "ptg") (R "c3")
-                                                       , .cmpi64 (R "pcnt_ok") .ult (R "pcnt") (R "c16p")
+                                                       , .cmpi64 (R "pcnt_ok") .ult (R "pcnt") (R "projectionCap")
                                                        , .andi1 (R "psp_go") (R "pis_app") (R "pcnt_ok")
                                                        ])
                                                       (R "psp_go")
@@ -4552,13 +4552,13 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                                       [ .ops
                                                           ([ .callI64 (R "ts") "tlean_k_infer_type_fast" [R "st", R "c", R "f1"]
                                                            , .callI64 (R "tsw") "tlean_k_whnf" [R "st", R "ts", R "f128_k"]
-                                                           , .constI64 (R "c16p") 16
+                                                           , .constI64 (R "projectionCap") projectionParamCapacity
                                                            ])
                                                       , .whileI64 "pspw" [R "tsw", R "c0"]
                                                           [R "pcur", R "pcnt"]
                                                           (stLoadArr (R "ptg") OFF_E_TAG (R "pcur") 300 ++
                                                            [ .cmpi64 (R "pis_app") .eq (R "ptg") (R "c3")
-                                                           , .cmpi64 (R "pcnt_ok") .ult (R "pcnt") (R "c16p")
+                                                           , .cmpi64 (R "pcnt_ok") .ult (R "pcnt") (R "projectionCap")
                                                            , .andi1 (R "psp_go") (R "pis_app") (R "pcnt_ok")
                                                            ])
                                                           (R "psp_go")

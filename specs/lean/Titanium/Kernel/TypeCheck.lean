@@ -2,6 +2,17 @@ import Titanium.Kernel.Reduce
 
 namespace Titanium.Kernel
 
+/-- Read a projection receiver's argument spine, in reverse order,
+    into the scratch row used by parameter substitution. An unread
+    application cannot match the required constant head. -/
+def projectionParamCapacity : Nat := 16384
+
+def projectionParamStep (tag count : Nat) : Bool :=
+  tag == 3 && Nat.blt count projectionParamCapacity
+
+def projectionParamRead (remaining : Nat) : Option Nat :=
+  if remaining == 0 then none else some (remaining - 1)
+
 /-- Look up a bound variable's type in the local context. -/
 def ctxGet (ctx : List Expr) (idx : Nat) : Option Expr :=
   match ctx with

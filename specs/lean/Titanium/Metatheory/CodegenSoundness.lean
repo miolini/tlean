@@ -100,6 +100,26 @@ theorem lowerMajorParamCount (n stored : Nat) :
     (if stored > 0 then stored - 1 else n) = majorParamCount n stored := by
   cases stored <;> simp [majorParamCount]
 
+theorem projectionParamStepLowering (tag count : Nat) :
+    projectionParamStep tag count = true ↔ tag = 3 ∧ count < WORK_CAP := by
+  simp [projectionParamStep, Nat.blt_eq, projectionParamCapacity, WORK_CAP]
+
+theorem projectionParamWriteBounds (tag count : Nat)
+    (h : projectionParamStep tag count = true) :
+    OFF_WORK_A + count < OFF_WORK_B := by
+  have room := ((projectionParamStepLowering tag count).mp h).2
+  exact Nat.lt_of_lt_of_le (Nat.add_lt_add_left room OFF_WORK_A)
+    (by decide : OFF_WORK_A + WORK_CAP ≤ OFF_WORK_B)
+
+theorem projectionParamReadLowering (count remaining : Nat)
+    (room : count ≤ WORK_CAP) (limit : remaining ≤ count) (more : 0 < remaining) :
+    projectionParamRead remaining = some (remaining - 1) ∧ remaining - 1 < count ∧
+      OFF_WORK_A + (remaining - 1) < OFF_WORK_B := by
+  have earlier := Nat.lt_of_lt_of_le (Nat.sub_lt more (by decide : 0 < 1)) limit
+  refine ⟨?_, earlier, projectionParamWriteBounds 3 _ ?_⟩
+  · simp [projectionParamRead, Nat.ne_of_gt more]
+  · exact (projectionParamStepLowering _ _).mpr ⟨rfl, Nat.lt_of_lt_of_le earlier room⟩
+
 theorem streamDepthLayout :
     streamBinderDepth = CTX_CAP ∧ CTX_CAP ≤ streamTermDepth ∧ OFF_CTX_TY + CTX_CAP ≤ OFF_WORK_A ∧
     OFF_CTX_STAMP + CTX_CAP ≤ K_SCRATCH_BASE := by decide

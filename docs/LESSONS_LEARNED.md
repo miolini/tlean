@@ -1429,3 +1429,7 @@ A relation with result `FramePair A` can have two more indices than the visible 
 In `MvPolynomial.rename_comp_expand` one argument to a function projection has 11 nodes and the other has 261. Comparing the underlying maps before their values spent minutes unfolding definitions. Require distinct transparent heads for this mixed case and retain ordinary conversion of the full terms. The two point substitutions in `tests/cli_ndjson.sh` must fail.
 
 Different heads alone caused an unrelated field-theory export to exceed 93 seconds. Restrict the change to the case where one argument is the penultimate operand of the other. Both operand orders retain the full conversion check.
+
+## 2026-12-29 - Parameter count is independent of field count
+
+Two exported projections had 17 and 18 parameters. The receiver scan stopped at 16 even with a 16,384-slot scratch row. Bound the scan by that row and prove each write and reverse read lies before `OFF_WORK_B`. Test several parameter positions through a dependent field and reject mismatched field types, an absent field and an invalid target.
