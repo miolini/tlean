@@ -51,6 +51,9 @@ theorem quotientPred {A : Sort u} (r : A → A → Prop) (m : Quot r → Prop)
     (minor : ∀ a, m (Quot.mk r a)) (a : A) :
     Quot.ind (β := m) minor (Quot.mk r a) = minor a := rfl
 theorem structElim (p : Nat × Bool) : Prod.rec (fun x _ => x) p = p.1 := rfl
+def groupedImp (_A : Sort u) (_B : Sort v) (_C : Sort w)
+    (x : Sort (imax (max u (max v (w+1))) u)) :
+    Sort (imax (max (max u v) (w+1)) u) := x
 def impredDomain (P : Sort u) : Sort u := Nat → P
 def nestedSucc (α : Type u) (β : Sort v) : Sort (max (u+1) v) := PProd β α
 def maxWord : Nat := 18446744073709551615
@@ -94,7 +97,7 @@ lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
-    impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
+    groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -112,7 +115,7 @@ for n in List.below Fin.noConfusion BitVec.noConfusion DecidableRel; do
   grep -q '"def"' "$n.ndjson"
   grep -Fq "\"str\":\"${n##*.}\"" "$n.ndjson"
 done
-for n in BitVec.decEq._proof_1 Classical.choice Quot.sound Nat.modCore_lt; do
+for n in BitVec.decEq._proof_1 Classical.choice Quot.sound Nat.modCore_lt Trans.noConfusion; do
   leanexport Init.Prelude -- "$n" > "$n.ndjson"
 done
 leanexport Init -- propext > propext.ndjson
@@ -230,6 +233,21 @@ x = rows("groveSum")
 answer = next(r for r in x if r.get("natVal") == "5")
 answer["natVal"] = "6"
 dump("wrong_nested_value", x)
+
+# For the right imax, drop v from its left side or change its
+# zero condition from u to v. Each change breaks universe conversion.
+for part in (0, 1):
+    x = rows("groupedImp")
+    levels = {r["il"]: r for r in x if "il" in r}
+    lhs, rhs = [row["imax"] for row in x if "imax" in row]
+    assert lhs[1] == rhs[1]
+    uv, w1 = levels[rhs[0]]["max"]
+    u, v = levels[uv]["max"]
+    if part == 0:
+        levels[rhs[0]]["max"] = [u, w1]
+    else:
+        rhs[1] = v
+    dump("different_imax" + str(part), x)
 
 # imax 1 u reduces to u. Replacing Nat by Type raises the domain
 # universe to 2 and invalidates the original result sort for u = 1.
@@ -546,11 +564,11 @@ for stage in "$@"; do
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
-      impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
+      groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
       Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
-      Nat.modCore_lt renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
+      Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
@@ -568,7 +586,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      wrong_equality missing_summand1 missing_summand3 \
+      wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

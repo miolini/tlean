@@ -145,6 +145,20 @@ theorem eval_boundedBy (v : Nat → Nat) (x upper : Level) (ok : x.boundedBy upp
     cases upper with
     | succ r => exact Nat.succ_le_succ (ih r ok)
     | _ => exact eval_covers v _ _ ok
+  | imax l r hl hr =>
+    cases upper with
+    | imax a b =>
+      simp only [Level.boundedBy, Bool.and_eq_true] at ok
+      have left := hl a ok.1
+      have right := hr b ok.2
+      simp only [Level.eval, beq_iff_eq]
+      split
+      · exact Nat.zero_le _
+      · split
+        · omega
+        · exact Nat.max_le.mpr ⟨Nat.le_trans left (Nat.le_max_left _ _),
+            Nat.le_trans right (Nat.le_max_right _ _)⟩
+    | _ => exact eval_covers v _ _ ok
   | _ => exact eval_covers v _ _ ok
 
 theorem eval_equivalent (v : Nat → Nat) (x y : Level) (ok : x.equivalent y = true) :

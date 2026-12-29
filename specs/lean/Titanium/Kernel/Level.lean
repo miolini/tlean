@@ -104,7 +104,8 @@ def normalize : Level → Level
   | .param id => .param id
 
 /-- To compare two differently grouped maxima, bound every summand of
-    the lower expression. Equal successor offsets can be cancelled. -/
+    the lower expression. Equal successor offsets can be cancelled.
+    Impredicative maxima are monotone in each argument. -/
 def boundedBy (x upper : Level) : Bool :=
   match x with
   | .max l r => boundedBy l upper && boundedBy r upper
@@ -112,7 +113,11 @@ def boundedBy (x upper : Level) : Bool :=
     match upper with
     | .succ r => boundedBy l r
     | .zero | .max _ _ | .imax _ _ | .param _ => covers upper x
-  | .zero | .imax _ _ | .param _ => covers upper x
+  | .imax l r =>
+    match upper with
+    | .imax a b => boundedBy l a && boundedBy r b
+    | .zero | .succ _ | .max _ _ | .param _ => covers upper x
+  | .zero | .param _ => covers upper x
 
 /-- Two successful bounds suffice for universe conversion. A one-way
     inequality never equates different levels. -/

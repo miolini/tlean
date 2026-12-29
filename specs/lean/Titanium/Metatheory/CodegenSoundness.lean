@@ -114,6 +114,12 @@ theorem decimalPowerExact (x y : Nat) : decimalPower x y = x ^ y := by
   | zero => rfl
   | succ y ih => rw [decimalPower, ih, Nat.pow_succ]
 
+theorem lowerImpredicativeBound (x y a b : Level) :
+    Level.boundedBy (.imax x y) (.imax a b) =
+      (if Level.boundedBy x a then Level.boundedBy y b else false) := by
+  simp only [Level.boundedBy]
+  cases Level.boundedBy x a <;> rfl
+
 theorem imaxOneValuation (v : Nat → Nat) (x : Level) :
     Level.eval v (.imax (.succ .zero) x) = x.eval v := by
   simp only [Level.eval]

@@ -1123,8 +1123,26 @@ def lowerKernelUBoundedBy : MLIRFunc :=
                       (stLoadArr (R "pred") OFF_U_A (R "upper") 50 ++
                        [ .callI64 (R "smaller") "tlean_k_u_bounded_by" [R "st", R "a", R "pred", R "f"] ]) ]
                   (R "smaller")
-                  [ .ops [ .callI64 (R "leaf") "tlean_k_u_covers" [R "st", R "upper", R "x", R "fuel"] ] ]
-                  (R "leaf") ]
+                  [ .ops
+                      [ .constI64 (R "imax") 3
+                      , .cmpi64 (R "ia") .eq (R "tag") (R "imax")
+                      , .cmpi64 (R "ib") .eq (R "tag2") (R "imax")
+                      , .andi1 (R "align") (R "ia") (R "ib") ]
+                  , .ifI64 (R "aligned") (R "align")
+                      [ .ops
+                          (stLoadArr (R "lhs") OFF_U_A (R "upper") 60 ++
+                           [ .callI64 (R "dom") "tlean_k_u_bounded_by" [R "st", R "a", R "lhs", R "f"]
+                           , .cmpi64 (R "bound") .eq (R "dom") (R "c1") ])
+                      , .ifI64 (R "parts") (R "bound")
+                          [ .ops
+                              (stLoadArr (R "tail") OFF_U_B (R "x") 70 ++
+                               stLoadArr (R "rhs") OFF_U_B (R "upper") 80 ++
+                               [ .callI64 (R "cod") "tlean_k_u_bounded_by" [R "st", R "tail", R "rhs", R "f"] ]) ]
+                          (R "cod") [] (R "c0") ]
+                      (R "parts")
+                      [ .ops [ .callI64 (R "leaf") "tlean_k_u_covers" [R "st", R "upper", R "x", R "fuel"] ] ]
+                      (R "leaf") ]
+                  (R "aligned") ]
               (R "atom") ]
           (R "step") [] (R "c0") ]
     retVal := R "answer"
