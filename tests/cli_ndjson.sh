@@ -12,6 +12,13 @@ cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
+theorem quotientApp {A : Sort u} {B : Sort v} (r : A → A → Prop)
+    (f : A → B) (respect : ∀ a b, r a b → f a = f b) (a : A) :
+    Quot.lift f respect (Quot.mk r a) = f a := rfl
+theorem quotientPred {A : Sort u} (r : A → A → Prop) (m : Quot r → Prop)
+    (minor : ∀ a, m (Quot.mk r a)) (a : A) :
+    Quot.ind (β := m) minor (Quot.mk r a) = minor a := rfl
+theorem structElim (p : Nat × Bool) : Prod.rec (fun x _ => x) p = p.1 := rfl
 def impredDomain (P : Sort u) : Sort u := Nat → P
 def nestedSucc (α : Type u) (β : Sort v) : Sort (max (u+1) v) := PProd β α
 def maxWord : Nat := 18446744073709551615
@@ -52,7 +59,7 @@ def Nat.zeroTest (_a _b : Nat) : Bool := false
 theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
-for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl \
+for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
     impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
@@ -65,6 +72,13 @@ for n in List.below Fin.noConfusion BitVec.noConfusion; do
   grep -q '"def"' "$n.ndjson"
   grep -Fq "\"str\":\"${n##*.}\"" "$n.ndjson"
 done
+for n in BitVec.decEq._proof_1 Classical.choice Quot.sound; do
+  leanexport Init.Prelude -- "$n" > "$n.ndjson"
+done
+leanexport Init -- propext > propext.ndjson
+leanexport Init.Prelude -- sorryAx > Missing.ndjson
+grep -q '^{"thm":' BitVec.decEq._proof_1.ndjson
+grep -q '^{"quot":' Quot.sound.ndjson
 leanexport Init.Prelude -- eq_of_heq > eq_of_heq.ndjson
 grep -q '"str":"eq_of_heq"' eq_of_heq.ndjson
 grep -q '^{"thm":' eq_of_heq.ndjson
@@ -107,6 +121,32 @@ def dump(name, data, **options):
 
 # imax 1 u reduces to u. Replacing Nat by Type raises the domain
 # universe to 2 and invalidates the original result sort for u = 1.
+# Trust only the standard signatures. A quarantined placeholder is never usable.
+for source in ("Classical.choice", "propext", "Quot.sound", "Missing"):
+    x = rows(source)
+    assert x[-1]["axiom"]["isUnsafe"] is False
+    x[-1]["axiom"]["isUnsafe"] = True
+    dump("unsafe_" + source, x)
+    x[-1]["axiom"]["isUnsafe"] = False
+    x[-1]["axiom"]["type"] = 0
+    dump("mistyped_" + source, x)
+x = rows("Missing")
+dump("repeat_marker", x + [x[-1]])
+dump("use_marker", x + [{"ie": sum("ie" in row for row in x),
+                         "const": {"name": x[-1]["axiom"]["name"], "us": [0]}}])
+x = rows("Classical.choice")
+component = next(row["str"] for row in x if row.get("str", {}).get("str") == "intro")
+component["str"] = "other"
+dump("unknown_intro", x)
+for kind in ("type", "ctor", "lift", "ind"):
+    x = rows("Quot.sound")
+    q = next(row["quot"] for row in x if row.get("quot", {}).get("kind") == kind)
+    q["kind"] = "ctor" if kind != "ctor" else "type"
+    dump("swapped_" + kind, x)
+    q["kind"] = kind
+    q["type"] = 0
+    dump("mistyped_" + kind, x)
+
 x = rows("impredDomain")
 one = next(row["il"] for row in x if row.get("succ") == 0)
 universe = next(row["ie"] for row in x if row.get("sort") == one)
@@ -350,11 +390,11 @@ for stage in "$@"; do
   checker="$repo/build/$stage"
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
-  for name in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl \
+  for name in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      renamed_add renamed_beq \
+      renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
@@ -364,6 +404,10 @@ for stage in "$@"; do
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \
       different_big twice_big low_word too_many_digits bad_decimal extra_zero \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
+      unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \
+      mistyped_Classical.choice mistyped_propext mistyped_Quot.sound mistyped_Missing \
+      repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
+      mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
       wrong_equality missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \

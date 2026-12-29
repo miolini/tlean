@@ -27,9 +27,13 @@ The reader recognizes format versions `3.0.0`, `3.1.0` and `3.2.0`. The older ve
 | Universes | Zero, parameters, successors, maxima and impredicative maxima. |
 | Expressions | Bound variables, sorts, constants, applications, lambdas, dependent function types, lets, projections, natural number literals and metadata wrappers. Metadata shares the earlier term. |
 | Declarations | Individual safe definitions, theorems and opaque declarations with bodies. The reader checks theorem types are propositions. Theorems and opaque declarations stay opaque to later reduction. |
-| Inductives | One type, its constructors and one recursor per block, with zero nested types. Recursive fields must satisfy positivity. |
+| Inductives | One type, its constructors and one recursor per block, with zero nested types. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. |
+| Logical primitives | `propext`, `Classical.choice` and `Quot.sound` require their exact names, types and dependencies. |
+| Quotients | `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` use the corresponding export kinds and checked signatures. |
 
-External axioms, quotient declarations, mutual or nested inductive blocks, unsafe declarations, string literals and byte array literals are outside this subset. A complete standard library export can contain such records. The existing kernel also has bounded reduction and inference. This command does not establish acceptance of every official Lean module or independent soundness of the entire checker.
+The exporter can include an unused `sorryAx` declaration in a module. The reader checks its signature and keeps it outside the environment. It rejects every reference to the placeholder, even in an unused expression. The marker does not count as a checked declaration.
+
+Other axioms, mutual or nested inductive blocks, unsafe declarations, string literals and byte array literals are outside this subset. A complete standard library export can contain such records. The existing kernel also has bounded reduction and inference. This command does not establish acceptance of every official Lean module or independent soundness of the entire checker.
 
 ## Bounds and validation
 

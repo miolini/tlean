@@ -29,6 +29,20 @@ def decimalPower (x : Nat) : Nat → Nat
   | 0 => 1
   | n+1 => decimalPower x n * x
 
+/-- A neutral major premise can be expanded only for a nonrecursive,
+    non-indexed structure in Type. The projection spine follows the
+    verified field order of its single constructor. -/
+def canExpandMajor (constructors indices : Nat) (recursive prop eta : Bool) : Bool :=
+  constructors == 1 && indices == 0 && !recursive && !prop && eta
+
+def majorFields (structureId : Nat) (major : Expr) (count : Nat) : List Expr :=
+  (List.range count).map (fun i => Expr.proj structureId i major)
+
+/-- Both quotient eliminators apply their minor premise to the object
+    held by the quotient constructor. Arguments are in declaration order. -/
+def quotientMinor (induction : Bool) (fn partialFn : Expr) : Expr :=
+  if induction then fn else partialFn
+
 /-- Native natural literals occupy a single unsigned word. Leave terms that
     need more space unreduced. Successor uses the addition branch with one. -/
 def checkedNatBinary (multiply : Bool) (a b : Nat) : Option Nat :=

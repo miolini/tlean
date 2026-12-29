@@ -100,6 +100,49 @@ theorem summandSuccessor (u v : Level) :
     cases u <;> simp [Level.covers, Level.isZero]
   simp [Level.covers, Level.isZero, h]
 
+theorem primitiveRequiresAll (a b c d e : Bool)
+    (accepted : Titanium.Frontend.ndAuthorizePrimitive a b c d e = true) :
+    a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true := by
+  simpa only [Titanium.Frontend.ndAuthorizePrimitive, Bool.and_eq_true, and_assoc] using accepted
+
+theorem checkedChoiceShape (u n : Nat) :
+    Titanium.Frontend.ndChoiceShape Expr.forallE Expr.app Expr.bvar
+      (.sort (.param u)) (.const n [.param u]) =
+    .forallE (.sort (.param u)) (.forallE (.app (.const n [.param u]) (.bvar 0)) (.bvar 1)) :=
+  rfl
+
+theorem checkedExtShape (iffId eqId : Nat) :
+    Titanium.Frontend.ndPropExtShape Expr.forallE Expr.app Expr.bvar
+      (.sort .zero) (.const iffId []) (.const eqId [.succ .zero]) =
+    .forallE (.sort .zero) (.forallE (.sort .zero)
+      (.forallE (.app (.app (.const iffId []) (.bvar 1)) (.bvar 0))
+        (.app (.app (.app (.const eqId [.succ .zero]) (.sort .zero)) (.bvar 2)) (.bvar 1)))) := rfl
+
+theorem checkedQuotLift {A : Sort u} {B : Sort v} (r : A → A → Prop)
+    (f : A → B) (respect : ∀ a b, r a b → f a = f b) (a : A) :
+    Quot.lift f respect (Quot.mk r a) = f a := rfl
+
+theorem checkedQuotInd {A : Sort u} (r : A → A → Prop) (m : Quot r → Prop)
+    (minor : ∀ a, m (Quot.mk r a)) (a : A) :
+    Quot.ind (β := m) minor (Quot.mk r a) = minor a := rfl
+
+theorem quotientMinorOrder (f g : Expr) :
+    quotientMinor true f g = f ∧ quotientMinor false f g = g := ⟨rfl, rfl⟩
+
+theorem checkedStructureMajor (ctors idx : Nat) (recFlag prop eta : Bool)
+    (accepted : canExpandMajor ctors idx recFlag prop eta = true) :
+    ctors = 1 ∧ idx = 0 ∧ recFlag = false ∧ prop = false ∧ eta = true := by
+  simpa [canExpandMajor, and_assoc] using accepted
+
+theorem majorFieldCount (owner count : Nat) (major : Expr) :
+    (majorFields owner major count).length = count := by
+  simp [majorFields]
+
+theorem majorFieldOrder (owner count i : Nat) (major : Expr) (bound : i < count) :
+    (majorFields owner major count)[i]'(by rw [majorFieldCount]; exact bound) =
+    Expr.proj owner i major := by
+  simp [majorFields]
+
 theorem chainedProjection {α β γ : Type} (base : α) (first : α → Option β)
     (second : β → Option γ) (mid : β) (h : first base = some mid) :
     (first base).bind second = second mid := by rw [h]; rfl

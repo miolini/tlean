@@ -543,6 +543,44 @@ private def ndPowName : Nat := 83600006
 private def ndBeqName : Nat := 83600007
 private def ndBleName : Nat := 83600008
 
+/-- Reserved names and installation flags use separate slots. Seeing a
+    name or parsing a constant does not register a primitive. -/
+private def ndNonempty : Nat := 83600010
+private def ndNonemptyIntro : Nat := 83600011
+private def ndIff : Nat := 83600012
+private def ndIffIntro : Nat := 83600013
+private def ndClassical : Nat := 83600014
+private def ndChoice : Nat := 83600015
+private def ndExt : Nat := 83600016
+private def ndQuot : Nat := 83600017
+private def ndQuotMk : Nat := 83600018
+private def ndQuotLift : Nat := 83600019
+private def ndQuotInd : Nat := 83600020
+private def ndQuotSound : Nat := 83600021
+private def ndHole : Nat := 83600022
+private def ndHoleSeen : Nat := 83600023
+private def ndNonemptyChecked : Nat := 83600024
+private def ndIffChecked : Nat := 83600025
+
+private def ndSpecialName : MLIRFunc :=
+  let parent := nv "parent"
+  let root := nnot parent
+  let under := fun (slot : Nat) =>
+    nand (nlt (nc 0) parent) (neqv parent (nread slot))
+  let track := fun (s : String) (slot : Nat) =>
+    nbranch (nwordIs (nv "text") s) (nset slot (nv "id")) (nc 0)
+  nfunction "tlean_nd_special_name" ["parent","text","id"]
+    (nbranch root (nseq
+      [ track "Nonempty" ndNonempty,track "Iff" ndIff,track "Classical" ndClassical
+      , track "propext" ndExt,track "Quot" ndQuot,track "sorryAx" ndHole ])
+      (nseq
+        [ nbranch (under ndClassical) (track "choice" ndChoice) (nc 0)
+        , nbranch (under ndNonempty) (track "intro" ndNonemptyIntro) (nc 0)
+        , nbranch (under ndIff) (track "intro" ndIffIntro) (nc 0)
+        , nbranch (under ndQuot) (nseq
+            [track "mk" ndQuotMk,track "lift" ndQuotLift,
+             track "ind" ndQuotInd,track "sound" ndQuotSound]) (nc 0) ]))
+
 private def ndReadName : MLIRFunc :=
   let root := nv "root"
   let name := nv "name"
@@ -556,6 +594,7 @@ private def ndReadName : MLIRFunc :=
     [ nbind "text" (nfield str "str"), nrequire (ntag text 2)
     , nbranch nok (ncall "tlean_nd_unique" [parent,nval text,nc 0]) (nc 0)
     , nrow 467 [name,parent]
+    , nbranch nok (ncall "tlean_nd_special_name" [parent,text,name]) (nc 0)
     , nbranch (nnot parent)
         (nseq [track "Nat" ndNatName,track "Eq" ndEqName,track "Bool" ndBoolName])
         (nbranch (neqv parent (nread ndNatName))
@@ -649,7 +688,8 @@ private def ndReadExpr : MLIRFunc :=
           , ("lam", ncall "tlean_nd_binder" [id,nfield root "lam",nc 172])
           , ("sort", nrow 179 [id,nlevel (nfield root "sort")])
           , ("bvar", nrow 182 [id,nsmall (nfield root "bvar")])
-          , ("const", sub "const" 2 (nseq [nbegin [id,ndecl x],
+          , ("const", sub "const" 2 (nseq [nrequire (nnot (neqv (ndecl x) (nread ndHole))),
+              nbegin [id,ndecl x],
               ncall "tlean_nd_array" [nfield x "us",nc 1], ncommit 163 1]))
           , ("app", sub "app" 2 (nrow 161 [id,nexpr (nfield x "fn"),nexpr (nfield x "arg")])) ]
       , nset ndExprs id ])
@@ -758,6 +798,7 @@ private def ndReadDecl : MLIRFunc :=
   nfunction "tlean_nd_decl" ["x","mode"]
     (nseq
       [ nbind "name" (ndecl x)
+      , nrequire (nnot (neqv name (nread ndHole)))
       , nrequire (nbranch (nis mode 0) defOk (nbranch (nis mode 1) thmOk opaqueOk))
       , nrequire (nsingle (nfield x "all") name)
       , ncontext x, nscoped (nty x), nscoped (nexpr (nfield x "value"))
@@ -778,6 +819,7 @@ private def ndReadCtor : MLIRFunc :=
     (nseq
       [ nbind "params" (nfield x "levelParams")
       , nbind "cname" (ndecl x)
+      , nrequire (nnot (neqv (nv "cname") (nread ndHole)))
       , nrequire (nall [nshape x 3 8, ntag (nfield x "isUnsafe") 5,
           neqv (ncount x "cidx") i, neqv (nname (nfield x "induct")) (ndecl t),
           neqv (ncount x "numParams") (ncount t "numParams"),
@@ -814,6 +856,7 @@ private def ndReadRec : MLIRFunc :=
   nfunction "tlean_nd_rec" ["x","ind","list"]
     (nseq
       [ nbind "rules" (nfield x "rules")
+      , nrequire (nnot (neqv (ndecl x) (nread ndHole)))
       , nrequire (nall [nshape x 3 11, ntag (nfield x "isUnsafe") 5, nbool (nfield x "k"),
           nsingle (nfield x "all") (ndecl t), ntag rules 4,
           neqv (nval rules) expected, nis (ncount x "numMotives") 1,
@@ -840,6 +883,7 @@ private def ndReadInd : MLIRFunc :=
   let older := nand (nshape t 3 (ndInductiveFields false)) (nbool (nfield t "isReflexive"))
   let checked := nseq
     [ nbind "ind" (ninc (nv "types")), nbind "ids" (nfield t "ctors")
+    , nrequire (nnot (neqv (ndecl t) (nread ndHole)))
     , nrequire (nall [nbranch (nread ndModern) modern older,
         ntag (nfield t "isUnsafe") 5, nbool (nfield t "isRec"),
         nis (ncount t "numNested") 0, nsingle (nfield t "all") (ndecl t),
@@ -850,6 +894,11 @@ private def ndReadInd : MLIRFunc :=
     , neach "ctorLoop" cs (ncall "tlean_nd_ctor" [nv "element",t,nv "index",names])
     , nparams t, ncommit 9668 0
     , nbranch nok (ncall "tlean_nd_rec" [ninc rs,t,names]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_structure" [t,names,ndecl (ninc rs)]) (nc 0)
+    , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
+        (ncall "tlean_nd_logical" [t,names,nc 1]) (nc 0)
+    , nbranch (nand nok (neqv (ndecl t) (nread ndIff)))
+        (ncall "tlean_nd_logical" [t,names,nc 0]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNatName)))
         (ncall "tlean_nd_nat" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndBoolName)))
@@ -866,7 +915,9 @@ private def ndReadInd : MLIRFunc :=
 private def ndRecord : MLIRFunc :=
   let root := nc 1
   let decls := ncase root
-    [ ("def",ncall "tlean_nd_decl" [nfield root "def",nc 0])
+    [ ("axiom",ncall "tlean_nd_primitive" [nfield root "axiom",nc 0])
+    , ("quot",ncall "tlean_nd_primitive" [nfield root "quot",nc 1])
+    , ("def",ncall "tlean_nd_decl" [nfield root "def",nc 0])
     , ("thm",ncall "tlean_nd_decl" [nfield root "thm",nc 1])
     , ("opaque",ncall "tlean_nd_decl" [nfield root "opaque",nc 2])
     , ("inductive",ncall "tlean_nd_ind" [nfield root "inductive"]) ]
@@ -1420,6 +1471,243 @@ private def kWideOp : MLIRFunc :=
       (nbranch (nall [nok,nlt (nc 0) op,literal x,nor succ (literal y)]) wide (nc 0))
       (nc 0))
 
+private def kPi (dom body : NX) : NX := kNode 5 dom body
+private def kSort (level : NX) : NX := kNode 1 level (nc 0)
+private def kNamedU (slot : Nat) (level : NX) : NX :=
+  kNode 2 (nread slot) (ncall "tlean_k_pool_cons" [level,nc 0])
+private def kParam (params : NX) (i : Nat) : NX :=
+  ncall "tlean_k_rebuild_level" [nc 4,nname (nplus params i),nc 0]
+private def kProp : NX := kSort (nc 0)
+private def kOne : NX := ncall "tlean_k_rebuild_level" [nc 1,nc 0,nc 0]
+
+/-- Match the signature syntax without delta reduction, proof irrelevance
+    or eta. All constants in these signatures have zero or one universe
+    argument. Only binder names and annotations are ignored. -/
+private def ndExactType : MLIRFunc :=
+  let x := nv "x"
+  let y := nv "y"
+  let tag := nv "tag"
+  let xl := nv "xl"
+  let yl := nv "yl"
+  let xr := nv "xr"
+  let yr := nv "yr"
+  let levels := fun (a : NX) (b : NX) => ncall "tlean_k_u_eq_rec" [a,b,nc 8]
+  let sameUs := nbranch (nand (nlt (nc 0) xr) (nlt (nc 0) yr))
+    (nall [nnot (nget OFF_P_NEXT xr),nnot (nget OFF_P_NEXT yr),
+      levels (nget OFF_P_VAL xr) (nget OFF_P_VAL yr)]) (neqv xr yr)
+  let recur := fun (a : NX) (b : NX) => ncall "tlean_nd_exact" [a,b,nminus (nv "fuel") 1]
+  let same := nseq
+    [ nbind "xl" (nget OFF_E_A x),nbind "yl" (nget OFF_E_A y)
+    , nbind "xr" (nget OFF_E_B x),nbind "yr" (nget OFF_E_B y)
+    , nbranch (nis tag 0) (neqv xl yl)
+        (nbranch (nis tag 1) (levels xl yl)
+          (nbranch (nis tag 2) (nand (neqv xl yl) sameUs)
+            (nbranch (nor (nis tag 3) (nis tag 5))
+              (nbranch (recur xl yl) (recur xr yr) (nc 0)) (nc 0)))) ]
+  nfunction "tlean_nd_exact" ["x","y","fuel"]
+    (nseq [nbind "tag" (nget OFF_E_TAG x),
+      nbranch (nall [nlt (nc 0) (nv "fuel"),nlt (nc 0) x,nlt (nc 0) y,
+         neqv tag (nget OFF_E_TAG y)]) same (nc 0)])
+
+private def nExact (ty expected : NX) : NX :=
+  ncall "tlean_nd_exact" [ty,expected,nc 48]
+
+private def ndCheckLogicalInd : MLIRFunc :=
+  let t := nv "ind"
+  let ids := nv "ids"
+  let params := nv "params"
+  let nonempty := nv "nonempty"
+  let ctor := nv "intro"
+  let ty := nget OFF_C_TY (ndecl t)
+  let body := nget OFF_C_TY ctor
+  let prod := nseq
+    [ nrequire (nall [nshape params 4 0,nis (ncount t "numParams") 2,
+        nExact ty (kPi kProp (kPi kProp kProp)),
+        nExact body (ndIffIntroShape kPi kApp kBvar kProp (kConst (nread ndIff)))])
+    , nbranch nok (nset ndIffChecked (nc 1)) (nc 0) ]
+  let witness := nseq
+    [ nrequire (nand (nshape params 4 1) (nis (ncount t "numParams") 1))
+    , nbranch nok (nseq [nbind "u" (kParam params 1),
+        nrequire (nExact ty (kPi (kSort (nv "u")) kProp)),
+        nrequire (nExact body (ndNonemptyIntroShape kPi kApp kBvar
+          (kSort (nv "u")) (kNamedU ndNonempty (nv "u"))))]) (nc 0)
+    , nbranch nok (nset ndNonemptyChecked (nc 1)) (nc 0) ]
+  nfunction "tlean_nd_logical" ["ind","ids","nonempty"]
+    (nseq [nbind "params" (nfield t "levelParams"),
+      nbind "intro" (nbranch nonempty (nread ndNonemptyIntro) (nread ndIffIntro)),
+      nrequire (nall [nshape ids 4 1,nis (ncount t "numIndices") 0,
+        ntag (nfield t "isRec") 5,neqv (nname (ninc ids)) ctor]),
+      nbranch nok (nbranch nonempty witness prod) (nc 0)])
+
+/-- Each accepted public axiom has one closed signature and specific
+    previously checked dependencies. An unused placeholder is checked
+    separately and never entered into the kernel environment. -/
+private def ndAxiomType : MLIRFunc :=
+  let name := nv "name"
+  let params := nv "params"
+  let ty := nv "ty"
+  let u := nv "u"
+  let isName := fun (slot : Nat) => neqv name (nread slot)
+  let ext := nall
+    [ nshape params 4 0,nread ndIffChecked,nlt (nc 0) (nread K_EQ_REFL_CID)
+    , nExact ty (ndPropExtShape kPi kApp kBvar kProp (kConst (nread ndIff)) (kNamedU ndEqName kOne)) ]
+  let choice := nand (nread ndNonemptyChecked)
+    (nExact ty (ndChoiceShape kPi kApp kBvar (kSort u) (kNamedU ndNonempty u)))
+  let sound := nall
+    [ nlt (nc 0) (nread K_QUOT_MK_CID),nlt (nc 0) (nread K_EQ_REFL_CID)
+    , nExact ty (ndQuotSoundShape kPi kApp kBvar (kSort u) kProp
+        (kNamedU ndQuot u) (kNamedU ndQuotMk u) (kNamedU ndEqName u)) ]
+  let hole := nall
+    [ nlt (nc 0) (nread K_BOOL_TRUE_CID),nnot (nread ndHoleSeen)
+    , nExact ty (ndHoleShape kPi kBvar (kSort u) (kConst (nread ndBoolName))) ]
+  let one := nseq
+    [ nbind "u" (kParam params 1)
+    , nbranch (isName ndChoice) choice
+        (nbranch (isName ndQuotSound) sound (nbranch (isName ndHole) hole (nc 0))) ]
+  nfunction "tlean_nd_axiom_type" ["name","params","ty"]
+    (nbranch (isName ndExt) ext (nbranch (nshape params 4 1) one (nc 0)))
+
+private def ndQuotType : MLIRFunc :=
+  let name := nv "name"
+  let params := nv "params"
+  let ty := nv "ty"
+  let kind := nv "kind"
+  let u := nv "u"
+  let v := nv "v"
+  let su := kSort u
+  let q := kNamedU ndQuot u
+  let flag := fun (slot : Nat) (label : String) =>
+    nand (neqv name (nread slot)) (nwordIs kind label)
+  let defined := nlt (nc 0) (nread K_QUOT_CID)
+  let mk := nlt (nc 0) (nread K_QUOT_MK_CID)
+  let root := nand (nnot (nread K_QUOT_INIT)) (nExact ty (ndQuotFor kPi kBvar su kProp su))
+  let ctor := nand defined (nExact ty (ndQuotCtorShape kPi kApp kBvar su kProp q))
+  let lift := nseq
+    [ nbind "v" (kParam params 2),nall [defined,nlt (nc 0) (nread K_EQ_REFL_CID),
+        nExact ty (ndQuotLiftShape kPi kApp kBvar su kProp (kSort v) q (kNamedU ndEqName v))] ]
+  let ind := nand mk (nExact ty (ndQuotIndShape kPi kApp kBvar su kProp q (kNamedU ndQuotMk u)))
+  nfunction "tlean_nd_quot_type" ["name","params","ty","kind"]
+    (nseq
+      [ nbind "u" (kParam params 1)
+      , nbranch (nshape params 4 1)
+          (nbranch (flag ndQuot "type") root (nbranch (flag ndQuotMk "ctor") ctor
+            (nbranch (flag ndQuotInd "ind") ind (nc 0))))
+          (nbranch (nand (nshape params 4 2) (flag ndQuotLift "lift")) lift (nc 0)) ])
+
+private def ndReadPrimitive : MLIRFunc :=
+  let obj := nv "obj"
+  let name := nv "name"
+  let isQuot := nv "isQuot"
+  let params := nv "params"
+  let ty := nv "ty"
+  let validate := nbranch isQuot
+    (ncall "tlean_nd_quot_type" [name,params,ty,nfield obj "kind"])
+    (nand (ntag (nfield obj "isUnsafe") 5) (ncall "tlean_nd_axiom_type" [name,params,ty]))
+  let remember := nbranch (neqv name (nread ndQuot))
+    (nseq [nrequire (ncall "tlean_k_init_quot" []),nset K_QUOT_CID name])
+    (nbranch (neqv name (nread ndQuotMk)) (nset K_QUOT_MK_CID name)
+      (nbranch (neqv name (nread ndQuotLift)) (nset K_QUOT_LIFT_CID name)
+        (nset K_QUOT_IND_CID name)))
+  let install := nseq
+    [ nbegin [name,nty obj],nparams obj,ncommit 56 0
+    , nbranch (nand nok isQuot) remember (nc 0)
+    , nbranch nok nrecord (nc 0) ]
+  let quarantine := nseq
+    [ nbind "sort" (ncall "tlean_k_infer_type" [ty,nc 256])
+    , nbind "wh" (ncall "tlean_k_whnf" [nv "sort",nc 256])
+    , nrequire (nall [nis (nget OFF_E_TAG (nv "wh")) 1,nnot (nread K_ERR)])
+    , nbranch nok (nset ndHoleSeen (nc 1)) (nc 0) ]
+  nfunction "tlean_nd_primitive" ["obj","isQuot"]
+    (nseq
+      [ nrequire (nshape obj 3 4),nbind "name" (ndecl obj),ncontext obj,nscoped (nty obj)
+      , nbind "params" (nfield obj "levelParams")
+      , nbind "ty" (nget OFF_EXP_E_MAP (nty obj))
+      , nrequire (nnot (nget OFF_C_DEF name))
+      , nbranch nok (nrequire validate) (nc 0)
+      , nrequire (nnot (nread K_ERR))
+      , nbranch nok (nbranch (neqv name (nread ndHole)) quarantine install) (nc 0) ])
+
+/-- Confirm that none of the constructor domains mentions the type.
+    Run this check in a new traversal generation after checking the block.
+    A single recursive constructor is insufficient evidence for eta. -/
+private def ndNoSelf : MLIRFunc :=
+  let e := nv "e"
+  let owner := nv "owner"
+  let fuel := nv "fuel"
+  let t := nv "tag"
+  let a := nv "a"
+  let down := fun (expr : NX) => ncall "tlean_nd_no_self" [expr,owner,nminus fuel 1]
+  let check := nseq
+    [ nbind "tag" (nget OFF_E_TAG e),nbind "a" (nget OFF_E_A e)
+    , nbranch (nor (nis t 2) (nis t 9)) (nrequire (nnot (neqv a owner))) (nc 0)
+    , nbranch (nrange t 3 7) (nseq [down a,down (nget OFF_E_B e)]) (nc 0)
+    , nbranch (nor (nis t 6) (nis t 9)) (down (nget OFF_E_C e)) (nc 0) ]
+  nfunction "tlean_nd_no_self" ["e","owner","fuel"]
+    (ndVisit ndVisited 2097151 e fuel check)
+
+private def ndRegisterStructure : MLIRFunc :=
+  let t := nv "ind"
+  let owner := nv "owner"
+  let ids := nv "ids"
+  let recId := nv "recId"
+  let ctor := nv "ctor"
+  let e := nv "e"
+  let step := nseq
+    [ ncall "tlean_nd_no_self" [nget OFF_E_A e,owner,nc 256]
+    , nbind "body" (nget OFF_E_B e),nand nok (nis (nget OFF_E_TAG (nv "body")) 5) ]
+  let enable := nseq
+    [ nbind "ctor" (nname (ninc ids)),nbind "ty" (nget OFF_C_TY ctor)
+    , nset ndScopeId (ninc (nread ndScopeId))
+    , nloop "domains" ["more","e"] [nis (nget OFF_E_TAG (nv "ty")) 5,nv "ty"]
+        [step,nv "body"] 1
+    , nbranch nok
+        (nseq [nput OFF_C_CTORS owner ctor,nput OFF_C_CTORS recId owner]) (nc 0) ]
+  nfunction "tlean_nd_structure" ["ind","ids","recId"]
+    (nseq [nbind "owner" (ndecl t),
+      nbranch (nall [nshape ids 4 1,nis (ncount t "numIndices") 0,ntag (nfield t "isRec") 5,
+          nnot (nget OFF_C_ISPROP owner),nis (nget OFF_C_STRUCT owner) 1,
+          nor (nnot (nread ndModern)) (ntag (nfield t "hasEta") 6)])
+        enable (nc 0)])
+
+private def kHeadNode : MLIRFunc :=
+  let e := nv "e"
+  nfunction "tlean_k_head_node" ["expr"]
+    (nloop "head" ["go","e"] [nis (nget OFF_E_TAG (nv "expr")) 3,nv "expr"]
+      [nseq [nbind "fn" (nget OFF_E_A e),nis (nget OFF_E_TAG (nv "fn")) 3],nv "fn"] 1)
+
+/-- Apply the original constructor to the parameters and to projections
+    of the neutral major. The ordinary checked iota rule consumes the result.
+    Existing constructors and terms of any other type are left alone. -/
+private def kStructMajor : MLIRFunc :=
+  let owner := nv "owner"
+  let ctor := nv "ctor"
+  let major := nv "major"
+  let np := nv "np"
+  let args := nv "args"
+  let fuel := nv "fuel"
+  let h := nv "head"
+  let f := nv "fields"
+  let params := nloop "params" ["more","i","out","rest"]
+    [nlt (nc 0) np,nc 0,kNode 2 ctor (nget OFF_E_B h),args]
+    [ nlt (ninc (nv "i")) np,ninc (nv "i"),
+      kApp (nv "out") (nget OFF_P_VAL (nv "rest")),nget OFF_P_NEXT (nv "rest") ] 2
+  let proj := ncall "tlean_k_alloc_e" [nc 9,owner,nv "j",major]
+  let expand := nseq
+    [ nbind "fields" (nget ndCtorFields ctor)
+    , nloop "project" ["again","j","acc"] [nlt (nc 0) f,nc 0,params]
+        [nlt (ninc (nv "j")) f,ninc (nv "j"),kApp (nv "acc") proj] 2 ]
+  let neutral := nseq
+    [ nbind "ty" (ncall "tlean_k_infer_type" [major,nminus fuel 1])
+    , nbind "wh" (ncall "tlean_k_whnf" [nv "ty",nminus fuel 1])
+    , nbind "head" (ncall "tlean_k_head_node" [nv "wh"])
+    , nbranch (nand (nis (nget OFF_E_TAG h) 2) (neqv (nget OFF_E_A h) owner)) expand major ]
+  let known := nseq
+    [ nbind "ctor" (nget OFF_C_CTORS owner)
+    , nbranch (neqv (ncall "tlean_k_app_head" [major]) ctor) major neutral ]
+  nfunction "tlean_k_struct_major" ["rid","np","args","major","fuel"]
+    (nseq [nbind "owner" (nget OFF_C_CTORS (nv "rid")),
+      nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major]) known major])
+
 def ndJsonFuncs : List MLIRFunc :=
   [ ndSparsePages
   , ndLookup
@@ -1471,6 +1759,16 @@ def ndJsonFuncs : List MLIRFunc :=
   , kWideCmp
   , kWideMul
   , kWidePow
-  , kWideOp ]
+  , kWideOp
+  , ndSpecialName
+  , ndExactType
+  , ndCheckLogicalInd
+  , ndAxiomType
+  , ndQuotType
+  , ndReadPrimitive
+  , ndNoSelf
+  , ndRegisterStructure
+  , kHeadNode
+  , kStructMajor ]
 
 end Titanium.Codegen

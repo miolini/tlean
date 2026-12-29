@@ -93,7 +93,59 @@ def ndKeywords : List String :=
   , "numMotives", "numMinors", "rules", "nfields", "rhs", "k", "Nat"
   , "true", "false", "null", "String", "zero", "add", "mul", "sub", "pow"
   , "div", "mod", "beq", "ble", "Eq", "refl", "Bool", "rec"
+  , "Nonempty", "Iff", "intro", "Classical", "choice", "propext"
+  , "Quot", "mk", "sound", "sorryAx"
   ]
+
+section
+variable {A : Type}
+
+/-- Signatures are built once for two interpretations. The reference
+    specification builds kernel expressions and the lowering constructs
+    the same binders in the export arena. Binder numbers count from zero
+    at the innermost binder. Only argument names may differ. -/
+def ndChoiceShape (pi ap : A → A → A) (v : Nat → A) (u nonempty : A) : A :=
+  pi u (pi (ap nonempty (v 0)) (v 1))
+
+def ndNonemptyIntroShape (pi ap : A → A → A) (v : Nat → A) (u nonempty : A) : A :=
+  pi u (pi (v 0) (ap nonempty (v 1)))
+
+def ndIffIntroShape (pi ap : A → A → A) (v : Nat → A) (p iff : A) : A :=
+  pi p (pi p (pi (pi (v 1) (v 1)) (pi (pi (v 1) (v 3)) (ap (ap iff (v 3)) (v 2)))))
+
+def ndPropExtShape (pi ap : A → A → A) (v : Nat → A) (p iff eq : A) : A :=
+  pi p (pi p (pi (ap (ap iff (v 1)) (v 0)) (ap (ap (ap eq p) (v 2)) (v 1))))
+
+def ndQuotFor (pi : A → A → A) (v : Nat → A) (u p body : A) : A :=
+  pi u (pi (pi (v 0) (pi (v 1) p)) body)
+
+def ndQuotCtorShape (pi ap : A → A → A) (v : Nat → A) (u p q : A) : A :=
+  ndQuotFor pi v u p (pi (v 1) (ap (ap q (v 2)) (v 1)))
+
+def ndQuotLiftShape (pi ap : A → A → A) (v : Nat → A) (u p w q eq : A) : A :=
+  let same := ap (ap (ap eq (v 4)) (ap (v 3) (v 2))) (ap (v 3) (v 1))
+  let respect := pi (v 3) (pi (v 4) (pi (ap (ap (v 4) (v 1)) (v 0)) same))
+  ndQuotFor pi v u p (pi w (pi (pi (v 2) (v 1))
+    (pi respect (pi (ap (ap q (v 4)) (v 3)) (v 3)))))
+
+def ndQuotIndShape (pi ap : A → A → A) (v : Nat → A) (u p q mk : A) : A :=
+  let motive := pi (ap (ap q (v 1)) (v 0)) p
+  let minor := pi (v 2) (ap (v 1) (ap (ap (ap mk (v 3)) (v 2)) (v 0)))
+  ndQuotFor pi v u p (pi motive (pi minor
+    (pi (ap (ap q (v 3)) (v 2)) (ap (v 2) (v 0)))))
+
+def ndQuotSoundShape (pi ap : A → A → A) (v : Nat → A) (u p q mk eq : A) : A :=
+  let wrap := ap (ap mk (v 4)) (v 3)
+  let same := ap (ap (ap eq (ap (ap q (v 4)) (v 3))) (ap wrap (v 2))) (ap wrap (v 1))
+  ndQuotFor pi v u p (pi (v 1) (pi (v 2) (pi (ap (ap (v 2) (v 1)) (v 0)) same)))
+
+def ndHoleShape (pi : A → A → A) (v : Nat → A) (u b : A) : A :=
+  pi u (pi b (v 1))
+
+end
+
+def ndAuthorizePrimitive (allowedName safe checkedType exactSignature prerequisites : Bool) : Bool :=
+  allowedName && safe && checkedType && exactSignature && prerequisites
 
 def ndExprSlot (i : Nat) : Nat := i + 1
 

@@ -1045,3 +1045,9 @@ Crossing the word boundary also needs a common literal representation. Reuse the
 ### Check both branches of an impredicative universe
 
 In `Fin.noConfusion` an inferred motive had universe `imax 1 (imax 0 u)` and the expected universe was `u`. At zero the outer `imax` returns zero. Otherwise the right side is at least one. The regression raises the domain to universe two to rule out a general erasure of the left side. `List.below` separately tests cancellation of successors inside a maximum.
+
+## 2026-12-29 - Distinguish primitive names from checked declarations
+
+A name alone cannot justify a quotient reduction or a logical axiom. Check the signature, kind, dependencies and safety before registration. Keep an unused placeholder out of the environment and reject its use. The NDJSON tests change each primitive type and quotient kind, then try a reference to an unused placeholder.
+
+A recursor can eliminate a neutral structure using projections. Restrict this expansion to a checked nonrecursive single constructor type without indices in a data universe. The tests include an abstract product and a generated bit-vector equality proof.

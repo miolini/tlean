@@ -45,6 +45,7 @@ def K_EQ_REFL_CID : Nat := 31
 /-- Zero uses the regular heap layout. A stream may restrict direct-mapped
     memoization to a prefix. All tags, fuel and context checks stay in place. -/
 def K_EXPORT_MASK : Nat := 32
+def K_QUOT_IND_CID : Nat := 33
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -1924,6 +1925,7 @@ def lowerKernelWhnf : MLIRFunc :=
                               ([ .constI64 (R "wcap") WORK_CAP
                                , .cmpi64 (R "fn_same") .eq (R "fnw") (R "a")
                                ] ++
+                               stLoadConst (R "qind_cid") K_QUOT_IND_CID 7450 ++
                                stLoadConst (R "qlift_cid") K_QUOT_LIFT_CID 110 ++
                                stLoadConst (R "qmk_cid") K_QUOT_MK_CID 120)
                           , .ifI64 (R "r_app2") (R "fn_is_const")
@@ -1979,24 +1981,29 @@ def lowerKernelWhnf : MLIRFunc :=
                                    , .cmpi64 (R "ql_nz") .ugt (R "qlift_cid") (R "c0")
                                    , .andi1 (R "chk_ql") (R "fn_is_app") (R "ql_nz")
                                    ] ++
-                                   stLoadArr (R "fna_tg") OFF_E_TAG (R "fna") 130 ++
-                                   stLoadArr (R "fna_a") OFF_E_A (R "fna") 140 ++
-                                   stLoadArr (R "fna_b") OFF_E_B (R "fna") 150 ++
+                                   [ .selectI64 (R "safe_fna") (R "fn_is_app") (R "fna") (R "c0") ] ++
+                                   stLoadArr (R "fna_tg") OFF_E_TAG (R "safe_fna") 130 ++
+                                   stLoadArr (R "fna_a") OFF_E_A (R "safe_fna") 140 ++
+                                   stLoadArr (R "fna_b") OFF_E_B (R "safe_fna") 150 ++
                                    [ .cmpi64 (R "fna_app") .eq (R "fna_tg") (R "c3") ] ++
-                                   stLoadArr (R "fn2_tg") OFF_E_TAG (R "fna_a") 160 ++
-                                   stLoadArr (R "fn2_a") OFF_E_A (R "fna_a") 170 ++
-                                   stLoadArr (R "fn2_b") OFF_E_B (R "fna_a") 180 ++
+                                   [ .selectI64 (R "safe_fn2") (R "fna_app") (R "fna_a") (R "c0") ] ++
+                                   stLoadArr (R "fn2_tg") OFF_E_TAG (R "safe_fn2") 160 ++
+                                   stLoadArr (R "fn2_a") OFF_E_A (R "safe_fn2") 170 ++
+                                   stLoadArr (R "fn2_b") OFF_E_B (R "safe_fn2") 180 ++
                                    [ .cmpi64 (R "fn2_app") .eq (R "fn2_tg") (R "c3") ] ++
-                                   stLoadArr (R "fn3_tg") OFF_E_TAG (R "fn2_a") 190 ++
-                                   stLoadArr (R "fn3_a") OFF_E_A (R "fn2_a") 200 ++
-                                   stLoadArr (R "fn3_b") OFF_E_B (R "fn2_a") 210 ++
+                                   [ .selectI64 (R "safe_fn3") (R "fn2_app") (R "fn2_a") (R "c0") ] ++
+                                   stLoadArr (R "fn3_tg") OFF_E_TAG (R "safe_fn3") 190 ++
+                                   stLoadArr (R "fn3_a") OFF_E_A (R "safe_fn3") 200 ++
+                                   stLoadArr (R "fn3_b") OFF_E_B (R "safe_fn3") 210 ++
                                    [ .cmpi64 (R "fn3_app") .eq (R "fn3_tg") (R "c3") ] ++
-                                   stLoadArr (R "fn4_tg") OFF_E_TAG (R "fn3_a") 220 ++
-                                   stLoadArr (R "fn4_a") OFF_E_A (R "fn3_a") 230 ++
-                                   stLoadArr (R "fn4_b") OFF_E_B (R "fn3_a") 240 ++
+                                   [ .selectI64 (R "safe_fn4") (R "fn3_app") (R "fn3_a") (R "c0") ] ++
+                                   stLoadArr (R "fn4_tg") OFF_E_TAG (R "safe_fn4") 220 ++
+                                   stLoadArr (R "fn4_a") OFF_E_A (R "safe_fn4") 230 ++
+                                   stLoadArr (R "fn4_b") OFF_E_B (R "safe_fn4") 240 ++
                                    [ .cmpi64 (R "fn4_app") .eq (R "fn4_tg") (R "c3") ] ++
-                                   stLoadArr (R "fn5_tg") OFF_E_TAG (R "fn4_a") 250 ++
-                                   stLoadArr (R "fn5_a") OFF_E_A (R "fn4_a") 260 ++
+                                   [ .selectI64 (R "safe_fn5") (R "fn4_app") (R "fn4_a") (R "c0") ] ++
+                                   stLoadArr (R "fn5_tg") OFF_E_TAG (R "safe_fn5") 250 ++
+                                   stLoadArr (R "fn5_a") OFF_E_A (R "safe_fn5") 260 ++
                                    [ .cmpi64 (R "fn5_cst") .eq (R "fn5_tg") (R "c2")
                                    , .cmpi64 (R "fn5_isql") .eq (R "fn5_a") (R "qlift_cid")
                                    , .andi1 (R "q1") (R "chk_ql") (R "fna_app")
@@ -2005,22 +2012,35 @@ def lowerKernelWhnf : MLIRFunc :=
                                    , .andi1 (R "q12") (R "q1") (R "q2")
                                    , .andi1 (R "q13") (R "q12") (R "q3")
                                    , .andi1 (R "is_qlift6") (R "q13") (R "fn5_isql")
+                                   , .cmpi64 (R "qi_nz") .ugt (R "qind_cid") (R "c0")
+                                   , .cmpi64 (R "qi_head") .eq (R "fn4_tg") (R "c2")
+                                   , .cmpi64 (R "qi_match") .eq (R "fn4_a") (R "qind_cid")
+                                   , .andi1 (R "qi_0") (R "fn_is_app") (R "fna_app")
+                                   , .andi1 (R "qi_1") (R "qi_0") (R "q2")
+                                   , .andi1 (R "qi_2") (R "qi_head") (R "qi_match")
+                                   , .andi1 (R "qi_3") (R "qi_1") (R "qi_2")
+                                   , .andi1 (R "is_qind5") (R "qi_nz") (R "qi_3")
+                                   , .ori1 (R "quot_elim") (R "is_qlift6") (R "is_qind5")
+                                   , .selectI64 (R "quot_minor") (R "is_qind5") (R "fnb") (R "fna_b")
                                    ])
-                              , .ifI64 (R "r_qlift") (R "is_qlift6")
+                              , .ifI64 (R "r_qlift") (R "quot_elim")
                                   [ .ops
                                       ([ .callI64 (R "majw") "tlean_k_whnf" [R "st", R "b", R "f1"] ] ++
                                        stLoadArr (R "m_tg") OFF_E_TAG (R "majw") 270 ++
                                        stLoadArr (R "m_a") OFF_E_A (R "majw") 280 ++
                                        stLoadArr (R "m_b") OFF_E_B (R "majw") 290 ++
                                        [ .cmpi64 (R "m_is_app") .eq (R "m_tg") (R "c3") ] ++
-                                       stLoadArr (R "ma_tg") OFF_E_TAG (R "m_a") 300 ++
-                                       stLoadArr (R "ma_a") OFF_E_A (R "m_a") 310 ++
+                                       [ .selectI64 (R "safe_ma") (R "m_is_app") (R "m_a") (R "c0") ] ++
+                                       stLoadArr (R "ma_tg") OFF_E_TAG (R "safe_ma") 300 ++
+                                       stLoadArr (R "ma_a") OFF_E_A (R "safe_ma") 310 ++
                                        [ .cmpi64 (R "ma_is_app") .eq (R "ma_tg") (R "c3") ] ++
-                                       stLoadArr (R "ma2_tg") OFF_E_TAG (R "ma_a") 320 ++
-                                       stLoadArr (R "ma2_a") OFF_E_A (R "ma_a") 330 ++
+                                       [ .selectI64 (R "safe_ma2") (R "ma_is_app") (R "ma_a") (R "c0") ] ++
+                                       stLoadArr (R "ma2_tg") OFF_E_TAG (R "safe_ma2") 320 ++
+                                       stLoadArr (R "ma2_a") OFF_E_A (R "safe_ma2") 330 ++
                                        [ .cmpi64 (R "ma2_is_app") .eq (R "ma2_tg") (R "c3") ] ++
-                                       stLoadArr (R "ma3_tg") OFF_E_TAG (R "ma2_a") 340 ++
-                                       stLoadArr (R "ma3_a") OFF_E_A (R "ma2_a") 350 ++
+                                       [ .selectI64 (R "safe_ma3") (R "ma2_is_app") (R "ma2_a") (R "c0") ] ++
+                                       stLoadArr (R "ma3_tg") OFF_E_TAG (R "safe_ma3") 340 ++
+                                       stLoadArr (R "ma3_a") OFF_E_A (R "safe_ma3") 350 ++
                                        [ .cmpi64 (R "ma3_cst") .eq (R "ma3_tg") (R "c2")
                                        , .cmpi64 (R "ma3_qmk") .eq (R "ma3_a") (R "qmk_cid")
                                        , .andi1 (R "qm1") (R "m_is_app") (R "ma_is_app")
@@ -2030,7 +2050,7 @@ def lowerKernelWhnf : MLIRFunc :=
                                        ])
                                   , .ifI64 (R "r_qred") (R "is_qmk")
                                       [ .ops
-                                          [ .callI64 (R "qapp") "tlean_k_alloc_e" [R "st", R "c3", R "fna_b", R "m_b", R "c0"]
+                                          [ .callI64 (R "qapp") "tlean_k_alloc_e" [R "st", R "c3", R "quot_minor", R "m_b", R "c0"]
                                           , .callI64 (R "qres") "tlean_k_whnf" [R "st", R "qapp", R "f1"]
                                           ]
                                       ]
@@ -4672,10 +4692,17 @@ def lowerKernelReduceRec : MLIRFunc :=
               , .ops
                   [ .callI64 (R "maj") "tlean_k_pool_nth" [R "st", (.proj "sp" 2), R "maj_idx"]
                   , .callI64 (R "rawMajor") "tlean_k_whnf" [R "st", R "maj", R "fuel"]
-                  , .callI64 (R "majw") "tlean_k_refl_major"
+                  , .callI64 (R "reflMajor") "tlean_k_refl_major"
                       [R "st", R "np", R "nmot", R "nmin", R "nidx", R "rules",
                        .proj "sp" 2, R "maj", R "rawMajor", R "fuel"]
                   ]
+              , .ops
+                  (stLoadConst (R "streamMask") K_EXPORT_MASK 7710 ++
+                   [ .cmpi64 (R "fromExport") .ugt (R "streamMask") (R "c0") ])
+              , .ifI64 (R "majw") (R "fromExport")
+                  [ .ops [ .callI64 (R "expanded") "tlean_k_struct_major"
+                      [R "st", R "hdcid", R "np", .proj "sp" 2, R "reflMajor", R "fuel"] ] ]
+                  (R "expanded") [] (R "reflMajor")
               , .whileI64 "msp" [R "majw", R "c0", R "c0"]
                   [R "mcur", R "mcnt", R "mpool"]
                   (stLoadArr (R "mtg") OFF_E_TAG (R "mcur") 170 ++
