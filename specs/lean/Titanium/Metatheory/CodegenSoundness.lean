@@ -1580,6 +1580,26 @@ theorem projectedPrefixLowering (prefer congruent normalized : Bool) :
 theorem appliedProjectionRequiresConversion (congruent normalized : Bool) :
     (projectedPrefixTrial true congruent || normalized) = normalized := rfl
 
+theorem lowerProjectBeforeInputs (left right a b kind value x y : Nat) (spines : Bool) :
+    projectBeforeInputs left right a b kind value x y spines = true ↔
+      left ≠ right ∨
+        (spines = true ∧ x ≠ y ∧ a = 3 ∧ b = 3 ∧ 0 < left ∧ kind = 2 ∧ 0 < value) := by
+  simp [projectBeforeInputs, Nat.blt_eq, and_assoc]
+
+theorem projectedProducerChecks (head value x y : Nat)
+    (hh : 0 < head) (hv : 0 < value) (hne : x ≠ y) (congruent normalized : Bool) :
+    chooseArgumentCheck (projectBeforeInputs head head 3 3 2 value x y true) congruent normalized =
+      normalized := by
+  have h := (lowerProjectBeforeInputs head head 3 3 2 value x y true).2
+    (Or.inr ⟨rfl, hne, rfl, rfl, hh, rfl, hv⟩)
+  rw [h]
+  rfl
+
+theorem sharedProducerPrefix (head a b kind value x y : Nat) (congruent normalized : Bool) :
+    chooseArgumentCheck (projectBeforeInputs head head a b kind value x y false)
+      congruent normalized = (congruent || normalized) := by
+  simp [projectBeforeInputs, chooseArgumentCheck]
+
 theorem lowerDeferField (projection : Bool) (left right : Nat) :
     deferField projection left right = true ↔ projection = true ∧ left ≠ right := by
   simp [deferField]

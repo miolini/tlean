@@ -817,6 +817,8 @@ def fieldSteps : Nat → Nat → Nat
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 4000000 in
 theorem tripProduct : Nat.mul 3 (fieldSteps 650 0) = 1950 := rfl
+def sameFields (x y : Nat) : Nat × Nat := (0, x + y)
+theorem sharedHeadField (x y : Nat) : (sameFields x 3).1 = (sameFields y 5).1 := rfl
 theorem projectionFirst (x y : Nat) : (fieldLeft x).1 = (fieldRight y).1 := rfl
 theorem projectionCost : (fieldLeft (fieldSteps 32768 0)).1 =
     (fieldRight (fieldSteps 32769 0)).1 := rfl
@@ -1056,7 +1058,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
-      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion tripProduct projectionFirst projectionCost sameProducer \
+      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion tripProduct projectionFirst projectionCost sharedHeadField sameProducer \
       heldAddOffset heldMulOffset openBranches selectedMajor foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
@@ -2265,6 +2267,17 @@ product[0]["natVal"] = "1951"
 dump("wrongTripProduct", x)
 
 # Force the projection to return the input instead of a constant.
+# The projected result must still match when the producer heads agree.
+x = rows("sharedHeadField")
+terms = {r["ie"]: r for r in x if "ie" in r}
+field = next(r["in"] for r in x if r.get("str", {}).get("str") == "sameFields")
+value = next(r["def"]["value"] for r in x if r.get("def", {}).get("name") == field)
+pair = terms[terms[terms[value]["lam"]["body"]]["lam"]["body"]]["app"]
+var = next(r["ie"] for r in x if r.get("bvar") == 1)
+assert var < pair["fn"]
+terms[pair["fn"]]["app"]["arg"] = var
+dump("wrongSharedField", x)
+
 x = rows("projectionFirst")
 terms = {r["ie"]: r for r in x if "ie" in r}
 field = next(r["in"] for r in x if r.get("str", {}).get("str") == "fieldRight")
@@ -3284,7 +3297,7 @@ for stage in "$@"; do
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
-      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion tripProduct projectionFirst projectionCost sameProducer \
+      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion tripProduct projectionFirst projectionCost sharedHeadField sameProducer \
       heldAddOffset heldMulOffset openBranches selectedMajor foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
@@ -3406,7 +3419,7 @@ wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset wrongField wrongTripProduct wrongBlocked wrongResume wrongStep wrongSum wrong_full_reader wrong_full_scope deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset wrongField wrongSharedField wrongTripProduct wrongBlocked wrongResume wrongStep wrongSum wrong_full_reader wrong_full_scope deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header badDirectHyp badContainerHyp badSmallConstructor badSmallCount \
       badWitnessHyp badIndexHyp badWitnessTail badWitnessFlags negativeWitness \
     mixedImp0 mixedImp1 mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \

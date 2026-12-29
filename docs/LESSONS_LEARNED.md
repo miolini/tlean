@@ -1509,3 +1509,7 @@ A body with many dependent bindings can spend most of its checking time pursuing
 ## 2026-12-29 - Check the definition behind a named projection
 
 A structure eliminator can call field accessors instead of using primitive projections. Check each application argument against the telescope and inspect the checked definition under its lambdas. Require the same owner, index and major premise in both encodings. The CLI tests replace a reference and the body of one accessor separately.
+
+## 2026-12-29 - Preserve congruence on a shared projection prefix
+
+Always unfolding records built by the same function caused `sameProducer` to reduce an expensive field before comparing its arguments. Keep congruence when a prefix is identical or the producer is unary. The new test changes the selected field of a shared multi-argument definition while retaining both record types. The kernel must reject the now unequal projections.

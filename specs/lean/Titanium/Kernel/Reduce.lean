@@ -920,6 +920,13 @@ def projectedPrefixTrial (prefer congruent : Bool) : Bool :=
 def deferField (projection : Bool) (left right : Nat) : Bool :=
   projection && left != right
 
+/-- Comparing two applications of the same transparent definition
+    can force fields that a projection discards. In this case the
+    normalized comparison must establish the entire equality. -/
+def projectBeforeInputs (left right a b kind value x y : Nat) (spines : Bool) : Bool :=
+  !(left == right) ||
+    (spines && !(x == y) && a == 3 && b == 3 && Nat.blt 0 left && kind == 2 && Nat.blt 0 value)
+
 def chooseArgumentCheck (preferBody congruent normalized : Bool) : Bool :=
   (!preferBody && congruent) || normalized
 

@@ -3126,8 +3126,16 @@ private def kPreferBody : MLIRFunc :=
     [tag parent 3,parent,nbranch (tag code 4) (nget OFF_E_B code) (nc 0)] 2
   let body := nv "body"
   let target := nget OFF_E_C body
-  let different := nnot (neqv (ncall "tlean_k_app_head" [nv "leftArg"])
-    (ncall "tlean_k_app_head" [nv "rightArg"]))
+  let x := nv "leftArg"
+  let y := nv "rightArg"
+  let head := nv "producer"
+  let different := nseq
+    [ nbind "producer" (ncall "tlean_k_app_head" [x])
+    , nbranch (neqv head (ncall "tlean_k_app_head" [y]))
+        (nbranch (nall [nnot (neqv x y),tag x 3,tag y 3,nlt (nc 0) head,
+            nis (nget OFF_C_DEF head) 2,nlt (nc 0) (nget OFF_C_VAL head)])
+          (nall [tag (nget OFF_E_A x) 3,tag (nget OFF_E_A y) 3,
+            nnot (neqv (nget OFF_E_A x) (nget OFF_E_A y))]) (nc 0)) (nc 1) ]
   let projection := nbranch (tag body 9)
     (nall [tag target 0,nis (nget OFF_E_A target) 0,different]) (nc 0)
   let closed := nis (ndiv (nget OFF_E_DEF body) (nc 4)) 1
