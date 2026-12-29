@@ -1525,3 +1525,7 @@ Reduction can inspect the type of a neutral proof under a dependent binder. Rest
 ## 2026-12-29 - Weak head memo locality on graph proofs
 
 For the 100-node path proof, repeated evaluation of the same closed recursors spent over 70 seconds in the smaller table. A larger table with sequential slots checked the same export in under 5 seconds in a local run. This observation describes that fixture only. `lowerHeadMemoSlot` proves the mask implements the prescribed modulus and bounds every slot. The heap and magnitude layout theorems check both adjacent regions.
+
+## 2026-12-29 - Preserve shared function applications at the same point
+
+Reducing both sides of a large function projection can unfold a common producer and expand its proof fields. That happened in `PrimeSpectrum.preimageEquivFiber`. When the final argument agrees and the two preceding applications have the same transparent head, compare the prefixes first. The new `wrong_samePoint` test changes the supplied function while keeping the point and producer fixed. It must fail conversion.

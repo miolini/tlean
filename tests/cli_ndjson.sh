@@ -548,6 +548,13 @@ theorem projectedLarge (x y : Nat) :
     evaluator.run (withBase (x * x * x + x * x * y + x * y * y + y * y * y) (fun z => z)) x :=
   rfl
 
+def pointValue (x _y n : Nat) : Nat := Nat.add x n
+
+theorem samePoint (x y : Nat) :
+    evaluator.run (withBase (x * x * x + x * x * y + x * y * y + y * y * y) (fun n => Nat.add x n)) x =
+    evaluator.run (withBase (x * x * x + x * x * y + x * y * y + y * y * y) (pointValue x y)) x :=
+  rfl
+
 def fixedAt (_base : Nat) (f : Nat → Nat) (x _y : Nat) : Nat := f x
 
 theorem projectedLocal (f : Nat → Nat) (x y : Nat) :
@@ -1076,7 +1083,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       sharedPair sharedEq sharedLocal sharedDeep letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross layerScoreOne scopedForall scopedMapped scopedUnder relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
-      projectedMixed projectedMixedRev wideApply etaPair etaPairRev \
+      projectedMixed projectedMixedRev samePoint wideApply etaPair etaPairRev \
       indexClosed indexValue \
       opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
       nestedProof nestedProofRev nestedData nestedDataRev \
@@ -1966,6 +1973,25 @@ first = relation_body(branch, "forallE", 4)
 second = relation_body(first, "forallE", 1)
 second["forallE"]["type"] = first["forallE"]["type"]
 dump("wrong_modern_hyp", data)
+
+# Equal points and a shared transparent producer still require conversion
+# of the supplied functions. Replace pointValue x y by pointValue y y.
+data = rows("samePoint")
+terms = {r["ie"]: r for r in data if "ie" in r}
+goal = terms[data[-1]["thm"]["type"]]
+for _ in range(2):
+    goal = terms[goal["forallE"]["body"]]
+lhs = terms[terms[goal["app"]["fn"]]["app"]["arg"]]
+rhs = terms[goal["app"]["arg"]]
+assert lhs["app"]["arg"] == rhs["app"]["arg"]
+producer = terms[terms[rhs["app"]["fn"]]["app"]["arg"]]
+fn = terms[producer["app"]["arg"]]
+first = terms[fn["app"]["fn"]]
+assert terms[first["app"]["arg"]]["bvar"] == 1
+assert terms[fn["app"]["arg"]]["bvar"] == 0
+assert fn["app"]["arg"] < first["ie"]
+first["app"]["arg"] = fn["app"]["arg"]
+dump("wrong_samePoint", data)
 
 # Equal outputs at these two inputs do not imply equality at every input.
 # In either orientation change only the point of the bound function.
@@ -3349,7 +3375,7 @@ for stage in "$@"; do
       sharedPair sharedEq sharedLocal sharedDeep letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
-      projectedMixed projectedMixedRev \
+      projectedMixed projectedMixedRev samePoint \
       scopedForall scopedMapped scopedUnder LayerA layerScoreOne LeftSteps stepsCross Links38 Relates relatesSelf Related38 wideApply \
       opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
       nestedProof nestedProofRev nestedData nestedDataRev \
@@ -3414,7 +3440,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_branchEmpty wrong_branchCons \
       wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair wrong_projectedCall wrong_projectedLarge \
       wrong_projectedLocal wrong_projectedLocalRev \
-      wrong_projectedMixed wrong_projectedMixedRev \
+      wrong_projectedMixed wrong_projectedMixedRev wrong_samePoint \
       wrong_wide_1 wrong_wide_2 wrong_wide_4 wrong_wide_target wrong_folded_projection \
       wrong_fold_1_Relates wrong_fold_3_Relates wrong_fold_argument_Relates \
       wrong_fold_1_Related38 wrong_fold_3_Related38 wrong_fold_argument_Related38 \

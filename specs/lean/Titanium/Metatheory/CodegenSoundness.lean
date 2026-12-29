@@ -1573,6 +1573,15 @@ theorem projectionPairSmall (x y : Nat) (hx : 0 < x) (hy : 0 < y) (dif defs : Bo
     projectionPair dif x y defs = false := by
   simp [projectionPair, Nat.ne_of_gt hx, Nat.ne_of_gt hy]
 
+theorem lowerSameAppliedProducer (x y a b kind value : Nat) :
+    sameAppliedProducer x y a b kind value = true ↔
+    x = y ∧ a = b ∧ 0 < a ∧ kind = 2 ∧ 0 < value := by
+  simp [sameAppliedProducer, Nat.blt_eq, and_assoc]
+
+theorem samePointStillChecked (same heavy congruent checked : Bool) (matching : same = true) :
+    (projectedPrefixTrial (!same && heavy) congruent || checked) = (congruent || checked) := by
+  simp [projectedPrefixTrial, matching]
+
 theorem projectedPrefixLowering (prefer congruent normalized : Bool) :
     (projectedPrefixTrial prefer congruent || normalized) =
       chooseArgumentCheck prefer congruent normalized := rfl

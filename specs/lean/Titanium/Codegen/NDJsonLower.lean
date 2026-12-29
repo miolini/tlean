@@ -4715,8 +4715,14 @@ private def kProjectedPrefix : MLIRFunc :=
     let prior := nget OFF_E_A term
     nbranch (app prior) (neqv (nget OFF_E_B prior) arg) (nc 0)
   let related := nbranch (nor (includesArg x y) (includesArg y x)) defs (nc 0)
-  let pair := nbranch (large x) (nbranch (large y) (nc 1) related)
+  let same := nseq
+    [ nbind "producer" (gGetHead x)
+    , nbranch (nrange (nv "producer") 1 C_CAP)
+        (nall [neqv (nv "producer") (gGetHead y),nis (nget OFF_C_DEF (nv "producer")) 2,
+          nlt (nc 0) (nget OFF_C_VAL (nv "producer"))]) (nc 0) ]
+  let cost := nbranch (large x) (nbranch (large y) (nc 1) related)
     (nbranch related (large y) (nc 0))
+  let pair := nbranch (nbranch (neqv (nv "pointX") (nv "pointY")) same (nc 0)) (nc 0) cost
   let choices := nbranch (app x)
     (nbranch (app y) pair
       (nbranch (localVar y) (large x) (nc 0)))
@@ -4725,7 +4731,7 @@ private def kProjectedPrefix : MLIRFunc :=
     [ nbind "x" (nget OFF_E_B lhs),nbind "y" (nget OFF_E_B (nv "rhs"))
     , nbranch (neqv x y) (nc 0) choices ]
   let postpone := nbranch (nand prefer (app (nv "rhs"))) heavy (nc 0)
-  nfunction "tlean_k_projected_prefix" ["owner","lhs","rhs","fuel"]
+  nfunction "tlean_k_projected_prefix" ["owner","lhs","rhs","fuel","pointX","pointY"]
     (nbranch postpone (nc 0) (ncall "tlean_k_prefix" [lhs,nv "rhs",nv "fuel"]))
 
 /-- Check one constructor of a unary container. A supplied head

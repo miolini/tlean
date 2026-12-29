@@ -922,6 +922,11 @@ def projectionUses (parentTag penultimate other : Nat) : Bool :=
 def projectionPair (dif : Bool) (x y : Nat) (defs : Bool) : Bool :=
   dif && ((x == 0 && y == 0) || ((x == 0 || y == 0) && defs))
 
+/-- At a shared argument, two applications of the same transparent
+    producer can first be compared while their definitions are folded. -/
+def sameAppliedProducer (x y a b kind value : Nat) : Bool :=
+  x == y && a == b && Nat.blt 0 a && kind == 2 && Nat.blt 0 value
+
 def projectedPrefixTrial (prefer congruent : Bool) : Bool :=
   !prefer && congruent
 
