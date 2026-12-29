@@ -87,6 +87,19 @@ theorem decimalPowerExact (x y : Nat) : decimalPower x y = x ^ y := by
   | zero => rfl
   | succ y ih => rw [decimalPower, ih, Nat.pow_succ]
 
+theorem imaxOneValuation (v : Nat → Nat) (x : Level) :
+    Level.eval v (.imax (.succ .zero) x) = x.eval v := by
+  simp only [Level.eval]
+  cases x.eval v with
+  | zero => rfl
+  | succ n => exact Nat.max_eq_right (Nat.succ_le_succ (Nat.zero_le n))
+
+theorem summandSuccessor (u v : Level) :
+    Level.covers (.max (.succ u) v) (.succ .zero) = true := by
+  have h : Level.covers u .zero = true := by
+    cases u <;> simp [Level.covers, Level.isZero]
+  simp [Level.covers, Level.isZero, h]
+
 theorem chainedProjection {α β γ : Type} (base : α) (first : α → Option β)
     (second : β → Option γ) (mid : β) (h : first base = some mid) :
     (first base).bind second = second mid := by rw [h]; rfl

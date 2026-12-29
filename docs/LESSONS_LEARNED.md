@@ -1041,3 +1041,7 @@ The larger provenance list reached the old 4 KiB scratch limit. `selfHostSpecPat
 A name and a function type can match a primitive even when the body behaves differently. Check the equations with open arguments and register each operation only after its prerequisites pass. The regression suite renames two unrelated definitions to `Nat.add` and `Nat.beq`. Their original proofs must pass and the proofs that depend on primitive behavior must fail.
 
 Crossing the word boundary also needs a common literal representation. Reuse the same decimal prefix table for computed results and imported literals. The suite changes only the expected result in five separate exports.
+
+### Check both branches of an impredicative universe
+
+In `Fin.noConfusion` an inferred motive had universe `imax 1 (imax 0 u)` and the expected universe was `u`. At zero the outer `imax` returns zero. Otherwise the right side is at least one. The regression raises the domain to universe two to rule out a general erasure of the left side. `List.below` separately tests cancellation of successors inside a maximum.

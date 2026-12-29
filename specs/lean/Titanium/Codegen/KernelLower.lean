@@ -840,9 +840,14 @@ def lowerKernelUCovers : MLIRFunc :=
               , .ifI64 (R "answer") (R "yes") [] (R "c1")
                   [ .ifI64 (R "nested") (R "step")
                       [ .ops
-                          [ .callI64 (R "left") "tlean_k_u_covers" [R "st", R "a", R "x", R "f1"]
-                          , .cmpi64 (R "miss") .eq (R "left") (R "c0")
-                          , .andi1 (R "checkB") (R "max") (R "miss") ]
+                          (stLoadArr (R "xtag") OFF_U_TAG (R "x") 40 ++
+                           stLoadArr (R "xa") OFF_U_A (R "x") 50 ++
+                           [ .cmpi64 (R "xs") .eq (R "xtag") (R "c1")
+                           , .andi1 (R "cancel") (R "succ") (R "xs")
+                           , .selectI64 (R "lower") (R "cancel") (R "xa") (R "x")
+                           , .callI64 (R "left") "tlean_k_u_covers" [R "st", R "a", R "lower", R "f1"]
+                           , .cmpi64 (R "miss") .eq (R "left") (R "c0")
+                           , .andi1 (R "checkB") (R "max") (R "miss") ])
                       , .ifI64 (R "side") (R "checkB")
                           [ .ops [ .callI64 (R "right") "tlean_k_u_covers"
                               [R "st", R "b", R "x", R "f1"] ] ]
@@ -936,9 +941,15 @@ def lowerKernelUNorm : MLIRFunc :=
                           []
                           (R "imb")
                           [ .ops
-                              [ .callI64 (R "ima") "tlean_k_u_norm" [R "st", R "ua", R "f1"]
-                              , .callI64 (R "cover") "tlean_k_u_covers" [R "st", R "imb", R "ima", R "f1"]
-                              , .cmpi64 (R "covered") .eq (R "cover") (R "c1") ]
+                              ([ .callI64 (R "ima") "tlean_k_u_norm" [R "st", R "ua", R "f1"]
+                               , .callI64 (R "cover") "tlean_k_u_covers" [R "st", R "imb", R "ima", R "f1"] ] ++
+                               stLoadArr (R "imaTag") OFF_U_TAG (R "ima") 90 ++
+                               stLoadArr (R "imaValue") OFF_U_A (R "ima") 100 ++
+                               [ .cmpi64 (R "isCovered") .eq (R "cover") (R "c1")
+                               , .cmpi64 (R "lhsSucc") .eq (R "imaTag") (R "c1")
+                               , .cmpi64 (R "lhsZero") .eq (R "imaValue") (R "c0")
+                               , .andi1 (R "lhsOne") (R "lhsSucc") (R "lhsZero")
+                               , .ori1 (R "covered") (R "isCovered") (R "lhsOne") ])
                           , .ifI64 (R "rim2") (R "covered")
                               []
                               (R "imb")

@@ -57,26 +57,30 @@ private theorem isZero_eq_zero {l : Level} (h : l.isZero = true) : l = .zero := 
 /-- Coverage only removes a summand bounded under every valuation. -/
 theorem eval_covers (v : Nat → Nat) (upper x : Level) (ok : Level.covers upper x = true) :
     Level.eval v x ≤ Level.eval v upper := by
-  have base (a : Level) (h : x.isZero = true ∨ a.eqb x = true) :
+  have base (x a : Level) (h : x.isZero = true ∨ a.eqb x = true) :
       Level.eval v x ≤ Level.eval v a := by
     rcases h with z | e
     · rw [isZero_eq_zero z]
       exact Nat.zero_le _
     · rw [level_beq_eq e]
       exact Nat.le_refl _
-  induction upper with
+  induction upper generalizing x with
   | succ a ih =>
     simp only [Level.covers, Bool.or_eq_true] at ok
-    exact ok.elim (base _) (fun h => Nat.le.step (ih h))
+    rcases ok with ok | ok
+    · exact base _ _ ok
+    cases x with
+    | succ b => exact Nat.succ_le_succ (ih b ok)
+    | _ => exact Nat.le.step (ih _ ok)
   | max a b iha ihb =>
     simp only [Level.covers, Bool.or_eq_true] at ok
     rcases ok with h | ha | hb
-    · exact base _ h
-    · exact Nat.le_trans (iha ha) (Nat.le_max_left _ _)
-    · exact Nat.le_trans (ihb hb) (Nat.le_max_right _ _)
+    · exact base _ _ h
+    · exact Nat.le_trans (iha x ha) (Nat.le_max_left _ _)
+    · exact Nat.le_trans (ihb x hb) (Nat.le_max_right _ _)
   | _ =>
     simp [Level.covers] at ok
-    all_goals exact base _ ok
+    all_goals exact base _ _ ok
 
 /-- Helper: `mkMax` preserves semantic evaluation. -/
 theorem eval_mkMax (v : Nat → Nat) (n1 n2 : Level) :
@@ -100,12 +104,18 @@ theorem eval_normalize (v : Nat → Nat) (l : Level) :
     simp [Level.normalize]
     split
     · rename_i h
-      have le := eval_covers v _ _ h
-      rw [ih1, ih2] at le
-      simp only [ih2, Level.eval, Nat.max_eq_right le]
+      have le : Level.eval v l2 ≠ 0 → Level.eval v l1 ≤ Level.eval v l2 := by
+        intro nonzero
+        rcases h with smaller | one
+        · rw [← ih1, ← ih2]
+          exact eval_covers v _ _ smaller
+        · rw [← ih1, level_beq_eq one]
+          exact Nat.pos_of_ne_zero nonzero
+      simp only [ih2, Level.eval]
       split
       · exact Nat.eq_of_beq_eq_true (by assumption)
-      · rfl
+      · rename_i nz
+        exact (Nat.max_eq_right (le (fun h0 => nz (by rw [h0]; rfl)))).symm
     cases h2 : Level.normalize l2 with
     | zero =>
       have : Level.eval v l2 = 0 := by rw [← ih2, h2]; rfl

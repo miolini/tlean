@@ -77,7 +77,10 @@ def covers (upper x : Level) : Bool :=
   x.isZero || eqb upper x ||
     match upper with
     | .max a b => covers a x || covers b x
-    | .succ a => covers a x
+    | .succ a =>
+      match x with
+      | .succ b => covers a b
+      | .zero | .max _ _ | .imax _ _ | .param _ => covers a x
     | .zero | .param _ | .imax _ _ => false
 
 /-- Smart constructor for `max` on already-normalized levels. -/
@@ -94,7 +97,7 @@ def normalize : Level → Level
   | .imax l1 l2 =>
     let n1 := normalize l1
     let n2 := normalize l2
-    if covers n2 n1 then n2 else match n2 with
+    if covers n2 n1 || eqb n1 (.succ .zero) then n2 else match n2 with
     | .zero => .zero
     | .succ _ => mkMax n1 n2
     | .max _ _ => .imax n1 n2

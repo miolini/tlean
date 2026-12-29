@@ -12,6 +12,8 @@ cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
+def impredDomain (P : Sort u) : Sort u := Nat → P
+def nestedSucc (α : Type u) (β : Sort v) : Sort (max (u+1) v) := PProd β α
 def maxWord : Nat := 18446744073709551615
 def aboveWord : Nat := 18446744073709551616
 theorem sameBig : (18446744073709551616 : Nat) = 18446744073709551616 := rfl
@@ -51,12 +53,17 @@ theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl \
-    maxWord aboveWord sameBig manyDigits \
+    impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q "\"str\":\"$n\"" "$n.ndjson"
   grep -Eq '^\{"(thm|def|opaque)"' "$n.ndjson"
+done
+for n in List.below Fin.noConfusion BitVec.noConfusion; do
+  leanexport Init.Prelude -- "$n" > "$n.ndjson"
+  grep -q '"def"' "$n.ndjson"
+  grep -Fq "\"str\":\"${n##*.}\"" "$n.ndjson"
 done
 leanexport Init.Prelude -- eq_of_heq > eq_of_heq.ndjson
 grep -q '"str":"eq_of_heq"' eq_of_heq.ndjson
@@ -97,6 +104,17 @@ def rows(name):
 
 def dump(name, data, **options):
     Path(name + ".ndjson").write_text("\n".join(json.dumps(r, **options) for r in data))
+
+# imax 1 u reduces to u. Replacing Nat by Type raises the domain
+# universe to 2 and invalidates the original result sort for u = 1.
+x = rows("impredDomain")
+one = next(row["il"] for row in x if row.get("succ") == 0)
+universe = next(row["ie"] for row in x if row.get("sort") == one)
+terms = {row["ie"]: row for row in x if "ie" in row}
+pi = terms[terms[x[-1]["def"]["value"]]["lam"]["body"]]["forallE"]
+assert "const" in terms[pi["type"]]
+pi["type"] = universe
+dump("higher_domain", x)
 
 # A familiar name and type do not authorize a primitive. Rename two
 # kernel-checked definitions whose equations disagree with add and beq.
@@ -333,17 +351,17 @@ for stage in "$@"; do
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
   for name in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl \
-      maxWord aboveWord sameBig manyDigits \
+      impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
       renamed_add renamed_beq \
-      OtherEq eq_of_heq noConfusion repeat_big digit_limit \
+      OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
   for name in version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
-      gap extra nonprop free_universe repeated_universe wrong_field_count \
+      gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \
       different_big twice_big low_word too_many_digits bad_decimal extra_zero \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       wrong_equality missing_summand1 missing_summand3 \
