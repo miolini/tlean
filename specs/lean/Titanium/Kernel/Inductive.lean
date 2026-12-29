@@ -181,6 +181,15 @@ def primaryRecursor (owner parent : Nat) (recComponent : Bool) : Bool :=
 /-- Account for local arguments of a function field. -/
 def ruleMajorIndex (field locals : Nat) : Nat := field + locals
 
+/-- Under the local binders of a recursive function field, the major
+    must still be a field, in the remaining declaration order. -/
+def recursiveFieldAt (major locals fields lower : Nat) : Bool :=
+  Nat.ble locals major && Nat.blt (major - locals) fields &&
+    Nat.ble lower (major - locals)
+
+def recursiveFieldCall (indexOK ownerOK sharedOK localArgsOK domainsOK : Bool) : Bool :=
+  indexOK && ownerOK && sharedOK && localArgsOK && domainsOK
+
 def ruleMinorIndex (ordinal minors fields : Nat) : Nat :=
   groupMinor minors ordinal fields
 

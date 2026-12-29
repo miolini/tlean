@@ -41,6 +41,14 @@ def ndMemoCapacity (expressions : Nat) : Nat :=
   if Nat.blt expressions 4096 then ndMemoSmall else
     if Nat.blt expressions 65536 then ndMemoMedium else ndMemoLarge
 
+/-- A signature comparison may re-use a positive result from the same
+    expression arena generation at exactly the recorded depth. -/
+def ndExactCapacity : Nat := 32768
+
+def ndExactHit (gen saved x left y right fuel budget : Nat) : Bool :=
+  gen != 0 && Nat.blt gen Titanium.Kernel.typeMemoBase &&
+    gen == saved && x == left && y == right && fuel == budget
+
 /-- An export declaration uses only previously stored type and body
     roots. Roll back the temporary expression suffix after a large check.
     Leave the level and parameter pools in place. -/

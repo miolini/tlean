@@ -85,6 +85,37 @@ theorem lowerMajorParamCount (n stored : Nat) :
     (if stored > 0 then stored - 1 else n) = majorParamCount n stored := by
   cases stored <;> simp [majorParamCount]
 
+theorem exactSignatureReuse (ok : Nat → Nat → Nat → Nat → Bool)
+    (gen saved x left y right fuel budget : Nat)
+    (hit : Titanium.Frontend.ndExactHit gen saved x left y right fuel budget = true)
+    (proof : ok saved left right budget = true) :
+    gen ≠ 0 ∧ gen < typeMemoBase ∧ ok gen x y fuel = true := by
+  simp [Titanium.Frontend.ndExactHit, Nat.blt_eq] at hit
+  obtain ⟨⟨⟨⟨⟨nz, active⟩, rfl⟩, rfl⟩, rfl⟩, rfl⟩ := hit
+  exact ⟨nz, active, proof⟩
+
+theorem exactSignatureLayout :
+    OFF_OCC_FUEL + OCC_CAP ≤ ndExactGen ∧
+    ndExactGen + Titanium.Frontend.ndExactCapacity ≤ ndExactLeft ∧
+    ndExactLeft + Titanium.Frontend.ndExactCapacity ≤ ndExactRight ∧
+    ndExactRight + Titanium.Frontend.ndExactCapacity ≤ ndExactBudget ∧
+    ndExactBudget + Titanium.Frontend.ndExactCapacity ≤ OFF_CTX_TY := by decide
+
+theorem lowerRecursiveFieldAt (major locals fields lower : Nat) :
+    recursiveFieldAt major locals fields lower = true ↔
+      ∃ field, lower ≤ field ∧ field < fields ∧ major = ruleMajorIndex field locals := by
+  simp [recursiveFieldAt, Nat.ble_eq, Nat.blt_eq, ruleMajorIndex]
+  constructor
+  · intro h
+    exact ⟨major - locals, by omega, by omega, by omega⟩
+  · rintro ⟨field, _, _, _⟩
+    omega
+
+theorem lowerRecursiveFieldCall (a b c d e : Bool) :
+    recursiveFieldCall a b c d e = true ↔
+    a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true := by
+  simp [recursiveFieldCall, and_assoc]
+
 theorem lowerGroupPositions (fields minors motives offset index : Nat)
     (ctor : offset < minors) (family : index < motives) :
     fields + minors - (offset + 1) = groupMinor minors offset fields ∧

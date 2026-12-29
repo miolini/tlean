@@ -1219,3 +1219,7 @@ Repeated conjunctions can represent a binary tree with two edges to one node at 
 ## 2026-12-29 - Expose paired let bodies before forcing definitions
 
 One side of the division loop equation was a let and the other was an applied lambda returning a let. Forcing either side to weak head form unfolded the loop. Contract the immediate lambda first and instantiate both let bodies before comparing again. Variables outside a discharged argument spine keep their adjusted index through exact live-node reuse. The two negative tests change a let value and a lambda argument independently.
+
+## 2026-12-29 - Account for local arguments on grouped fields
+
+A recursive field can return a nested family after taking arguments. The recursive major then applies the field to local variables and the shared prefix starts above both fields and locals. Check the order, domains and universe arguments and retain full equation type checking. The mutation repeats a same-typed argument. Exact comparison caches a successful pair at its original generation and depth to avoid expanding both sides of a shared telescope.

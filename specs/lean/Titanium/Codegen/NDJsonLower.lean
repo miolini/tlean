@@ -1930,6 +1930,29 @@ private def kOne : NX := ncall "tlean_k_rebuild_level" [nc 1,nc 0,nc 0]
 /-- Match the signature syntax without delta reduction, proof irrelevance
     or eta. All constants in these signatures have zero or one universe
     argument. Only binder names and annotations are ignored. -/
+def ndExactGen : Nat := OFF_OCC_FUEL + OCC_CAP
+def ndExactLeft : Nat := ndExactGen + ndExactCapacity
+def ndExactRight : Nat := ndExactLeft + ndExactCapacity
+def ndExactBudget : Nat := ndExactRight + ndExactCapacity
+
+private def ndExactMemo (test : NX) : NX :=
+  let x := nv "x"
+  let y := nv "y"
+  let fuel := nv "fuel"
+  let gen := nv "generation"
+  let slot := nv "slot"
+  let hash := nadd (nadd (nmul x (nc 1777)) (nmul y (nc 31))) fuel
+  let record := nseq
+    [ nput ndExactLeft slot x,nput ndExactRight slot y
+    , nput ndExactBudget slot fuel,nput ndExactGen slot gen,nc 1 ]
+  let miss := nseq [nbind "equal" test,
+    nbranch (nand (nv "equal") (nv "usable")) record (nv "equal")]
+  nseq [nbind "generation" (nread K_SU_GEN),
+    nbind "slot" (nand hash (nc (ndExactCapacity - 1))),
+    nbind "usable" (nrange gen 1 typeMemoBase),
+    nbranch (nall [nv "usable",neqv gen (nget ndExactGen slot),neqv x (nget ndExactLeft slot),
+      neqv y (nget ndExactRight slot),neqv fuel (nget ndExactBudget slot)]) (nc 1) miss]
+
 private def ndExactType : MLIRFunc :=
   let x := nv "x"
   let y := nv "y"
@@ -1952,7 +1975,7 @@ private def ndExactType : MLIRFunc :=
   nfunction "tlean_nd_exact" ["x","y","fuel"]
     (nseq [nbind "tag" (nget OFF_E_TAG x),
       nbranch (nall [nlt (nc 0) (nv "fuel"),nlt (nc 0) x,nlt (nc 0) y,
-         neqv tag (nget OFF_E_TAG y)]) (nbranch (neqv x y) (nc 1) same) (nc 0)])
+         neqv tag (nget OFF_E_TAG y)]) (nbranch (neqv x y) (nc 1) (ndExactMemo same)) (nc 0)])
 
 private def nExact (ty expected : NX) : NX :=
   ncall "tlean_nd_exact" [ty,expected,nc 48]
@@ -2959,6 +2982,10 @@ private def ndBoundSpine : MLIRFunc :=
       [nv "n",nv "expr",nv "first",nv "n"]
       [step,gChild e 3 0,ninc (nv "low"),nminus (nv "remaining") 1] 1)
 
+/-- Earlier projections of the same typed loop carry its other outputs. -/
+private def loopValue (label : String) (index : Nat) : NX :=
+  fun i => ([],Reg.proj label index,i)
+
 /-- The recursive hypothesis must call another recursor in the same
     group on a field, with the shared parameters and premises intact. -/
 private def ndRecursiveArg : MLIRFunc :=
@@ -2966,13 +2993,28 @@ private def ndRecursiveArg : MLIRFunc :=
   let field := nv "field"
   let head := nv "head"
   let id := nv "id"
-  nfunction "tlean_nd_recursive_arg" ["expr","fields","bound"]
-    (nseq [nbind "field" (gChild (gChild e 3 1) 0 0),
-      nrequire (nand (nlt field (nv "fields")) (nnot (nlt field (nv "bound")))),
-      nbind "head" (ncall "tlean_nd_bound_spine" [gChild e 3 0,nv "fields",nread gShared]),
+  let nf := nv "fields"
+  let call := nv "call"
+  let size := nv "size"
+  let tail := nget OFF_E_B (nv "p")
+  let peel := nloop "locals" ["more","p","n"] [nis (nget OFF_E_TAG e) 4,e,nc 0]
+    [nis (nget OFF_E_TAG tail) 4,tail,ninc (nv "n")] 1
+  let check := nseq
+    [ nbind "binder" (ncall "tlean_nd_group_tail"
+        [nv "lambdas",nc 4,nsub nf (ninc field)])
+    , nbind "domain" (gLift (gChild (nv "binder") 4 0) (ninc field))
+    , ncall "tlean_nd_check_recursive_field" [nv "domain",e,field,nf,id,nc 0,nc 1] ]
+  nfunction "tlean_nd_recursive_arg" ["expr","fields","bound","lambdas"]
+    (nseq [nbind "call" peel,nbind "size" (loopValue "locals" 2),
+      nbind "major" (ncall "tlean_nd_bound_spine" [gChild call 3 1,nc 0,size]),
+      nbind "index" (gChild (nv "major") 0 0),
+      nrequire (nnot (nlt (nv "index") size)),nbind "field" (nsub (nv "index") size),
+      nrequire (nand (nlt field nf) (nnot (nlt field (nv "bound")))),
+      nbind "head" (ncall "tlean_nd_bound_spine" [gChild call 3 0,nadd nf size,nread gShared]),
       nbind "id" (gChild head 2 0),
       nrequire (nall [nis (nget OFF_C_DEF id) 5,neqv (nget OFF_C_ISPROP id) (nread K_GROUP),
         ncall "tlean_nd_group_universes" [head,nc 1]]),
+      nbranch (nand nok (nlt (nc 0) size)) check (nc 0),
       field])
 
 private def ndMinorBody : MLIRFunc :=
@@ -2984,12 +3026,12 @@ private def ndMinorBody : MLIRFunc :=
     [nis (nget OFF_E_TAG body) 3,body,nc 0]
     [nis (nget OFF_E_TAG (nget OFF_E_A (nv "cur"))) 3,nget OFF_E_A (nv "cur"),ninc i] 2
   let step := nseq
-    [ nbind "field" (ncall "tlean_nd_recursive_arg" [gChild e 3 1,nf,nv "bound"])
+    [ nbind "field" (ncall "tlean_nd_recursive_arg" [gChild e 3 1,nf,nv "bound",nv "lambdas"])
     , nand nok (nlt (nc 1) (nv "remaining")) ]
   let args := nloop "args" ["more","e","bound","remaining"]
     [nv "extra",body,nc 0,nv "extra"]
     [step,gChild e 3 0,ninc (nv "field"),nminus (nv "remaining") 1] 1
-  nfunction "tlean_nd_minor_body" ["body","nf","minor"]
+  nfunction "tlean_nd_minor_body" ["body","nf","minor","lambdas"]
     (nseq [nbind "argc" count,nbind "extra" (nsub (nv "argc") nf),
       nrequire (nnot (nlt nf (nv "extra"))),
       nbranch nok (nseq [nbind "applied" args,
@@ -3044,7 +3086,7 @@ private def ndGroupEquation : MLIRFunc :=
     (nseq [nbind "nf" (ncount r "nfields"),nbind "rhs" (gRef (nfield r "rhs")),
       nbind "prefix" (ncall "tlean_nd_group_prefix" [rhs,nc 4]),
       nbind "body" (ncall "tlean_nd_group_tail" [nv "prefix",nc 4,nf]),
-      nbranch nok (ncall "tlean_nd_minor_body" [nv "body",nf,minor]) (nc 0),
+      nbranch nok (ncall "tlean_nd_minor_body" [nv "body",nf,minor,nv "prefix"]) (nc 0),
       nbranch nok equation (nc 0)])
 
 private def ndGroupRules : MLIRFunc :=
@@ -3107,10 +3149,6 @@ private def ndSameLevels : MLIRFunc :=
       [step,nx,ny,nand (nv "matched") (nnot ny)] 3)
 
 
-/-- Earlier projections of the same typed loop carry its other outputs. -/
-private def loopValue (label : String) (index : Nat) : NX :=
-  fun i => ([],Reg.proj label index,i)
-
 /-- Match the local telescope of a recursive field and the arguments
     of the recursive call. Its indices must come from the field type. -/
 private def ndCheckRecursiveField : MLIRFunc :=
@@ -3133,7 +3171,7 @@ private def ndCheckRecursiveField : MLIRFunc :=
   let parameters := nloop "ix" ["more","idx","app","count"]
     [ix,ncall "tlean_k_whnf" [loopValue "peel" 1,nc 128],gChild (nv "call") 3 0,ix]
     [step,gChild idx 3 0,gChild (nv "app") 3 0,nminus count 1] 2
-  nfunction "tlean_nd_check_recursive_field" ["domain","arg","field","nf","rid","indices"]
+  nfunction "tlean_nd_check_recursive_field" ["domain","arg","field","nf","rid","indices","shift"]
     (nseq [nbind "call" peel,nbind "size" (loopValue "peel" 3),
       nbind "major" (ncall "tlean_nd_bound_spine" [gChild (nv "call") 3 1,nc 0,size]),
       nrequire (gIsVar (nv "major") (nadd (nv "field") size)),
@@ -3141,7 +3179,7 @@ private def ndCheckRecursiveField : MLIRFunc :=
       nbind "head" (ncall "tlean_nd_bound_spine"
         [nv "params",nadd (nv "nf") size,nread gShared]),
       nrequire (neqv (gChild (nv "head") 2 0) (nv "rid")),
-      nrequire (ncall "tlean_nd_group_universes" [nv "head",nc 0])])
+      nrequire (ncall "tlean_nd_group_universes" [nv "head",nv "shift"])])
 
 /-- Peel local arguments, then expose transparent aliases of the result family. -/
 private def ndFieldResult : MLIRFunc :=
@@ -3178,7 +3216,7 @@ private def ndSingleEquation : MLIRFunc :=
     , nbind "recursive" (neqv (gGetHead (nv "result")) owner)
     , nbranch (nand nok (nv "recursive"))
         (ncall "tlean_nd_check_recursive_field"
-          [gLift actual (ninc field),gChild current 3 1,field,nf,ndecl recInfo,ncount recInfo "numIndices"]) (nc 0)
+          [gLift actual (ninc field),gChild current 3 1,field,nf,ndecl recInfo,ncount recInfo "numIndices",nc 0]) (nc 0)
     , nand nok (nlt (ninc field) nf) ]
   let data := nloop "hyps" ["more","field","current"] [nf,nc 0,nv "body"]
     [next,ninc field,nbranch (nv "recursive") (gChild current 3 0) current] 2

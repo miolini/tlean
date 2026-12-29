@@ -63,6 +63,9 @@ end
 inductive Tree (α : Type u) where
   | leaf : α → Tree α
   | node : List (Tree α) → Tree α
+inductive BranchArrow where
+  | leaf : BranchArrow
+  | branch : (Nat → Nat → List BranchArrow) → BranchArrow
 inductive Grove (α : Type u) where
   | node : α → Array (Grove α) → Grove α
 mutual
@@ -297,7 +300,7 @@ grep -q '"str":"AliasFn"' AliasCtor.ndjson
 # Reuse earlier definitions and re-enter open contexts after two large checks.
 leanexport Elementary -- foldListOffset chosenPair > scratchUse.ndjson
 leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope.ndjson
-for n in Tree Grove GroveA PredWitness ExposedField LargeCarrier; do
+for n in Tree Grove GroveA BranchArrow PredWitness ExposedField LargeCarrier; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
 done
@@ -439,6 +442,30 @@ def self_ref(r, key, field):
     return canonical(r)
 for key, field in (("app", "fn"), ("app", "arg"), ("lam", "body"), ("forallE", "type")):
     single_change("self_" + field, key, lambda r, _: self_ref(r, key, field))
+
+# Keep both lambda binders but use the first argument twice in the
+# recursive major. Copy the path to the rule root to isolate the edit.
+x = rows("BranchArrow")
+block = x.pop()
+terms = [r for r in x if "ie" in r]
+rule = next(p for r in block["inductive"]["recs"] for p in r["rules"]
+            if p["ctor"] == block["inductive"]["ctors"][1]["name"])
+parents = []
+t = terms[rule["rhs"]]
+while "lam" in t:
+    parents.append(("lam", "body", t["lam"]))
+    t = terms[t["lam"]["body"]]
+for key, child in (("app", "arg"), ("lam", "body"), ("lam", "body"), ("app", "arg")):
+    parents.append((key, child, t[key]))
+    t = terms[t[key][child]]
+major = t["app"]
+first = terms[major["fn"]]["app"]["arg"]
+assert terms[first]["bvar"] == 1 and terms[major["arg"]]["bvar"] == 0
+x.append({"ie": len(terms), "app": dict(major, arg=first)})
+for key, child, payload in reversed(parents):
+    x.append({"ie": x[-1]["ie"] + 1, key: {**payload, child: x[-1]["ie"]}})
+rule["rhs"] = x[-1]["ie"]
+dump("repeated_local", x + [block])
 
 # The same family occurs first in a direct field, then under an arrow
 # in the domain of the second field. The second occurrence is forbidden.
@@ -1380,7 +1407,7 @@ for stage in "$@"; do
     expect 1 "lane_bad$offset"
   done
   for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
-      Tree Grove GroveA SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
+      Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta \
@@ -1419,7 +1446,7 @@ for stage in "$@"; do
       ignored_field constant_major wrong_rec_name \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
-      mutual_order mutual_header mutual_negative shared_negative nested_count wrong_motive same_rec \
+      mutual_order mutual_header mutual_negative shared_negative repeated_local nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \
