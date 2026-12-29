@@ -312,6 +312,16 @@ theorem projectedLarge (x y : Nat) :
     evaluator.run (withBase (x * x * x + x * x * y + x * y * y + y * y * y) (fun z => z)) x :=
   rfl
 
+def fixedAt (_base : Nat) (f : Nat → Nat) (x _y : Nat) : Nat := f x
+
+theorem projectedLocal (f : Nat → Nat) (x y : Nat) :
+    evaluator.run f x =
+    evaluator.run (fixedAt (x * x * x + x * x * y + x * y * y + y * y * y) f x) y := rfl
+
+theorem projectedLocalRev (f : Nat → Nat) (x y : Nat) :
+    evaluator.run (fixedAt (x * x * x + x * x * y + x * y * y + y * y * y) f x) y =
+    evaluator.run f x := rfl
+
 mutual
   inductive LeftSteps (n : Nat) : Nat → Prop where
     | base : LeftSteps n n
@@ -727,7 +737,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
-      pairCountOne wrapPair markedOne stepsCross projectedCall projectedLarge \
+      pairCountOne wrapPair markedOne stepsCross projectedCall projectedLarge projectedLocal projectedLocalRev \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -1272,6 +1282,22 @@ second["forallE"]["type"] = first["forallE"]["type"]
 dump("wrong_modern_hyp", data)
 
 # Equal outputs at these two inputs do not imply equality at every input.
+# In either orientation change only the point of the bound function.
+for name in ("projectedLocal", "projectedLocalRev"):
+    data = rows(name)
+    terms = {r["ie"]: r for r in data if "ie" in r}
+    goal = terms[data[-1]["thm"]["type"]]
+    for _ in range(3):
+        goal = terms[goal["forallE"]["body"]]
+    lhs = terms[terms[goal["app"]["fn"]]["app"]["arg"]]
+    rhs = terms[goal["app"]["arg"]]
+    direct, fixed = (lhs, rhs) if name == "projectedLocal" else (rhs, lhs)
+    assert terms[direct["app"]["arg"]]["bvar"] == 1
+    assert terms[fixed["app"]["arg"]]["bvar"] == 0
+    assert fixed["app"]["arg"] < direct["ie"]
+    direct["app"]["arg"] = fixed["app"]["arg"]
+    dump("wrong_" + name, data)
+
 for name in ("projectedCall", "projectedLarge"):
     data = rows(name)
     terms = {r["ie"]: r for r in data if "ie" in r}
@@ -2578,7 +2604,7 @@ for stage in "$@"; do
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
-      PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge \
+      PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       LeftSteps stepsCross Links38 \
       branchEmpty branchCons \
       lambdaDomainEq \
@@ -2638,6 +2664,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_lambda_domain \
       wrong_branchEmpty wrong_branchCons \
       wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair wrong_projectedCall wrong_projectedLarge \
+      wrong_projectedLocal wrong_projectedLocalRev \
       wrong_steps_order wrong_steps_parameter wrong_steps_reflexive \
       wrong_steps_hyp_LeftSteps wrong_steps_hyp_Links38 \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \

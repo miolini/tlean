@@ -79,7 +79,7 @@ For a projected recursive function with a natural index, the checker can travers
 
 For two applications of the same recursor at its major premise, the checker can compare the major arguments before comparing the motives and minor premises. It still requires both comparisons for congruence. A miss before reduction leaves normal conversion and the selected branch available.
 
-For a transparent projection that returns a function, an application prefix can already include an argument to that function. The checker considers the complete expression first if the field accepts a function or its second binder has an application as its result type. This also requires distinct application arguments that both exhaust the 160-node traversal budget. A matching projection is insufficient to accept a term.
+For a transparent projection that returns a function, an application prefix can already include an argument to that function. The checker considers the complete expression first if the field accepts a function or its second binder has an application as its result type. The two arguments must be distinct applications that exhaust the 160-node traversal budget, or one such application and a bound variable. A matching projection is insufficient to accept a term.
 
 A recursor and a transparent wrapper can have the same head after one unfolding. If the wrapper body fits the 160-node traversal budget and exposes that recursor under its lambda prefix, conversion can substitute the universe arguments and contract up to 32 applications before reducing the major premise. It compares the full result, including the branches and any extra arguments.
 

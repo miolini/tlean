@@ -844,12 +844,14 @@ def preferAppliedProjection (kind binders supplied body target index : Nat) : Bo
 def functionProjection (field argument rest result : Nat) : Bool :=
   field == 5 && (argument == 5 || (rest == 5 && result == 3))
 
-/-- A small argument is normally cheaper to compare in the original
-    spine. Defer only when both pending inputs are distinct applications
-    and both exhaust the same traversal budget as transparent delta. -/
+/-- A large composition applied to a specific point can agree with a
+    bound function at another point. Only defer when every pending
+    application exhausts the traversal budget, with at least one such
+    application and at most one variable. -/
 def largeProjectionInputs (different : Bool) (left right leftFuel rightFuel : Nat) : Bool :=
-  different && left == 3 && right == 3 && leftFuel == 0 && rightFuel == 0
-
+  let x := left == 3 && leftFuel == 0
+  let y := right == 3 && rightFuel == 0
+  different && ((x && y) || (x && right == 0) || (left == 0 && y))
 def projectedPrefixTrial (prefer congruent : Bool) : Bool :=
   !prefer && congruent
 

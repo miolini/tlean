@@ -1077,13 +1077,17 @@ theorem fixedResultPrefix (prefer congruent : Bool) (arg : Nat) (h : arg ≠ 5) 
 
 theorem largeProjectionInputsLowering (different : Bool) (l r lf rf : Nat) :
     largeProjectionInputs different l r lf rf = true ↔
-      different = true ∧ l = 3 ∧ r = 3 ∧ lf = 0 ∧ rf = 0 := by
-  simp [largeProjectionInputs, and_assoc]
+      different = true ∧ ((l = 3 ∧ lf = 0) ∧ r = 3 ∧ rf = 0 ∨
+        (l = 3 ∧ lf = 0) ∧ r = 0 ∨ l = 0 ∧ r = 3 ∧ rf = 0) := by
+  simp [largeProjectionInputs, or_assoc]
 
-theorem smallProjectionKeepsPrefix (prefer congruent : Bool) (l r lf rf : Nat) (positive : 0 < lf) :
-    projectedPrefixTrial (prefer && largeProjectionInputs true l r lf rf) congruent = congruent := by
+theorem smallProjectionKeepsPrefix (prefer congruent : Bool) (r lf rf : Nat) (positive : 0 < lf) :
+    projectedPrefixTrial (prefer && largeProjectionInputs true 3 r lf rf) congruent = congruent := by
   simp [projectedPrefixTrial, largeProjectionInputs, Nat.ne_of_gt positive]
 
+theorem projectionTwoLocals (different : Bool) (lf rf : Nat) :
+    largeProjectionInputs different 0 0 lf rf = false := by
+  simp [largeProjectionInputs]
 theorem projectedPrefixLowering (prefer congruent normalized : Bool) :
     (projectedPrefixTrial prefer congruent || normalized) =
       chooseArgumentCheck prefer congruent normalized := rfl

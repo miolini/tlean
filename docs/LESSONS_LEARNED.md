@@ -1415,3 +1415,7 @@ When a fresh variable stands for the value of a let, a failing comparison can ex
 ## 2026-12-29 - Check the proposition before comparing witnesses
 
 Congruence on existential constructors can unfold large data that need not agree. Check the two proof types first. A common constructor only selects the trial. The regression suite changes a witness without supplying its proof and tries to exchange distinct elements of a subtype.
+
+## 2026-12-29 - Compare a bound function at the point of application
+
+A composition may first convert its input and then apply a bound function. Comparing the function to the composition before supplying the point can expand large unrelated types. Require conversion of the entire application and exercise the two orientations with changed points.

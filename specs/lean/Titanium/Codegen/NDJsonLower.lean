@@ -4079,10 +4079,14 @@ private def kProjectedPrefix : MLIRFunc :=
   let x := nv "x"
   let y := nv "y"
   let large := fun (e : NX) => nnot (ncall "tlean_k_delta_budget" [e,nc 160])
+  let localVar := fun (e : NX) => nis (nget OFF_E_TAG e) 0
+  let choices := nbranch (app x)
+    (nbranch (app y) (nbranch (large x) (large y) (nc 0))
+      (nbranch (localVar y) (large x) (nc 0)))
+    (nbranch (nand (localVar x) (app y)) (large y) (nc 0))
   let heavy := nseq
     [ nbind "x" (nget OFF_E_B lhs),nbind "y" (nget OFF_E_B (nv "rhs"))
-    , nbranch (nall [nnot (neqv x y),app x,app y])
-        (nbranch (large x) (large y) (nc 0)) (nc 0) ]
+    , nbranch (neqv x y) (nc 0) choices ]
   let postpone := nbranch (nand prefer (app (nv "rhs"))) heavy (nc 0)
   nfunction "tlean_k_projected_prefix" ["owner","lhs","rhs","fuel"]
     (nbranch postpone (nc 0) (ncall "tlean_k_prefix" [lhs,nv "rhs",nv "fuel"]))
