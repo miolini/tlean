@@ -660,6 +660,26 @@ def wholeApplicationFirst (left right : Nat) : Bool :=
 def wholeApplicationResult (left right : Nat) (converted prefixEq normalEq : Bool) : Bool :=
   converted || (!wholeApplicationFirst left right && prefixEq) || normalEq
 
+/-- An application ending in a lambda may still have an ordinary
+constant as its function. Only inspect the immediate function to
+choose a beta redex. Zero means neither function is a lambda. -/
+def betaOperand (leftFn rightFn : Nat) : Nat :=
+  if leftFn == 4 then 1 else if rightFn == 4 then 2 else 0
+
+def betaDispatch (stream : Bool) (leftFn rightFn : Nat) : Bool :=
+  stream && (leftFn == 4 || rightFn == 4)
+
+/-- Two applications of the same transparent function may differ only
+in a branch that is not selected. The last argument being a lambda is
+a scheduling hint. Only reductions to one live expression can match. -/
+def branchProbeFuel : Nat := 32
+
+def branchCandidate (stream : Bool) (head kind tagLeft tagRight : Nat) : Bool :=
+  stream && Nat.blt 0 head && kind == 2 && tagLeft == 4 && tagRight == 4
+
+def branchAgreement (enabled clean : Bool) (left right : Nat) : Bool :=
+  enabled && clean && Nat.blt 0 left && left == right
+
 /-- A shared recursor with precisely its parameters, motives, minors
     and indices still needs its major premise. An unequal major can
     disprove congruence without forcing either recursive branch. -/

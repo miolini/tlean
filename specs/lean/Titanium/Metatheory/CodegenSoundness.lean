@@ -3888,7 +3888,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 48 ∧
+    selfHostSpecPaths.length = 49 ∧
+    selfHostSpecPaths[42]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 114, 97, 110, 99, 104, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[41]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 80, 114, 111, 111, 102, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[40]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 116, 101, 114, 97, 108, 83, 117, 102, 102, 105, 120, 46, 116, 108, 97] ∧
     selfHostSpecPaths[39]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 82, 101, 98, 117, 105, 108, 100, 80, 114, 111, 98, 101, 46, 116, 108, 97] ∧
@@ -6946,6 +6947,40 @@ theorem lowerCompareMajorFirst (s : Bool) (k p m n i l r : Nat) :
     compareMajorFirst s k p m n i l r = true ↔
     s = true ∧ k = 5 ∧ l = p + m + n + i ∧ r = p + m + n + i := by
   simp [compareMajorFirst, and_assoc]
+
+theorem betaDispatchLowering (stream : Bool) (l r : Nat) :
+    betaDispatch stream l r = true ↔ stream = true ∧ (l = 4 ∨ r = 4) := by
+  simp [betaDispatch]
+
+theorem betaOperandLowering (l r : Nat) :
+    (betaOperand l r = 1 ↔ l = 4) ∧
+    (betaOperand l r = 2 ↔ l ≠ 4 ∧ r = 4) ∧
+    (betaOperand l r = 0 ↔ l ≠ 4 ∧ r ≠ 4) := by
+  by_cases a : l = 4 <;> by_cases b : r = 4 <;> simp [betaOperand, a, b]
+
+theorem branchHitNoBeta (stream : Bool) (l r : Nat) (noLeft : l ≠ 4) (noRight : r ≠ 4) :
+    betaDispatch stream l r = false ∧ betaOperand l r = 0 := by
+  simp [betaDispatch, betaOperand, noLeft, noRight]
+
+theorem branchCandidateLowering (stream : Bool) (head kind l r : Nat) :
+    branchCandidate stream head kind l r = true ↔
+    stream = true ∧ 0 < head ∧ kind = 2 ∧ l = 4 ∧ r = 4 := by
+  simp [branchCandidate, Nat.blt_eq, and_assoc]
+
+theorem branchAgreementLowering (enabled clean : Bool) (l r : Nat) :
+    branchAgreement enabled clean l r = true ↔
+    enabled = true ∧ clean = true ∧ 0 < l ∧ l = r := by
+  simp [branchAgreement, Nat.blt_eq, and_assoc]
+
+theorem branchAgreementConversion (denote : Nat → Expr) (related : Expr → Expr → Prop)
+    (symm : ∀ x y, related x y → related y x)
+    (trans : ∀ x y z, related x y → related y z → related x z)
+    (enabled clean : Bool) (l r : Nat) (x y : Expr)
+    (left : related x (denote l)) (right : related y (denote r))
+    (ok : branchAgreement enabled clean l r = true) : related x y := by
+  have eq := ((branchAgreementLowering _ _ _ _).mp ok).2.2.2
+  subst r
+  exact trans _ _ _ left (symm _ _ right)
 
 theorem lowerOrderedCongruence (first f a : Bool) :
     orderedCongruence first f a = (f && a) := by

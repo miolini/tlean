@@ -3046,6 +3046,22 @@ private def kOffsetPair : MLIRFunc :=
     (nseq [nbind "add" (nread K_NAT_ADD_CID),
       nbranch (nall [nlt (nc 0) add,tag (fn lhs) 3,tag (fn rhs) 3]) attempt (nc 0)])
 
+/-- Probe two whole applications before visiting a potentially unused
+branch. Reduction failure, zero or different nodes all defer to the
+usual congruence and conversion checks. -/
+private def kBranchTrial : MLIRFunc :=
+  let left := nv "left"
+  let right := nv "right"
+  let id := nv "head"
+  let lambda := fun (x : NX) => nis (nget OFF_E_TAG (nget OFF_E_B x)) 4
+  let run := nseq
+    [ nbind "a" (ncall "tlean_k_whnf" [left,nc branchProbeFuel])
+    , nbind "b" (ncall "tlean_k_whnf" [right,nc branchProbeFuel])
+    , nall [nnot (nread K_ERR),nlt (nc 0) (nv "a"),neqv (nv "a") (nv "b")] ]
+  nfunction "tlean_k_branch_trial" ["head","left","right"]
+    (nbranch (nall [nlt (nc 0) (nread K_EXPORT_MASK),nlt (nc 0) id,
+      nis (nget OFF_C_DEF id) 2,lambda left,lambda right]) run (nc 0))
+
 /-- Only apply congruence to the arguments of a proper prefix.
     On a miss, conversion can normalize the complete application. -/
 private def kPrefix : MLIRFunc :=
@@ -3084,12 +3100,14 @@ private def kConversionHead : MLIRFunc :=
 /-- Contract an immediate lambda before unfolding an unrelated head. -/
 private def kBetaPair : MLIRFunc :=
   let left := nis (nget OFF_E_TAG (nget OFF_E_A (nv "e1"))) 4
+  let right := nis (nget OFF_E_TAG (nget OFF_E_A (nv "e2"))) 4
   let action := fun (x : NX) (y : NX) =>
     ncall "tlean_k_is_def_eq"
       [ncall "tlean_k_e_inst" [nget OFF_E_B (nget OFF_E_A x),nget OFF_E_B x,nc 0,nc streamTermDepth],
        y,nv "fuel"]
   nfunction "tlean_k_beta_pair" ["e1","e2","fuel"]
-    (nbranch left (action (nv "e1") (nv "e2")) (action (nv "e2") (nv "e1")))
+    (nbranch left (action (nv "e1") (nv "e2"))
+      (nbranch right (action (nv "e2") (nv "e1")) (nc 0)))
 
 
 private def ndLowerNibble (c : NX) : NX :=
@@ -5368,6 +5386,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kOffsetPair
   , kConversionHead
   , kBetaPair
+  , kBranchTrial
   , kPrefix
   , kMajorFirst
   , ndLiteralValues

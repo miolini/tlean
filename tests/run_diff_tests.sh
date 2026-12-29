@@ -190,6 +190,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/BranchTrial.cfg specs/tla/BranchTrial.tla \
+  specs/tla/BranchTrial_Mutant.cfg specs/tla/BranchTrial.tla
+if "$IRONTLA" -config specs/tla/BranchTrial_Mutant.cfg specs/tla/BranchTrial.tla >generated/branch_trial_mutant.log 2>&1 ||
+   ! grep -q 'Invariant SameLive is violated' generated/branch_trial_mutant.log; then
+  echo "ERROR: Branch trial mutation ignored the second result" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/ProofTrial.cfg specs/tla/ProofTrial.tla \
   specs/tla/ProofTrial_Mutant.cfg specs/tla/ProofTrial.tla
 if "$IRONTLA" -config specs/tla/ProofTrial_Mutant.cfg specs/tla/ProofTrial.tla >generated/proof_trial_mutant.log 2>&1 ||

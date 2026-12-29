@@ -3210,7 +3210,10 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                                   [R "st", R "source", R "target", R "newer", R "older", R "f1"] ] ]
                                               (R "meet") ]
                                           (R "tryMeet")
-                                      ] (R "retry") [] (R "c0")
+                                      ] (R "retry")
+                                      [ .ops [ .callI64 (R "branchMatch") "tlean_k_branch_trial"
+                                          [R "st", R "older", R "e1", R "e2"] ] ]
+                                      (R "branchMatch")
                                   , .ops
                                       (stLoadArr (R "fnTagLeft") OFF_E_TAG (R "ra1") 725 ++
                                        stLoadArr (R "fnTagRight") OFF_E_TAG (R "ra2") 735 ++
@@ -3225,9 +3228,9 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                        , .ori1 (R "deferPair") (R "contractPair") (R "skipPrefix") ])
                                   , .ifI64 (R "congruent") (R "deferPair")
                                       [ .ifI64 (R "tryBeta") (R "memo_fixed") [] (R "converted")
-                                          [ .ifI64 (R "direct") (R "tryDelta") [] (R "converted")
+                                          [ .ifI64 (R "direct") (R "hasBeta")
                                               [ .ops [ .callI64 (R "pair") "tlean_k_beta_pair" [R "st", R "e1", R "e2", R "f1"] ] ]
-                                              (R "pair") ]
+                                              (R "pair") [] (R "converted") ]
                                           (R "direct") ]
                                       (R "tryBeta")
                                       [ .ops

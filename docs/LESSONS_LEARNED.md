@@ -1355,3 +1355,9 @@ Comparing two proofs of an array bound unfolded a recursive computation on a sym
 ## 2026-12-29 - Validate variable indices against the binder stack
 
 An exported variable at index 4,096 failed before scope checking because the reader interpreted the index as a row token count. [PROVED: Lean 4] `ndBVarInScope` relates the reader range to actual depth under the context capacity. [DIFF-TESTED: Lean 4] The official export at depth 8,192 reaches the outermost binder. Removing one binder from both type and term leaves a dangling reference. The suite rejects it and the first out-of-range index through files and stdin.
+
+## 2026-12-29 - Avoid evaluating an unused branch during conversion
+
+Congruence compared two large recursive computations in a branch that two empty lists never select. When both final arguments are lambdas, first try a bounded reduction of each full application. [PROVED: Lean 4] `branchAgreementConversion` composes the two reduction witnesses when they reach one live result, assuming a symmetric and transitive conversion relation. [MODEL-CHECKED: IronTLA] `BranchTrial` fails if the right result is ignored. [DIFF-TESTED: Lean 4] The list examples accept both constructors and reject a change to either selected branch.
+
+The first trial used the same control path for a successful comparison and a beta redex. A match whose last argument was a lambda incorrectly triggered substitution on a non-lambda function. [PROVED: Lean 4] `betaDispatchLowering` and `betaOperandLowering` require a lambda in function position. Both the caller and the contraction check the tag.

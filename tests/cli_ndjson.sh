@@ -200,6 +200,17 @@ structure LetWitness (x z : Nat) where
   cert : (let y : Nat := x; Nat.add y y) = z
 theorem letWitnessEq (x z : Nat) (w : LetWitness x z) : w = w := rfl
 
+def selectBranch (xs : List Nat) (nonempty empty : Nat → Nat) : Nat :=
+  match xs with
+  | [] => empty 7
+  | x :: _ => nonempty x
+theorem branchEmpty :
+    selectBranch [] (fun _ => 0) (fun x => x) =
+    selectBranch [] (fun _ => 1) (fun x => x) := rfl
+theorem branchCons :
+    selectBranch [3] (fun x => Nat.succ x) (fun _ => 0) =
+    selectBranch [3] (fun _ => 4) (fun _ => 1) := rfl
+
 theorem transportedProof (p q : Prop) (h : p = q) (hp : p) (f : q → Nat) :
     f (Eq.mpr h.symm hp) = f (Eq.ndrec (motive := fun x : Prop => x) hp h) := rfl
 
@@ -565,6 +576,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
+      branchEmpty branchCons \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -888,6 +900,21 @@ assert right(eqs[0])["arg"] == right(eqs[2])["arg"] != right(eqs[1])["arg"]
 right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("wrong_telescope", x, separators=(",", ":"))
 dump("wrong_data_result", [r for r in x if r.get("thm") != eqs[0]])
+
+# Change only a selected branch, keeping the replacement a Nat function.
+# Equality must still check the results of both complete applications.
+for case in ("branchEmpty", "branchCons"):
+    data = rows(case)
+    terms = [r for r in data if "ie" in r]
+    goal = terms[data[-1]["thm"]["type"]]["app"]
+    lhs = terms[terms[goal["fn"]]["app"]["arg"]]["app"]
+    rhs = terms[goal["arg"]]
+    selected = rhs if case == "branchEmpty" else terms[rhs["app"]["fn"]]
+    other = terms[rhs["app"]["fn"]]["app"]["arg"] if case == "branchEmpty" else lhs["arg"]
+    assert other < selected["ie"] and other != selected["app"]["arg"]
+    assert terms[other]["lam"]["type"] == terms[selected["app"]["arg"]]["lam"]["type"]
+    selected["app"]["arg"] = other
+    dump("wrong_" + case, data)
 
 # Keep both data operands well typed but change the selected value.
 # A match of their types alone cannot justify data equality.
@@ -2078,6 +2105,7 @@ for stage in "$@"; do
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
+      branchEmpty branchCons \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -2128,6 +2156,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
       large_without_k field_eta_disabled field_proj_disabled \
+      wrong_branchEmpty wrong_branchCons \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \
       ignored_field constant_major wrong_rec_name \
