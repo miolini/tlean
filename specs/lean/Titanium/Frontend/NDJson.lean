@@ -291,6 +291,16 @@ def ndInductiveFields (v32 : Bool) : Nat := if v32 then 15 else 11
 def ndRuleCount (modern largeElim : Bool) (ctors : Nat) : Nat :=
   if modern && !largeElim then 0 else ctors
 
+/-- A direct block of closed predicates can share a Prop-valued motive
+    telescope. In 3.2 these recursors have minor premises but no rules. -/
+def ndPredicateGroup (modern large : Bool) (params levels direct motives : Nat) : Bool :=
+  modern && !large && params == 0 && levels == 0 && direct == motives
+
+/-- Each minor for a nullary constructor applies the corresponding
+    motive to that constructor, under the preceding minor binders. -/
+def ndPredicateMinor (motives family prior ctor : Nat) : Kernel.Expr :=
+  .app (.bvar (motives - (family + 1) + prior)) (.const ctor [])
+
 /-- Nat literals use the built-in interpretation only after kernel
     admission of the unparameterized zero and unary successor signature. -/
 def ndNatSignature (params indices levels constructors : Nat)

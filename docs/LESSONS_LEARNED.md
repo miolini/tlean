@@ -1251,3 +1251,7 @@ Continuing reduction of every subcomparison forced fields discarded by a project
 ## 2026-12-29 - Compare a common producer before projecting
 
 Applying projection reduction unconditionally forced the same expensive operation twice in `Lean.Runtime.Big.subInPlace._unary.eq_def`. Preserve congruence for two inputs with a common head. Test `sameProducer` alongside `projectionCost`. A stalled reduction on an open term can also spend the larger budget on an irrelevant branch, so the increased budget now requires a closed root.
+
+## 2026-12-29 - Check the minors of small predicate recursors
+
+A 3.2 export can omit all equations while retaining one minor premise per constructor. A loop over equations cannot validate those premises. The predicate block checks each domain against the motive applied to the declared constructor. `duplicatePredicateCase` substitutes another constructor of the same family in both signatures. The shared domains still agree, so only checking the shared prefix would miss this case.

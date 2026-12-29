@@ -12,6 +12,7 @@ cp "$repo/tests/ndjson/Group38.ndjson" Group38.ndjson
 cp "$repo/tests/ndjson/Eta38.ndjson" Eta38.ndjson
 cp "$repo/tests/ndjson/Guards38.ndjson" Guards38.ndjson
 cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
+cp "$repo/tests/ndjson/Witnesses38.ndjson" Witnesses38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
 cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
 
@@ -1220,6 +1221,31 @@ for name, value in (("digit_limit", "9" * 4096), ("too_many_digits", "9" * 4097)
     x = rows("sameBig")
     next(row for row in x if "natVal" in row)["natVal"] = value
     dump(name, x)
+# The three constructor premises of both predicate recursors must be
+# present in order even though neither recursor has reduction rules.
+x = rows("Witnesses38")
+g = x[-1]["inductive"]
+assert all(r["rules"] == [] and r["numMinors"] == 3 for r in g["recs"])
+for t in g["types"]:
+    t.update(isImpredicative=True, hasProjections=False)
+dump("smallPredicates", x)
+g["types"][1]["hasLargeElim"] = True
+dump("mixedPredicate", x)
+g["types"][1].update(hasLargeElim=False, hasProjections=True)
+dump("projectPredicate", x)
+x = rows("Witnesses38")
+terms = {r["ie"]: r for r in x if "ie" in r}
+# Repeat Present.seen in place of Present.heard. Both applications
+# type-check and both recursors still agree on the minor domains.
+assert terms[10]["app"]["arg"] == 9
+terms[10]["app"]["arg"] = terms[7]["app"]["arg"]
+dump("duplicatePredicateCase", x)
+x = rows("Witnesses38")
+x[-1]["inductive"]["recs"][0]["numMinors"] -= 1
+dump("shortPredicate", x)
+x = rows("Witnesses38")
+x[-1]["inductive"]["recs"][0]["rules"] = [{"ctor": 5, "nfields": 0, "rhs": 29}]
+dump("predicateRule", x)
 modern = rows("Or38")
 assert modern[0]["meta"]["format"]["version"] == "3.2.0"
 group = next(r["inductive"] for r in modern if "inductive" in r)
@@ -1568,7 +1594,7 @@ for stage in "$@"; do
       intDivMod finReverse natMulLt uint8Complement uint64Complement decodeFour intWidth sortRun linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
@@ -1610,7 +1636,8 @@ for stage in "$@"; do
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
       missing_offset wrongField wrongBlocked wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
-      wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
+      wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \
+    missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do
     expect 1 "$name"

@@ -27,7 +27,7 @@ The reader recognizes format versions `3.0.0`, `3.1.0` and `3.2.0`. The older ve
 | Universes | Zero, parameters, successors, maxima and impredicative maxima. |
 | Expressions | Bound variables, sorts, constants, applications, lambdas, dependent function types, lets, projections, natural numbers, strings, 3.2 byte arrays and metadata wrappers. Metadata shares the earlier term. |
 | Declarations | Safe definitions, theorems and opaque declarations with bodies. The name list can include other members of the declaration group. Each body is checked using previously validated declarations. The reader checks theorem types are propositions. Theorems and opaque declarations stay opaque to later reduction. A missing body leaves the original constant in place. |
-| Inductives | Single types and recursors, plus nonindexed mutual data and nested recursion through checked `List` and `Array` constructors. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. Values of a structure without fields compare equal when their fully applied types are convertible. |
+| Inductives | Single types and recursors, plus nonindexed mutual data, closed mutual predicates with nullary constructors in 3.2 and nested recursion through checked `List` and `Array` constructors. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. Values of a structure without fields compare equal when their fully applied types are convertible. |
 | Logical primitives | `propext`, `Classical.choice` and `Quot.sound` require their exact names, types and dependencies. |
 | Quotients | `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` use the corresponding export kinds and checked signatures. Version 3.2 raises the quotient result universe to `max 1 u`, including in `Quot.sound`. |
 
@@ -48,6 +48,7 @@ Other axioms, unsafe declarations, indexed mutual recursion and general nested f
 * In 3.2, two inhabitants of a unit-like type compare equal only after the types agree. This includes functions returning a unit-like type, and eta-enabled records whose fields are proofs or themselves unit-like. A constructor or recursor missing arguments can be compared under the missing binders. A K reduction checks the instantiated constructor type against the actual major, including the indices.
 * For a single 3.2 inductive, the result sort, number of constructors, fields and indices constrain the requested capabilities. Projections and eta require separate authorization. Impredicative types must live in Prop and cannot eliminate into a higher sort. K requires a single fieldless constructor in Prop. The motive result sort and recursor universe parameters must agree with the elimination level.
 * A single inductive recursor must have the owner's `rec` name. Its equations must apply the correct minor premise to the constructor fields in order. For a recursive field, the recursive call must use that field, applied to its local arguments, with indices from the field type. Field domains account for the motive and minor binders and may reduce a transparent wrapper. If a field application fails the structural positivity check, the checker can retry on its reduced head. The same positivity test still applies to the exposed type. This retry cannot occur in a function domain or in an arbitrary application argument. Recursor equations use the reduced result family and indices.
+* For a direct 3.2 block of closed predicates with no large elimination, each family has sort `Prop` and every constructor is nullary. The recursors take no level parameters. Each motive returns `Prop`. Each minor must apply its family motive to the corresponding constructor, in order, even though there are no computation rules.
 * A grouped block has fewer than 128 motives and fewer than 128 constructors. The shared parameters, motives and minors together with the fields of any rule must fit 127 binders. Type headers in the group can refer to earlier declarations. The checker validates each constructor against its owner and checks positivity across the group. In a 3.2 group, only a type with one constructor, no indices and the projection flag can expose its fields. This does not enable eta. For each recursor it checks the shared domains, the motive and major, then type-checks each rule against its constructor result. Recursive calls use fields with the shared prefix. A recursive function field may introduce lambdas. The checker matches their domains with the field type, verifies each local argument in order and adjusts the field and prefix indices for those binders. No rule reduces until the whole block passes.
 * Name lookup compares the parent, component kind and all decoded bytes or the full numeric value. Different names can share a hash bucket. The stream has 128 MiB of byte storage including string terminators.
 * The reader recognizes the exact compact layouts for applications, lambdas, dependent function types and constants without level arguments. The shortcut checks each byte of the fixed punctuation, names and binder information, all decimal fields and the final length. A mismatch restarts the ordinary JSON parser on the unmodified line. Both paths submit the same expression tokens for kernel processing.
@@ -68,6 +69,19 @@ When two applications have different transparent heads, the checker can reduce o
 ## Regression tests
 
 Run `make verify` from the repository root. For a focused rerun after both stages are built, run `bash tests/cli_ndjson.sh tlean tlean_stage2`. The suite produces fresh exports with the pinned Lean toolchain, then exercises valid and mutated inputs over files and stdin. The tests also exercise legacy exports and both inductive layouts. The version 3.0 fixture uses a synthetic header on the common subset.
+
+`tests/ndjson/Witnesses38.ndjson` was exported by Lean 4.38.0-rc1 with `leanexport Witnesses -- Ready`. Its SHA-256 is `824413a7207985234c3f7bdc8b24073f64fc6149a14f51b149d30c08a4e476ca`.
+
+```lean
+prelude
+mutual
+  inductive Present : Prop where
+    | seen
+    | heard
+  inductive Ready : Prop where
+    | now
+end
+```
 
 `tests/ndjson/Group38.ndjson` comes from Lean 4.38.0-rc1 with `leanexport Group38 -- stampBeta stampAnon`. The tests remove projection permission, request projections on a type with two constructors, duplicate the anonymous declaration and change its value.
 

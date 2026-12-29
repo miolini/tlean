@@ -141,6 +141,20 @@ theorem lowerRecursiveFieldCall (a b c d e : Bool) :
     a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true := by
   simp [recursiveFieldCall, and_assoc]
 
+theorem lowerPredicateGroup (modern large : Bool) (params levels direct motives ctors : Nat)
+    (h : Titanium.Frontend.ndPredicateGroup modern large params levels direct motives = true) :
+    modern = true ∧ large = false ∧ params = 0 ∧ levels = 0 ∧ direct = motives ∧
+    Titanium.Frontend.ndRuleCount modern large ctors = 0 := by
+  simp [Titanium.Frontend.ndPredicateGroup] at h
+  simp [Titanium.Frontend.ndRuleCount, h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2]
+
+theorem lowerPredicateMinor (motives family start idx ctor : Nat) (h : family < motives) :
+    Expr.app (.bvar (motives + (start + idx) - (family + 1))) (.const ctor []) =
+      Titanium.Frontend.ndPredicateMinor motives family (start + idx) ctor := by
+  unfold Titanium.Frontend.ndPredicateMinor
+  rw [show motives + (start + idx) - (family + 1) = motives - (family + 1) + (start + idx)
+    from by omega]
+
 theorem lowerGroupPositions (fields minors motives offset index : Nat)
     (ctor : offset < minors) (family : index < motives) :
     fields + minors - (offset + 1) = groupMinor minors offset fields ∧

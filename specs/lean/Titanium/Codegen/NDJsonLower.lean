@@ -2517,6 +2517,7 @@ private def gLocal : Nat := 83600057
 private def gTotal : Nat := 83600058
 private def gSum : Nat := 83600059
 private def gUParams : Nat := 83600060
+private def gPredicate : Nat := 83600061
 def gRec : Nat := 83650000
 private def gOwner : Nat := 83651000
 private def gStart : Nat := 83652000
@@ -2837,9 +2838,13 @@ private def ndGroupHeader : MLIRFunc :=
   let id := ndecl t
   let names := nfield t "ctors"
   let modern := nall [nshape t 3 (ndInductiveFields true),ntag (nfield t "hasEta") 5,
-    ntag (nfield t "hasLargeElim") 6,nbool (nfield t "hasProjections"),
-    ntag (nfield t "isImpredicative") 5,ntag (nfield t "isK") 5,
-    nor (ntag (nfield t "hasProjections") 5) (nshape names 4 1)]
+    nbranch (nread gPredicate)
+      (nall [ntag (nfield t "hasLargeElim") 5,nbool (nfield t "isImpredicative"),
+        ntag (nfield t "isRec") 5])
+      (nand (ntag (nfield t "hasLargeElim") 6) (ntag (nfield t "isImpredicative") 5)),
+    nbool (nfield t "hasProjections"),ntag (nfield t "isK") 5,
+    nor (ntag (nfield t "hasProjections") 5)
+      (nand (ntag (nfield t "isImpredicative") 5) (nshape names 4 1))]
   let older := nand (nshape t 3 (ndInductiveFields false)) (nbool (nfield t "isReflexive"))
   let ty := nv "ty"
   let tail := nv "tail"
@@ -2855,7 +2860,8 @@ private def ndGroupHeader : MLIRFunc :=
       , nrequire (ncall "tlean_nd_group_levels" [nfield t "levelParams",nc 0])
       , nbind "ty" (gType t), nbind "tail" (gTail ty (nread gParams))
       , nrequire (nis (nget OFF_E_TAG tail) 1)
-      , nbranch nok (nseq [nrequire (nis (nget OFF_U_TAG (nget OFF_E_A tail)) 1),
+      , nbranch nok (nseq [nrequire (nbranch (nread gPredicate) (gSame tail kProp)
+          (nis (nget OFF_U_TAG (nget OFF_E_A tail)) 1)),
           nbind "inferred" (gInfer ty),nrequire (gChecked (nv "inferred"))]) (nc 0) ])
 
 /-- The initial header check has an empty constructor list. Only the
@@ -2877,6 +2883,8 @@ private def ndGroupCtors : MLIRFunc :=
   let member := nseq
     [ nrequire (nlt i (nval names))
     , nbranch nok (ncall "tlean_nd_ctor" [x,t,i,names]) (nc 0)
+    , nbranch (nread gPredicate) (nrequire (nand (nnot (ncount x "numFields"))
+        (gSame (gType x) (kConst (ndecl t))))) (nc 0)
     , nset gLocal (ninc i), nset gTotal (ninc (nread gTotal)) ]
   nfunction "tlean_nd_group_ctors" ["ind","ctors"]
     (nseq
@@ -2929,7 +2937,8 @@ private def ndGroupFamilies : MLIRFunc :=
     , nbind "motive" (gChild ptr 5 0),nrequire (nis (nget OFF_E_TAG motive) 5)
     , nbind "family" (gChild motive 5 0),nbind "owner" (gGetHead family)
     , nrequire (nall [nis (nget OFF_C_DEF owner) 3,
-        gSame (gChild motive 5 1) (kSort (ncall "tlean_k_rebuild_level" [nc 4,nread gUParams,nc 0])),
+        gSame (gChild motive 5 1) (nbranch (nread gPredicate) kProp
+          (kSort (ncall "tlean_k_rebuild_level" [nc 4,nread gUParams,nc 0]))),
         nbranch direct primary nested])
     , nput gOwner i owner,nput gRec i (nc 0),nput gPosition i (nc 0)
     , nput gStart i (nread gSum)
@@ -2941,6 +2950,21 @@ private def ndGroupFamilies : MLIRFunc :=
       nloop "motives" ["run","i","ptr"] [nc 1,nc 0,gTail (nv "recType") (nread gParams)]
         [step,ninc i,nget OFF_E_B ptr] 1,
       nrequire (nand (neqv (nread gSum) (nread gMinors)) (nnot (nread K_ERR)))])
+
+/-- A small eliminator has no equations to witness its minor domains.
+    Walk the declared constructors in family order and check every
+    domain against its motive application before admitting any recursor. -/
+private def ndPredicateMinors : MLIRFunc :=
+  let pos := nv "pos"
+  let minor := nv "minor"
+  let depth := nadd (nread gMotives) (nadd (nget gStart pos) (nv "index"))
+  let check := nseq
+    [ nbind "depth" depth
+    , nbind "minor" (gChild (gTail (nread gFirst) (nv "depth")) 5 0)
+    , nrequire (gSame minor (kApp (gVar (nsub (nv "depth") (ninc pos)))
+        (kConst (nname (nv "element"))))) ]
+  nfunction "tlean_nd_predicate_minors" ["ind","pos"]
+    (neach "minorTypes" (nfield (nv "ind") "ctors") check)
 
 /-- The shared parameter, motive and minor domains agree in every
     recursor and each rule. The rule uses lambdas in place of Pis. -/
@@ -2979,8 +3003,9 @@ private def ndGroupSignature : MLIRFunc :=
           nis (ncount r "numIndices") 0,neqv (ncount r "numMotives") (nread gMotives),
           neqv (ncount r "numMinors") n])
       , ncontext r,nscoped (nty r),nrequire (ncall "tlean_nd_group_names" [nfield r "all"])
-      , nrequire (ncall "tlean_nd_group_levels" [nfield r "levelParams",nc 1])
-      , nrequire (neqv (nname (ninc (nfield r "levelParams"))) (nread gUParams))
+      , nrequire (ncall "tlean_nd_group_levels" [nfield r "levelParams",nnot (nread gPredicate)])
+      , nbranch (nread gPredicate) (nc 0)
+          (nrequire (neqv (nname (ninc (nfield r "levelParams"))) (nread gUParams)))
       , nbind "tail" (ncall "tlean_nd_group_prefix" [gType r,nc 5])
       , nrequire (nis (nget OFF_E_TAG tail) 5)
       , nbind "result" (gChild tail 5 1),nrequire (nis (nget OFF_E_TAG result) 3)
@@ -3009,7 +3034,8 @@ private def ndGroupRegister : MLIRFunc :=
     , nscoped rhs,npush ctor,npush nf,npush rhs ]
   nfunction "tlean_nd_group_register" ["recursor","pos"]
     (nseq [nbind "owner" (nget gOwner (nv "pos")),nbind "rules" (nfield r "rules"),
-      nrequire (neqv (nval rules) (nget OFF_C_NUMCTORS owner)),ncontext r,
+      nrequire (neqv (nval rules) (nbranch (nread gPredicate) (nc 0) (nget OFF_C_NUMCTORS owner))),
+      ncontext r,
       nbegin [ndecl r,nty r,nread gParams,nc 0,nread gMotives,nread gMinors,nval rules],
       neach "equations" rules one,nparams r,ncommit 18595 0,
       nrequire (nall [nis (nget OFF_C_DEF (ndecl r)) 5,nnot (nget OFF_C_REC_RULES (ndecl r))]),
@@ -3159,7 +3185,10 @@ private def ndReadGroup : MLIRFunc :=
     , nset gMotives (nval rs),nset gMinors (ncount r "numMinors")
     , nset gParams (ncount t "numParams"),nset gFirst (gType r)
     , nset gShared (nadd (nread gParams) (nadd (nread gMotives) (nread gMinors)))
-    , nset gUParams (nname (ninc (nfield r "levelParams")))
+    , nset gPredicate (nbranch (nread ndModern) (ntag (nfield t "hasLargeElim") 5) (nc 0))
+    , nset gUParams (nbranch (nread gPredicate) (nc 0) (nname (ninc (nfield r "levelParams"))))
+    , nbranch (nread gPredicate) (nrequire (nall [nnot (nread gParams),nnot (nval (nread gLevels)),
+        neqv (nread gDirect) (nread gMotives)])) (nc 0)
     , nrequire (nall [nlt (nread gShared) (nc 127),ntag (nread gLevels) 4,
         nlt (nval (nread gLevels)) (nc 128),nnot gActive])
     , neach "collect" ts (nput gBlockIds i (ndecl x))
@@ -3169,6 +3198,8 @@ private def ndReadGroup : MLIRFunc :=
     , neach "install" ts (ncall "tlean_nd_group_ctors" [x,cs])
     , nrequire (neqv (nval cs) (nread gTotal))
     , nbranch nok (ncall "tlean_nd_group_families" [nread gFirst]) (nc 0)
+    , nbranch (nread gPredicate)
+        (neach "minorFamilies" ts (ncall "tlean_nd_predicate_minors" [x,i])) (nc 0)
     , neach "signatures" rs (ncall "tlean_nd_group_signature" [x,i])
     , neach "stage" rs (ncall "tlean_nd_group_register" [x,pos])
     , neach "checkRules" rs (ncall "tlean_nd_group_rules" [x,pos])
@@ -3916,6 +3947,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndGroupCtors
   , ndGroupUniverses
   , ndGroupFamilies
+  , ndPredicateMinors
   , ndGroupPrefix
   , ndGroupSignature
   , ndGroupRegister
