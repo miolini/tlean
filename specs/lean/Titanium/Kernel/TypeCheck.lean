@@ -364,6 +364,17 @@ def inferType (fuel : Nat) (env : Env) (ctx : List Expr) (e : Expr) : Except Str
 def isDefEqCtx (fuel : Nat) (env : Env) (ctx : List Expr) (e1 e2 : Expr) : Bool :=
   (kernelStep fuel env).2 ctx e1 e2
 
+/-- An application telescope retains the already checked arguments in
+    reverse order. Each following domain is instantiated in the original
+    context before comparing the inferred argument type. -/
+def checkSpineArgument (fuel : Nat) (env : Env) (ctx previous : List Expr)
+    (domain argument : Expr) : Bool :=
+  match inferType fuel env ctx argument with
+  | .error _ => false
+  | .ok ty => isDefEqCtx fuel env ctx ty (Expr.instantiateMany previous 0 domain)
+
+def spineMemoKey (root count : Nat) : Nat := count * 268435473 + root
+
 /-- Empty-context definitional equality alias (0 axioms). -/
 def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
   isDefEqCtx fuel env [] e1 e2

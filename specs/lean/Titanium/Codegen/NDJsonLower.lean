@@ -2459,6 +2459,84 @@ private def ndSameLevels : MLIRFunc :=
       [step,nx,ny,nand (nv "matched") (nnot ny)] 3)
 
 
+/-- Earlier projections of the same typed loop carry its other outputs. -/
+private def loopValue (label : String) (index : Nat) : NX :=
+  fun i => ([],Reg.proj label index,i)
+
+private def kDropArgs : MLIRFunc :=
+  let e := nv "e"
+  let n := nv "n"
+  nfunction "tlean_k_drop_args" ["app","skip"]
+    (nloop "drop" ["more","e","n"] [nv "skip",nv "app",nv "skip"]
+      [nlt (nc 1) n,nget OFF_E_A e,nminus n 1] 1)
+
+/-- Lower Expr.lookupArgument. Count is at most 32 and the application
+    supplied to this walk has at least that many argument nodes. -/
+private def kSpineVariable : MLIRFunc :=
+  let index := nv "index"
+  let depth := nv "depth"
+  let count := nv "count"
+  let arg := nv "arg"
+  let bound := nseq
+    [ nbind "entry" (ncall "tlean_k_drop_args" [nv "root",nsub index depth])
+    , nbind "arg" (nget OFF_E_B (nv "entry"))
+    , nbranch depth (ncall "tlean_k_e_lift" [arg,nc 0,depth,nv "fuel"]) arg ]
+  nfunction "tlean_k_spine_var" ["expr","index","root","depth","count","fuel"]
+    (nbranch (nlt index depth) (nv "expr")
+      (nbranch (nlt (nsub index depth) count) bound (gVar (nsub index count))))
+
+private def kDischarge (expr root count : NX) : NX :=
+  nbranch count
+    (nbranch (nis count 1)
+      (ncall "tlean_k_e_inst" [expr,nget OFF_E_B root,nc 0,nc 512])
+      (ncall "tlean_k_e_many" [expr,root,nc 0,nc 512,count])) expr
+
+/-- Collect a suffix of an application and check it from left to right.
+    Defer substitutions into the codomain as long as its outer binder
+    is visible. Before reducing a hidden binder, flush the entire prefix.
+    Each argument uses the inference and comparison fuel of its own
+    application node. Zero fails the complete application. -/
+private def kInferSpine : MLIRFunc :=
+  let app := nv "app"
+  let fuel := nv "fuel"
+  let size := nv "size"
+  let parent := nget OFF_E_A (nv "current")
+  let gather := nloop "unroll" ["more","current","seen"] [nc 1,app,nc 0]
+    [ nall [nis (nget OFF_E_TAG parent) 3,nlt (nv "seen") (nc 31),
+        nlt (nplus (nv "seen") 2) fuel],parent,ninc (nv "seen") ] 1
+  let rem := nv "remaining"
+  let ty := nv "type"
+  let pending := nv "pending"
+  let prior := nv "prior"
+  let visible := nv "visible"
+  let binders := nv "binders"
+  let arrow := nv "arrow"
+  let budget := nv "budget"
+  let expose := ncall "tlean_k_whnf" [kDischarge ty prior pending,nc 128]
+  let argCheck := nseq
+    [ nbind "domain" (kDischarge (nget OFF_E_A arrow) prior binders)
+    , nbranch (nlt (nc 0) (nv "domain"))
+        (ncall "tlean_k_is_def_eq" [nv "actual",nv "domain",budget]) (nc 0) ]
+  let step := nseq
+    [ nbind "entry" (ncall "tlean_k_drop_args" [app,nminus rem 1])
+    , nbind "prior" (nget OFF_E_A (nv "entry")),nbind "budget" (nsub fuel rem)
+    , nbind "actual" (ncall "tlean_k_infer_type" [nget OFF_E_B (nv "entry"),budget])
+    , nbind "visible" (nis (nget OFF_E_TAG ty) 5)
+    , nbind "binders" (nbranch visible pending (nc 0))
+    , nbind "arrow" (nbranch visible ty expose)
+    , nbind "match" (nbranch (nall [nlt (nc 0) (nv "actual"),nis (nget OFF_E_TAG arrow) 5,
+        nnot (nread K_ERR)]) argCheck (nc 0))
+    , nand (nv "match") (nlt (nc 1) rem) ]
+  let check := nloop "arguments" ["checking","type","pending","remaining"]
+    [nv "initial",nv "initial",nc 0,size]
+    [step,nbranch (nv "match") (nget OFF_E_B arrow) (nc 0),ninc binders,nminus rem 1] 1
+  nfunction "tlean_k_infer_spine" ["app","fuel"]
+    (nseq [nbind "head" gather,nbind "size" (loopValue "unroll" 2),
+      nbind "initial" (ncall "tlean_k_infer_type" [nv "head",nsub fuel size]),
+      nbind "result" check,
+      nbranch (nand (nlt (nc 0) (nv "result")) (nnot (nread K_ERR)))
+        (kDischarge (nv "result") app (loopValue "arguments" 2)) (nc 0)])
+
 def ndJsonFuncs : List MLIRFunc :=
   [ ndSparsePages
   , ndLookup
@@ -2555,6 +2633,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndGroupEquation
   , ndGroupRules
   , ndReadGroup
-  , ndSameLevels ]
+  , ndSameLevels
+  , kDropArgs
+  , kSpineVariable
+  , kInferSpine ]
 
 end Titanium.Codegen

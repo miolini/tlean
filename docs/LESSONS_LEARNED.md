@@ -1081,3 +1081,7 @@ Long telescopes exceeded the four-bit scope code and repeatedly traversed unchan
 ## 2026-12-29 - Leave the line unchanged until its shape is known
 
 Speculative parsing cannot consume part of a line and then silently accept the remaining bytes. Restrict the short path to exact layouts and compare the consumed byte count with the input length. Retry the full parser from offset zero on a mismatch. The tests preserve an entire expression DAG while changing key order, whitespace and escapes. They also reject trailing data, missing digits, leading zeros, bad binder keys and self-references.
+
+## 2026-12-29 - Check arguments before discarding a telescope
+
+Instantiating a long codomain after each argument copies parts of the expression repeatedly. Batch at most 32 arguments in a traversal and check every argument against its instantiated domain. The tests put an ignored argument in the wrong type and change a variable across the 32-argument split. The first lookup used a library operation whose dependencies exceeded the kernel allowlist. A structurally recursive lookup now has a separate proof of agreement with the library.

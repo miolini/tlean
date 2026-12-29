@@ -1343,10 +1343,40 @@ def lowerKernelELift : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Instantiate `bvar idx` with `val` (shifting outer bvars down by 1 and lifting `val` by `idx`). -/
-def lowerKernelEInst : MLIRFunc :=
-  { name := "tlean_k_e_inst"
-    params := [(R "st", .ptr), (R "e", .i64), (R "val", .i64), (R "idx", .i64), (R "fuel", .i64)]
+/-- The multi-argument walk uses the same recursion through applications,
+    binders, lets and projections. Its root and length share one injective
+    cache key distinct from every single-argument value ID. -/
+private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
+  let self := if many then "tlean_k_e_many" else "tlean_k_e_inst"
+  let extra := if many then [R "count"] else []
+  let params := if many then [(R "count", MLIRType.i64)] else []
+  let key := if many then R "spineKey" else R "val"
+  let pack : List MLIROp := if many then
+    [ .constI64 (R "stride") 268435473
+    , .mulI64 (R "block") (R "count") (R "stride")
+    , .addi64 (R "spineKey") (R "block") (R "val") ] else []
+  let variableCase : List MLIRStmt := if many then
+    [ .ops [ .callI64 (R "r_hit") "tlean_k_spine_var"
+        [R "st", R "e", R "a", R "val", R "idx", R "count", R "f1"] ] ] else
+    [ .ops [ .cmpi64 (R "eq_idx") .eq (R "a") (R "idx") ]
+    , .ifI64 (R "r_hit") (R "eq_idx")
+        [ .ops [ .callI64 (R "lval") "tlean_k_e_lift" [R "st", R "val", R "c0", R "idx", R "f1"] ] ]
+        (R "lval")
+        [ .ops [ .cmpi64 (R "gt_idx") .ugt (R "a") (R "idx") ]
+        , .ifI64 (R "r_gt") (R "gt_idx")
+            [ .ops
+                [ .subi64 (R "a1") (R "a") (R "c1")
+                , .callI64 (R "nbv") "tlean_k_rebuild" [R "st", R "c0", R "a1", R "c0", R "c0"]
+                ]
+            ]
+            (R "nbv")
+            []
+            (R "e")
+        ]
+        (R "r_gt")
+    ]
+  { name := self
+    params := [(R "st", .ptr), (R "e", .i64), (R "val", .i64), (R "idx", .i64), (R "fuel", .i64)] ++ params
     retTy := .i64
     ops := []
     stmts :=
@@ -1367,7 +1397,7 @@ def lowerKernelEInst : MLIRFunc :=
           []
           (R "e")
           [ .ops
-              ([ .cmpi64 (R "smallFuel") .ult (R "fuel") (R "radix")
+              (pack ++ [ .cmpi64 (R "smallFuel") .ult (R "fuel") (R "radix")
                , .cmpi64 (R "smallIdx") .ult (R "idx") (R "radix")
                , .andi1 (R "i_can_c") (R "smallFuel") (R "smallIdx")
                , .mulI64 (R "upper") (R "fuel") (R "radix")
@@ -1402,7 +1432,7 @@ def lowerKernelEInst : MLIRFunc :=
                [ .cmpi64 (R "ig_nz") .ugt (R "ei_gen") (R "c0")
                , .cmpi64 (R "ih_g") .eq (R "icgn") (R "ei_gen")
                , .cmpi64 (R "ih_e") .eq (R "ice") (R "e")
-               , .cmpi64 (R "ih_v") .eq (R "icv") (R "val")
+               , .cmpi64 (R "ih_v") .eq (R "icv") key
                , .cmpi64 (R "ih_i") .eq (R "ici") (R "idxKey")
                , .cmpi64 (R "ih_r") .ugt (R "icrs") (R "c0")
                , .andi1 (R "ia1") (R "i_can_c") (R "ig_nz")
@@ -1431,28 +1461,12 @@ def lowerKernelEInst : MLIRFunc :=
                , .ori1 (R "is_bnd") (R "is_lam") (R "is_pi")
                ])
           , .ifI64 (R "r_bv") (R "is_bv")
-              [ .ops [ .cmpi64 (R "eq_idx") .eq (R "a") (R "idx") ]
-              , .ifI64 (R "r_hit") (R "eq_idx")
-                  [ .ops [ .callI64 (R "lval") "tlean_k_e_lift" [R "st", R "val", R "c0", R "idx", R "f1"] ] ]
-                  (R "lval")
-                  [ .ops [ .cmpi64 (R "gt_idx") .ugt (R "a") (R "idx") ]
-                  , .ifI64 (R "r_gt") (R "gt_idx")
-                      [ .ops
-                          [ .subi64 (R "a1") (R "a") (R "c1")
-                          , .callI64 (R "nbv") "tlean_k_rebuild" [R "st", R "c0", R "a1", R "c0", R "c0"]
-                          ]
-                      ]
-                      (R "nbv")
-                      []
-                      (R "e")
-                  ]
-                  (R "r_gt")
-              ]
+              variableCase
               (R "r_hit")
               [ .ifI64 (R "r_app") (R "is_app")
                   [ .ops
-                      [ .callI64 (R "ifn") "tlean_k_e_inst" [R "st", R "a", R "val", R "idx", R "f1"]
-                      , .callI64 (R "iarg") "tlean_k_e_inst" [R "st", R "b", R "val", R "idx", R "f1"]
+                      [ .callI64 (R "ifn") self ([R "st", R "a", R "val", R "idx", R "f1"] ++ extra)
+                      , .callI64 (R "iarg") self ([R "st", R "b", R "val", R "idx", R "f1"] ++ extra)
                       , .cmpi64 (R "ifn_eq") .eq (R "ifn") (R "a")
                       , .cmpi64 (R "iarg_eq") .eq (R "iarg") (R "b")
                       , .andi1 (R "app_same") (R "ifn_eq") (R "iarg_eq")
@@ -1465,8 +1479,8 @@ def lowerKernelEInst : MLIRFunc :=
                   (R "napp")
                   [ .ifI64 (R "r_bnd") (R "is_bnd")
                       [ .ops
-                          [ .callI64 (R "idom") "tlean_k_e_inst" [R "st", R "a", R "val", R "idx", R "f1"]
-                          , .callI64 (R "ibod") "tlean_k_e_inst" [R "st", R "b", R "val", R "idx1", R "f1"]
+                          [ .callI64 (R "idom") self ([R "st", R "a", R "val", R "idx", R "f1"] ++ extra)
+                          , .callI64 (R "ibod") self ([R "st", R "b", R "val", R "idx1", R "f1"] ++ extra)
                           , .cmpi64 (R "idom_eq") .eq (R "idom") (R "a")
                           , .cmpi64 (R "ibod_eq") .eq (R "ibod") (R "b")
                           , .andi1 (R "bnd_same") (R "idom_eq") (R "ibod_eq")
@@ -1479,9 +1493,9 @@ def lowerKernelEInst : MLIRFunc :=
                       (R "nbnd")
                       [ .ifI64 (R "r_let") (R "is_let")
                           [ .ops
-                              [ .callI64 (R "ity") "tlean_k_e_inst" [R "st", R "a", R "val", R "idx", R "f1"]
-                              , .callI64 (R "iv") "tlean_k_e_inst" [R "st", R "b", R "val", R "idx", R "f1"]
-                              , .callI64 (R "ibo") "tlean_k_e_inst" [R "st", R "c", R "val", R "idx1", R "f1"]
+                              [ .callI64 (R "ity") self ([R "st", R "a", R "val", R "idx", R "f1"] ++ extra)
+                              , .callI64 (R "iv") self ([R "st", R "b", R "val", R "idx", R "f1"] ++ extra)
+                              , .callI64 (R "ibo") self ([R "st", R "c", R "val", R "idx1", R "f1"] ++ extra)
                               , .cmpi64 (R "ity_eq") .eq (R "ity") (R "a")
                               , .cmpi64 (R "iv_eq") .eq (R "iv") (R "b")
                               , .cmpi64 (R "ibo_eq") .eq (R "ibo") (R "c")
@@ -1496,7 +1510,7 @@ def lowerKernelEInst : MLIRFunc :=
                           (R "nlet")
                           [ .ifI64 (R "r_proj") (R "is_proj")
                               [ .ops
-                                  [ .callI64 (R "is") "tlean_k_e_inst" [R "st", R "c", R "val", R "idx", R "f1"]
+                                  [ .callI64 (R "is") self ([R "st", R "c", R "val", R "idx", R "f1"] ++ extra)
                                   , .cmpi64 (R "is_eq") .eq (R "is") (R "c")
                                   ]
                               , .ifI64 (R "nprj") (R "is_eq")
@@ -1525,7 +1539,7 @@ def lowerKernelEInst : MLIRFunc :=
           , .ifI64 (R "icache_miss") (R "ido_st")
               [ .ops
                   (stStoreArr OFF_EI_E (R "islot") (R "e") 270 ++
-                   stStoreArr OFF_EI_VAL (R "islot") (R "val") 280 ++
+                   stStoreArr OFF_EI_VAL (R "islot") key 280 ++
                    stStoreArr OFF_EI_IDX (R "islot") (R "idxKey") 290 ++
                    stStoreArr OFF_EI_GEN (R "islot") (R "ei_gen") 300 ++
                    stStoreArr OFF_EI_RES (R "islot") (R "r_bv") 310)
@@ -1540,6 +1554,9 @@ def lowerKernelEInst : MLIRFunc :=
       ]
     retVal := R "res"
   }
+
+def lowerKernelEInst : MLIRFunc := lowerKernelEInstMode false
+def lowerKernelEMany : MLIRFunc := lowerKernelEInstMode true
 
 /-- Substitute universe level pool `lvls` for `uparams` throughout expression `e`. -/
 def lowerKernelESubstU : MLIRFunc :=
@@ -3541,39 +3558,53 @@ def lowerKernelInferType : MLIRFunc :=
                       (R "r_cin_ic")
                       [ .ifI64 (R "r_app") (R "is_app")
                           [ .ops
-                              [ .callI64 (R "tf") "tlean_k_infer_type" [R "st", R "a", R "f1"]
-                              , .callI64 (R "ta") "tlean_k_infer_type" [R "st", R "b", R "f1"]
-                              , .cmpi64 (R "tfp") .ugt (R "tf") (R "c0")
-                              , .cmpi64 (R "tap") .ugt (R "ta") (R "c0")
-                              , .andi1 (R "tfa") (R "tfp") (R "tap")
-                              ]
-                          , .ifI64 (R "r_app2") (R "tfa")
+                              (stLoadConst (R "exporting") K_EXPORT_MASK 8100 ++
+                               stLoadArr (R "fnTag") OFF_E_TAG (R "a") 8110 ++
+                               [ .cmpi64 (R "stream") .ugt (R "exporting") (R "c0")
+                               , .cmpi64 (R "applied") .eq (R "fnTag") (R "c3")
+                               , .cmpi64 (R "canDescend") .ugt (R "fuel") (R "c2")
+                               , .andi1 (R "multi") (R "applied") (R "canDescend")
+                               , .andi1 (R "useSpine") (R "stream") (R "multi") ])
+                          , .ifI64 (R "checkedApp") (R "useSpine")
+                              [ .ops [ .callI64 (R "spineType") "tlean_k_infer_spine"
+                                  [R "st", R "e", R "fuel"] ] ]
+                              (R "spineType")
                               [ .ops
-                                  ([ .callI64 (R "tfw") "tlean_k_whnf" [R "st", R "tf", R "f128_k"] ] ++
-                                   stLoadArr (R "ftg") OFF_E_TAG (R "tfw") 110 ++
-                                   stLoadArr (R "fdom") OFF_E_A (R "tfw") 120 ++
-                                   stLoadArr (R "fcod") OFF_E_B (R "tfw") 130 ++
-                                   [ .cmpi64 (R "is_fpi") .eq (R "ftg") (R "c5") ])
-                              , .ifI64 (R "r_app3") (R "is_fpi")
+                                  [ .callI64 (R "tf") "tlean_k_infer_type" [R "st", R "a", R "f1"]
+                                  , .callI64 (R "ta") "tlean_k_infer_type" [R "st", R "b", R "f1"]
+                                  , .cmpi64 (R "tfp") .ugt (R "tf") (R "c0")
+                                  , .cmpi64 (R "tap") .ugt (R "ta") (R "c0")
+                                  , .andi1 (R "tfa") (R "tfp") (R "tap")
+                                  ]
+                              , .ifI64 (R "r_app2") (R "tfa")
                                   [ .ops
-                                      [ .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "ta", R "fdom", R "f1"]
-                                      , .cmpi64 (R "deq1") .eq (R "deq") (R "c1")
+                                      ([ .callI64 (R "tfw") "tlean_k_whnf" [R "st", R "tf", R "f128_k"] ] ++
+                                       stLoadArr (R "ftg") OFF_E_TAG (R "tfw") 110 ++
+                                       stLoadArr (R "fdom") OFF_E_A (R "tfw") 120 ++
+                                       stLoadArr (R "fcod") OFF_E_B (R "tfw") 130 ++
+                                       [ .cmpi64 (R "is_fpi") .eq (R "ftg") (R "c5") ])
+                                  , .ifI64 (R "r_app3") (R "is_fpi")
+                                      [ .ops
+                                          [ .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "ta", R "fdom", R "f1"]
+                                          , .cmpi64 (R "deq1") .eq (R "deq") (R "c1")
+                                          ]
+                                      , .ifI64 (R "r_app4") (R "deq1")
+                                          [ .ops [ .callI64 (R "ret_pi") "tlean_k_e_inst" [R "st", R "fcod", R "b", R "c0", R "f512_k"] ] ]
+                                          (R "ret_pi")
+                                          []
+                                          (R "c0")
                                       ]
-                                  , .ifI64 (R "r_app4") (R "deq1")
-                                      [ .ops [ .callI64 (R "ret_pi") "tlean_k_e_inst" [R "st", R "fcod", R "b", R "c0", R "f512_k"] ] ]
-                                      (R "ret_pi")
+                                      (R "r_app4")
                                       []
                                       (R "c0")
                                   ]
-                                  (R "r_app4")
+                                  (R "r_app3")
                                   []
                                   (R "c0")
                               ]
-                              (R "r_app3")
-                              []
-                              (R "c0")
+                              (R "r_app2")
                           ]
-                          (R "r_app2")
+                          (R "checkedApp")
                           [ .ifI64 (R "r_lam") (R "is_lam")
                               [ .ops
                                   ([ .callI64 (R "tdom") "tlean_k_infer_type" [R "st", R "a", R "f1"]
@@ -5171,6 +5202,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelUEq
   , lowerKernelELift
   , lowerKernelEInst
+  , lowerKernelEMany
   , lowerKernelESubstU
   , lowerKernelReduceNat
   , lowerKernelWhnf

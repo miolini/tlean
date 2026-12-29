@@ -1654,6 +1654,105 @@ theorem rebuildHitAndMiss :
     evalRebuild 2 3 1 0 0 0 0 = 2 := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+/-- A shifted argument introduced under one more binder is outside
+    the next substitution. Discharging that binder removes one lift. -/
+theorem dropSpineLift (e v : Expr) (cut depth : Nat) :
+    Expr.instantiate v (cut + depth) (Expr.lift (depth + 1) cut e) =
+    Expr.lift depth cut e := by
+  induction e generalizing cut with
+  | bvar i =>
+    by_cases h : i < cut
+    · have inner : i < cut + depth := by omega
+      simp [Expr.lift, Expr.instantiate, h, inner]
+    · have outer : cut + depth < i + (depth + 1) := by omega
+      simp [Expr.lift, Expr.instantiate, h, Nat.not_lt_of_ge (Nat.le_of_lt outer),
+        Nat.ne_of_gt outer]
+  | sort | const | lit => rfl
+  | app _ _ f a => simp [Expr.lift, Expr.instantiate, f, a]
+  | lam _ _ f b | forallE _ _ f b =>
+    simp only [Expr.lift, Expr.instantiate, f, Nat.add_right_comm cut depth 1, b]
+  | letE _ _ _ t v b =>
+    simp only [Expr.lift, Expr.instantiate, t, v, Nat.add_right_comm cut depth 1, b]
+  | proj _ _ _ ih => simp [Expr.lift, Expr.instantiate, ih]
+
+theorem spineAtIndex (i : Nat) (args : List Expr) :
+    Expr.spineAt i args = args[i]? := by
+  induction args generalizing i with
+  | nil => simp [Expr.spineAt]
+  | cons a rest ih => cases i <;> simp [Expr.spineAt, Nat.beq_eq, ih]
+
+theorem spineVariable (args : List Expr) (arg : Expr) (d i : Nat) :
+    Expr.lookupArgument (arg :: args) d i =
+      Expr.instantiate arg d (Expr.lookupArgument args (d+1) i) := by
+  by_cases localVar : i < d
+  · have lt : i < d+1 := by omega
+    simp [Expr.lookupArgument, Expr.instantiate, localVar, lt]
+  by_cases same : i = d
+  · subst i
+    simp [Expr.lookupArgument, Expr.instantiate, spineAtIndex]
+  have next : ¬i < d+1 := by omega
+  have sub : i - d = (i-(d+1))+1 := by omega
+  simp only [Expr.lookupArgument, spineAtIndex, ite_eq_right localVar, ite_eq_right next, sub, List.getElem?_cons_succ]
+  cases h : args[i-(d+1)]? with
+  | some e =>
+    have step := dropSpineLift e arg 0 d
+    simpa only [Nat.zero_add] using step.symm
+  | none =>
+    have le := List.getElem?_eq_none_iff.mp h
+    have lt : d < i - args.length := by omega
+    simp [Expr.instantiate, Nat.not_lt_of_ge (Nat.le_of_lt lt), Nat.ne_of_gt lt,
+      Nat.sub_sub]
+
+theorem spineCons (args : List Expr) (arg e : Expr) (d : Nat) :
+    Expr.instantiateMany (arg :: args) d e =
+      Expr.instantiate arg d (Expr.instantiateMany args (d+1) e) := by
+  induction e generalizing d with
+  | bvar i => exact spineVariable args arg d i
+  | sort | const | lit => rfl
+  | app _ _ f a | lam _ _ f a | forallE _ _ f a =>
+    simp [Expr.instantiateMany, Expr.instantiate, f, a]
+  | letE _ _ _ t v b => simp [Expr.instantiateMany, Expr.instantiate, t, v, b]
+  | proj _ _ _ ih => simp [Expr.instantiateMany, Expr.instantiate, ih]
+
+theorem spineNil (e : Expr) (d : Nat) : Expr.instantiateMany [] d e = e := by
+  induction e generalizing d with
+  | bvar i => simp [Expr.instantiateMany, Expr.lookupArgument, spineAtIndex]
+  | sort | const | lit => rfl
+  | app _ _ f a | lam _ _ f a | forallE _ _ f a => simp [Expr.instantiateMany, f, a]
+  | letE _ _ _ t v b => simp [Expr.instantiateMany, t, v, b]
+  | proj _ _ _ ih => simp [Expr.instantiateMany, ih]
+
+theorem spineSerial (args : List Expr) (e : Expr) (d : Nat) :
+    Expr.instantiateMany args d e = Expr.instantiateSerial args d e := by
+  induction args generalizing d with
+  | nil => exact spineNil e d
+  | cons a args ih => rw [spineCons, Expr.instantiateSerial, ih]
+
+theorem spineArgumentChecked (fuel : Nat) (env : Env) (ctx args : List Expr)
+    (domain arg : Expr) (ok : checkSpineArgument fuel env ctx args domain arg = true) :
+    ∃ ty, inferType fuel env ctx arg = .ok ty ∧
+      isDefEqCtx fuel env ctx ty (Expr.instantiateSerial args 0 domain) = true := by
+  unfold checkSpineArgument at ok
+  cases h : inferType fuel env ctx arg with
+  | error msg => simp [h] at ok
+  | ok ty => exact ⟨ty, rfl, by simpa [h, spineSerial] using ok⟩
+
+theorem spineKeyUnique (x y i j : Nat) (hx : x < E_CAP) (hy : y < E_CAP)
+    (eq : spineMemoKey x i = spineMemoKey y j) : x = y ∧ i = j := by
+  unfold spineMemoKey at eq
+  unfold E_CAP at *
+  omega
+
+theorem spineKeyFits (x n : Nat) (h : x < E_CAP) (hn : n ≤ 64) :
+    spineMemoKey x n < 2^64 ∧ spineMemoKey x 0 = x := by
+  unfold spineMemoKey
+  unfold E_CAP at h
+  omega
+
+theorem spineKeyOutsideSingle (x n : Nat) (h : 0 < n) : E_CAP ≤ spineMemoKey x n := by
+  unfold spineMemoKey E_CAP
+  omega
+
 theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
     Expr.instantiate arg depth (Expr.lift 1 depth e) = e := by
   induction e generalizing depth with

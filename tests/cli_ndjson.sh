@@ -51,6 +51,20 @@ theorem quotientPred {A : Sort u} (r : A → A → Prop) (m : Quot r → Prop)
     (minor : ∀ a, m (Quot.mk r a)) (a : A) :
     Quot.ind (β := m) minor (Quot.mk r a) = minor a := rfl
 theorem structElim (p : Nat × Bool) : Prod.rec (fun x _ => x) p = p.1 := rfl
+def ignoreHead (A B : Type) (_x : A) (y : B) := y
+theorem checkedArgs (a : Nat) (b : Bool) : ignoreHead Nat Bool a b = b := rfl
+def depFamily (A : Type) (P : A → Type) (x : A) (v : P x) := v
+theorem dependentArgs (A : Type) (P : A → Type) (x : A) (v : P x) :
+    depFamily A P x v = v := rfl
+def returnFunction (A : Type) (x : A) : A := x
+theorem revealedTail (x : Nat) : returnFunction (Nat → Nat) (fun n => n) x = x := rfl
+def longApply (x : Nat) : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat →
+    Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat →
+    Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat →
+    Nat → Nat → Nat → Nat → Nat → Nat → Nat :=
+  fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => x
+theorem splitArgs : longApply 31 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17
+    18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 = 31 := rfl
 def underBinders (x : Nat) : Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat →
     Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat → Nat :=
   fun _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ => x
@@ -101,7 +115,8 @@ lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
-    deepSubst groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
+    checkedArgs dependentArgs revealedTail splitArgs \
+      deepSubst groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -269,6 +284,24 @@ x = rows("groveSum")
 answer = next(r for r in x if r.get("natVal") == "5")
 answer["natVal"] = "6"
 dump("wrong_nested_value", x)
+
+# The ignored argument must still be checked against its dependent
+# domain. Keep the returned value and equality proof unchanged.
+x = rows("checkedArgs")
+terms = {r["ie"]: r for r in x if "ie" in r}
+body = x[-1]["thm"]["type"]
+while "forallE" in terms[body]:
+    body = terms[body]["forallE"]["body"]
+lhs = terms[terms[body]["app"]["fn"]]["app"]["arg"]
+last_app = terms[lhs]["app"]
+before = terms[last_app["fn"]]["app"]
+assert terms[before["arg"]]["bvar"] == 1 and terms[last_app["arg"]]["bvar"] == 0
+before["arg"] = last_app["arg"]
+dump("wrong_ignored", x, separators=(",", ":"))
+x = rows("splitArgs")
+target = next(r for r in x if r.get("bvar") == 34)
+target["bvar"] = 33
+dump("wrong_split", x)
 
 # Replace a bound variable above the old four-bit range. A substitution
 # through a long lambda chain must still reach the outer argument.
@@ -608,6 +641,7 @@ for stage in "$@"; do
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
+      checkedArgs dependentArgs revealedTail splitArgs \
       deepSubst groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
@@ -632,7 +666,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

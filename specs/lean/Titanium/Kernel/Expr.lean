@@ -81,6 +81,40 @@ def instantiate (val : Expr) (depth : Nat) : Expr → Expr
   | .lit l => .lit l
   | .proj s idx e => .proj s idx (instantiate val depth e)
 
+def spineAt (i : Nat) (xs : List Expr) : Option Expr :=
+  match xs with
+  | [] => none
+  | a :: rest => if Nat.beq i 0 then some a else spineAt (i-1) rest
+
+/-- Argument zero is the rightmost argument in an application spine.
+    Local variables stay bound. A variable outside the spine loses
+    precisely the number of discharged binders. -/
+def lookupArgument (args : List Expr) (depth idx : Nat) : Expr :=
+  if idx < depth then .bvar idx
+  else match spineAt (idx-depth) args with
+    | some arg => lift depth 0 arg
+    | none => .bvar (idx - args.length)
+
+/-- Substitute a nonempty or empty argument spine in one traversal. -/
+def instantiateMany (args : List Expr) (depth : Nat) : Expr → Expr
+  | .bvar i => lookupArgument args depth i
+  | .sort u => .sort u
+  | .const name ls => .const name ls
+  | .app f a => .app (instantiateMany args depth f) (instantiateMany args depth a)
+  | .lam t b => .lam (instantiateMany args depth t) (instantiateMany args (depth+1) b)
+  | .forallE t b => .forallE (instantiateMany args depth t) (instantiateMany args (depth+1) b)
+  | .letE t v b =>
+    .letE (instantiateMany args depth t) (instantiateMany args depth v) (instantiateMany args (depth+1) b)
+  | .lit l => .lit l
+  | .proj s i e => .proj s i (instantiateMany args depth e)
+
+/-- The slow specification performs one ordinary substitution per
+    argument, starting with the leftmost argument. -/
+def instantiateSerial (args : List Expr) (depth : Nat) (e : Expr) : Expr :=
+  match args with
+  | [] => e
+  | arg :: rest => instantiate arg depth (instantiateSerial rest (depth+1) e)
+
 /-- Check whether `target` occurs as a loose bound variable. -/
 def hasLooseBVar (target : Nat) : Expr → Bool
   | .bvar idx => idx == target
