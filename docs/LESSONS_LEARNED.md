@@ -1521,3 +1521,7 @@ Mutually recursive data can have indexed motives that quantify over a result uni
 ## 2026-12-29 - Retain the binder while exposing the codomain sort
 
 Reduction can inspect the type of a neutral proof under a dependent binder. Restoring the parent context immediately after inference loses that binder. Keep it active through reduction, then restore the parent before inspecting the result. The model records the live binder during this step. The CLI tests substitute `Nat` for the expected sort so that checking the body alone cannot suffice.
+
+## 2026-12-29 - Weak head memo locality on graph proofs
+
+For the 100-node path proof, repeated evaluation of the same closed recursors spent over 70 seconds in the smaller table. A larger table with sequential slots checked the same export in under 5 seconds in a local run. This observation describes that fixture only. `lowerHeadMemoSlot` proves the mask implements the prescribed modulus and bounds every slot. The heap and magnitude layout theorems check both adjacent regions.

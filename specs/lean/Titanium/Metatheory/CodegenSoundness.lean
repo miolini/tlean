@@ -2466,7 +2466,7 @@ theorem stringEdgeBounds (slot : Nat) (h : slot < STRING_EDGE_CAP) :
     OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP ≤ OFF_STRING_EDGE + slot ∧
     OFF_STRING_EDGE + slot < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 :=
   ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_STRING_EDGE)
-    (Nat.le_refl _), by decide⟩
+    (by decide), by decide⟩
 
 theorem stringKeyWidth (parent byte : Nat) (hp : parent ≤ STRING_EDGE_CAP) (hb : byte < 256) :
     0 < parent * 256 + byte + 1 ∧ parent * 256 + byte + 1 < 2^64 := by
@@ -5399,10 +5399,11 @@ theorem heap_ei_el_wh_caches_within_cap :
     OFF_EL_CUT + 1 <= OFF_EL_DEL ∧
     OFF_EL_DEL + 1 <= OFF_EL_GEN ∧
     OFF_EL_GEN + 1 <= OFF_EL_RES ∧
-    OFF_EL_E + EL_CAP * transformWords <= OFF_WH_E ∧
+    OFF_EL_E + EL_CAP * transformWords <= OFF_IF_E ∧
+    OFF_STRING_EDGE + STRING_EDGE_CAP <= OFF_WH_E ∧
     OFF_WH_E + 1 <= OFF_WH_GEN ∧
     OFF_WH_GEN + 1 <= OFF_WH_RES ∧
-    OFF_WH_E + WH_CAP * resultWords <= OFF_IF_E ∧
+    OFF_WH_E + WH_CAP * resultWords <= K_HEAP_WORDS ∧
     OFF_IF_E + 1 <= OFF_IF_GEN ∧
     OFF_IF_GEN + 1 <= OFF_IF_RES ∧
     OFF_IF_E + IF_CAP * resultWords <= OFF_ZK_E ∧
@@ -8171,6 +8172,21 @@ theorem knownProofTypesKeepBudget (actual candidate trips : Nat)
     (known : actual ≠ 0) (checked : candidate ≠ 0) :
     proofTypeTrips actual candidate trips = trips := by
   simp [proofTypeTrips, known, checked]
+
+theorem lowerHeadMemoSlot (expr prefixMask : Nat) :
+    expr &&& (headMemoCapacity prefixMask - 1) = headMemoSlot expr prefixMask ∧
+    headMemoSlot expr prefixMask < WH_CAP := by
+  have one (n : Nat) (hn : n ≤ 20) :
+      expr &&& (2^n-1) = expr % 2^n ∧ expr % 2^n < WH_CAP := by
+    rw [Nat.and_two_pow_sub_one_eq_mod]
+    exact ⟨rfl, Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by decide)))
+      (Nat.pow_le_pow_right (by decide) hn)⟩
+  unfold headMemoSlot headMemoCapacity
+  split
+  · exact one 11 (by decide)
+  split
+  · exact one 13 (by decide)
+  · exact one 20 (by decide)
 
 theorem headMemoWordLowering (fuel id : Nat) (complete : Bool)
     (f : fuel < typeMemoBase) (h : id < E_CAP) :

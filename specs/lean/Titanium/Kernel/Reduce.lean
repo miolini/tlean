@@ -794,6 +794,16 @@ def proofTypeTrips (actual candidate trips : Nat) : Nat :=
 def headMemoWord (fuel result : Nat) (complete : Bool) : Nat :=
   (if complete then 0 else fuel) * typeMemoBase + result
 
+/-- Concentrate consecutive expression identifiers in adjacent cache
+    rows. The short and medium stream prefixes retain their bounds.
+    Every hit still checks the complete identifier, generation and
+    reduction budget. -/
+def headMemoCapacity (prefixMask : Nat) : Nat :=
+  if prefixMask == 2047 then 2048 else if prefixMask == 8191 then 8192 else 1048576
+
+def headMemoSlot (expr prefixMask : Nat) : Nat :=
+  expr % headMemoCapacity prefixMask
+
 def headMemoMatch (fuel word : Nat) : Bool :=
   word / typeMemoBase == 0 || word / typeMemoBase == fuel
 

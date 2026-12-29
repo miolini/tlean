@@ -172,12 +172,6 @@ def OFF_EL_DEL : Nat := OFF_EL_E + 2
 def OFF_EL_GEN : Nat := OFF_EL_E + 3
 def OFF_EL_RES : Nat := OFF_EL_E + 4
 
-def WH_CAP : Nat := 262144
-def WH_MASK : Nat := 262143
-def OFF_WH_E : Nat := 674000000
-def OFF_WH_GEN : Nat := OFF_WH_E + 1
-def OFF_WH_RES : Nat := OFF_WH_E + 2
-
 def IF_CAP : Nat := 262144
 def IF_MASK : Nat := 262143
 def OFF_IF_E : Nat := 675000000
@@ -195,7 +189,12 @@ def OFF_LEVEL_REBUILD : Nat := OFF_E_TY_CACHE + E_CAP
 def LEVEL_REBUILD_CAP : Nat := 65536
 def OFF_STRING_EDGE : Nat := OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP
 def STRING_EDGE_CAP : Nat := 16777216
-def K_HEAP_WORDS : Nat := OFF_STRING_EDGE + STRING_EDGE_CAP
+def WH_CAP : Nat := 1048576
+def WH_MASK : Nat := WH_CAP - 1
+def OFF_WH_E : Nat := OFF_STRING_EDGE + STRING_EDGE_CAP
+def OFF_WH_GEN : Nat := OFF_WH_E + 1
+def OFF_WH_RES : Nat := OFF_WH_E + 2
+def K_HEAP_WORDS : Nat := OFF_WH_E + WH_CAP * resultWords
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off
@@ -1970,17 +1969,18 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
           (R "e")
           [ .ops
               ([ .cmpi64 (R "w_can_c") .eq cache (R "c1")
-               , .constI64 (R "wh1") 2654435761
+               , .constI64 (R "whShort") 2047
+               , .constI64 (R "whMid") 8191
                , .constI64 (R "memo_full") WH_MASK
                , .constI64 (R "memo_base") K_EXPORT_MASK
                , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
                , .loadI64Ptr (R "memo_limit") (R "memo_addr")
-               , .constI64 (R "memo_zero") 0
-               , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
-               , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
-               , .selectI64 (R "wmask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
-               , .mulI64 (R "wm1") (R "e") (R "wh1")
-               , .andi64 (R "wslot") (R "wm1") (R "wmask")
+               , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "c0")
+               , .cmpi64 (R "isShort") .eq (R "memo_limit") (R "whShort")
+               , .cmpi64 (R "isMid") .eq (R "memo_limit") (R "whMid")
+               , .ori1 (R "smallTable") (R "isShort") (R "isMid")
+               , .selectI64 (R "wmask") (R "smallTable") (R "memo_limit") (R "memo_full")
+               , .andi64 (R "wslot") (R "e") (R "wmask")
                ] ++
                stLoadConst (R "whStart") K_WH_TRIPS 9020 ++
                stLoadConst (R "wh_gen") K_SU_GEN 1050 ++
