@@ -15,6 +15,41 @@ theorem ndAnonRoom (used : Bool) (i : Nat) (hi : i < ndNameRoom used)
     0 < ndSymbol i ∧ ndSymbol i < ndNameBound := by
   cases used <;> simp [ndSymbol, ndNameRoom, ndAnonSlot, ndNameBound] at * <;> split <;> omega
 
+theorem ndInstallRoundTrip (forward reverse : Nat → Nat) (source slot : Nat)
+    (existing : ∀ i, forward i ≠ 0 → reverse (forward i) = i)
+    (fresh : ∀ i, forward i ≠ slot) (i : Nat)
+    (set : ndInstall forward source slot i ≠ 0) :
+    ndInstall reverse slot source (ndInstall forward source slot i) = i := by
+  by_cases same : i = source
+  · subst i
+    simp [ndInstall]
+  · simp [ndInstall, same] at set
+    simp [ndInstall, same, fresh i, existing i set]
+
+theorem ndDictionaryInjective (forward reverse : Nat → Nat)
+    (roundTrip : ∀ i, forward i ≠ 0 → reverse (forward i) = i)
+    (i j : Nat) (hi : forward i ≠ 0) (same : forward i = forward j) : i = j := by
+  have hj : forward j ≠ 0 := same ▸ hi
+  exact (roundTrip i hi).symm.trans ((congrArg reverse same).trans (roundTrip j hj))
+
+theorem ndReservedSeparate (raw prior fresh slot : Nat) (name : raw ≠ 0)
+    (valid : prior < ndAnonSlot)
+    (ok : ndChooseSlot raw prior fresh true = some slot) :
+    slot < ndAnonSlot := by
+  simp [ndChooseSlot, name, ndNameRoom, Nat.blt_eq] at ok
+  split at ok
+  · split at ok <;> simp_all
+  · simp_all
+
+theorem ndNoSlotAlias (fresh : Nat) (full : ndNameBound ≤ fresh) :
+    ndChooseSlot 0 0 fresh false = none ∧
+    ndChooseSlot 1 0 fresh false = none := by
+  simp [ndChooseSlot, ndNameRoom, Nat.blt_eq, Nat.not_lt.mpr full]
+
+theorem ndParentUnmapped (raw slot : Nat) (nonzero : raw ≠ 0)
+    (valid : slot < ndNameBound) : ndParentSlot raw 0 ≠ slot := by
+  simp [ndParentSlot, nonzero, (Nat.ne_of_lt valid).symm]
+
 theorem ndGroupProjectsOnly (req imp : Bool) (ctors indices : Nat) :
     ndGroupProjects true req imp ctors indices = true ↔
       req = true ∧ imp = false ∧ ctors = 1 ∧ indices = 0 := by

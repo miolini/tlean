@@ -2525,6 +2525,40 @@ dump("duplicate_anon", x[:pos+1] + x[pos:])
 true_id = next(r["in"] for r in x if r.get("str", {}).get("str") == "true")
 x[pos]["def"]["value"] = next(r["ie"] for r in x if r.get("const", {}).get("name") == true_id)
 dump("wrong_anon", x, separators=(",", ":"))
+# A namespace prefix uses a raw dictionary index but no kernel slot.
+# Shift every name in a checked theorem. Keep expression and level indices fixed.
+def shift_names(value, offset, key=None):
+    if isinstance(value, list):
+        return [shift_names(v, offset, key) for v in value]
+    if isinstance(value, dict):
+        return {k: shift_names(v, offset, k) for k, v in value.items()}
+    if type(value) is int and value and key in (
+            "name", "in", "pre", "induct", "param", "levelParams", "typeName",
+            "ctor", "ctors", "all"):
+        return value + offset
+    return value
+
+base_window = rows("letWindow8")
+spaced = shift_names(base_window, 2)
+spaced[1:1] = [{"in": 1, "str": {"pre": 0, "str": "Reserve"}},
+               {"in": 2, "num": {"pre": 1, "i": 0}}]
+dump("slot_shift", spaced, separators=(",", ":"))
+dump("slot_shift_general", spaced)
+# The recursor must use the raw parent of the original inductive.
+wrong_parent = copy.deepcopy(spaced)
+rec = next(r for r in wrong_parent if r.get("str", {}).get("str") == "rec")
+assert rec["str"]["pre"] == 3
+rec["str"]["pre"] = 1
+dump("slot_wrong_parent", wrong_parent)
+# Unused dictionary entries still participate in duplicate detection.
+dup = copy.deepcopy(spaced)
+dup[2] = {"in": 2, "str": {"pre": 0, "str": "Reserve"}}
+dump("slot_duplicate", dup)
+bad_slot = shift_names(rows("wrong_letWindow8"), 2)
+bad_slot[1:1] = spaced[1:3]
+dump("slot_bad_proof", bad_slot, separators=(",", ":"))
+
+
 # The same constructor and field types do not suffice if eta is off.
 for structure in ("Small", "Select"):
     x = rows("Eta38")
@@ -2694,6 +2728,16 @@ decl = large.pop()
 terms = {r["ie"]: r for r in large if "ie" in r}
 app = terms[decl["thm"]["value"]]["app"]
 high = 2**21
+# More dictionary entries than kernel slots. The shifted theorem still
+# uses the same number of live symbols as the unshifted theorem.
+shifted_window = shift_names(base_window, high)
+with Path("largeNames.ndjson").open("w") as out:
+    print(canonical(shifted_window[0]), file=out)
+    for i in range(1, high+1):
+        out.write('{"in":%d,"num":{"i":%d,"pre":0}}\n' % (i, i))
+    for row in shifted_window[1:]:
+        print(canonical(row), file=out)
+
 with Path("largeMap.ndjson").open("w") as out:
     for row in large:
         print(canonical(row), file=out)
@@ -2750,7 +2794,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
       distinctSeals proofParameter betaParameter \
@@ -2803,6 +2847,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Relations38 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
+      slot_shift slot_shift_general \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
@@ -2812,6 +2857,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
     (ulimit -v 1048576 && expect 2 telescope)
   fi
   for name in overExpression duplicateExpression missingExpression overName overflowToken overflowTokenName \
+      slot_wrong_parent slot_duplicate slot_bad_proof \
       negative_alias missing_group_projection bad_group_projection duplicate_anon wrong_anon \
       eta_off_Small eta_off_Select wrong_k_result \
       imax_zero_case imax_successor_case imax_legacy \

@@ -1445,3 +1445,7 @@ Two exported projections had 17 and 18 parameters. The receiver scan stopped at 
 ## 2026-12-29 - Avoid abstracting short chains of let bindings
 
 An extra attempt under an abstract binder can dominate checking a short value-dependent chain. `Lean.Runtime.Big.shlLoop._unary.eq_def` has at most five consecutive bindings and exceeded a ten-second limit in isolation. Applying a 16-binding threshold to every row also delayed `ConLeche.Driver.Schedule.run`, whose longest run has 13 bindings. That threshold still missed the 14-binding proof of `ConLeche.Cached.NatBinOp.ofName?_none`. Start theorem trials at eight bindings. Keep the two-binding rule on definitions and restore the previous mode after the declaration check. `letWindow7` and `letWindow8` require the initializer to establish the last proof. Replacing that proof with a natural number must fail in file and stdin modes on both stages.
+
+## 2026-12-29 - Keep dictionary indices separate from kernel symbols
+
+A namespace prefix need not consume a declaration slot. Keep the original parent and component for uniqueness and translate the primary recursor back to its source index before checking the parent. A first draft put the next slot counter at the same address as a temporary relation flag. `EmptyStem` then failed at its nested inductive block. `limbRegistrationDisjoint` now checks both relation registers and the slot counter alongside the persistent selectors. The shifted-name tests exercise both readers and reject a changed parent, a duplicate unused name and a changed proof.

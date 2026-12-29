@@ -85,7 +85,7 @@ def ndComponentBase : Nat := 4294967296
 def ndParentStride : Nat := 8589934592
 def ndDescriptor (parent : Nat) (numeric : Bool) (value : Nat) : Nat :=
   parent * ndParentStride + (if numeric then ndComponentBase else 0) + value
-def ndNameBuckets : Nat := 65536
+def ndNameBuckets : Nat := 1048576
 
 def ndLineBound : Nat := 1048576
 def ndNodeBound : Nat := 65536
@@ -113,6 +113,36 @@ def ndBVarIndex (i : Nat) : Option Nat :=
 def ndAnonSlot : Nat := ndNameBound - 1
 def ndSymbol (id : Nat) : Nat := if id == 0 then ndAnonSlot else id
 def ndNameRoom (used : Bool) : Nat := if used then ndAnonSlot else ndNameBound
+
+/-- Namespace prefixes and binder spellings are part of the export dictionary.
+    Only symbols that the kernel uses need a declaration slot. -/
+def ndSourceBound : Nat := 8388608
+def ndDictionaryLimit (stream : Bool) : Nat :=
+  if stream then ndSourceBound else ndNameBound
+
+/-- Disjoint word columns between the kernel control block and declarations. -/
+def ndLinkBase : Nat := 1048576
+def ndKeyBase : Nat := ndLinkBase + ndSourceBound
+def ndSlotBase : Nat := ndKeyBase + ndSourceBound
+def ndSourceBase : Nat := ndSlotBase + ndSourceBound
+def ndBucketBase : Nat := ndSourceBase + ndNameBound
+
+/-- A missing source name cannot match a recognized parent, including the root. -/
+def ndParentSlot (raw mapped : Nat) : Nat :=
+  if raw == 0 then 0 else if mapped == 0 then ndNameBound else mapped
+
+/-- Slot zero is the unassigned sentinel. A previously assigned name is
+    still readable after exhaustion. Reserve the final slot for anonymous
+    references only if the reference occurs before that slot is taken. -/
+def ndChooseSlot (raw prior fresh : Nat) (anon : Bool) : Option Nat :=
+  if raw == 0 then
+    if Nat.blt fresh ndNameBound then some ndAnonSlot else none
+  else if prior == 0 then
+    if Nat.blt fresh (ndNameRoom anon) then some fresh else none
+  else some prior
+
+def ndInstall (table : Nat → Nat) (key value i : Nat) : Nat :=
+  if i == key then value else table i
 
 /-- Grouped structures may support projections independently of eta.
     The group header has already checked the result sort and indices. -/

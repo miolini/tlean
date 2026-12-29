@@ -205,6 +205,14 @@ if "$IRONTLA" -config specs/tla/RelationBlock_Mutant.cfg specs/tla/RelationBlock
   echo "ERROR: missing relation equation check" >&2
   exit 1
 fi
+check_tla_spec \
+  specs/tla/SymbolSlots.cfg specs/tla/SymbolSlots.tla \
+  specs/tla/SymbolSlots_Mutant.cfg specs/tla/SymbolSlots.tla
+if "$IRONTLA" -config specs/tla/SymbolSlots_Mutant.cfg specs/tla/SymbolSlots.tla >generated/symbol_slots_mutant.log 2>&1 ||
+   ! grep -q 'Invariant RoundTrip is violated' generated/symbol_slots_mutant.log; then
+  echo "ERROR: name slots lost their inverse" >&2
+  exit 1
+fi
 
 check_tla_spec \
   specs/tla/LetTrial.cfg specs/tla/LetTrial.tla \

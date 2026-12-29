@@ -455,6 +455,43 @@ theorem fieldRetryLowering (name mode : Nat) (direct changed : Bool) (e : Expr) 
   unfold positiveAfterHead fieldRetry
   cases h : (mode == 2) <;> cases direct <;> cases changed <;> rfl
 
+theorem sourceDictionaryLayout :
+    Titanium.Frontend.ndLinkBase > K_LET_PROOF ∧
+    Titanium.Frontend.ndLinkBase + Titanium.Frontend.ndSourceBound ≤ Titanium.Frontend.ndKeyBase ∧
+    Titanium.Frontend.ndKeyBase + Titanium.Frontend.ndSourceBound ≤ Titanium.Frontend.ndSlotBase ∧
+    Titanium.Frontend.ndSlotBase + Titanium.Frontend.ndSourceBound ≤ Titanium.Frontend.ndSourceBase ∧
+    Titanium.Frontend.ndSourceBase + C_CAP ≤ Titanium.Frontend.ndBucketBase ∧
+    Titanium.Frontend.ndBucketBase + Titanium.Frontend.ndNameBuckets ≤ OFF_C_DEF ∧
+    Titanium.Frontend.ndSourceBound * Titanium.Frontend.ndParentStride < 2^64 ∧
+    Titanium.Frontend.ndSourceBound < Titanium.Frontend.ndCompactLimit := by decide
+
+theorem sourceNameLimitLowering (stream : Bool) :
+    Titanium.Frontend.ndDictionaryLimit stream =
+      (if stream then Titanium.Frontend.ndSourceBound else C_CAP) := by
+  cases stream <;> rfl
+
+theorem resolveSlotLowering (raw prior fresh : Nat) (anon : Bool) :
+    Titanium.Frontend.ndChooseSlot raw prior fresh anon =
+      if raw = 0 then (if fresh < C_CAP then some (C_CAP - 1) else none)
+      else if prior = 0 then
+        (if fresh < (if anon then C_CAP - 1 else C_CAP) then some fresh else none)
+      else some prior := by
+  simp [Titanium.Frontend.ndChooseSlot, Titanium.Frontend.ndNameRoom,
+    Titanium.Frontend.ndAnonSlot, Titanium.Frontend.ndNameBound, C_CAP, Nat.blt_eq]
+  rfl
+
+theorem parentSlotLowering (raw mapped : Nat) :
+    Titanium.Frontend.ndParentSlot raw mapped =
+      if raw = 0 then 0 else if mapped = 0 then C_CAP else mapped := by
+  simp [Titanium.Frontend.ndParentSlot, Titanium.Frontend.ndNameBound, C_CAP]
+
+theorem slotStoreLowering (before : Nat → Nat) (key value : Nat) :
+    Titanium.Frontend.ndInstall before key value key = value ∧
+    ∀ i, i ≠ key → Titanium.Frontend.ndInstall before key value i = before i := by
+  simp [Titanium.Frontend.ndInstall]
+  intro i ne
+  simp [ne]
+
 theorem exportAnonLowering :
     Titanium.Frontend.ndNameBound = C_CAP ∧
     Titanium.Frontend.ndSymbol 0 = C_CAP - 1 := by decide
@@ -4195,7 +4232,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 53 ∧
+    selfHostSpecPaths.length = 54 ∧
+    selfHostSpecPaths[47]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 83, 121, 109, 98, 111, 108, 83, 108, 111, 116, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[46]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 82, 101, 108, 97, 116, 105, 111, 110, 66, 108, 111, 99, 107, 46, 116, 108, 97] ∧
     selfHostSpecPaths[45]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 78, 101, 115, 116, 101, 100, 80, 114, 111, 100, 117, 99, 116, 46, 116, 108, 97] ∧
     selfHostSpecPaths[44]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 101, 116, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧

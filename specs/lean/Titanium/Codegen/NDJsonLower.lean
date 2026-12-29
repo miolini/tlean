@@ -414,13 +414,31 @@ private def nref (node : NX) (lo : Nat) (limit : NX) (bias : Nat) : NX :=
   ncall "tlean_nd_uint" [node,nc lo,limit,nc bias]
 private def ndAnonUsed : Nat := 83600047
 
+private def ndNextSlot : Nat := 83600076
+
+/-- Lookup and allocation both preserve the bidirectional mapping.
+    Raw zero is reserved lazily, including for universe parameters. -/
+private def ndResolveSlot : MLIRFunc :=
+  let raw := nv "raw"
+  let prior := nv "prior"
+  let fresh := nv "fresh"
+  let limit := nbranch (nread ndAnonUsed) (nc ndAnonSlot) (nc ndNameBound)
+  let install := nbranch (nlt fresh limit)
+    (nseq [nput ndSlotBase raw fresh,nput ndSourceBase fresh raw,
+           nset ndNextSlot (ninc fresh),fresh]) nfail
+  let named := nseq [nbind "prior" (nget ndSlotBase raw),nbranch prior prior install]
+  let anon := nbranch (nlt fresh (nc ndNameBound))
+    (nseq [nset ndAnonUsed (nc 1),nc ndAnonSlot]) nfail
+  nfunction "tlean_nd_resolve_slot" ["raw"]
+    (nseq [nbind "fresh" (nread ndNextSlot),
+      nbranch (nall [nok,nlt raw (nc ndSourceBound),nlt (nc 0) fresh])
+        (nbranch raw named anon) nfail])
+
+private def ndIntern (raw : NX) : NX := ncall "tlean_nd_resolve_slot" [raw]
+
 private def ndReadSymbol : MLIRFunc :=
-  let id := nv "id"
   nfunction "tlean_nd_symbol" ["node"]
-    (nseq [nbind "id" (nref (nv "node") 0 (nread ndNames) 0),
-      nbranch id id
-        (nseq [nrequire (nlt (nread ndNames) (nc ndNameBound)),
-          nset ndAnonUsed (nc 1),nc ndAnonSlot])])
+    (ndIntern (nref (nv "node") 0 (nread ndNames) 0))
 
 private def nname (node : NX) : NX := ncall "tlean_nd_symbol" [node]
 private def nbinder (node : NX) : NX := nref node 0 (nread ndNames) 0
@@ -484,15 +502,15 @@ private def ndMetadata : MLIRFunc :=
       , nrequire (nall [ntag m 3,ntag (nfield m "format") 3,
           nany [nwordIs v "nd30", nwordIs v "nd31", nwordIs v "nd32"]])
       , nset ndModern (nwordIs v "nd32")
-      , nset ndHeader (nc 1), nset ndNames (nc 1), nset ndLevels (nc 1) ])
+      , nset ndHeader (nc 1), nset ndNextSlot (nc 1), nset ndNames (nc 1), nset ndLevels (nc 1) ])
 
 /-- Bucket heads are dense. Each chain is strictly decreasing in name ID.
     Compare the complete parent and decoded component after a hash match.
     The surface string pool is unused by an export and holds the bytes. -/
 private def ndTextUsed : Nat := 83600000
-private def ndNameHead : Nat := 83700000
-private def ndNameLink : Nat := 84000000
-private def ndNameKey : Nat := 86097152
+private def ndNameHead : Nat := ndBucketBase
+private def ndNameLink : Nat := ndLinkBase
+private def ndNameKey : Nat := ndKeyBase
 private def ndStoredByte (pos : NX) : NX := nplus pos ((OFF_STRING_EDGE - ndLineWord) * 8)
 
 private def ndSaveText : MLIRFunc :=
@@ -616,7 +634,7 @@ private def ndSpecialName : MLIRFunc :=
   let under := fun (slot : Nat) =>
     nand (nlt (nc 0) parent) (neqv parent (nread slot))
   let track := fun (s : String) (slot : Nat) =>
-    nbranch (nwordIs (nv "text") s) (nset slot (nv "id")) (nc 0)
+    nbranch (nwordIs (nv "text") s) (nset slot (ndIntern (nv "id"))) (nc 0)
   nfunction "tlean_nd_special_name" ["parent","text","id"]
     (nbranch root (nseq
       [ track "Nonempty" ndNonempty,track "Iff" ndIff,track "Classical" ndClassical
@@ -651,11 +669,11 @@ private def ndReadName : MLIRFunc :=
   let text := nv "text"
   let obj := nv "obj"
   let track := fun (s : String) (slot : Nat) =>
-    nbranch (nwordIs text s) (nset slot name) (nc 0)
+    nbranch (nwordIs text s) (nset slot (ndIntern name)) (nc 0)
   let stringName := nseq
     [ nbind "text" (nfield str "str"), nrequire (ntag text 2)
-    , nbranch nok (ncall "tlean_nd_unique" [parent,nval text,nc 0]) (nc 0)
-    , nrow 467 [name,parent]
+    , nbranch nok (ncall "tlean_nd_unique" [nv "rawParent",nval text,nc 0]) (nc 0)
+    , nrow 467 [name,nv "rawParent"]
     , nbranch nok (ncall "tlean_nd_special_name" [parent,text,name]) (nc 0)
     , nbranch (nnot parent)
         (nseq [track "Nat" ndNatName,track "Eq" ndEqName,track "Bool" ndBoolName])
@@ -672,16 +690,19 @@ private def ndReadName : MLIRFunc :=
             (nbranch (neqv parent (nread ndEqName)) (track "refl" ndReflName) (nc 0)))) ]
   let numName := nseq
     [ nbind "num" (nref (nfield obj "i") 0 (nc 4294967296) 0)
-    , ncall "tlean_nd_unique" [parent,nc 0,nv "num"], nrow 457 [name,parent,nv "num"] ]
+    , ncall "tlean_nd_unique" [nv "rawParent",nc 0,nv "num"], nrow 457 [name,nv "rawParent",nv "num"] ]
   nfunction "tlean_nd_name" ["root"]
     (nseq
       [ nbind "name" (nref (nfield root "in") 1
-          (nbranch (nread ndAnonUsed) (nc ndAnonSlot) (nc ndNameBound)) 0)
+          (nc ndSourceBound) 0)
       , nrequire (neqv name (nread ndNames))
       , nbind "str" (nfield root "str")
       , nbind "obj" (nbranch str str (nfield root "num"))
       , nrequire (nshape obj 3 2)
-      , nbind "parent" (nbinder (nfield obj "pre"))
+      , nbind "rawParent" (nbinder (nfield obj "pre"))
+      , nbind "mapped" (nget ndSlotBase (nv "rawParent"))
+      , nbind "parent" (nbranch (nv "rawParent")
+          (nbranch (nv "mapped") (nv "mapped") (nc ndNameBound)) (nc 0))
       , nbranch nok (nbranch str stringName numName) (nc 0)
       , nset ndNames (ninc name) ])
 
@@ -936,10 +957,10 @@ private def ndPrimaryRec : MLIRFunc :=
   let key := nv "key"
   let child := nv "child"
   nfunction "tlean_nd_primary_rec" ["owner","recId"]
-    (nseq [nbind "key" (nget ndNameKey (nv "recId")),
+    (nseq [nbind "key" (nget ndNameKey (nget ndSourceBase (nv "recId"))),
       nbind "child" (nrem key (nc ndParentStride)),
       nbranch (nand (neqv (ndiv key (nc ndParentStride))
-          (nbranch (nand (nread ndAnonUsed) (nis (nv "owner") ndAnonSlot)) (nc 0) (nv "owner")))
+          (nget ndSourceBase (nv "owner")))
           (nlt child (nread ndTextUsed)))
         (nnot (nmatch (nline (ndStoredByte child)) (nword "rec"))) (nc 0)])
 
@@ -1126,8 +1147,10 @@ private def ndFastConst : MLIRFunc :=
       , nbind "tail" (nfragment [44,34,117,115,34,58,91,93,125,44,34,105,101,34,58]),nbind "i" nindex
       , nbind "end" (nfragment [125])
       , nbranch (nall [nv "open",nv "tail",nv "end",neqv ncur (nv "length"),
-          nvalidIndex i,nlt (nc 0) name,nlt name (nread ndNames),nnot (neqv name (nread ndHole))])
-          (nshortRow (nc 163) i [name]) (nc 0) ])
+          nvalidIndex i,nlt (nc 0) name,nlt name (nread ndNames)])
+          (nseq [nbind "slot" (ndIntern name),
+            nbranch (nand nok (nnot (neqv (nv "slot") (nread ndHole))))
+              (nshortRow (nc 163) i [nv "slot"]) (nc 0)]) (nc 0) ])
 
 private def ndFastInfo : MLIRFunc :=
   let token := fun (s : NX) (n : Nat) => nbranch s (nc n) (nc 4)
@@ -3320,9 +3343,10 @@ private def gHasWitness : Nat := 83600065
 /-- All persistent operation selectors must be separate from temporary
     inductive group state. The final element bounds this register area. -/
 def ndBitControls : List Nat :=
-  [ndShlName,ndShrName,gFirst,gParams,gLevels,gMotives,gMinors,gShared,gDirect,gLocal,
+  [ndAnonUsed,ndShlName,ndShrName,gFirst,gParams,gLevels,gMotives,gMinors,gShared,gDirect,gLocal,
    gTotal,gSum,gUParams,gPredicate,gImp,gIndexDomain,gCarrier,gHasWitness,ndLandName,
-   ndLorName,ndXorName,ndBoolEqName,ndWFRoot,ndWFNat,ndWFFix,ndWFGo,kDigitsA]
+   ndLorName,ndXorName,ndBoolEqName,ndWFRoot,ndWFNat,ndWFFix,ndWFGo,
+    gRelation,gRelationSeen,ndNextSlot,kDigitsA]
 
 /-- A product in a data family exposes only its final argument.
     The prefix, including the first parameter, retains the ordinary
@@ -5765,6 +5789,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndMetadata
   , ndSaveText
   , ndCheckName
+  , ndResolveSlot
   , ndReadSymbol
   , ndReadName
   , ndReadLevel

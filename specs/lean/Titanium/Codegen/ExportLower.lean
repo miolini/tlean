@@ -125,7 +125,10 @@ def lowerExportFullLine : MLIRFunc :=
            , .cmpi64 (R "t2_lt") .ult (R "t2") (R "ecap")
            , .cmpi64 (R "t3_lt") .ult (R "t3") (R "ecap")
            , .cmpi64 (R "t4_lt") .ult (R "t4") (R "ecap")
-           , .cmpi64 (R "t0_clt") .ult (R "t0") (R "ccap")
+           , .constI64 (R "sourceLimit") ndSourceBound
+          , .selectI64 (R "nameLimit") (R "inStream") (R "sourceLimit") (R "ccap")
+          , .cmpi64 (R "t0_nlt") .ult (R "t0") (R "nameLimit")
+          , .cmpi64 (R "t0_clt") .ult (R "t0") (R "ccap")
            , .cmpi64 (R "t1_clt") .ult (R "t1") (R "ccap")
            , .cmpi64 (R "t0_pos") .ugt (R "t0") (R "c0")
            -- Line tag constants
@@ -175,7 +178,7 @@ def lowerExportFullLine : MLIRFunc :=
           (R "c0")
           [ .ifI64 (R "r_ns") (R "is_ns")
               [ .ops
-                  ([ .andi1 (R "ns1") (R "nt_ge2") (R "t0_clt")
+                  ([ .andi1 (R "ns1") (R "nt_ge2") (R "t0_nlt")
                    , .andi1 (R "ns_ok") (R "ns1") (R "tp1")
                    , .constI64 (R "wNat") 5136756
                    , .cmpi64 (R "is_nat_w") .eq (R "ns_word") (R "wNat")
@@ -191,7 +194,7 @@ def lowerExportFullLine : MLIRFunc :=
               (R "ns_err")
               [ .ifI64 (R "r_ni") (R "is_ni")
                   [ .ops
-                      [ .andi1 (R "ni1") (R "nt3") (R "t0_clt")
+                      [ .andi1 (R "ni1") (R "nt3") (R "t0_nlt")
                       , .andi1 (R "ni_ok") (R "ni1") (R "tp1")
                       , .selectI64 (R "ni_err") (R "ni_ok") (R "c0") (R "c1")
                       ]
