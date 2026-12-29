@@ -4926,11 +4926,28 @@ theorem letBinderRoomLowering (stream fallback : Bool) (depth : Nat) :
       stream = true ∧ fallback = false ∧ depth < streamBinderDepth := by
   simp [letBinderRoom, Nat.blt_eq, and_assoc]
 
-theorem letChainTrialLowering (stream fallback ambient : Bool) (depth tag : Nat) :
-    letChainTrial stream fallback ambient depth tag = true ↔
+theorem letProofModeLowering (kind : Nat) :
+    letChainMin (letProofMode kind) = if kind = 1 then 8 else 2 := by
+  simp [letProofMode, letChainMin]
+
+theorem letScanLowering (proof : Bool) (seen tag : Nat) :
+    letScanStep proof seen tag = true ↔ seen < letChainMin proof ∧ tag = 6 := by
+  simp [letScanStep, Nat.blt_eq]
+
+theorem letScanBound (proof : Bool) (seen tag : Nat) (h : letScanStep proof seen tag = true) :
+    seen + 1 ≤ letChainMin proof :=
+  (letScanLowering proof seen tag |>.mp h).1
+
+theorem letChainTrialLowering (stream fallback ambient proof : Bool) (depth seen : Nat) :
+    letChainTrial stream fallback ambient proof depth seen = true ↔
       stream = true ∧ fallback = false ∧ depth < streamBinderDepth ∧
-        (ambient = true ∨ tag = 6) := by
+      (ambient = true ∨ seen = letChainMin proof) := by
   simp [letChainTrial, letBinderRoomLowering, and_assoc]
+
+theorem shortLetUsesSubstitution (stream fallback proof : Bool) (depth seen : Nat)
+    (short : seen < letChainMin proof) :
+    letChainTrial stream fallback false proof depth seen = false := by
+  simp [letChainTrial, Nat.ne_of_lt short]
 
 theorem letRetryLowering (fallback trial : Bool) :
     letNextEager fallback trial = (if trial then true else fallback) := by

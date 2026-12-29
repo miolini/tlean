@@ -1,16 +1,17 @@
 ------------------------------- MODULE LetTrial -------------------------------
 EXTENDS Naturals
 CONSTANTS Limit, SkipRestore
-VARIABLES base, inherited, ambient, chain, checked, general, fatal, eagerOK,
+VARIABLES base, inherited, ambient, theoremRow, span, checked, general, fatal, eagerOK,
           pc, depth, blocked, active, result
-vars == <<base, inherited, ambient, chain, checked, general, fatal, eagerOK,
+vars == <<base, inherited, ambient, theoremRow, span, checked, general, fatal, eagerOK,
           pc, depth, blocked, active, result>>
-inputs == <<base, inherited, ambient, chain, checked, general, fatal, eagerOK>>
+inputs == <<base, inherited, ambient, theoremRow, span, checked, general, fatal, eagerOK>>
 Init ==
     /\ base \in 0..Limit
     /\ inherited \in BOOLEAN
     /\ ambient \in BOOLEAN
-    /\ chain \in BOOLEAN
+    /\ theoremRow \in BOOLEAN
+    /\ span \in {1, 2, 7, 8}
     /\ active = ambient
     /\ checked \in BOOLEAN
     /\ general \in BOOLEAN
@@ -20,6 +21,7 @@ Init ==
     /\ depth = base
     /\ blocked = inherited
     /\ result = "none"
+chain == span >= (IF theoremRow THEN 8 ELSE 2)
 Trial == checked /\ ~inherited /\ base < Limit /\ (ambient \/ chain)
 Choose ==
     /\ pc = "start"

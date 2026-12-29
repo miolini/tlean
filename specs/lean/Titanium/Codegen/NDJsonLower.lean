@@ -895,7 +895,10 @@ private def ndReadDecl : MLIRFunc :=
       , ncontext x, nscoped (nty x), nscoped (nexpr (nfield x "value"))
       , nbegin [name,nty x,nexpr (nfield x "value")], nparams x
       , nbind "mark" (nread K_ENEXT)
+      , nbind "priorLetProof" (nread K_LET_PROOF)
+      , nset K_LET_PROOF (nis mode 1)
       , ncommit 4262 0
+      , nset K_LET_PROOF (nv "priorLetProof")
       , nbranch (nand nok (nis mode 0)) (ncall "tlean_nd_register_op" [name]) (nc 0)
       , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
       , nbranch (nand nok (nlt (nc 0) mode)) (nput OFF_C_VAL name (nc 0)) (nc 0)

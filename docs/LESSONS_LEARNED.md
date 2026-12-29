@@ -1441,3 +1441,7 @@ Two exported projections had 17 and 18 parameters. The receiver scan stopped at 
 ## 2026-12-29 - A shared transport can hide a mismatch between intermediate types
 
 `MeasureTheory.measurePreserving_piUnique` compared a proof under `Eq.ndrec` with the previous transport. Comparing intermediate arguments first took the allocation count past 200 million expressions before the checker rejected the theorem. Try proof irrelevance on the complete terms first when one occurs as the third argument from the end of the other. Require both proposition sorts and conversion of their types. The same syntactic shape with natural-number results must still distinguish different values.
+
+## 2026-12-29 - Avoid abstracting short chains of let bindings
+
+An extra attempt under an abstract binder can dominate checking a short value-dependent chain. `Lean.Runtime.Big.shlLoop._unary.eq_def` has at most five consecutive bindings and exceeded a ten-second limit in isolation. Applying a 16-binding threshold to every row also delayed `ConLeche.Driver.Schedule.run`, whose longest run has 13 bindings. That threshold still missed the 14-binding proof of `ConLeche.Cached.NatBinOp.ofName?_none`. Start theorem trials at eight bindings. Keep the two-binding rule on definitions and restore the previous mode after the declaration check. `letWindow7` and `letWindow8` require the initializer to establish the last proof. Replacing that proof with a natural number must fail in file and stdin modes on both stages.

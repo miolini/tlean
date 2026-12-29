@@ -207,11 +207,20 @@ def letHeadPlan (trial stream : Bool) (depth : Nat) : Nat × Nat :=
 def letBinderRoom (stream fallback : Bool) (depth : Nat) : Bool :=
   stream && !fallback && Nat.blt depth streamBinderDepth
 
-/-- A trial starts on consecutive let expressions and can continue
-inside the resulting generalization. A skipped trial leaves descendants
-eligible. A failed trial blocks all new attempts during its retry. -/
-def letChainTrial (stream fallback ambient : Bool) (depth tag : Nat) : Bool :=
-  letBinderRoom stream fallback depth && (ambient || tag == 6)
+/-- Substitution can duplicate large computations even for two bindings.
+    For theorem declarations, avoid an abstract trial on short proof chains. -/
+def letChainMin (proof : Bool) : Nat := if proof then 8 else 2
+
+def letProofMode (kind : Nat) : Bool := kind == 1
+
+def letScanStep (proof : Bool) (seen tag : Nat) : Bool :=
+  Nat.blt seen (letChainMin proof) && tag == 6
+
+/-- A scan counts the checked let and saturates at letChainMin. A trial
+    can continue inside a generalization. A skipped trial leaves descendants
+    eligible. A failed trial blocks all new attempts during its retry. -/
+def letChainTrial (stream fallback ambient proof : Bool) (depth seen : Nat) : Bool :=
+  letBinderRoom stream fallback depth && (ambient || seen == letChainMin proof)
 
 def letNextEager (fallback trial : Bool) : Bool := fallback || trial
 

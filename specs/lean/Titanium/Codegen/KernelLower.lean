@@ -57,6 +57,7 @@ def K_NAT_LOR_CID : Nat := 41
 def K_NAT_XOR_CID : Nat := 42
 def K_LET_EAGER : Nat := 43
 def K_LET_TRIAL : Nat := 44
+def K_LET_PROOF : Nat := 45
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -3813,18 +3814,32 @@ def advanceTypeMemo : List MLIROp :=
   stStoreConst K_TYPE_EPOCH (R "nextTypeEpoch") 1280
 
 /-- Both the annotation and value have passed the usual let checks.
-    Try a fresh scope for consecutive bindings. Always pop
+    Try a fresh scope for a long chain or inside a trial. Always pop
     the binder, including on failure. A clean miss gets one ordinary
     zeta check with trials disabled throughout that subtree. -/
 private def checkedLetBody : List MLIRStmt :=
   [ .ops (stLoadConst (R "letEager") K_LET_EAGER 17140 ++
       stLoadConst (R "outerTrial") K_LET_TRIAL 17180 ++
-      stLoadArr (R "letNextTag") OFF_E_TAG (R "c") 17230 ++
-      [ .constI64 (R "letCap") CTX_CAP
+      stLoadConst (R "letProofFlag") K_LET_PROOF 17250 ++
+      [ .cmpi64 (R "letProof") .eq (R "letProofFlag") (R "c1")
+      , .constI64 (R "letLong") (letChainMin true)
+      , .constI64 (R "letShort") (letChainMin false)
+      , .selectI64 (R "letRequired") (R "letProof") (R "letLong") (R "letShort") ])
+  , .whileI64 "letScan" [R "c", R "c1"]
+      [R "letScanBody", R "letSeen"]
+      (stLoadArr (R "letNextTag") OFF_E_TAG (R "letScanBody") 17230 ++
+       [ .cmpi64 (R "letMore") .ult (R "letSeen") (R "letRequired")
+       , .cmpi64 (R "letBinding") .eq (R "letNextTag") (R "c6")
+       , .andi1 (R "letContinue") (R "letMore") (R "letBinding") ])
+      (R "letContinue") [R "letNode", R "letCount"]
+      (stLoadArr (R "letTail") OFF_E_C (R "letNode") 17240 ++
+       [ .addi64 (R "letLength") (R "letCount") (R "c1") ])
+      [R "letTail", R "letLength"]
+  , .ops ([ .constI64 (R "letCap") CTX_CAP
       , .cmpi64 (R "letSlotOk") .ult (R "m_ctx") (R "letCap")
       , .cmpi64 (R "letDefault") .eq (R "letEager") (R "c0")
       , .andi1 (R "letMode") (R "plainStream") (R "letDefault")
-      , .cmpi64 (R "letAnother") .eq (R "letNextTag") (R "c6")
+      , .cmpi64 (R "letAnother") .eq (.proj "letScan" 1) (R "letRequired")
       , .cmpi64 (R "letInside") .eq (R "outerTrial") (R "c1")
       , .ori1 (R "letChain") (R "letInside") (R "letAnother")
       , .andi1 (R "letRoom") (R "letMode") (R "letSlotOk")

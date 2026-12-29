@@ -247,6 +247,27 @@ theorem branchCons :
     selectBranch [3] (fun x => Nat.succ x) (fun _ => 0) =
     selectBranch [3] (fun _ => 4) (fun _ => 1) := rfl
 
+theorem letWindow7 (x : Nat) : Nat.succ x = Nat.succ x :=
+  let a1 := Nat.succ x
+  let a2 := a1
+  let a3 := a2
+  let a4 := a3
+  let a5 := a4
+  let a6 := a5
+  let h : a6 = Nat.succ x := rfl
+  h
+
+theorem letWindow8 (x : Nat) : Nat.succ x = Nat.succ x :=
+  let a1 := Nat.succ x
+  let a2 := a1
+  let a3 := a2
+  let a4 := a3
+  let a5 := a4
+  let a6 := a5
+  let a7 := a6
+  let h : a7 = Nat.succ x := rfl
+  h
+
 def sharedPair (n : Nat) : Nat → Nat :=
   let base := Nat.succ n
   let pair := (base, base)
@@ -796,7 +817,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
-      sharedPair sharedEq sharedLocal sharedDeep \
+      sharedPair sharedEq sharedLocal sharedDeep letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev wideApply \
@@ -1199,6 +1220,17 @@ for case in ("branchEmpty", "branchCons"):
     assert terms[other]["lam"]["type"] == terms[selected["app"]["arg"]]["lam"]["type"]
     selected["app"]["arg"] = other
     dump("wrong_" + case, data)
+
+# The last binding depends on the initializer across the scan boundary.
+for count in (7, 8):
+    name = "letWindow" + str(count)
+    data = rows(name)
+    lets = [r["letE"] for r in data if "letE" in r]
+    assert len(lets) == count
+    # Replace the final equality proof with the preceding natural number.
+    assert lets[1]["value"] != lets[0]["value"]
+    lets[0]["value"] = lets[1]["value"]
+    dump("wrong_" + name, data)
 
 # Structural descent must still check the innermost initializer of a long chain.
 data = rows("sharedChain")
@@ -2724,7 +2756,7 @@ for stage in "$@"; do
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
-      sharedPair sharedEq sharedLocal sharedDeep \
+      sharedPair sharedEq sharedLocal sharedDeep letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev \
@@ -2798,6 +2830,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \
       wrong_relation_rules wrong_modern_rules wrong_relation_elim wrong_modern_hyp \
       wrong_sharedBeta wrong_sharedBetaTail \
+      wrong_letWindow7 wrong_letWindow8 \
       wrong_sharedEq wrong_sharedLocal wrong_sharedDeep wrong_sharedPair wrong_sharedChain \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \
