@@ -815,7 +815,13 @@ def headMemoWord (fuel result : Nat) (complete : Bool) : Nat :=
     Every hit still checks the complete identifier, generation and
     reduction budget. -/
 def headMemoCapacity (prefixMask : Nat) : Nat :=
-  if prefixMask == 2047 then 2048 else if prefixMask == 8191 then 8192 else 1048576
+  if prefixMask == 0 then 1048576
+  else if prefixMask == 2047 then 2048 else if prefixMask == 8191 then 8192 else 16777216
+
+/-- Non-stream callers have only the core heap. Stream callers have a
+    separate row array after the arithmetic payload. -/
+def headMemoOffset (prefixMask slot core extra : Nat) : Nat :=
+  (if prefixMask == 0 then core else extra) + slot * 3
 
 def headMemoSlot (expr prefixMask : Nat) : Nat :=
   expr % headMemoCapacity prefixMask

@@ -1533,3 +1533,7 @@ Reducing both sides of a large function projection can unfold a common producer 
 ## 2026-12-29 - Check both decision routes before using natural division
 
 The older division workers branch on a decision made from a second decision. Recognizing only the direct Boolean guard forced large remainders through repeated subtraction. Require both recursor rules and the proof-carrying arms to preserve the comparison result. `BitwiseGate` models missing evidence. `Decision34` and its mutations exercise the comparison, rule, workers and numeric results on both input paths.
+
+## 2026-12-29 - Separate stream memo rows from the core allocation
+
+A graph with 100 vertices fit the smaller working set, while repeated eviction exhausted the expression arena on 300 vertices. The core allocation has a stricter address bound than the stream allocation. Keep the original core limit and prove the final word of every stream row lies in the stream suffix after the packed arithmetic payload. Keep the identifier, generation and fuel checks on every cache hit.

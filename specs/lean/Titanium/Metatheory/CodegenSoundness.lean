@@ -907,7 +907,8 @@ theorem exportHeapFlagsLowering :
 theorem magPackedLayout :
     EXPORT_HEAP_WORDS ≤ MAG_PACK_USED ∧ MAG_PACK_USED < OFF_MAG_PACK_INDEX ∧
     OFF_MAG_PACK_INDEX + magIndexSlots ≤ OFF_MAG_PACK_DATA ∧
-    OFF_MAG_PACK_DATA + magPayloadWords ≤ PACKED_HEAP_WORDS ∧
+    OFF_MAG_PACK_DATA + magPayloadWords = OFF_STREAM_WH ∧
+    OFF_STREAM_WH + WH_STREAM_CAP * resultWords ≤ PACKED_HEAP_WORDS ∧
     PACKED_HEAP_WORDS < 2^32 ∧ PACKED_HEAP_WORDS * 8 < 2^63 ∧
     Titanium.Frontend.ndDecimalSlots + limbRunSlots + magPayloadWords < 2^31 := by decide
 
@@ -8223,18 +8224,36 @@ theorem knownProofTypesKeepBudget (actual candidate trips : Nat)
 
 theorem lowerHeadMemoSlot (expr prefixMask : Nat) :
     expr &&& (headMemoCapacity prefixMask - 1) = headMemoSlot expr prefixMask ∧
-    headMemoSlot expr prefixMask < WH_CAP := by
-  have one (n : Nat) (hn : n ≤ 20) :
-      expr &&& (2^n-1) = expr % 2^n ∧ expr % 2^n < WH_CAP := by
+    headMemoSlot expr prefixMask < (if prefixMask == 0 then WH_CAP else WH_STREAM_CAP) := by
+  have one (n k : Nat) (hn : n ≤ k) :
+      expr &&& (2^n-1) = expr % 2^n ∧ expr % 2^n < 2^k := by
     rw [Nat.and_two_pow_sub_one_eq_mod]
     exact ⟨rfl, Nat.lt_of_lt_of_le (Nat.mod_lt _ (Nat.pow_pos (by decide)))
       (Nat.pow_le_pow_right (by decide) hn)⟩
   unfold headMemoSlot headMemoCapacity
   split
-  · exact one 11 (by decide)
+  · exact one 20 20 (by decide)
   split
-  · exact one 13 (by decide)
-  · exact one 20 (by decide)
+  · exact one 11 24 (by decide)
+  split
+  · exact one 13 24 (by decide)
+  · exact one 24 24 (by decide)
+
+theorem lowerHeadMemoOffset (expr mask : Nat) :
+    let slot := headMemoSlot expr mask
+    let shift := if mask == 0 then 0 else OFF_STREAM_WH - OFF_WH_E
+    let addr := headMemoOffset mask slot OFF_WH_E OFF_STREAM_WH
+    OFF_WH_E + (shift + slot * resultWords) = addr ∧
+      addr + 2 < (if mask == 0 then K_HEAP_WORDS else PACKED_HEAP_WORDS) := by
+  have limit := (lowerHeadMemoSlot expr mask).2
+  have order : OFF_WH_E ≤ OFF_STREAM_WH := by decide
+  have width : resultWords = 3 := rfl
+  simp only [headMemoOffset, PACKED_HEAP_WORDS, K_HEAP_WORDS, width]
+  by_cases zero : (mask == 0) = true
+  · simp only [ite_eq_left zero] at limit ⊢
+    omega
+  · simp only [ite_eq_right zero] at limit ⊢
+    omega
 
 theorem headMemoWordLowering (fuel id : Nat) (complete : Bool)
     (f : fuel < typeMemoBase) (h : id < E_CAP) :

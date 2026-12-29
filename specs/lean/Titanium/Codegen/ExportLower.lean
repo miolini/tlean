@@ -26,7 +26,7 @@ def EXPORT_HEAP_WORDS : Nat := OFF_MAG_PARENT + limbRunSlots
 def MAG_PACK_USED : Nat := EXPORT_HEAP_WORDS
 def OFF_MAG_PACK_INDEX : Nat := MAG_PACK_USED + 1
 def OFF_MAG_PACK_DATA : Nat := OFF_MAG_PACK_INDEX + magIndexSlots
-def PACKED_HEAP_WORDS : Nat := OFF_MAG_PACK_DATA + magPayloadWords
+def PACKED_HEAP_WORDS : Nat := OFF_STREAM_WH + WH_STREAM_CAP * resultWords
 
 def EXP_U_CAP : Nat := 524288
 def EXP_CAP : Nat := 134217728

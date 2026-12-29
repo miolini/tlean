@@ -190,11 +190,17 @@ def LEVEL_REBUILD_CAP : Nat := 65536
 def OFF_STRING_EDGE : Nat := OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP
 def STRING_EDGE_CAP : Nat := 16777216
 def WH_CAP : Nat := 1048576
+def WH_STREAM_CAP : Nat := 16777216
 def WH_MASK : Nat := WH_CAP - 1
 def OFF_WH_E : Nat := OFF_STRING_EDGE + STRING_EDGE_CAP
 def OFF_WH_GEN : Nat := OFF_WH_E + 1
 def OFF_WH_RES : Nat := OFF_WH_E + 2
 def K_HEAP_WORDS : Nat := OFF_WH_E + WH_CAP * resultWords
+
+/-- The arithmetic suffix and the second row array exist only in the
+    export allocation. The layout theorem checks their boundary. -/
+def OFF_STREAM_WH : Nat :=
+  K_HEAP_WORDS + (limbLimit + 1) * 6 + limbRunSlots * 2 + 1 + magIndexSlots + magPayloadWords
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off
@@ -1979,13 +1985,18 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                , .cmpi64 (R "isShort") .eq (R "memo_limit") (R "whShort")
                , .cmpi64 (R "isMid") .eq (R "memo_limit") (R "whMid")
                , .ori1 (R "smallTable") (R "isShort") (R "isMid")
-               , .selectI64 (R "wmask") (R "smallTable") (R "memo_limit") (R "memo_full")
+               , .constI64 (R "streamMaskMax") (WH_STREAM_CAP - 1)
+               , .selectI64 (R "maxMask") (R "memo_fixed") (R "memo_full") (R "streamMaskMax")
+               , .selectI64 (R "wmask") (R "smallTable") (R "memo_limit") (R "maxMask")
                , .andi64 (R "wslot") (R "e") (R "wmask")
                ] ++
                stLoadConst (R "whStart") K_WH_TRIPS 9020 ++
                stLoadConst (R "wh_gen") K_SU_GEN 1050 ++
                [ .constI64 (R "memoRowWidth") resultWords
-               , .mulI64 (R "memoRowIndex") (R "wslot") (R "memoRowWidth") ] ++
+               , .mulI64 (R "rowDelta") (R "wslot") (R "memoRowWidth")
+               , .constI64 (R "streamOffset") (OFF_STREAM_WH - OFF_WH_E)
+               , .selectI64 (R "rowBase") (R "memo_fixed") (R "c0") (R "streamOffset")
+               , .addi64 (R "memoRowIndex") (R "rowBase") (R "rowDelta") ] ++
                stLoadArr (R "wce") OFF_WH_E (R "memoRowIndex") 1060 ++
                stLoadArr (R "wcgn") OFF_WH_GEN (R "memoRowIndex") 1070 ++
                stLoadArr (R "wTagged") OFF_WH_RES (R "memoRowIndex") 1080 ++
