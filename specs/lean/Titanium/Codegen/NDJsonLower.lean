@@ -593,6 +593,8 @@ private def ndModName : Nat := 83600043
 private def ndDivGo : Nat := 83600044
 private def ndCoreGo : Nat := 83600045
 private def ndCoreReady : Nat := 83600046
+private def ndShlName : Nat := 83600048
+private def ndShrName : Nat := 83600049
 
 private def ndSpecialName : MLIRFunc :=
   let parent := nv "parent"
@@ -643,6 +645,7 @@ private def ndReadName : MLIRFunc :=
           (nseq [track "zero" ndZeroName,track "succ" ndSuccName,
             track "add" ndAddName,track "mul" ndMulName,track "pow" ndPowName,
             track "beq" ndBeqName,track "ble" ndBleName,
+            track "shiftLeft" ndShlName,track "shiftRight" ndShrName,
             track "pred" ndPredName,track "sub" ndSubName,
             track "div" ndDivName,track "mod" ndModName,track "modCore" ndCoreName])
           (nbranch (neqv parent (nread ndBoolName))
@@ -1450,7 +1453,8 @@ private def ndNatCandidate : MLIRFunc :=
   let choose := fun (next : NX) (item : Nat × Nat) =>
     nbranch (neqv name (nread item.1)) (nc item.2) next
   let candidates := [(ndAddName,K_NAT_ADD_CID),(ndMulName,K_NAT_MUL_CID),
-    (ndPowName,K_NAT_POW_CID),(ndSubName,K_NAT_SUB_CID),(ndBeqName,K_NAT_BEQ_CID),(ndBleName,K_NAT_BLE_CID)]
+    (ndPowName,K_NAT_POW_CID),(ndSubName,K_NAT_SUB_CID),(ndBeqName,K_NAT_BEQ_CID),(ndBleName,K_NAT_BLE_CID),
+    (ndShlName,K_NAT_SHL_CID),(ndShrName,K_NAT_SHR_CID)]
   nfunction "tlean_nd_nat_candidate" ["name"] (candidates.foldl choose (nc 0))
 
 private def ndOpType : MLIRFunc :=
@@ -1499,6 +1503,14 @@ private def ndOpEquations : MLIRFunc :=
     nbranch valid
       (nall [kSame (kApp pred zero) zero,kSame (kApp pred sy) y,
         kSame (kApp2 f x zero) x,kSame (kApp2 f x sy) (kApp pred prev)]) (nc 0)
+  let left := nis slot K_NAT_SHL_CID
+  let shift := nor left (nis slot K_NAT_SHR_CID)
+  let shifted :=
+    let two := kWord (nc 2)
+    let step := nbranch left
+      (kApp2 f (kApp2 (kConst (nread K_NAT_MUL_CID)) two x) y)
+      (kApp2 (kConst (nread K_NAT_DIV_CID)) prev two)
+    nand (kSame (kApp2 f x zero) x) (kSame (kApp2 f x sy) step)
   let add := nis slot K_NAT_ADD_CID
   let mul := nis slot K_NAT_MUL_CID
   let arithmetic := nseq
@@ -1519,7 +1531,7 @@ private def ndOpEquations : MLIRFunc :=
       , nbind "sy" (kApp succ y), nbind "function" (kConst (nv "name"))
       , nbind "prev" (kApp2 f x y)
       , nbind "verified" (nbranch (nv "compare") compare
-          (nbranch (nis slot K_NAT_SUB_CID) subtraction arithmetic))
+          (nbranch (nis slot K_NAT_SUB_CID) subtraction (nbranch shift shifted arithmetic)))
       , nset K_CTX_LEN (nc 0), nset K_NO_TY_CACHE (nv "old")
       , nrequire (nnot (nread K_ERR)), nand nok (nv "verified") ])
 
@@ -1527,8 +1539,10 @@ private def ndRegisterOp : MLIRFunc :=
   let name := nv "name"
   let slot := nv "slot"
   let compare := nv "compare"
-  let dependency := nbranch (nis slot K_NAT_POW_CID) (nread K_NAT_MUL_CID)
-    (nbranch (nis slot K_NAT_MUL_CID) (nread K_NAT_ADD_CID) (nc 1))
+  let usesMul := nor (nis slot K_NAT_POW_CID) (nis slot K_NAT_SHL_CID)
+  let dependency := nbranch usesMul (nread K_NAT_MUL_CID)
+    (nbranch (nis slot K_NAT_SHR_CID) (nread K_NAT_DIV_CID)
+      (nbranch (nis slot K_NAT_MUL_CID) (nread K_NAT_ADD_CID) (nc 1)))
   nfunction "tlean_nd_register_op" ["name"]
     (nseq [nbind "slot" (ncall "tlean_nd_nat_candidate" [name]),
       nbranch slot
@@ -1839,6 +1853,46 @@ private def kWideOp : MLIRFunc :=
     (nbranch (nread K_EXPORT_MASK)
       (nbranch (nall [nok,nlt (nc 0) op,literal x,nor succ (literal y)]) wide (nc 0))
       (nc 0))
+
+def kShiftLimit : Nat := 13607
+
+/-- Both arguments have been checked by type inference. Normalize
+    before using the decimal scratch buffers. Larger left shifts stay
+    folded when their result cannot fit the literal table. -/
+private def kShift : MLIRFunc :=
+  let left := nv "left"
+  let fuel := nv "fuel"
+  let x := nv "x"
+  let y := nv "y"
+  let v := nv "v"
+  let n := nv "n"
+  let word := fun (e : NX) => nis (nget OFF_E_TAG e) 7
+  let literal := fun (e : NX) => nor (word e) (nis (nget OFF_E_TAG e) wideNatTag)
+  let wh := fun (e : NX) => ncall "tlean_k_whnf" [e,fuel]
+  let huge := nor (nnot (word y)) (nnot (nlt n (nc kShiftLimit)))
+  let a := nc kDigitsA
+  let big := nseq
+    [ kSingle a (nc 2)
+    , nbind "factor" (ncall "tlean_k_wide_pow" [a,n])
+    , nbranch nok (ncall "tlean_k_wide_op"
+        [nbranch left (nread K_NAT_MUL_CID) (nread K_NAT_DIV_CID),
+         x,ncall "tlean_k_wide_encode" [nv "factor"]]) (nc 0) ]
+  let width := nloop "width" ["run","i","z"] [nlt (nc 0) n,n,nc 1]
+    [nlt (nc 1) (nv "i"),nminus (nv "i") 1,nmul (nv "z") (nc 2)] 2
+  let d := nv "d"
+  let small := nseq
+    [ nbind "d" width
+    , nbranch left (nbranch (nlt (ndiv (nc 18446744073709551615) d) v)
+        big (kWord (nmul v d))) (kWord (ndiv v d)) ]
+  let value := nseq
+    [ nbind "v" (nget OFF_E_A x),nbind "n" (nget OFF_E_A y)
+    , nbranch (nand (word x) (nnot v)) x
+        (nbranch huge (nbranch left (nv "original") (kWord (nc 0)))
+          (nbranch (word x) (nbranch (nlt n (nc 64)) small
+            (nbranch left big (kWord (nc 0)))) big)) ]
+  nfunction "tlean_k_shift" ["original","lhs","rhs","left","fuel"]
+    (nseq [nbind "x" (wh (nv "lhs")),nbind "y" (wh (nv "rhs")),
+      nbranch (nand (literal x) (literal y)) value (nc 0)])
 
 private def kPi (dom body : NX) : NX := kNode 5 dom body
 private def kSort (level : NX) : NX := kNode 1 level (nc 0)
@@ -3581,6 +3635,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kQuotDigit
   , kWideDivMod
   , kWideOp
+  , kShift
   , kWideMajor
   , kPowerRemainder
   , kResidue

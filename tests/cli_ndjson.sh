@@ -195,6 +195,12 @@ set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
 theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
 theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
+theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
+theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
+theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
+theorem unshiftedWide : Nat.shiftRight 55340232221128654848 64 = 3 := rfl
+theorem emptyShift : Nat.shiftLeft 0 18446744073709551616 = 0 := rfl
+theorem hugeShift : Nat.shiftRight 42 18446744073709551616 = 0 := rfl
 theorem natPow32 : (2 : Nat) ^ 32 = 4294967296 := rfl
 theorem natPow64 : (2 : Nat) ^ 64 = 18446744073709551616 := rfl
 theorem natPow128 : (2 : Nat) ^ 128 = 340282366920938463463374607431768211456 := rfl
@@ -223,6 +229,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
+      shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -238,6 +245,8 @@ for n in Tree Grove GroveA PredWitness ExposedField LargeCarrier; do
 done
 leanexport Init.Data.Int.DivMod.Bootstrap -- Int.emod_add_mul_ediv > intDivMod.ndjson
 leanexport Init.Data.Fin.Lemmas -- Fin.reverseInduction > finReverse.ndjson
+leanexport Init.Data.UInt.Bitwise -- UInt8.not_neg_one > uint8Complement.ndjson
+grep -Fq '"str":"not_neg_one"' uint8Complement.ndjson
 leanexport Init.Data.Nat.Mod -- Nat.mul_lt_mul_left > natMulLt.ndjson
 grep -Fq '"str":"emod_add_mul_ediv"' intDivMod.ndjson
 grep -Fq '"str":"reverseInduction"' finReverse.ndjson
@@ -741,10 +750,56 @@ for proof, source, target in (("evalFirstTest", "firstTest", "add"),
     theorem["type"] = ty["ie"]
     dump("forged_" + target, x + [ty, {"thm": theorem}])
 
+# The actual UInt8 equality must survive retries at a larger reduction
+# budget. The argument to complement is -1. Use its 1 on the RHS only.
+x = rows("uint8Complement")
+thm = x.pop()["thm"]
+terms = {r["ie"]: r for r in x if "ie" in r}
+lhs = terms[terms[thm["type"]]["app"]["fn"]]["app"]["arg"]
+one = terms[terms[lhs]["app"]["arg"]]["app"]["arg"]
+target = copy.deepcopy(terms[thm["type"]])
+target["app"]["arg"] = one
+target["ie"] = thm["type"] = len(terms)
+dump("wrong_uint8Complement", x + [target, {"thm": thm}])
+
+# Replace both arguments to the application common to the proof and
+# type. The literal zero on the result side stays unchanged.
+x = rows("zeroLargePow")
+thm = x.pop()["thm"]
+terms = {r["ie"]: r for r in x if "ie" in r}
+ty = terms[thm["type"]]["app"]
+lhs = terms[terms[ty["fn"]]["app"]["arg"]]["app"]
+op = terms[lhs["fn"]]["app"]["fn"]
+def fresh(row):
+    i = len(terms)
+    terms[i] = {"ie": i, **row}
+    x.append(terms[i])
+    return i
+def apply(f, arg):
+    return fresh({"app": {"fn": f, "arg": arg}})
+new_lhs = apply(apply(op, fresh({"natVal": "2"})), fresh({"natVal": str(2**64)}))
+thm["type"] = apply(apply(terms[ty["fn"]]["app"]["fn"], new_lhs), ty["arg"])
+thm["value"] = apply(terms[thm["value"]]["app"]["fn"], new_lhs)
+dump("wrong_hugePower", x + [{"thm": thm}])
+
+# Replace the implementation by fun x _ => x. The type and zero
+# equation still hold. The successor equation must prevent acceleration.
+for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")):
+    x = rows(source)
+    ident = next(r["in"] for r in x if r.get("str", {}).get("str") == op)
+    fn = next(r["def"] for r in x if r.get("def", {}).get("name") == ident)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    body = terms[terms[fn["value"]]["lam"]["body"]]["lam"]
+    body["body"] = next(i for i, row in terms.items() if row.get("bvar") == 1)
+    dump("changed_" + op, x)
+
 # Change only the final result of the theorem, even if its literal
 # is shared with the expression under test. Keep the proof unchanged.
 for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("oneLargePow", 0), ("zeroLargePow", 1),
+                      ("shiftedWord", 37), ("unshiftedWord", 8),
+                      ("shiftedWide", 0), ("unshiftedWide", 4),
+                      ("emptyShift", 2), ("hugeShift", 1),
                       ("residueLarge", 2), ("residueOdd", 5),
                       ("residueWrap", 0), ("residueUnit", 1), ("residueZero", 0)):
     x = rows(source)
@@ -1120,9 +1175,10 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
+      shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      intDivMod finReverse natMulLt punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      intDivMod finReverse natMulLt uint8Complement punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
@@ -1151,6 +1207,9 @@ for stage in "$@"; do
       wrong_bigDiv wrong_bigMod wrong_wideDiv wrong_wideMod wrong_wideSmall wrong_wideSub \
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
+      wrong_uint8Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
+      wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
+      wrong_emptyShift wrong_hugeShift \
       wrong_residueLarge wrong_residueOdd wrong_residueWrap wrong_residueUnit wrong_residueZero \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \

@@ -231,4 +231,58 @@ theorem etaBindsRemaining (m c : Bool) (haveArgs total : Nat)
   simp only [expandEta, Bool.and_eq_true, Nat.blt_eq] at h
   exact ⟨h.1.1, h.1.2, by omega, by omega⟩
 
+theorem conversionMemoFailure (budget recorded : Nat) :
+    conversionMemoHit budget (conversionResultCode recorded false) = true ↔
+      recorded = budget := by
+  simp [conversionMemoHit, conversionResultCode]
+
+theorem conversionMemoSuccess (budget recorded : Nat) :
+    conversionMemoHit budget (conversionResultCode recorded true) = true := by
+  simp [conversionMemoHit, conversionResultCode]
+
+theorem noPartialReduction (start finish : Nat) (h : reductionTrips start ≤ finish) :
+    finishedReduction start finish = false := by
+  cases ok : finishedReduction start finish with
+  | false => rfl
+  | true =>
+    simp [finishedReduction, Nat.blt_eq] at ok
+    have step : reductionTrips start = start + 1 := by
+      simp [reductionTrips, Nat.blt_eq, ok.2]
+    omega
+
+theorem boundedHeadMatch (recorded requested result : Nat)
+    (r : result < typeMemoBase) (pos : 0 < recorded) :
+    headMemoMatch requested (headMemoWord recorded result false) = true ↔
+      recorded = requested := by
+  unfold headMemoMatch headMemoWord typeMemoBase
+  unfold typeMemoBase at r
+  simp only [Bool.false_eq_true, ite_false, Bool.or_eq_true, beq_iff_eq]
+  omega
+
+theorem completeHeadMatch (recorded requested result : Nat)
+    (r : result < typeMemoBase) :
+    headMemoMatch requested (headMemoWord recorded result true) = true := by
+  simp [headMemoMatch, headMemoWord, Nat.div_eq_of_lt r]
+
+theorem shiftEquationsExact (left : Bool) (f : Nat → Nat → Nat)
+    (checked : shiftEquations left f) (x y : Nat) :
+    f x y = shiftValue left x y := by
+  induction y generalizing x with
+  | zero => simp [checked.1, shiftValue]
+  | succ n ih =>
+    rw [checked.2]
+    cases left
+    · simp [ih, shiftValue, Nat.div_div_eq_div_mul, Nat.pow_succ]
+    · simp [ih, shiftValue, Nat.pow_succ, Nat.mul_assoc, Nat.mul_comm]
+
+theorem largeRightShift (x bits y : Nat) (hx : x < 2^bits) (hy : bits ≤ y) :
+    shiftValue false x y = 0 :=
+  Nat.div_eq_of_lt (Nat.lt_of_lt_of_le hx (Nat.pow_le_pow_right (by decide) hy))
+
+theorem shiftZero (left : Bool) (y : Nat) : shiftValue left 0 y = 0 := by
+  cases left <;> simp [shiftValue]
+
+theorem closedPowerStuck (original : Nat) :
+    closedPowerResult original 0 true true = original := rfl
+
 end Titanium.Metatheory

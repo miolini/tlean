@@ -48,6 +48,9 @@ def K_EXPORT_MASK : Nat := 32
 def K_QUOT_IND_CID : Nat := 33
 def K_GROUP : Nat := 34
 def K_BINDER_NEXT : Nat := 35
+def K_WH_TRIPS : Nat := 36
+def K_NAT_SHL_CID : Nat := 37
+def K_NAT_SHR_CID : Nat := 38
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -1866,7 +1869,14 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
           , .ori1 (R "ret_e") (R "f0") (R "ez")
           ]
       , .ifI64 (R "res") (R "ret_e")
-          []
+          [ .ops
+              (stLoadConst (R "trips") K_WH_TRIPS 9000 ++
+               [ .constI64 (R "tripCap") typeMemoBase
+               , .cmpi64 (R "canTrip") .ult (R "trips") (R "tripCap")
+               , .andi1 (R "depleted") (R "canTrip") (R "f0")
+               , .addi64 (R "tripInc") (R "trips") (R "c1")
+               , .selectI64 (R "tripNext") (R "depleted") (R "tripInc") (R "trips") ] ++
+               stStoreConst K_WH_TRIPS (R "tripNext") 9010) ]
           (R "e")
           [ .ops
               ([ .cmpi64 (R "wf_lt32") .ult (R "fuel") (R "f32")
@@ -1884,21 +1894,37 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                , .mulI64 (R "wm1") (R "e") (R "wh1")
                , .andi64 (R "wslot") (R "wm1") (R "wmask")
                ] ++
+               stLoadConst (R "whStart") K_WH_TRIPS 9020 ++
                stLoadConst (R "wh_gen") K_SU_GEN 1050 ++
                stLoadArr (R "wce") OFF_WH_E (R "wslot") 1060 ++
                stLoadArr (R "wcgn") OFF_WH_GEN (R "wslot") 1070 ++
-               stLoadArr (R "wcrs") OFF_WH_RES (R "wslot") 1080 ++
+               stLoadArr (R "wTagged") OFF_WH_RES (R "wslot") 1080 ++
                [ .cmpi64 (R "wg_nz") .ugt (R "wh_gen") (R "c0")
                , .cmpi64 (R "wh_g") .eq (R "wcgn") (R "wh_gen")
                , .cmpi64 (R "wh_e") .eq (R "wce") (R "e")
-               , .cmpi64 (R "wh_r") .ugt (R "wcrs") (R "c0")
+               , .constI64 (R "lowBits") (typeMemoBase - 1)
+               , .andi64 (R "wcrs") (R "wTagged") (R "lowBits")
+               , .shrui64 (R "recorded") (R "wTagged") (R "f32")
+               , .cmpi64 (R "whole") .eq (R "recorded") (R "c0")
+               , .cmpi64 (R "equalFuel") .eq (R "recorded") (R "fuel")
+               , .ori1 (R "permits") (R "whole") (R "equalFuel")
+               , .cmpi64 (R "whPos") .ugt (R "wcrs") (R "c0")
+               , .andi1 (R "wh_r") (R "whPos") (R "permits")
                , .andi1 (R "wa1") (R "w_can_c") (R "wg_nz")
                , .andi1 (R "wa2") (R "wh_g") (R "wh_e")
                , .andi1 (R "wa3") (R "wa1") (R "wa2")
                , .andi1 (R "wh_hit") (R "wa3") (R "wh_r")
                ])
           , .ifI64 (R "wcache") (R "wh_hit")
-              [] (R "wcrs")
+              [ .ifI64 (R "reuse") (R "whole")
+                  [] (R "wcrs")
+                  [ .ops
+                      ([ .constI64 (R "whMax") typeMemoBase
+                       , .cmpi64 (R "canMark") .ult (R "whStart") (R "whMax")
+                       , .addi64 (R "oneMore") (R "whStart") (R "c1")
+                       , .selectI64 (R "mark") (R "canMark") (R "oneMore") (R "whStart") ] ++
+                       stStoreConst K_WH_TRIPS (R "mark") 9040) ] (R "wcrs") ]
+              (R "reuse")
               [ .ops
                   ([ .subi64 (R "f1") (R "fuel") (R "c1")
                    ] ++
@@ -1944,6 +1970,8 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                            stLoadConst (R "np_export") K_EXPORT_MASK 7420 ++
                            stLoadConst (R "np_add_cid") K_NAT_ADD_CID 7423 ++
                            stLoadConst (R "np_mul_cid") K_NAT_MUL_CID 7426 ++
+                           stLoadConst (R "np_shl_cid") K_NAT_SHL_CID 9100 ++
+                           stLoadConst (R "np_shr_cid") K_NAT_SHR_CID 9110 ++
                            [ .cmpi64 (R "defKind") .eq (R "cd") (R "c2")
                            , .cmpi64 (R "defBody") .ugt (R "cval") (R "c0")
                            , .andi1 (R "is_defn") (R "defKind") (R "defBody")
@@ -1964,7 +1992,11 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                            , .cmpi64 (R "np_mul") .eq (R "a") (R "np_mul_cid")
                            , .ori1 (R "np_arith") (R "np_add") (R "np_mul")
                            , .andi1 (R "np_fast") (R "np_nd") (R "np_arith")
-                           , .ori1 (R "np_any") (R "np_orig") (R "np_fast")
+                           , .cmpi64 (R "np_shl") .eq (R "a") (R "np_shl_cid")
+                           , .cmpi64 (R "np_shr") .eq (R "a") (R "np_shr_cid")
+                           , .ori1 (R "np_shift") (R "np_shl") (R "np_shr")
+                           , .ori1 (R "np_normal_op") (R "np_orig") (R "np_fast")
+                           , .ori1 (R "np_any") (R "np_normal_op") (R "np_shift")
                            , .andi1 (R "is_np") (R "np_anz") (R "np_any")
                            , .selectI64 (R "is_np_i") (R "is_np") (R "c1") (R "c0")
                            , .cmpi64 (R "not_np") .eq (R "is_np_i") (R "c0")
@@ -2163,6 +2195,8 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                        stLoadConst (R "nb_export") K_EXPORT_MASK 7440 ++
                                        stLoadConst (R "nb_add_cid") K_NAT_ADD_CID 7443 ++
                                        stLoadConst (R "nb_mul_cid") K_NAT_MUL_CID 7446 ++
+                                       stLoadConst (R "nb_shl_cid") K_NAT_SHL_CID 9120 ++
+                                       stLoadConst (R "nb_shr_cid") K_NAT_SHR_CID 9130 ++
                                        [ .cmpi64 (R "nb_fna_c") .eq (R "fna_tg") (R "c2")
                                        , .cmpi64 (R "nb_anz") .ugt (R "fna_a") (R "c0")
                                        , .cmpi64 (R "nb_m0") .eq (R "fna_a") (R "nb_sub_cid")
@@ -2181,7 +2215,11 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                        , .cmpi64 (R "nb_mul") .eq (R "fna_a") (R "nb_mul_cid")
                                        , .ori1 (R "nb_arith") (R "nb_add") (R "nb_mul")
                                        , .andi1 (R "nb_fast") (R "nb_nd") (R "nb_arith")
-                                       , .ori1 (R "nb_any") (R "nb_orig") (R "nb_fast")
+                                       , .cmpi64 (R "nb_shl") .eq (R "fna_a") (R "nb_shl_cid")
+                                       , .cmpi64 (R "nb_shr") .eq (R "fna_a") (R "nb_shr_cid")
+                                       , .ori1 (R "nb_shift") (R "nb_shl") (R "nb_shr")
+                                       , .ori1 (R "nb_normal_op") (R "nb_orig") (R "nb_fast")
+                                       , .ori1 (R "nb_any") (R "nb_normal_op") (R "nb_shift")
                                        , .andi1 (R "nb_0") (R "fn_is_app") (R "nb_fna_c")
                                        , .andi1 (R "nb_1") (R "nb_anz") (R "nb_any")
                                        , .andi1 (R "is_nat_bin") (R "nb_0") (R "nb_1")
@@ -2198,8 +2236,14 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                               (R "mod_power") [] (R "c0")
                                           , .ops [ .cmpi64 (R "nb_pow_ok") .ugt (R "nb_special") (R "c0") ]
                                           , .ifI64 (R "nb_normal") (R "nb_pow_ok") [] (R "nb_special")
-                                              [ .ops [ .callI64 (R "normal_nat") "tlean_k_reduce_nat" [R "st", R "e_nb", R "f1"] ] ]
-                                              (R "normal_nat") ]
+                                              [ .ifI64 (R "nat_result") (R "nb_shift")
+                                                  [ .ops [ .selectI64 (R "left_shift") (R "nb_shl") (R "c1") (R "c0")
+                                                         , .callI64 (R "shifted") "tlean_k_shift"
+                                                             [R "st", R "e_nb", R "fnb", R "b", R "left_shift", R "f1"] ] ]
+                                                  (R "shifted")
+                                                  [ .ops [ .callI64 (R "normal_nat") "tlean_k_reduce_nat" [R "st", R "e_nb", R "f1"] ] ]
+                                                  (R "normal_nat") ]
+                                              (R "nat_result") ]
                                           (R "nb_normal")
                                       , .ops [ .cmpi64 (R "nb_red_ok") .ugt (R "nb_red") (R "c0") ]
                                       , .ifI64 (R "nb_out") (R "nb_red_ok") [] (R "nb_red")
@@ -2445,16 +2489,26 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
           (R "r_const")
       , .ops
           (stLoadConst (R "wh_kerr") K_ERR 1090 ++
-           [ .cmpi64 (R "wcomp_ok") .ugt (R "r_let") (R "c0")
+           stLoadConst (R "whFinish") K_WH_TRIPS 9030 ++
+           [ .constI64 (R "whLimit") typeMemoBase
+           , .cmpi64 (R "within") .ult (R "whStart") (R "whLimit")
+           , .cmpi64 (R "stable") .eq (R "whStart") (R "whFinish")
+           , .andi1 (R "complete") (R "within") (R "stable")
+           , .cmpi64 (R "wcomp_ok") .ugt (R "r_let") (R "c0")
            , .cmpi64 (R "wke_0") .eq (R "wh_kerr") (R "c0")
            , .andi1 (R "wst1") (R "wa1") (R "wcomp_ok")
-           , .andi1 (R "wdo_st") (R "wst1") (R "wke_0")
+           , .andi1 (R "cleanStore") (R "wst1") (R "wke_0")
+           , .cmpi64 (R "fuelFits") .ult (R "fuel") (R "whLimit")
+           , .andi1 (R "wdo_st") (R "cleanStore") (R "fuelFits")
+           , .selectI64 (R "tagBudget") (R "complete") (R "c0") (R "fuel")
+           , .shli64 (R "highBudget") (R "tagBudget") (R "f32")
+           , .addi64 (R "packedHead") (R "highBudget") (R "r_let")
            ])
       , .ifI64 (R "wcache_miss") (R "wdo_st")
           [ .ops
               (stStoreArr OFF_WH_E (R "wslot") (R "e") 1100 ++
                stStoreArr OFF_WH_GEN (R "wslot") (R "wh_gen") 1110 ++
-               stStoreArr OFF_WH_RES (R "wslot") (R "r_let") 1120)
+               stStoreArr OFF_WH_RES (R "wslot") (R "packedHead") 1120)
           ]
           (R "r_let")
           []
@@ -2926,7 +2980,12 @@ def lowerKernelIsDefEq : MLIRFunc :=
                    [ .cmpi64 (R "dh_e1") .eq (R "dce1") (R "e1")
                    , .cmpi64 (R "dh_e2") .eq (R "dce2") (R "e2")
                    , .cmpi64 (R "dh_cl") .eq (R "dccl") (R "d_clen")
-                   , .cmpi64 (R "dh_rn") .ugt (R "dcrs") (R "c0")
+                   , .addi64 (R "failedAt") (R "fuel") (R "c2")
+                   , .cmpi64 (R "dSmall") .ult (R "fuel") (R "d_radix")
+                   , .cmpi64 (R "dProved") .eq (R "dcrs") (R "c1")
+                   , .cmpi64 (R "dFailed") .eq (R "dcrs") (R "failedAt")
+                   , .andi1 (R "dRetry") (R "dSmall") (R "dFailed")
+                   , .ori1 (R "dh_rn") (R "dProved") (R "dRetry")
                    , .andi1 (R "dh_12") (R "dh_e1") (R "dh_e2")
                    , .andi1 (R "dh_cr") (R "dh_cl") (R "dh_rn")
                    , .andi1 (R "dh_all") (R "dh_12") (R "dh_cr")
@@ -3100,7 +3159,8 @@ def lowerKernelIsDefEq : MLIRFunc :=
                       (R "compared") [] (R "c1") ]
                   (R "literal")
                   [ .ops
-                      [ .selectI64 (R "budget") (R "litStream") (R "f512") (R "f128")
+                      [ .constI64 (R "streamBudget") 1024
+                      , .selectI64 (R "budget") (R "litStream") (R "streamBudget") (R "f128")
                       , .callI64 (R "w1") "tlean_k_whnf" [R "st", R "e1", R "budget"]
                       , .callI64 (R "w2") "tlean_k_whnf" [R "st", R "e2", R "budget"]
                       , .cmpi64 (R "wsame") .eq (R "w1") (R "w2")
@@ -3476,13 +3536,14 @@ def lowerKernelIsDefEq : MLIRFunc :=
                    [ .cmpi64 (R "dke2_z") .eq (R "dk_err2") (R "c0")
                    , .cmpi64 (R "rf_1") .eq (R "r_fast") (R "c1")
                    , .cmpi64 (R "f_ge8") .ugt (R "fuel") (R "c7")
-                   , .ori1 (R "d_st_ok") (R "rf_1") (R "f_ge8")
+                   , .andi1 (R "dFailureFits") (R "f_ge8") (R "dSmall")
+                   , .ori1 (R "d_st_ok") (R "rf_1") (R "dFailureFits")
                    , .andi1 (R "d_wr1") (R "d_c0") (R "dke2_z")
                    , .andi1 (R "d_wr") (R "d_wr1") (R "d_st_ok")
                    ])
               , .ifI64 (R "r_dwr") (R "d_wr")
                   [ .ops
-                      ([ .selectI64 (R "dw_v") (R "rf_1") (R "c1") (R "c2") ] ++
+                      ([ .selectI64 (R "dw_v") (R "rf_1") (R "c1") (R "failedAt") ] ++
                        stStoreArr OFF_DEQ_E1 (R "dslot") (R "e1") 680 ++
                        stStoreArr OFF_DEQ_E2 (R "dslot") (R "e2") 690 ++
                        stStoreArr OFF_DEQ_CLEN (R "dslot") (R "d_clen") 700 ++
@@ -5310,8 +5371,17 @@ def lowerKernelReduceNat : MLIRFunc :=
               [] (R "c0")
           , .ops [ .cmpi64 (R "got_word") .ugt (R "r_lits") (R "c0") ]
           , .ifI64 (R "maybe_wide") (R "got_word") [] (R "r_lits")
-              [ .ops [ .callI64 (R "wide") "tlean_k_wide_op" [R "st", R "cid", R "xw", R "yw"] ] ]
-              (R "wide")
+              [ .ops
+                  (lowerNatTag (R "xtg") (R "c7") (R "closedBase") 300 ++
+                   [ .callI64 (R "wide") "tlean_k_wide_op" [R "st", R "cid", R "xw", R "yw"]
+                   , .constI64 (R "wideTag") wideNatTag
+                   , .cmpi64 (R "wideExponent") .eq (R "ytg") (R "wideTag")
+                   , .cmpi64 (R "noResult") .eq (R "wide") (R "c0")
+                   , .andi1 (R "largePower") (R "wideExponent") (R "is_pow")
+                   , .andi1 (R "noPower") (R "largePower") (R "noResult")
+                   , .andi1 (R "retain") (R "noPower") (R "closedBase")
+                   , .selectI64 (R "computed") (R "retain") (R "e") (R "wide") ]) ]
+              (R "computed")
           ] (R "maybe_wide")
           [] (R "c0")
       ]

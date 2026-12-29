@@ -5731,8 +5731,43 @@ theorem differentHeadsRequireConversion (a b : Nat) (p q : Bool)
     wholeApplicationResult a b false p q = q := by
   simp [wholeApplicationResult, wholeApplicationFirst, ua, ub, neq]
 
+theorem conversionCodeLowering (fuel : Nat) (small : fuel < typeMemoBase) :
+    conversionResultCode fuel false < 2^64 ∧
+    conversionResultCode fuel false ≠ conversionResultCode fuel true := by
+  simp only [conversionResultCode, Bool.false_eq_true, ite_false, ite_true]
+  unfold typeMemoBase at small
+  omega
+
+theorem finishedHeadLowering (start finish : Nat) :
+    finishedReduction start finish = true ↔ start = finish ∧ start < 4294967296 := by
+  simp [finishedReduction, Nat.blt_eq, typeMemoBase]
+
+theorem headMemoWordLowering (fuel id : Nat) (complete : Bool)
+    (f : fuel < typeMemoBase) (h : id < E_CAP) :
+    headMemoWord fuel id complete < 2^64 ∧ headMemoWord fuel id complete % 2^32 = id := by
+  unfold headMemoWord typeMemoBase
+  unfold typeMemoBase at f
+  unfold E_CAP at h
+  cases complete <;> simp <;> omega
+
+theorem decimalShiftLimitLowering :
+    kShiftLimit = decimalShiftLimit ∧
+    2^(decimalShiftLimit - 1) < 10^Titanium.Frontend.ndDecimalDigits ∧
+      10^Titanium.Frontend.ndDecimalDigits ≤ 2^decimalShiftLimit ∧ decimalShiftLimit < 2^64 := by
+  decide +kernel
+
+theorem shiftProductFits (x y : Nat) (h : x ≤ (2^64-1) / 2^y) :
+    shiftValue true x y < 2^64 := by
+  have b := (Nat.le_div_iff_mul_le (Nat.pow_pos (by decide : 0 < 2))).mp h
+  simp only [shiftValue, ↓reduceIte]
+  omega
+
+theorem nonzeroPowerLowering (original computed : Nat) (closed wide : Bool)
+    (ok : computed ≠ 0) : closedPowerResult original computed closed wide = computed := by
+  simp [closedPowerResult, ok]
+
 theorem streamHeadBudget :
-    headReductionBudget true = exportExprFuel ∧ headReductionBudget false = 128 := by
+    headReductionBudget true = 2 * exportExprFuel ∧ headReductionBudget false = 128 := by
   decide
 
 theorem betaCompareLeft (ty body other : Expr) (congruent : Bool) :

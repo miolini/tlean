@@ -186,6 +186,16 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/HeadBudget.cfg specs/tla/HeadBudget.tla \
+  specs/tla/HeadBudget_Mutant.cfg specs/tla/HeadBudget.tla
+
+if "$IRONTLA" -config specs/tla/HeadBudget_Mutant.cfg specs/tla/HeadBudget.tla >generated/head_budget_mutant.log 2>&1 ||
+   ! grep -q 'Invariant PartialBudget is violated' generated/head_budget_mutant.log; then
+  echo "ERROR: an unmarked partial child hit must violate PartialBudget" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/ConversionContext.cfg specs/tla/ConversionContext.tla \
   specs/tla/ConversionContext_Mutant.cfg specs/tla/ConversionContext.tla
 

@@ -1163,3 +1163,7 @@ A transparent type abbreviation can hide a direct recursive field or the result 
 ## 2026-12-29 - Preserve record boundaries in the buffered reader
 
 Read a batch only within a filled block. Check all eight bytes before writing any of them, and retain a byte for the scalar path. The tests place a legal record boundary and an illegal unescaped newline at each of eight byte offsets. Compare the batch scanner with the scalar stdin reader. The constructive check uses natural-number equality because a generic byte membership test introduces axioms into the executable specification.
+
+## 2026-12-29 - Retry conversion after a bounded reduction
+
+A cached head from a short search stopped a later comparison of `UInt8.not_neg_one` before its arithmetic could reduce. Mark incomplete heads with their exact budget and propagate exhaustion through cache hits. Retrying large literal counts exposed expensive recursive descent through shifts. Check the shift base and successor equations with fresh variables before evaluating closed operands. The negative controls change only the right side of the equality or the body of a well-typed shift that still satisfies its zero equation.

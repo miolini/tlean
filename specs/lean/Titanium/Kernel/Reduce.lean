@@ -377,7 +377,47 @@ def wholeApplicationResult (left right : Nat) (converted prefixEq normalEq : Boo
 /-- A declaration-level conversion can encounter an entire nest of
     arithmetic case splits. Keep the ordinary source checker budget. -/
 def headReductionBudget (stream : Bool) : Nat :=
-  if stream then 512 else 128
+  if stream then 1024 else 128
+
+/-- A failed conversion is specific to the remaining search budget.
+    Successful comparisons already have a witness, so their entries are
+    independent of the budget. Zero is an empty slot. -/
+def conversionResultCode (budget : Nat) (success : Bool) : Nat :=
+  if success then 1 else budget + 2
+
+def conversionMemoHit (budget code : Nat) : Bool :=
+  code == 1 || code == budget + 2
+
+/-- A zero-budget descent restricts ancestor results to their
+    original budgets. A saturated counter cannot certify completion. -/
+def reductionTrips (n : Nat) : Nat := if Nat.blt n typeMemoBase then n+1 else n
+def finishedReduction (start finish : Nat) : Bool :=
+  start == finish && Nat.blt start typeMemoBase
+
+/-- Low bits hold the expression id. A complete computation has no
+    high tag. A bounded prefix may only serve the same positive budget. -/
+def headMemoWord (fuel result : Nat) (complete : Bool) : Nat :=
+  (if complete then 0 else fuel) * typeMemoBase + result
+
+def headMemoMatch (fuel word : Nat) : Bool :=
+  word / typeMemoBase == 0 || word / typeMemoBase == fuel
+
+/-- The names are candidates only. Before evaluating a shift, check
+    both equations using free variables in the two-Nat context. -/
+def shiftEquations (left : Bool) (f : Nat → Nat → Nat) : Prop :=
+  (∀ x, f x 0 = x) ∧ (∀ x y, f x (y+1) =
+    if left then f (2*x) y else f x y / 2)
+
+def shiftValue (left : Bool) (x y : Nat) : Nat :=
+  if left then x * 2^y else x / 2^y
+
+/-- First shift count whose power of two exceeds every decimal input. -/
+def decimalShiftLimit : Nat := 13607
+
+/-- An unmaterialized power at a wide exponent remains the original
+    application. Conversion must still compare it with the target. -/
+def closedPowerResult (original computed : Nat) (closed wide : Bool) : Nat :=
+  if closed && wide && computed == 0 then original else computed
 
 /-- A targeted weak head reduction may leave one transparent constant
     folded. The target travels with the call, never with the environment.
