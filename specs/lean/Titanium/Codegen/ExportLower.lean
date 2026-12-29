@@ -10,8 +10,7 @@ def EXP_U_CAP : Nat := 524288
 def EXP_CAP : Nat := 134217728
 def EXP_TOK_CAP : Nat := 4096
 
-/-- Scope validation and inference must traverse the same expression
-    depth. All transformations still use their own explicit budgets. -/
+/-- Legacy declaration and weak head budget. -/
 def exportExprFuel : Nat := 512
 def OFF_EXP_U_MAP : Nat := 77700000
 def OFF_EXP_U_DEF : Nat := 78224288
@@ -88,6 +87,7 @@ def lowerExportFullLine : MLIRFunc :=
            , .cmpi64 (R "tp0") .eq (R "tag_pos") (R "c0")
            , .cmpi64 (R "tp1") .eq (R "tag_pos") (R "c1")
            ] ++
+           lowerInferenceDepth (R "declFuel") ++
            -- Load tok[0..4]
            stLoadArrE (R "t0") OFF_EXP_TOK (R "c0") 10 ++
            stLoadArrE (R "t1") OFF_EXP_TOK (R "c1") 20 ++
@@ -497,7 +497,7 @@ def lowerExportFullLine : MLIRFunc :=
                                            [ .callI64 (R "napool") "tlean_k_pool_cons" [R "st", R "aun", R "bapool"] ])
                                           [R "bai1", R "napool"]
                                       , .ops
-                                          ([ .callI64 (R "aty") "tlean_k_infer_type" [R "st", R "e1k", R "declFuel"]
+                                          ([ .callI64 (R "aty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]
                                            , .callI64 (R "atyw") "tlean_k_whnf" [R "st", R "aty", R "declFuel"]
                                            ] ++
                                            stLoadArrE (R "atg") OFF_E_TAG (R "atyw") 450 ++
@@ -546,12 +546,12 @@ def lowerExportFullLine : MLIRFunc :=
                                                [ .callI64 (R "ndpool") "tlean_k_pool_cons" [R "st", R "dun", R "bdpool"] ])
                                               [R "bdi1", R "ndpool"]
                                           , .ops
-                                              ([ .callI64 (R "dty") "tlean_k_infer_type" [R "st", R "e1k", R "declFuel"]
+                                              ([ .callI64 (R "dty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]
                                                , .callI64 (R "dtyw") "tlean_k_whnf" [R "st", R "dty", R "declFuel"]
                                                ] ++
                                                stLoadArrE (R "dtg") OFF_E_TAG (R "dtyw") 520 ++
-                                               [ .callI64 (R "dv") "tlean_k_infer_type" [R "st", R "e2k", R "declFuel"]
-                                               , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "dv", R "e1k", R "declFuel"]
+                                               [ .callI64 (R "dv") "tlean_k_infer_type" [R "st", R "e2k", R "inferFuel"]
+                                               , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "dv", R "e1k", R "inferFuel"]
                                                , .cmpi64 (R "d_srt") .eq (R "dtg") (R "c1")
                                                , .cmpi64 (R "dty_nz") .ugt (R "dty") (R "c0")
                                                , .cmpi64 (R "dv_nz") .ugt (R "dv") (R "c0")

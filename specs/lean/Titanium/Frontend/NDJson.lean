@@ -45,6 +45,9 @@ def ndMemoCapacity (expressions : Nat) : Nat :=
     expression arena generation at exactly the recorded depth. -/
 def ndExactCapacity : Nat := 32768
 
+def ndInferenceDepth (mask legacy : Nat) : Nat :=
+  if mask == 0 then legacy else Titanium.Kernel.streamTermDepth
+
 def ndExactHit (gen saved x left y right fuel budget : Nat) : Bool :=
   gen != 0 && Nat.blt gen Titanium.Kernel.typeMemoBase &&
     gen == saved && x == left && y == right && fuel == budget

@@ -2,6 +2,16 @@ import Titanium.Kernel.Level
 
 namespace Titanium.Kernel
 
+/-- Maximum traversal depth of a streamed declaration and its transformations.
+    The parser's JSON nesting bound is independent of this expression bound. -/
+def streamTermDepth : Nat := 8192
+
+/-- A transformation can finish without inspecting children for an absent term,
+    an identity substitution or a subtree certified unchanged by its scope. -/
+def transformStop (fuel : Nat) (empty identity unchanged : Bool) : Option Bool :=
+  if empty || identity || unchanged then some true
+  else if fuel == 0 then some false else none
+
 /-- Kernel literal values (`Nat` and `String` codepoints, constructive 0-axiom `BEq`). -/
 inductive Literal where
   | natVal : Nat → Literal

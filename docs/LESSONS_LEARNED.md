@@ -1227,3 +1227,7 @@ A recursive field can return a nested family after taking arguments. The recursi
 ## 2026-12-29 - Target primitives before unfolding their arguments
 
 Declaration order can put natural addition after its type class projection. Trying that direction first evaluated both branches of a large computation. Search the projection for the registered primitive first and retain reverse conversion on a miss. The negative case repeats the first operand.
+
+## 2026-12-29 - Check a deep type through declaration conversion
+
+A larger scope budget let a function reach inference, but the comparison of its inferred type with the declared telescope still stopped at 512. Check both paths on the same 1,100-binder function and reject a reference one slot beyond the outer binder. Unfinished substitutions now set the sticky kernel error flag unless the return is justified by an identity case.

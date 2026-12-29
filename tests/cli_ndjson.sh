@@ -42,10 +42,21 @@ elab "sharedProp" : term => do
 set_option genSizeOf false in
 inductive SharedDomain : Prop where
   | mk : SharedDomain → (sharedProp → SharedDomain) → SharedDomain
+open Lean in
+elab "tallFunction" : term => do
+  let mut body := mkBVar 1099
+  for _ in [:1100] do
+    body := mkLambda `x .default (mkConst ``Nat) body
+  return body
+set_option maxRecDepth 8192 in
+set_option maxHeartbeats 800000 in
+def deepContext := tallFunction
 LEAN
 lean -DwarningAsError=true -o Occurrence.olean Occurrence.lean
 leanexport Occurrence -- SharedDomain > SharedDomain.ndjson
 grep -Fq '"str":"SharedDomain"' SharedDomain.ndjson
+leanexport Occurrence -- deepContext > deepContext.ndjson
+grep -Fq '"str":"deepContext"' deepContext.ndjson
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
@@ -742,6 +753,13 @@ terms[i].clear()
 terms[i].update(ie=i, bvar=1000)
 dump("unbound_deep", x)
 
+# The body selects the outermost binder of a 1100-argument function.
+x = rows("deepContext")
+outer = [r for r in x if r.get("bvar") == 1099]
+assert len(outer) == 1
+outer[0]["bvar"] = 1100
+dump("deepUnbound", x)
+
 # For the right imax, drop v from its left side or change its
 # zero condition from u to v. Each change breaks universe conversion.
 for part in (0, 1):
@@ -1425,7 +1443,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -1488,7 +1506,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

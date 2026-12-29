@@ -85,6 +85,26 @@ theorem lowerMajorParamCount (n stored : Nat) :
     (if stored > 0 then stored - 1 else n) = majorParamCount n stored := by
   cases stored <;> simp [majorParamCount]
 
+theorem streamDepthLayout :
+    streamTermDepth ≤ CTX_CAP ∧ OFF_CTX_TY + CTX_CAP ≤ OFF_WORK_A ∧
+    OFF_CTX_STAMP + CTX_CAP ≤ K_SCRATCH_BASE := by decide
+
+theorem lowerStreamDepth (mask legacy : Nat) :
+    (if mask > 0 then streamTermDepth else legacy) =
+      Titanium.Frontend.ndInferenceDepth mask legacy := by
+  cases mask <;> simp [Titanium.Frontend.ndInferenceDepth]
+
+theorem lowerTransformStop (fuel : Nat) (empty identity unchanged : Bool) :
+    (if fuel == 0 || empty || identity || unchanged then
+        some (empty || identity || unchanged) else none) =
+      transformStop fuel empty identity unchanged := by
+  cases empty <;> cases identity <;> cases unchanged <;> simp [transformStop]
+
+theorem transformationExhaustion (fuel : Nat) (empty identity unchanged : Bool) :
+    transformStop fuel empty identity unchanged = some false ↔
+      fuel = 0 ∧ empty = false ∧ identity = false ∧ unchanged = false := by
+  cases empty <;> cases identity <;> cases unchanged <;> simp [transformStop]
+
 theorem exactSignatureReuse (ok : Nat → Nat → Nat → Nat → Bool)
     (gen saved x left y right fuel budget : Nat)
     (hit : Titanium.Frontend.ndExactHit gen saved x left y right fuel budget = true)

@@ -814,7 +814,7 @@ private def ndScopeExpr : MLIRFunc :=
     (ndVisit ndVisited 2097151 e (nv "fuel") body)
 
 private def ncontext (obj : NX) : NX := ncall "tlean_nd_context" [obj]
-private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc exportExprFuel]
+private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc streamTermDepth]
 
 private def ndSpine : MLIRFunc :=
   let e := nv "e"
@@ -864,7 +864,7 @@ private def ndReadDecl : MLIRFunc :=
   let opaqueOk := nand (nshape x 3 6) (ntag (nfield x "isUnsafe") 5)
   let checkProp := nseq
     [ nbind "typeId" (nget OFF_C_TY name)
-    , nbind "sort" (ncall "tlean_k_infer_type" [nv "typeId",nc 256])
+    , nbind "sort" (ncall "tlean_k_infer_type" [nv "typeId",nc streamTermDepth])
     , nbind "wh" (ncall "tlean_k_whnf" [nv "sort",nc 256])
     , nrequire (nall [nis (nget OFF_E_TAG (nv "wh")) 1,
         ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"),nc 256], nnot (nread K_ERR)]) ]
@@ -943,7 +943,7 @@ private def ndReadRec : MLIRFunc :=
     , npush (nv "ctor"), npush (nv "nf"), npush (nv "rhs") ]
   let checkRule := nseq
     [ nbind "expr" (nget OFF_EXP_E_MAP (nexpr (nfield r "rhs")))
-    , nbind "inferred" (ncall "tlean_k_infer_type" [nv "expr",nc 256])
+    , nbind "inferred" (ncall "tlean_k_infer_type" [nv "expr",nc streamTermDepth])
     , nrequire (nand (nlt (nc 0) (nv "inferred")) (nnot (nread K_ERR))) ]
   nfunction "tlean_nd_rec" ["x","ind","list"]
     (nseq
@@ -2373,7 +2373,7 @@ private def kBetaPair : MLIRFunc :=
   let left := nis (nget OFF_E_TAG (nget OFF_E_A (nv "e1"))) 4
   let action := fun (x : NX) (y : NX) =>
     ncall "tlean_k_is_def_eq"
-      [ncall "tlean_k_e_inst" [nget OFF_E_B (nget OFF_E_A x),nget OFF_E_B x,nc 0,nc 512],
+      [ncall "tlean_k_e_inst" [nget OFF_E_B (nget OFF_E_A x),nget OFF_E_B x,nc 0,nc streamTermDepth],
        y,nv "fuel"]
   nfunction "tlean_k_beta_pair" ["e1","e2","fuel"]
     (nbranch left (action (nv "e1") (nv "e2")) (action (nv "e2") (nv "e1")))
@@ -2494,7 +2494,7 @@ private def gRef (node : NX) : NX := nget OFF_EXP_E_MAP (nexpr node)
 private def gType (x : NX) : NX := nget OFF_EXP_E_MAP (nty x)
 private def gAt (array i : NX) : NX := ninc (nadd array i)
 private def gActive : NX := nlt (nc 0) (nread K_GROUP)
-private def gLift (e n : NX) : NX := ncall "tlean_k_e_lift" [e,nc 0,n,nc 512]
+private def gLift (e n : NX) : NX := ncall "tlean_k_e_lift" [e,nc 0,n,nc streamTermDepth]
 private def gSame (x y : NX) : NX := ncall "tlean_nd_exact" [x,y,nc 256]
 private def gGetHead (x : NX) : NX := ncall "tlean_k_app_head" [x]
 private def gInfer (x : NX) : NX := ncall "tlean_k_infer_type" [x,nc 512]
@@ -3214,7 +3214,7 @@ private def ndSingleEquation : MLIRFunc :=
   let next := nseq
     [ nbind "earlier" (nsub nf (ninc field))
     , nbind "binder" (gTail (nv "domains") earlier)
-    , nbind "expected" (ncall "tlean_k_e_lift" [gChild (nv "binder") 5 0,earlier,ninc minors,nc 512])
+    , nbind "expected" (ncall "tlean_k_e_lift" [gChild (nv "binder") 5 0,earlier,ninc minors,nc streamTermDepth])
     , nbind "lambda" (ncall "tlean_nd_group_tail" [nv "lambdas",nc 4,earlier])
     , nbind "actual" (gChild (nv "lambda") 4 0)
     , nrequire (nbranch (gSame actual (nv "expected")) (nc 1)
@@ -3267,8 +3267,8 @@ private def kSpineVariable : MLIRFunc :=
 private def kDischarge (expr root count : NX) : NX :=
   nbranch count
     (nbranch (nis count 1)
-      (ncall "tlean_k_e_inst" [expr,nget OFF_E_B root,nc 0,nc 512])
-      (ncall "tlean_k_e_many" [expr,root,nc 0,nc 512,count])) expr
+      (ncall "tlean_k_e_inst" [expr,nget OFF_E_B root,nc 0,nc streamTermDepth])
+      (ncall "tlean_k_e_many" [expr,root,nc 0,nc streamTermDepth,count])) expr
 
 /-- Field uniqueness is checked in declaration order, introducing each
     local only after its domain has been checked. -/
@@ -3307,7 +3307,7 @@ private def kUniqueFamily : MLIRFunc :=
     [ nbind "raw" (nget OFF_C_TY ctor)
     , nbind "body" (gTail (nv "raw") argc)
     , nbind "type" (ncall "tlean_k_e_subst_u"
-        [nv "body",nget OFF_C_UPARAMS ctor,nget OFF_E_B (nv "head"),nc 512])
+        [nv "body",nget OFF_C_UPARAMS ctor,nget OFF_E_B (nv "head"),nc streamTermDepth])
     , nbind "fields" (kDischarge (nv "type") (nv "root") argc)
     , nbind "ok" (ncall "tlean_k_unique_fields"
         [nv "fields",nget ndCtorFields ctor,nv "fuel"])
