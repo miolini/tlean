@@ -162,4 +162,44 @@ theorem isDefEq_struct_eta :
       (.const 3 []) = true :=
   rfl
 
+theorem wideMajorExact (succId n : Nat) (h : 2^64 ≤ n) :
+    wideMajor succId n = .app (.const succId []) (.lit (.natVal (n - 1))) ∧ (n - 1).succ = n := by
+  exact ⟨rfl, by omega⟩
+
+theorem smallBasePowerExact (x y z : Nat) (h : smallBasePower x y = some z) :
+    x ^ y = z := by
+  unfold smallBasePower at h
+  split at h
+  · rename_i eq
+    simp only [beq_iff_eq] at eq
+    simp [eq, ← Option.some.inj h]
+  · rename_i neq
+    split at h
+    · rename_i lt
+      simp only [Nat.blt_eq] at lt
+      simp only [beq_iff_eq] at neq
+      have : x = 0 ∨ x = 1 := by omega
+      rw [← Option.some.inj h]
+      rcases this with rfl | rfl
+      · exact Nat.zero_pow (by omega)
+      · exact Nat.one_pow _
+    · contradiction
+
+theorem residueStepPreserves (a b e d : Nat) :
+    let t := residueStep a b e d
+    residueValue t.1 t.2.1 t.2.2 d = residueValue a b e d := by
+  have hp : b ^ e = b ^ (e % 2) * (b*b) ^ (e/2) := by
+    rw [← Nat.pow_two, ← Nat.pow_mul, ← Nat.pow_add, Nat.mod_add_div]
+  have hh (x : Nat) :
+      x * ((b*b % d) ^ (e/2)) % d = x * (b*b) ^ (e/2) % d := by
+    rw [← Nat.mul_mod_mod, ← Nat.pow_mod (b*b), Nat.mul_mod_mod]
+  dsimp [residueValue, residueStep]
+  rw [hh, hp, ← Nat.mul_assoc]
+  rcases Nat.mod_two_eq_zero_or_one e with eq | eq <;> simp [eq, Nat.mod_mul_mod]
+
+theorem residueFactorFits (a b d : Nat) (ha : a < d) (hb : b < d)
+    (hd : d ≤ 2^32) : a*b < 2^64 := by
+  have h := Nat.mul_lt_mul_of_lt_of_lt (Nat.lt_of_lt_of_le ha hd) (Nat.lt_of_lt_of_le hb hd)
+  exact h
+
 end Titanium.Metatheory

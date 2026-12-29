@@ -2170,10 +2170,18 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                       [ .ifI64 (R "e_nb") (R "fn_same") [] (R "e")
                                           [ .ops [ .callI64 (R "e_nb_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
                                           (R "e_nb_a")
-                                      , .ops
-                                          [ .callI64 (R "nb_red") "tlean_k_reduce_nat" [R "st", R "e_nb", R "f1"]
-                                          , .cmpi64 (R "nb_red_ok") .ugt (R "nb_red") (R "c0")
-                                          ]
+                                      , .ops [ .cmpi64 (R "held_here") .eq (R "fna_a") held ]
+                                      , .ifI64 (R "nb_red") (R "held_here") [] (R "e_nb")
+                                          [ .ifI64 (R "nb_special") (R "nb_m2")
+                                              [ .ops [ .callI64 (R "mod_power") "tlean_k_power_remainder"
+                                                  [R "st", R "fnb", R "b", R "f1"] ] ]
+                                              (R "mod_power") [] (R "c0")
+                                          , .ops [ .cmpi64 (R "nb_pow_ok") .ugt (R "nb_special") (R "c0") ]
+                                          , .ifI64 (R "nb_normal") (R "nb_pow_ok") [] (R "nb_special")
+                                              [ .ops [ .callI64 (R "normal_nat") "tlean_k_reduce_nat" [R "st", R "e_nb", R "f1"] ] ]
+                                              (R "normal_nat") ]
+                                          (R "nb_normal")
+                                      , .ops [ .cmpi64 (R "nb_red_ok") .ugt (R "nb_red") (R "c0") ]
                                       , .ifI64 (R "nb_out") (R "nb_red_ok") [] (R "nb_red")
                                           [ .ops
                                               ([ .constI64 (R "ccap_nb") C_CAP

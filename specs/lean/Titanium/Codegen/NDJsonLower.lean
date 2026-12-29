@@ -1694,6 +1694,69 @@ private def kWideDivMod : MLIRFunc :=
   nfunction "tlean_k_wide_divmod" ["a","b","want"]
     (nbranch (kNumericZero b) (nbranch quotient (kSingle c (nc 0)) a) divide)
 
+/-- Compute the remainder of an already recognized power. Stop after
+    at most one bit per input word bit. A divisor below or equal to
+    2^32 keeps both products strictly below the 64-bit word limit. -/
+private def kResidue : MLIRFunc :=
+  let e := nv "e"
+  let d := nv "d"
+  let r := nv "r"
+  let a := nv "a"
+  let half := ndiv e (nc 2)
+  let mul := fun (x : NX) => nrem (nmul x a) d
+  let step := nloop "residue" ["run","r","a","e"]
+    [nv "exponent",nrem (nc 1) d,nrem (nv "base") d,nv "exponent"]
+    [half,nbranch (nrem e (nc 2)) (mul r) r,mul a,half] 1
+  nfunction "tlean_k_residue" ["base","exponent","d"]
+    (nbranch (nrange d 1 4294967297) (kWord step) (nc 0))
+
+/-- Require checked equations for both operations. Hold the power
+    constant while reducing wrappers around the dividend. -/
+private def kPowerRemainder : MLIRFunc :=
+  let power := nv "power"
+  let x := nv "x"
+  let y := nv "y"
+  let m := nv "m"
+  let q := nv "q"
+  let h := nv "h"
+  let d := nv "d"
+  let fuel := nv "fuel"
+  let wh := fun (t : NX) => ncall "tlean_k_whnf" [t,fuel]
+  let apply := nseq
+    [ nbind "x" (wh (nget OFF_E_B q)),nbind "y" (wh (nget OFF_E_B m))
+    , nbranch (nand (nis (nget OFF_E_TAG x) 7) (nis (nget OFF_E_TAG y) 7))
+        (ncall "tlean_k_residue" [nget OFF_E_A x,nget OFF_E_A y,d]) (nc 0) ]
+  let inspect := nseq
+    [ nbind "m" (ncall "tlean_k_seek" [nv "dividend",fuel,power])
+    , nbind "q" (nbranch (nis (nget OFF_E_TAG m) 3) (nget OFF_E_A m) (nc 0))
+    , nbind "h" (nbranch (nis (nget OFF_E_TAG q) 3) (nget OFF_E_A q) (nc 0))
+    , nbranch (nand (nis (nget OFF_E_TAG h) 2) (neqv (nget OFF_E_A h) power)) apply (nc 0) ]
+  let start := nseq
+    [ nbind "divisor" (wh (nv "denominator"))
+    , nbind "d" (nget OFF_E_A (nv "divisor"))
+    , nbranch (nand (nis (nget OFF_E_TAG (nv "divisor")) 7) (nrange d 1 4294967297))
+        inspect (nc 0) ]
+  nfunction "tlean_k_power_remainder" ["dividend","denominator","fuel"]
+    (nseq [nbind "power" (nread K_NAT_POW_CID),
+      nbranch (nall [nlt (nc 0) (nread K_EXPORT_MASK),nlt (nc 0) power,
+        nlt (nc 0) (nread K_NAT_MOD_CID),nlt (nc 0) fuel]) start (nc 0)])
+
+/-- A checked wide literal has no word representation. Recover a
+    constructor major only at recursor demand. -/
+private def kWideMajor : MLIRFunc :=
+  let a := nc kDigitsA
+  let b := nc kDigitsB
+  let c := nc kDigitsC
+  let succ := nv "succ"
+  let expand := nseq
+    [ ncall "tlean_k_wide_expand" [nv "major",a],kSingle b (nc 1)
+    , nbind "pred" (ncall "tlean_k_wide_sub" [a,b,c])
+    , nbranch (nand nok (nlt (nc 0) (nv "pred")))
+        (kApp (kConst succ) (ncall "tlean_k_wide_encode" [nv "pred"])) (nv "major") ]
+  nfunction "tlean_k_wide_major" ["major"]
+    (nseq [nbind "succ" (nread K_NAT_SUCC_CID),
+      nbranch (nlt (nc 0) succ) expand (nv "major")])
+
 /-- Run only after word reduction fails. Do not interpret a table ID as
     a word or an open term as a literal. The zero RHS denotes successor. -/
 private def kWideOp : MLIRFunc :=
@@ -1711,8 +1774,12 @@ private def kWideOp : MLIRFunc :=
     [ nbind "order" (ncall "tlean_k_wide_cmp" [a,b])
     , nbind "test" (nbranch (isOp K_NAT_BEQ_CID) (nnot (nv "order")) (nlt (nv "order") (nc 2)))
     , kConst (nbranch (nv "test") (nread K_BOOL_TRUE_CID) (nread K_BOOL_FALSE_CID)) ]
-  let power := nbranch (nand (isOp K_NAT_POW_CID) (nis (nget OFF_E_TAG y) 7))
-    (ncall "tlean_k_wide_pow" [a,nget OFF_E_A y]) (nc 0)
+  let tiny := fun (buf : NX) (bound : Nat) =>
+    nand (nis (kLen buf) 1) (nlt (kRead buf (nc 1)) (nc bound))
+  let power := nbranch (isOp K_NAT_POW_CID)
+    (nbranch (tiny b 1) (kSingle c (nc 1))
+      (nbranch (tiny a 2) a (nbranch (nis (nget OFF_E_TAG y) 7)
+        (ncall "tlean_k_wide_pow" [a,nget OFF_E_A y]) (nc 0)))) (nc 0)
   let difference := nbranch (isOp K_NAT_SUB_CID) (ncall "tlean_k_wide_sub" [a,b,c])
     (nbranch (nor (isOp K_NAT_DIV_CID) (isOp K_NAT_MOD_CID))
       (ncall "tlean_k_wide_divmod" [a,b,isOp K_NAT_DIV_CID]) power)
@@ -1997,7 +2064,8 @@ private def kStructMajor : MLIRFunc :=
     , nbranch (neqv (ncall "tlean_k_app_head" [major]) ctor) major neutral ]
   nfunction "tlean_k_struct_major" ["rid","np","args","major","fuel"]
     (nseq [nbind "owner" (nget OFF_C_CTORS (nv "rid")),
-      nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major]) known major])
+      nbranch (nis (nget OFF_E_TAG major) wideNatTag) (ncall "tlean_k_wide_major" [major])
+        (nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major]) known major)])
 
 
 /-- Try a targeted reduction of one complete application. Only a
@@ -3305,6 +3373,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , kQuotDigit
   , kWideDivMod
   , kWideOp
+  , kWideMajor
+  , kPowerRemainder
+  , kResidue
   , ndSpecialName
   , ndExactType
   , ndCheckLogicalInd

@@ -161,6 +161,27 @@ theorem swap (P Q : Prop) (h : P ∧ Q) : Q ∧ P := ⟨h.right, h.left⟩
 theorem either (P Q : Prop) (p : P) : P ∨ Q := Or.inl p
 def inc (n : Nat) : Nat := n + 1
 theorem two : 1 + 1 = 2 := rfl
+def earlierNat (n : Nat) := Nat.rec (motive := fun _ => Nat) 0 (fun m _ => m) n
+theorem wideEarlier : earlierNat 18446744073709551616 = 18446744073709551615 := rfl
+theorem widerEarlier :
+    earlierNat 340282366920938463463374607431768211456 =
+      340282366920938463463374607431768211455 := rfl
+theorem openPredecessor (a : Nat) :
+    Nat.sub a 18446744073709551616 = Nat.pred (Nat.sub a 18446744073709551615) := rfl
+theorem openOffset (a : Nat) :
+    a + 18446744073709551616 = a + 18446744073709551615 + 1 := rfl
+set_option exponentiation.threshold 65541 in
+theorem oneLargePow : Nat.pow 1 65541 = 1 := rfl
+set_option exponentiation.threshold 65541 in
+theorem zeroLargePow : Nat.pow 0 65541 = 0 := rfl
+set_option exponentiation.threshold 65541 in
+theorem residueLarge : Nat.mod (Nat.pow 2 65540) 3 = 1 := rfl
+set_option exponentiation.threshold 65541 in
+theorem residueOdd : Nat.mod (Nat.pow 3 65541) 7 = 6 := rfl
+set_option exponentiation.threshold 65541 in
+theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
+theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
+theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
 theorem natPow32 : (2 : Nat) ^ 32 = 4294967296 := rfl
 theorem natPow64 : (2 : Nat) ^ 64 = 18446744073709551616 := rfl
 theorem natPow128 : (2 : Nat) ^ 128 = 340282366920938463463374607431768211456 := rfl
@@ -187,6 +208,8 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
     checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
+      wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
+      residueLarge residueOdd residueWrap residueUnit residueZero \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -703,6 +726,23 @@ for proof, source, target in (("evalFirstTest", "firstTest", "add"),
     theorem["type"] = ty["ie"]
     dump("forged_" + target, x + [ty, {"thm": theorem}])
 
+# Change only the final result of the theorem, even if its literal
+# is shared with the expression under test. Keep the proof unchanged.
+for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
+                      ("oneLargePow", 0), ("zeroLargePow", 1),
+                      ("residueLarge", 2), ("residueOdd", 5),
+                      ("residueWrap", 0), ("residueUnit", 1), ("residueZero", 0)):
+    x = rows(source)
+    theorem = x.pop()["thm"]
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    ty = copy.deepcopy(terms[theorem["type"]])
+    i = len(terms)
+    x.append({"ie": i, "natVal": str(wrong)})
+    ty["ie"] = i + 1
+    ty["app"]["arg"] = i
+    theorem["type"] = i + 1
+    dump("wrong_" + source, x + [ty, {"thm": theorem}])
+
 for source, value in (("natPow64", 2**64), ("natPow128", 2**128),
                       ("bigProd", 2**64), ("bigSum", 2**64 + 1), ("bigSucc", 2**64)):
     x = rows(source)
@@ -995,6 +1035,8 @@ for stage in "$@"; do
       checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
+      wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
+      residueLarge residueOdd residueWrap residueUnit residueZero \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
       intDivMod finReverse natMulLt punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
@@ -1018,6 +1060,8 @@ for stage in "$@"; do
       changed_worker_div changed_worker_modCore changed_div changed_mod wrong_divLarge wrong_remLarge \
       wrong_bigDiv wrong_bigMod wrong_wideDiv wrong_wideMod wrong_wideSmall wrong_wideSub \
       wrong_wideModZero wrong_wideDivZero \
+      wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
+      wrong_residueLarge wrong_residueOdd wrong_residueWrap wrong_residueUnit wrong_residueZero \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \
       mistyped_Classical.choice mistyped_propext mistyped_Quot.sound mistyped_Missing \

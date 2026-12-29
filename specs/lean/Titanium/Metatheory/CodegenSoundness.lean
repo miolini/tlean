@@ -131,6 +131,23 @@ theorem decimalPlaceExact (digit : Nat) (ds : List Nat) :
     decimalValue (digit :: ds) = decimalAppend (decimalValue ds) digit := by
   simp [decimalValue, decimalAppend, Nat.mul_comm, Nat.add_comm]
 
+theorem wideMajorLowering (s v : Nat) :
+    wideMajor s v = Expr.app (.const s []) (.lit (.natVal (v-1))) := rfl
+
+theorem residueLoopLowering (a b e d : Nat) :
+    let step := residueStep a b e d
+    residueValue step.1 step.2.1 step.2.2 d = residueValue a b e d :=
+  residueStepPreserves a b e d
+
+theorem residueStartLowering (b e d : Nat) :
+    residueValue (1 % d) (b % d) e d = b^e % d := by
+  simp only [residueValue, Nat.mod_mul_mod, Nat.one_mul]
+  exact (Nat.pow_mod b e d).symm
+
+theorem residueEndLowering (a b d : Nat) (ha : a < d) :
+    residueValue a b 0 d = a := by
+  simp [residueValue, Nat.mod_eq_of_lt ha]
+
 theorem decimalPowerExact (x y : Nat) : decimalPower x y = x ^ y := by
   induction y with
   | zero => rfl

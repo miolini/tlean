@@ -431,4 +431,24 @@ def decimalDivision (remainder digit divisor : Nat) : Nat × Nat :=
   let column := decimalAppend remainder digit
   (column / divisor, column % divisor)
 
+/-- A wide literal is positive. Expand its constructor only when a
+    recursor needs to inspect it, preserving its exact predecessor. -/
+def wideMajor (succId value : Nat) : Expr :=
+  .app (.const succId []) (.lit (.natVal (value - 1)))
+
+/-- Handle the two constant-size power cases before a work limit on
+    materializing the full decimal expansion. -/
+def smallBasePower (x y : Nat) : Option Nat :=
+  if y == 0 then some 1
+  else if Nat.blt x 2 then some x else none
+
+/-- The accumulator represents acc * base^exponent modulo divisor.
+    All factors are residues below the 32-bit divisor limit. -/
+def residueStep (acc base exponent divisor : Nat) : Nat × Nat × Nat :=
+  let next := if exponent % 2 == 1 then acc * base % divisor else acc
+  (next, base * base % divisor, exponent / 2)
+
+def residueValue (acc base exponent divisor : Nat) : Nat :=
+  acc * base ^ exponent % divisor
+
 end Titanium.Kernel

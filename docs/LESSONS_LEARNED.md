@@ -1139,3 +1139,7 @@ A single constructor alone does not authorize eta. In format 3.2 the producer ma
 ## 2026-12-29 - Separate universe bounds from conversion
 
 A field can type-check and still live above its result family. Infer each field under the constructor prefix and check its level, including the impredicativity exception. A structural comparison misses valid bounds such as `imax u v <= max u v`. Specialize one unresolved parameter and require both cases to succeed. The tests force a false bound in each branch and preserve the earlier conversion behavior on 3.1 exports.
+
+## 2026-12-29 - Reduce wide majors on demand
+
+A word-only constructor view left natural recursion stuck at 2^64 even when the predecessor fit in one word. Reuse checked decimal subtraction and encode the exact result before the recursor matches its rule. A separate test checks a power followed by a remainder. Check the two operation registrations and all operand bounds before using repeated squaring. Product bounds and the loop invariant are independent of the exponent size.
