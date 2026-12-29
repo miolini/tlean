@@ -49,6 +49,17 @@ def checkedNatBinary (multiply : Bool) (a b : Nat) : Option Nat :=
   let value := if multiply then a * b else a + b
   if value < 2^64 then some value else none
 
+/-- Expanding registered addition on a concrete right operand leaves
+    precisely that many successor constructors around its left operand. -/
+def offsetSteps (step : Expr → Expr) (x : Expr) : Nat → Expr
+  | 0 => x
+  | n + 1 => step (offsetSteps step x n)
+
+def offsetPair (inner outer target : Nat) : Bool :=
+  match checkedNatBinary false inner outer with
+  | some n => n == target
+  | none => false
+
 /-- With a symbolic left operand, reduce addition by the literal one
     to successor. The closed arithmetic path retains its overflow guard. -/
 def symbolicAddOne (adding leftLiteral rightLiteral : Bool) (right succId : Nat) : Bool :=

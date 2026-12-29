@@ -2252,6 +2252,49 @@ private def kPreferBody : MLIRFunc :=
   nfunction "tlean_k_prefer_body" ["fn"]
     (nbranch (nand (nis (nget OFF_E_TAG fn) 2) (nrange cid 1 C_CAP)) trial (nc 0))
 
+/-- Expose two actual applications of the registered natural addition
+    and a nested addition on the left. The common base is never forced.
+    The offset comparison uses three reduced word literals. -/
+private def kOffsetPair : MLIRFunc :=
+  let lhs := nv "lhs"
+  let rhs := nv "rhs"
+  let add := nv "add"
+  let tag := fun (e : NX) (t : Nat) => nis (nget OFF_E_TAG e) t
+  let fn := fun (e : NX) => nget OFF_E_A e
+  let arg := fun (e : NX) => nget OFF_E_B e
+  let base := fun (e : NX) => arg (fn e)
+  let nested := fun (x : NX) (y : NX) =>
+    nbranch (tag x 3) (nbranch (tag (fn x) 3) (neqv (base x) y) (nc 0)) (nc 0)
+  let expose := fun (x : NX) => ncall "tlean_k_seek" [x,nc 64,add]
+  let valid := fun (e : NX) => nbranch (tag e 3)
+    (nbranch (tag (fn e) 3) (kIsMono (fn (fn e)) add) (nc 0)) (nc 0)
+  let word := fun (e : NX) => ncall "tlean_k_whnf" [arg e,nc 96]
+  let x := nv "x"
+  let y := nv "y"
+  let inner := nv "inner"
+  let a := nv "a"
+  let b := nv "b"
+  let c := nv "c"
+  let compare := nseq
+    [ nbind "a" (word inner), nbind "b" (word x), nbind "c" (word y)
+    , nall [tag a 7,tag b 7,tag c 7,
+        nnot (nlt (nsub (nc 18446744073709551615) (fn b)) (fn a)),
+        neqv (nadd (fn a) (fn b)) (fn c)] ]
+  let checkBase := nseq
+    [ nbind "inner" (expose (base x))
+    , nbranch (valid inner)
+        (nbranch (neqv (base inner) (base y)) compare (nc 0)) (nc 0) ]
+  let align := nseq
+    [ nbind "x" (expose (nbranch (nv "left") lhs rhs))
+    , nbranch (valid x) (nseq [nbind "y" (expose (nbranch (nv "left") rhs lhs)),
+        nbranch (valid y) checkBase (nc 0)]) (nc 0) ]
+  let attempt := nseq
+    [ nbind "left" (nested (base lhs) (base rhs))
+    , nbranch (nor (nv "left") (nested (base rhs) (base lhs))) align (nc 0) ]
+  nfunction "tlean_k_offset_pair" ["lhs","rhs"]
+    (nseq [nbind "add" (nread K_NAT_ADD_CID),
+      nbranch (nall [nlt (nc 0) add,tag (fn lhs) 3,tag (fn rhs) 3]) attempt (nc 0)])
+
 /-- Only apply congruence to the arguments of a proper prefix.
     On a miss, conversion can normalize the complete application. -/
 private def kPrefix : MLIRFunc :=
@@ -3733,6 +3776,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kMeet
   , kFrozen
   , kPreferBody
+  , kOffsetPair
   , kBetaPair
   , kPrefix
   , ndLiteralValues

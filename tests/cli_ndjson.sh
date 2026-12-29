@@ -197,6 +197,10 @@ set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
 theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
 theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
+theorem foldOffsets (x : Nat) : (x + 2) + 3 = x + 5 := rfl
+theorem unfoldOffsets (x : Nat) : x + 5 = (x + 2) + 3 := rfl
+theorem foldListOffset (x : Nat) : [2, x + 1, 1].sum = 2 + (x + (2 + 0)) := rfl
+theorem rawOffsets (x : Nat) : Nat.add (Nat.add x 2) 3 = Nat.add x 5 := rfl
 theorem chosenPair (a b : Nat) :
     Bool.rec (motive := fun _ => Nat) (a + b) (b + a) true = b + a := rfl
 theorem foldValues (n : Nat) : [2, n, 1].sum = 2 + (n + (1 + 0)) := rfl
@@ -252,6 +256,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
+      foldOffsets unfoldOffsets foldListOffset rawOffsets \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -838,6 +843,20 @@ for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")
     body["body"] = next(i for i, row in terms.items() if row.get("bvar") == 1)
     dump("changed_" + op, x)
 
+# Offset addition cannot wrap. Mutate just the word literals.
+for case in ("foldOffsets", "unfoldOffsets", "rawOffsets"):
+    x = rows(case)
+    value = next(r for r in x if r.get("natVal") == "5")
+    value["natVal"] = "4"
+    dump("wrong_" + case, x)
+x = rows("rawOffsets")
+for row in x:
+    if row.get("natVal") == "2":
+        row["natVal"] = str(2**64 - 1)
+    elif row.get("natVal") == "5":
+        row["natVal"] = "2"
+dump("wrappedOffsets", x)
+
 # A selected application has to agree at every argument.
 x = rows("chosenPair")
 terms = {r["ie"]: r for r in x if "ie" in r}
@@ -1306,6 +1325,7 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
+      foldOffsets unfoldOffsets foldListOffset rawOffsets \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1342,6 +1362,7 @@ for stage in "$@"; do
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
       wrong_uint8Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
+      wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
       wrong_chosenPair wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
       wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \

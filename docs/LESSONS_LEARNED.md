@@ -1195,3 +1195,7 @@ Rebuilding a recursor application with fresh expression IDs defeats the next red
 ## 2026-12-29 - Applications produced by iota reduction
 
 A recursor rule can return an application whose head is already present on the other side. Unfolding both terms before comparing them caused repeated arithmetic reductions in an ordinal proof. Keep the head folded and compare the complete applications. `tests/cli_ndjson.sh` swaps two open arguments of an addition under a Boolean recursor and requires rejection of the resulting reflexivity proof.
+
+## 2026-12-29 - Conversion of successive offsets
+
+A failed comparison of the left arguments can force a large common base. Expose registered addition and compare the concrete successor counts on the right before ordinary congruence. `tests/cli_ndjson.sh` checks both orientations, a folded list, distinct offsets and a counterexample to machine-word wrapping.

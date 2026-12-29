@@ -291,6 +291,27 @@ theorem seekThroughBindingLowering (tag a b : Nat) (checked : Bool) :
       (tag = 9 ∨ tag = 6) ∧ b ≠ 0 ∧ a = b ∧ checked = true := by
   simp [seekThroughBinding, alignedConversion, and_assoc]
 
+theorem offsetPairLowering (a b c : Nat) (y : b < 2^64) :
+    offsetPair a b c = true ↔
+      a ≤ 18446744073709551615 - b ∧ (a + b) % 2^64 = c := by
+  by_cases lt : a+b < 2^64
+  · have bound : a ≤ 18446744073709551615 - b := by omega
+    simp [offsetPair, checkedNatBinary, bound, lt, Nat.mod_eq_of_lt lt]
+  · have bound : ¬a ≤ 18446744073709551615 - b := by omega
+    simp [offsetPair, checkedNatBinary, bound, lt]
+
+theorem offsetPairConversion (step : Expr → Expr) (base : Expr) (a b c : Nat)
+    (accept : offsetPair a b c = true) :
+    offsetSteps step (offsetSteps step base a) b = offsetSteps step base c := by
+  have sum : a + b = c := by
+    by_cases lt : a+b < 2^64 <;> simp [offsetPair, checkedNatBinary, lt] at accept
+    exact accept
+  subst c
+  clear accept
+  induction b with
+  | zero => rfl
+  | succ k ih => exact congrArg step ih
+
 theorem heldConstantLowering (target name : Nat) (us : List Level)
     (levels : List Level → Bool) :
     heldConstantMatch target levels (.const name us) = true ↔
