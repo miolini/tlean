@@ -784,6 +784,11 @@ def finishedReduction (start finish : Nat) : Bool :=
 def structureTrips (ty trips : Nat) : Nat :=
   if ty == 0 then reductionTrips trips else trips
 
+/-- Neither an unknown proof type nor an untyped candidate may
+    certify a completed head reduction. Count the failure once. -/
+def proofTypeTrips (actual candidate trips : Nat) : Nat :=
+  if actual == 0 || candidate == 0 then reductionTrips trips else trips
+
 /-- Low bits hold the expression id. A complete computation has no
     high tag. A bounded prefix may only serve the same positive budget. -/
 def headMemoWord (fuel result : Nat) (complete : Bool) : Nat :=

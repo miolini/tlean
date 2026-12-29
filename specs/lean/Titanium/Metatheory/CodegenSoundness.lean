@@ -7790,6 +7790,23 @@ theorem typedMajorKeepsBudget (ty trips : Nat) (ok : ty ≠ 0) :
     structureTrips ty trips = trips := by
   simp [structureTrips, ok]
 
+theorem proofTypeTripsLowering (actual candidate trips : Nat) :
+    proofTypeTrips actual candidate trips =
+    if (actual == 0 || candidate == 0) && Nat.blt trips typeMemoBase then trips + 1 else trips := by
+  cases h : (actual == 0 || candidate == 0) <;> simp [proofTypeTrips, h, reductionTrips]
+
+theorem missingProofIncomplete (actual candidate start trips : Nat)
+    (earlier : start ≤ trips) (missing : actual = 0 ∨ candidate = 0) :
+    finishedReduction start (proofTypeTrips actual candidate trips) = false := by
+  have incomplete := missingMajorIncomplete start trips earlier
+  rcases missing with h | h <;>
+    simpa [proofTypeTrips, structureTrips, h] using incomplete
+
+theorem knownProofTypesKeepBudget (actual candidate trips : Nat)
+    (known : actual ≠ 0) (checked : candidate ≠ 0) :
+    proofTypeTrips actual candidate trips = trips := by
+  simp [proofTypeTrips, known, checked]
+
 theorem headMemoWordLowering (fuel id : Nat) (complete : Bool)
     (f : fuel < typeMemoBase) (h : id < E_CAP) :
     headMemoWord fuel id complete < 2^64 ∧ headMemoWord fuel id complete % 2^32 = id := by

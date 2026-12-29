@@ -2894,6 +2894,13 @@ private def kAuxiliaryPrefix : MLIRFunc :=
   nfunction "tlean_k_auxiliary_prefix" ["ty","owner","ctor","count"]
     (nbranch count (nbranch (nis (nget OFF_E_TAG ty) 3) descend (nc 0)) base)
 
+/-- Record missing type evidence before returning an unchanged major.
+    This keeps a shallow trial from settling a later, deeper one. -/
+private def kMarkMissingType : NX :=
+  nseq [nbind "trips" (nread K_WH_TRIPS),
+    nbranch (nlt (nv "trips") (nc typeMemoBase))
+      (nset K_WH_TRIPS (ninc (nv "trips"))) (nc 0)]
+
 /-- Apply the original constructor to the parameters and to projections
     of the neutral major. The ordinary checked iota rule consumes the result.
     Existing constructors and terms of any other type are left alone. -/
@@ -2919,13 +2926,9 @@ private def kStructMajor : MLIRFunc :=
     , nloop "project" ["again","j","acc"] [nlt (nc 0) f,nc 0,nv "rebuilt"]
         [nlt (ninc (nv "j")) f,ninc (nv "j"),kApp (nv "acc") proj] 2 ]
   let expand := nseq [nbind "rebuilt" params,nbranch (nv "rebuilt") project major]
-  let mark := nseq
-    [ nbind "trips" (nread K_WH_TRIPS)
-    , nbranch (nlt (nv "trips") (nc typeMemoBase))
-        (nset K_WH_TRIPS (ninc (nv "trips"))) (nc 0) ]
   let neutral := nseq
     [ nbind "ty" (ncall "tlean_k_infer_type" [major,nminus fuel 1])
-    , nbranch (nv "ty") (nc 0) mark
+    , nbranch (nv "ty") (nc 0) kMarkMissingType
     , nbind "wh" (ncall "tlean_k_whnf" [nv "ty",nminus fuel 1])
     , nbind "head" (ncall "tlean_k_head_node" [nv "wh"])
     , nbranch (nand (nis (nget OFF_E_TAG h) 2) (neqv (nget OFF_E_A h) owner)) expand major ]
@@ -5117,17 +5120,22 @@ private def kProofMajor : MLIRFunc :=
     [np,nc 0,kNode 2 ctor (nget OFF_E_B (nv "head")),nv "args"]
     [ nlt (ninc (nv "i")) np,ninc (nv "i"),
       kApp (nv "out") (nget OFF_P_VAL (nv "rest")),nget OFF_P_NEXT (nv "rest") ] 2
+  let missing := nseq [kMarkMissingType,major]
   let compare := nseq
     [ nbind "proof" params
     , nbind "target" (ncall "tlean_k_infer_type" [nv "proof",fuel])
-    , nbranch (nand (gChecked (nv "target"))
-        (ncall "tlean_k_is_def_eq" [nv "type",nv "target",fuel])) (nv "proof") major ]
-  let inspect := nseq
-    [ nbind "type" (ncall "tlean_k_infer_type_fast" [major,fuel])
-    , nbind "result" (ncall "tlean_k_whnf" [nv "type",fuel])
+    , nbranch (nv "target")
+        (nbranch (nand (nnot (nread K_ERR))
+          (ncall "tlean_k_is_def_eq" [nv "type",nv "target",fuel])) (nv "proof") major)
+        missing ]
+  let evidence := nseq
+    [ nbind "result" (ncall "tlean_k_whnf" [nv "type",fuel])
     , nbind "head" (ncall "tlean_k_head_node" [nv "result"])
     , nbranch (nall [gChecked (nv "type"),nis (nget OFF_E_TAG (nv "head")) 2,
         neqv (nget OFF_E_A (nv "head")) owner]) compare major ]
+  let inspect := nseq
+    [ nbind "type" (ncall "tlean_k_infer_type_fast" [major,fuel])
+    , nbranch (nv "type") evidence missing ]
   nfunction "tlean_k_proof_major" ["ctor","np","args","major","fuel"]
     (nseq [nbind "owner" (nget OFF_CTOR_OWNER ctor),
       nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF ctor) 4,

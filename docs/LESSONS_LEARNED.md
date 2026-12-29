@@ -1469,3 +1469,7 @@ The nested fields in `Cedar.Spec.Value` use a list and a list of pairs behind di
 ## 2026-12-29 - Recover auxiliary parameters from the major
 
 A nested recursor shares the outer parameters even when its own major is a product with two different parameters. `Cedar.Spec.Value._sizeOf_5_eq` requires the recursor on a neutral pair to compute through projections. Use the registered constructor from a published rule and preserve the full type application of the major. `auxiliaryPrefixParameters` proves the argument order for arbitrary spines. The tests compare in both directions and reject a substituted result.
+
+## 2026-12-29 - Proof elimination at a shallow depth
+
+A failed inference of the candidate constructor type left an equality recursor stuck in the completed head cache. A later check at greater depth reused it. `MissingType` now records exhaustion in `HeadBudget`. `missingProofIncomplete` covers both failed inferences. The transport tests check reduction and rejection of an altered conclusion. The separate `OrderedFinpartition.instUniqueZero._proof_1` export reproduces the cache failure.

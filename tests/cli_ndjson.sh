@@ -229,6 +229,16 @@ theorem etaPairRev {α : Type u} (p : Nat × EtaTree α) (base : Nat) :
     p.1 = @EtaTree.rec_1 α (fun _ => Nat) (fun _ => Nat)
       (fun _ => base) (fun _ z => z) (fun n _ _ => n) p := rfl
 
+theorem transportWitness (n : Nat) : n = n := rfl
+
+def transportedIndex (n : Nat) : Nat :=
+  Eq.ndrec (motive := fun _ => Nat) n
+    (transportWitness (n+n+n+n+n+n+n+n+n+n+n+n+n+n+n+n+n+
+      n+n+n+n+n+n+n+n+n+n+n+n+n+n+n+n+n))
+
+theorem indexValue (n : Nat) : transportedIndex n = n := rfl
+theorem indexClosed : transportedIndex 23 = Nat.succ 22 := rfl
+
 inductive CellChoice (α : Type u) (β : Type v) (γ : Type w) where
   | both (a : α) (b : β)
   | next (c : γ)
@@ -901,6 +911,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev wideApply etaPair etaPairRev \
+      indexClosed indexValue \
       opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
       nestedProof nestedProofRev nestedData nestedDataRev \
       branchEmpty branchCons \
@@ -1226,6 +1237,10 @@ for name in ("etaPair", "etaPairRev"):
     assert base < goal["ie"] and terms[goal["app"]["arg"]]["app"]
     goal["app"]["arg"] = base
     dump("wrong_" + name, x)
+
+x = rows("indexClosed")
+next(r for r in x if r.get("natVal") == "22")["natVal"] = "21"
+dump("wrongIndexClosed", x)
 
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
@@ -2970,6 +2985,7 @@ for stage in "$@"; do
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       choicePair ChoiceTree hashMapNode wrappedData bothPackets etaPair etaPairRev \
+      indexClosed indexValue \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
       distinctSeals proofParameter betaParameter \
@@ -3062,7 +3078,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       choice_negative choice_fields choice_result choice_duplicate badBagField badGraphField \
-      negativePacket badPacketRec wrong_etaPair wrong_etaPairRev \
+      negativePacket badPacketRec wrong_etaPair wrong_etaPairRev wrongIndexClosed \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \

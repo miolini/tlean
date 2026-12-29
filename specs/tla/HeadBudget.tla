@@ -21,6 +21,11 @@ Exhaust ==
   /\ active /\ trips' = Bump /\ exhausted' = TRUE
   /\ UNCHANGED <<active, fuel, start, stored, tag, incomplete>>
 
+MissingType ==
+  /\ active /\ trips' = IF MarkHit THEN Bump ELSE trips
+  /\ exhausted' = TRUE
+  /\ UNCHANGED <<active, fuel, start, stored, tag, incomplete>>
+
 ReuseChild ==
   /\ active /\ stored > 0 /\ (tag = 0 \/ tag < fuel)
   /\ trips' = IF MarkHit /\ tag > 0 THEN Bump ELSE trips
@@ -33,7 +38,7 @@ Publish ==
   /\ incomplete' = exhausted
   /\ UNCHANGED <<fuel, trips, start, exhausted>>
 
-Next == Begin \/ Exhaust \/ ReuseChild \/ Publish
+Next == Begin \/ Exhaust \/ MissingType \/ ReuseChild \/ Publish
 Bounds ==
   /\ fuel \in 1..MaxFuel /\ start <= trips /\ trips <= Limit
   /\ tag \in 0..MaxFuel /\ stored \in 0..MaxFuel
