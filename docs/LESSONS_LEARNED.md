@@ -1113,3 +1113,9 @@ A 64-bit platform size can be represented in Lean by the natural number 2^64. Th
 ## 2026-12-29 - Propagate emission errors
 
 An interpolation error can leave a string value containing the rest of the output. The previous emitter accepted that string, so a later verification step had to detect the incomplete file. Check both the result tag and the sticky error flag before opening the output. The anti-quine gate now mutates one hash interpolation and requires exit code 1 and no output file.
+
+## 2026-12-29 - Zero-field structure eta
+
+Neither side of a comparison between two variables has a constructor head. Test eta with two neutral terms. Require complete application of the same checked structure type, and reject the analogous change for a record with data or an enumeration.
+
+An exhaustive wildcard match on `Expr` pulled in `Classical.choice` and `propext` through the match compiler. Listing the remaining constructors explicitly restored the constructive dependency closure. The namespace audit caught the change at the kernel boundary.

@@ -3317,6 +3317,17 @@ theorem heap_ei_el_wh_caches_within_cap :
     OFF_ZK_GEN + ZK_CAP <= OFF_ZK_RES ∧
     OFF_ZK_RES + ZK_CAP <= K_HEAP_WORDS := by decide
 
+/-- Eta for any nullary structure with parameters fixed, and proof
+    irrelevance, both require conversion of the two entire types. -/
+theorem uniqueInhabitantGuard (isProof isUnit sameType : Bool) :
+    uniqueInhabitant isProof isUnit sameType = true ↔
+      (isProof = true ∨ isUnit = true) ∧ sameType = true := by
+  simp only [uniqueInhabitant, Bool.and_eq_true, Bool.or_eq_true]
+
+theorem emptyStructEta (α : Sort u) (ctor : α)
+    (eta : ∀ x : α, x = ctor) (a b : α) : a = b :=
+  (eta a).trans (eta b).symm
+
 theorem selfHostEmissionGuard (resultTag errorFlag : Nat) :
     selfHostEmissionAllowed resultTag errorFlag = true ↔
     resultTag = EV_STR ∧ errorFlag = 0 := by

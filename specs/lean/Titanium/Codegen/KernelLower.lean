@@ -3386,7 +3386,15 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                    , .andi1 (R "in_prop0") (R "s1p") (R "s1_srt")
                                    , .andi1 (R "in_prop") (R "in_prop0") (R "s1_z1")
                                    ])
-                              , .ifI64 (R "r_pir2") (R "in_prop")
+                              , .ifI64 (R "unique") (R "in_prop")
+                                  [] (R "c1")
+                                  [ .ifI64 (R "check_empty") (R "in_prop0")
+                                      [ .ops [ .callI64 (R "is_empty") "tlean_k_empty_structure" [R "st", R "ty1", R "f64"] ] ]
+                                      (R "is_empty") [] (R "c0")
+                                  ]
+                                  (R "check_empty")
+                              , .ops [ .cmpi64 (R "unique_ok") .eq (R "unique") (R "c1") ]
+                              , .ifI64 (R "r_pir2") (R "unique_ok")
                                   [ .ops
                                       [ .callI64 (R "ty2") "tlean_k_infer_type_fast" [R "st", R "w2", R "f1"]
                                       , .cmpi64 (R "ty2p") .ugt (R "ty2") (R "c0")

@@ -54,6 +54,27 @@ private def structFieldsMatch (defEqFn : Expr → Expr → Bool) (sName : Nat)
   | f :: rest =>
     defEqFn (.proj sName idx other) f && structFieldsMatch defEqFn sName other rest (idx + 1)
 
+/-- A fully applied, non-recursive structure without fields has a
+    unique constructor application at each choice of its parameters. -/
+def emptyStructure (env : Env) (type : Expr) : Bool :=
+  let (head, args) := getAppFnArgs type
+  match head with
+  | .const name _ =>
+    match env.findStruct name with
+    | some info => !info.isPropStruct && info.fieldTypes.isEmpty && args.length == info.numParams
+    | none => false
+  | .bvar _ => false
+  | .sort _ => false
+  | .app _ _ => false
+  | .lam _ _ => false
+  | .forallE _ _ => false
+  | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
+
+def uniqueInhabitant (isProof isEmptyStructure sameType : Bool) : Bool :=
+  (isProof || isEmptyStructure) && sameType
+
 /-- Combined constructive bidirectional type inference and context-aware definitional equality
     (including structural recursion, neutral-head eta, and proof irrelevance). 0 axioms. -/
 def kernelStep (fuel : Nat) (env : Env) :
@@ -345,15 +366,14 @@ def kernelStep (fuel : Nat) (env : Env) :
           match inferPrev ctx w2 with
           | .error _ => false
           | .ok ty2 =>
-            if defEqPrev ctx ty1 ty2 then
-              match inferPrev ctx ty1 with
+            match inferPrev ctx ty1 with
+            | .error _ => false
+            | .ok tySort =>
+              match ensureSort fuel' env tySort with
               | .error _ => false
-              | .ok tySort =>
-                match ensureSort fuel' env tySort with
-                | .error _ => false
-                | .ok u => Level.isZero (Level.normalize u)
-            else
-              false
+              | .ok u =>
+                uniqueInhabitant (Level.isZero (Level.normalize u))
+                  (emptyStructure env (whnf fuel' env ty1)) (defEqPrev ctx ty1 ty2)
     (inferNext, defEqNext)
 
 /-- Bidirectional kernel type inference (fuel-bounded, 0-axiom constructive). -/

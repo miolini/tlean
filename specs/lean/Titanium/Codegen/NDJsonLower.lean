@@ -1915,6 +1915,35 @@ private def ndRegisterStructure : MLIRFunc :=
           nor (nnot (nread ndModern)) (ntag (nfield t "hasEta") 6)])
         enable (nc 0)])
 
+/-- Use the constructor registered for a checked, non-recursive, unindexed
+    structure. The number of parameters must match the type application. -/
+private def kEmptyStructure : MLIRFunc :=
+  let ty := nv "ty"
+  let fuel := nv "fuel"
+  let body := nv "body"
+  let step := nseq
+    [ nbind "parent" (nget OFF_E_A body),nis (nget OFF_E_TAG (nv "parent")) 3 ]
+  let head := nv "head"
+  let owner := nv "owner"
+  let ctor := nv "ctor"
+  let checked := nseq
+    [ nbind "ctor" (nget OFF_C_CTORS owner)
+    , nbranch (nrange ctor 1 C_CAP)
+        (nall [nis (nget OFF_C_DEF owner) 3,nis (nget OFF_C_STRUCT owner) 1,
+          nnot (nget OFF_C_ISPROP owner),nnot (nget OFF_C_SFIELDS owner),
+          nnot (nget ndCtorFields ctor),neqv (nget OFF_C_IND_NP owner) (nv "argc")])
+        (nc 0) ]
+  let inspect := nseq
+    [ nbind "root" (ncall "tlean_k_whnf" [ty,fuel])
+    , nbind "head" (nloop "peel" ["more","body","count"]
+        [nis (nget OFF_E_TAG (nv "root")) 3,nv "root",nc 0]
+        [step,nv "parent",ninc (nv "count")] 1)
+    , nbind "argc" (fun i => ([],Reg.proj "peel" 2,i))
+    , nbind "owner" (nget OFF_E_A head)
+    , nbranch (nand (nis (nget OFF_E_TAG head) 2) (nrange owner 1 C_CAP)) checked (nc 0) ]
+  nfunction "tlean_k_empty_structure" ["ty","fuel"]
+    (nbranch (nread K_EXPORT_MASK) inspect (nc 0))
+
 private def kHeadNode : MLIRFunc :=
   let e := nv "e"
   nfunction "tlean_k_head_node" ["expr"]
@@ -2949,6 +2978,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndReadPrimitive
   , ndNoSelf
   , ndRegisterStructure
+  , kEmptyStructure
   , kHeadNode
   , kStructMajor
   , kMeet

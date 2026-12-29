@@ -48,6 +48,16 @@ theorem groveSum : @Grove.rec Nat (fun _ => Nat) (fun _ => Nat) (fun _ => Nat)
 theorem pairSum : @GroveA.rec Nat (fun _ => Nat) (fun _ => Nat)
     (fun x _ n => x + n) 0 (fun _ _ h _ => h)
     (.root 4 (.cons (.root 7 .nil) .nil)) = 11 := rfl
+structure Marker (α : Type) where
+structure DataField where
+  payload : Nat
+inductive ColorTag where
+  | red
+  | blue
+theorem emptyNeutral (x y : PUnit.{u}) : x = y := rfl
+theorem markerEta (α : Type) (x y : Marker α) : x = y := rfl
+theorem dataFieldEq (x _y : DataField) : x = x := rfl
+theorem colorEq (x _y : ColorTag) : x = x := rfl
 theorem unicodeRefl : "αλ😀" = "αλ😀" := rfl
 theorem emptyRefl : "" = "" := rfl
 theorem decideString : ("abc" : String) = "abc" := by decide
@@ -152,6 +162,7 @@ LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
+      emptyNeutral markerEta dataFieldEq colorEq \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -167,6 +178,8 @@ for n in Tree Grove GroveA; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
 done
+leanexport Init.Data.List.Lemmas -- PUnit.ext_iff > punitExt.ndjson
+grep -Fq '"str":"ext_iff"' punitExt.ndjson
 leanexport Init.Data.String.Basic -- UInt8.size_dvd_usizeSize > sizeDivides.ndjson
 grep -Fq '"str":"size_dvd_usizeSize"' sizeDivides.ndjson
 grep -q '^{"thm":' sizeDivides.ndjson
@@ -350,6 +363,18 @@ assert t[right(eqs[0])["arg"]]["bvar"] == 0
 right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("mixedScopes", x, separators=(",", ":"))
 dump("dataOnly", [r for r in x if r.get("thm") != eqs[0]])
+
+# Neither a nonempty record nor an enumeration supports zero-field eta.
+for case in ("dataFieldEq", "colorEq"):
+    x = rows(case)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    ty = x[-1]["thm"]["type"]
+    while "forallE" in terms[ty]:
+        ty = terms[ty]["forallE"]["body"]
+    eq = terms[ty]["app"]
+    assert terms[eq["arg"]]["bvar"] == 1
+    eq["arg"] = next(i for i, t in terms.items() if t.get("bvar") == 0)
+    dump("wrong_" + case, x)
 
 # Change the last argument of a telescope without changing the target.
 # An open application and one returning a lambda must both fail.
@@ -801,6 +826,7 @@ for stage in "$@"; do
       Tree Grove GroveA treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
+      emptyNeutral markerEta dataFieldEq colorEq \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -808,14 +834,14 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
+  for name in wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \

@@ -27,7 +27,7 @@ The reader recognizes format versions `3.0.0`, `3.1.0` and `3.2.0`. The older ve
 | Universes | Zero, parameters, successors, maxima and impredicative maxima. |
 | Expressions | Bound variables, sorts, constants, applications, lambdas, dependent function types, lets, projections, natural numbers, strings, 3.2 byte arrays and metadata wrappers. Metadata shares the earlier term. |
 | Declarations | Safe definitions, theorems and opaque declarations with bodies. The name list can include other members of the declaration group. Each body is checked using previously validated declarations. The reader checks theorem types are propositions. Theorems and opaque declarations stay opaque to later reduction. A missing body leaves the original constant in place. |
-| Inductives | Single types and recursors, plus nonindexed mutual data and nested recursion through checked `List` and `Array` constructors. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. |
+| Inductives | Single types and recursors, plus nonindexed mutual data and nested recursion through checked `List` and `Array` constructors. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. Values of a structure without fields compare equal when their fully applied types are convertible. |
 | Logical primitives | `propext`, `Classical.choice` and `Quot.sound` require their exact names, types and dependencies. |
 | Quotients | `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` use the corresponding export kinds and checked signatures. Version 3.2 raises the quotient result universe to `max 1 u`, including in `Quot.sound`. |
 
