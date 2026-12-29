@@ -242,6 +242,21 @@ def ndLiteralList (nil cons convert : Titanium.Kernel.Expr) (values : List Nat) 
   values.reverse.foldl (fun acc value =>
     .app (.app cons (.app convert (.lit (.natVal value)))) acc) nil
 
+/-- Check the list from the empty suffix outward, before checking
+the final String or ByteArray application. Each step gets its own
+bounded call to the ordinary type checker. -/
+def ndLiteralFuel : Nat := 512
+
+def ndCheckedList (check : Titanium.Kernel.Expr → Bool)
+    (nil cons convert : Titanium.Kernel.Expr) : List Nat → Option Titanium.Kernel.Expr
+  | [] => if check nil then some nil else none
+  | x :: xs =>
+    match ndCheckedList check nil cons convert xs with
+    | none => none
+    | some tail =>
+      let cell := Titanium.Kernel.Expr.app (.app cons (.app convert (.lit (.natVal x)))) tail
+      if check cell then some cell else none
+
 /-- The payload contains the checked expansion, its result type and
     the decoded values in reverse order. Equality compares the type and
     the entire sequence. Ordinary reduction can open the expansion. -/

@@ -1343,3 +1343,7 @@ The earlier auxiliary filter matched every occurrence of `.inst`. This also matc
 ## 2026-12-29 - Filtering rebuild candidates before reading the expression
 
 A reduction lookup probes the newest and previous entries. Reading five fields for a collision can fetch unrelated memory. A packed hash fragment can exclude a candidate before those reads. [PROVED: Lean 4] The expression limit fits in 28 bits. The candidate still needs a live ID, a definition flag and exact field equality. [MODEL-CHECKED: IronTLA] `RebuildProbe` explores allocation, rewind and reallocation with a many-to-one hint. Its mutant returns a distinct payload with the same hint. The evaluator tests include a first-entry mismatch with a correct fallback, and a matching hint with a wrong field.
+
+## 2026-12-29 - Check literal suffixes during construction
+
+A valid long string exhausted the depth budget when inference first visited the completed list. Check each suffix before linking it into a longer one so ordinary inference can reuse its checked type. Keep the bound and the final wrapper check. [PROVED: Lean 4] A successful checked list equals the original expansion and each suffix passed the predicate. [MODEL-CHECKED: IronTLA] `LiteralSuffix` covers lengths 0 through 5. Ignoring one failed cell breaks `CheckedSuffix`. [DIFF-TESTED: Lean 4] The differential suite also exercises expanded 2,304-element strings and byte arrays and rejects a change near the head of each list.

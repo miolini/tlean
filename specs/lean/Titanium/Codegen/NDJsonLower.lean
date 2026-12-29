@@ -3136,18 +3136,22 @@ private def ndReadText : MLIRFunc :=
   let wrap := nv "wrap"
   let next := nget OFF_P_NEXT ptr
   let cons := kApp2 (nv "cons") (kApp (nv "convert") (kWord (nget OFF_P_VAL ptr))) (nv "tail")
+  let check := fun (term : NX) => nrequire (nall [nlt (nc 0) term,
+    nlt (nc 0) (ncall "tlean_k_infer_type" [term,nc ndLiteralFuel]),nnot (nread K_ERR)])
+  let advance := nseq [nbind "cell" cons,check (nv "cell"),nand nok (nlt (nc 0) next)]
   let build := nseq
     [ nbind "elem" (kConst (nbranch bytes (nread ndUInt8Name) (nread ndCharName)))
     , nbind "convert" (kConst (nbranch bytes (nread ndUInt8OfNat) (nread ndCharOfNat)))
     , nbind "nil" (kApp (kNamedU ndNilName (nc 0)) elem)
     , nbind "cons" (kApp (kNamedU ndConsName (nc 0)) elem)
+    , check (nv "nil")
     , nbind "list" (nloop "rebuild" ["go","ptr","tail"]
-        [nlt (nc 0) (nv "values"),nv "values",nv "nil"]
-        [nlt (nc 0) next,next,cons] 2)
-    , nbind "wrap" (nbranch bytes
+        [nand nok (nlt (nc 0) (nv "values")),nv "values",nv "nil"]
+        [advance,next,nv "cell"] 2)
+    , nbind "wrap" (nbranch nok (nbranch bytes
         (kApp (kConst (nread ndByteMk)) (kApp2 (kNamedU ndArrayMk (nc 0)) elem list))
-        (kApp (kConst (nread ndStringOfList)) list))
-    , nbind "type" (ncall "tlean_k_infer_type" [wrap,nc 512])
+        (kApp (kConst (nread ndStringOfList)) list)) (nc 0))
+    , nbind "type" (nbranch nok (ncall "tlean_k_infer_type" [wrap,nc ndLiteralFuel]) (nc 0))
     , nrequire (nall [nlt (nc 0) wrap,nnot (nread K_ERR),nlt (nc 0) (nv "type"),
         kIsMono (nv "type") (nbranch bytes (nread ndByteName) (nread ndStringName))])
     , nbranch nok

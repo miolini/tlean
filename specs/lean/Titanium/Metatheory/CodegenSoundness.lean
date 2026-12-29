@@ -1047,6 +1047,43 @@ theorem literalListCons (nil cons convert : Expr) (x : Nat) (xs : List Nat) :
         (Titanium.Frontend.ndLiteralList nil cons convert xs) := by
   simp [Titanium.Frontend.ndLiteralList]
 
+theorem literalCheckedExact (test : Expr → Bool) (nil cons convert : Expr)
+    (xs : List Nat) (out : Expr)
+    (accepted : Titanium.Frontend.ndCheckedList test nil cons convert xs = some out) :
+    out = Titanium.Frontend.ndLiteralList nil cons convert xs ∧ test out = true := by
+  induction xs generalizing out with
+  | nil =>
+    simp [Titanium.Frontend.ndCheckedList] at accepted
+    obtain ⟨ok, rfl⟩ := accepted
+    exact ⟨rfl, ok⟩
+  | cons x xs ih =>
+    cases previous : Titanium.Frontend.ndCheckedList test nil cons convert xs with
+    | none => simp [Titanium.Frontend.ndCheckedList, previous] at accepted
+    | some tail =>
+      have shape := (ih tail previous).1
+      subst tail
+      simp [Titanium.Frontend.ndCheckedList, previous] at accepted
+      obtain ⟨ok, rfl⟩ := accepted
+      exact ⟨(literalListCons nil cons convert x xs).symm, ok⟩
+
+theorem literalCheckedSuffix (test : Expr → Bool) (nil cons convert : Expr)
+    (front back : List Nat) (out : Expr)
+    (accepted : Titanium.Frontend.ndCheckedList test nil cons convert (front ++ back) = some out) :
+    test (Titanium.Frontend.ndLiteralList nil cons convert back) = true := by
+  induction front generalizing out with
+  | nil =>
+    have checked := literalCheckedExact test nil cons convert back out accepted
+    rw [← checked.1]
+    exact checked.2
+  | cons x xs ih =>
+    cases previous : Titanium.Frontend.ndCheckedList test nil cons convert (xs ++ back) with
+    | none => simp [Titanium.Frontend.ndCheckedList, previous] at accepted
+    | some tail => exact ih tail previous
+
+theorem literalCheckGuard (valid inferred clean : Bool) :
+    (valid && inferred && clean) = true ↔ valid = true ∧ inferred = true ∧ clean = true := by
+  simp [and_assoc]
+
 theorem literalPayloadExact (a b : Nat) (xs ys : List Nat) :
     Titanium.Frontend.ndSameLiteral a b xs.reverse ys.reverse = true ↔ a = b ∧ xs = ys := by
   simp [Titanium.Frontend.ndSameLiteral]
@@ -3836,7 +3873,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 46 ∧
+    selfHostSpecPaths.length = 47 ∧
+    selfHostSpecPaths[40]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 116, 101, 114, 97, 108, 83, 117, 102, 102, 105, 120, 46, 116, 108, 97] ∧
     selfHostSpecPaths[39]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 82, 101, 98, 117, 105, 108, 100, 80, 114, 111, 98, 101, 46, 116, 108, 97] ∧
     selfHostSpecPaths[38]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 77, 101, 109, 111, 82, 111, 119, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[37]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 83, 112, 105, 110, 101, 82, 101, 112, 108, 97, 121, 46, 116, 108, 97] ∧

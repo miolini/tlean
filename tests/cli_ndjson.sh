@@ -1196,6 +1196,14 @@ for source, field, correct, wrong in (
     dump("duplicate_" + source, x, ensure_ascii=True)
     x[-3][field] = wrong
     dump("wrong_" + source, x)
+    # Decoded values are linked from the last to the first. Change one
+    # element in the first group so the common tail is over 2,000 long.
+    count = 768
+    terms[original][field] = correct * count
+    x[-3][field] = correct * count
+    dump("long_" + source, x, ensure_ascii=True)
+    x[-3][field] = wrong + correct * (count - 1)
+    dump("wrong_long_" + source, x, ensure_ascii=True)
 x = rows("Bytes38")
 payload = next(r for r in x if "byteArrayVal" in r)
 for name, value in (("odd_hex", "0ff"), ("non_hex", "00z1"), ("upper_hex", "00FF04")):
@@ -2042,6 +2050,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
       intDivMod finReverse natMulLt uint8Complement uint64Complement decodeFour intWidth sortRun linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      long_unicodeRefl long_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
@@ -2104,6 +2113,7 @@ wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \
       mistyped_Classical.choice mistyped_propext mistyped_Quot.sound mistyped_Missing \
+      wrong_long_unicodeRefl wrong_long_Bytes38 \
       wrong_unicodeRefl wrong_Bytes38 wrong_sort_Quot38 wrong_sort_Quot.sound \
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \

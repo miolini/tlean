@@ -190,6 +190,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/LiteralSuffix.cfg specs/tla/LiteralSuffix.tla \
+  specs/tla/LiteralSuffix_Mutant.cfg specs/tla/LiteralSuffix.tla
+if "$IRONTLA" -config specs/tla/LiteralSuffix_Mutant.cfg specs/tla/LiteralSuffix.tla >generated/literal_suffix_mutant.log 2>&1 ||
+   ! grep -q 'Invariant CheckedSuffix is violated' generated/literal_suffix_mutant.log; then
+  echo "ERROR: A failed list cell must prevent literal publication" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/RebuildProbe.cfg specs/tla/RebuildProbe.tla \
   specs/tla/RebuildProbe_Mutant.cfg specs/tla/RebuildProbe.tla
 if "$IRONTLA" -config specs/tla/RebuildProbe_Mutant.cfg specs/tla/RebuildProbe.tla >generated/rebuild_probe_mutant.log 2>&1 ||
