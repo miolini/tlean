@@ -9,9 +9,16 @@ scratch=$(mktemp -d)
 trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
 cd "$scratch"
 cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
+cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
+cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
+theorem unicodeRefl : "αλ😀" = "αλ😀" := rfl
+theorem emptyRefl : "" = "" := rfl
+theorem decideString : ("abc" : String) = "abc" := by decide
+theorem subRefl : 100 - 77 = 23 := rfl
+theorem truncateSub : 10 - 90 = 0 := rfl
 opaque alphaSeal : Nat := 1
 opaque betaSeal : Nat := 2
 theorem distinctSeals (_p : betaSeal = betaSeal) : alphaSeal = alphaSeal := Eq.refl alphaSeal
@@ -66,6 +73,7 @@ LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
+      unicodeRefl emptyRefl decideString subRefl truncateSub \
     impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
@@ -171,6 +179,37 @@ body = terms[x[-1]["thm"]["value"]]["lam"]["body"]
 assert other != terms[body]["app"]["arg"]
 terms[body]["app"]["arg"] = other
 dump("distinct_opaque", x)
+
+for source, field, correct, wrong in (
+        ("unicodeRefl", "strVal", "αλ😀", "αλ😁"),
+        ("Bytes38", "byteArrayVal", "00ff04", "00ff05")):
+    x = rows(source)
+    terms = {row["ie"]: row for row in x if "ie" in row}
+    proof = terms[x[-1]["thm"]["value"]]
+    original = proof["app"]["arg"]
+    assert terms[original][field] == correct
+    index = len(terms)
+    x.insert(-1, {"ie": index, field: correct})
+    x.insert(-1, {"ie": index + 1, "app": {"fn": proof["app"]["fn"], "arg": index}})
+    x[-1]["thm"]["value"] = index + 1
+    dump("duplicate_" + source, x, ensure_ascii=True)
+    x[-3][field] = wrong
+    dump("wrong_" + source, x)
+x = rows("Bytes38")
+payload = next(r for r in x if "byteArrayVal" in r)
+for name, value in (("odd_hex", "0ff"), ("non_hex", "00z1"), ("upper_hex", "00FF04")):
+    payload["byteArrayVal"] = value
+    dump(name, x)
+for source in ("Quot38", "Quot.sound"):
+    x = rows(source)
+    # Keep the preceding inductives in their original layout and
+    # change the result sort of the quotient declaration only.
+    q = next(r["quot"] for r in x if r.get("quot", {}).get("kind") == "type")
+    terms = {row["ie"]: row for row in x if "ie" in row}
+    body = terms[terms[q["type"]]["forallE"]["body"]]["forallE"]
+    assert "sort" in terms[body["body"]]
+    body["body"] = next(i for i, row in terms.items() if row.get("sort") == 0)
+    dump("wrong_sort_" + source, x)
 
 x = rows("impredDomain")
 one = next(row["il"] for row in x if row.get("succ") == 0)
@@ -417,9 +456,11 @@ for stage in "$@"; do
   "$checker" --help | grep -q "Lean NDJSON"
   for name in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
+      unicodeRefl emptyRefl decideString subRefl truncateSub \
       impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
+      Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
@@ -432,6 +473,8 @@ for stage in "$@"; do
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \
       mistyped_Classical.choice mistyped_propext mistyped_Quot.sound mistyped_Missing \
+      wrong_unicodeRefl wrong_Bytes38 wrong_sort_Quot38 wrong_sort_Quot.sound \
+      odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
       wrong_equality missing_summand1 missing_summand3 \

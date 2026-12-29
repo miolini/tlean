@@ -1061,3 +1061,7 @@ A level with a maximum at the root can still be positive for every assignment. C
 The export environment retained the definition tag when it cleared the body of a theorem or opaque value. Delta reduction read expression zero as a body. This lost the type of an opaque proof and identified two distinct opaque constants. Require a present value on every delta path. The regression changes one argument of `Eq.refl` from one opaque natural number to another and requires rejection by both stages.
 
 Reducing a conditional before expanding the recursive function on the other side can reveal a common head. Keep the target local to the reduction call and compare every argument afterward. An aligned head alone cannot establish conversion.
+
+## 2026-12-29 - Compare checked literal payloads before unfolding
+
+A changed Unicode scalar forced a long reduction through character conversion and UTF-8 encoding. Keep the type and all decoded values next to the checked expression. The negative tests change one scalar or one byte. The positive tests compare separately parsed copies and exercise ordinary string reduction. The quotient cases cover both result universes and reject an altered result sort.

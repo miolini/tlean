@@ -95,6 +95,8 @@ def ndKeywords : List String :=
   , "div", "mod", "beq", "ble", "Eq", "refl", "Bool", "rec"
   , "Nonempty", "Iff", "intro", "Classical", "choice", "propext"
   , "Quot", "mk", "sound", "sorryAx"
+  , "byteArrayVal", "List", "nil", "cons", "Array", "ByteArray", "UInt8"
+  , "ofNat", "Char", "ofList", "pred"
   ]
 
 section
@@ -146,6 +148,38 @@ end
 
 def ndAuthorizePrimitive (allowedName safe checkedType exactSignature prerequisites : Bool) : Bool :=
   allowedName && safe && checkedType && exactSignature && prerequisites
+
+
+/-- Interpret decoded scalar values as applications of the checked
+    element conversion and list constructors. The native reader builds
+    the reversed sequence while decoding the input. -/
+def ndLiteralList (nil cons convert : Titanium.Kernel.Expr) (values : List Nat) :
+    Titanium.Kernel.Expr :=
+  values.reverse.foldl (fun acc value =>
+    .app (.app cons (.app convert (.lit (.natVal value)))) acc) nil
+
+/-- The payload contains the checked expansion, its result type and
+    the decoded values in reverse order. Equality compares the type and
+    the entire sequence. Ordinary reduction can open the expansion. -/
+def ndSameLiteral (typeA typeB : Nat) (xs ys : List Nat) : Bool :=
+  typeA == typeB && xs == ys
+
+def ndHexByte (high low : Nat) : Nat := high * 16 + low
+
+def ndTextPoint (bytes : Bool) (v : Nat) : Bool :=
+  if bytes then Nat.blt v 256
+  else Nat.blt v 1114112 && (Nat.blt v 55296 || !(Nat.blt v 57344))
+
+/-- Registration of binary subtraction requires the predecessor and
+    subtraction equations at arbitrary natural-number arguments. -/
+def ndSubEquations (f : Nat → Nat → Nat) (p : Nat → Nat) : Prop :=
+  p 0 = 0 ∧ (∀ n, p (n+1) = n) ∧ (∀ x, f x 0 = x) ∧
+    (∀ x y, f x (y+1) = p (f x y))
+
+/-- The 3.2 quotient type lives in Sort (max 1 u). In the earlier
+    formats it lives in Sort u. Use this level in Quot.sound too. -/
+def ndQuotLevel (modern : Bool) (u : Titanium.Kernel.Level) : Titanium.Kernel.Level :=
+  if modern then .max (.succ .zero) u else u
 
 def ndExprSlot (i : Nat) : Nat := i + 1
 

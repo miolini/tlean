@@ -25,15 +25,15 @@ The reader recognizes format versions `3.0.0`, `3.1.0` and `3.2.0`. The older ve
 | --- | --- |
 | Names | Hierarchical string and numeric components, UTF-8 and JSON escapes. |
 | Universes | Zero, parameters, successors, maxima and impredicative maxima. |
-| Expressions | Bound variables, sorts, constants, applications, lambdas, dependent function types, lets, projections, natural number literals and metadata wrappers. Metadata shares the earlier term. |
+| Expressions | Bound variables, sorts, constants, applications, lambdas, dependent function types, lets, projections, natural numbers, strings, 3.2 byte arrays and metadata wrappers. Metadata shares the earlier term. |
 | Declarations | Individual safe definitions, theorems and opaque declarations with bodies. The reader checks theorem types are propositions. Theorems and opaque declarations stay opaque to later reduction. A missing body leaves the original constant in place. |
 | Inductives | One type, its constructors and one recursor per block, with zero nested types. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. |
 | Logical primitives | `propext`, `Classical.choice` and `Quot.sound` require their exact names, types and dependencies. |
-| Quotients | `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` use the corresponding export kinds and checked signatures. |
+| Quotients | `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` use the corresponding export kinds and checked signatures. Version 3.2 raises the quotient result universe to `max 1 u`, including in `Quot.sound`. |
 
 The exporter can include an unused `sorryAx` declaration in a module. The reader checks its signature and keeps it outside the environment. It rejects every reference to the placeholder, even in an unused expression. The marker does not count as a checked declaration.
 
-Other axioms, mutual or nested inductive blocks, unsafe declarations, string literals and byte array literals are outside this subset. A complete standard library export can contain such records. The existing kernel also has bounded reduction and inference. This command does not establish acceptance of every official Lean module or independent soundness of the entire checker.
+Other axioms, mutual or nested inductive blocks and unsafe declarations are outside this subset. A complete standard library export can contain such records. The existing kernel also has bounded reduction and inference. This command does not establish acceptance of every official Lean module or independent soundness of the entire checker.
 
 ## Bounds and validation
 
@@ -41,11 +41,12 @@ Other axioms, mutual or nested inductive blocks, unsafe declarations, string lit
 * The reader allows at most 1 MiB per record, 65,535 value nodes and 64 nesting levels. It rejects duplicate keys and malformed UTF-8. A NUL character in a decoded string is unsupported.
 * Each stream supports up to 2,097,151 names, 524,287 nonzero levels and 2,097,151 expression entries. Numeric name components fit 32 bits. Each lowered row has at most 4,096 numeric tokens. Binder indices and count fields are below 4,096.
 * The `natVal` field is a canonical decimal string of up to 4,096 digits. Larger-than-word literals use a table with 524,288 slots for distinct decimal prefixes. A full table or an exhausted search rejects the input. The checker compares these literals exactly. Successor, addition, multiplication, powers and the Boolean equality and order tests can use decimal arithmetic when the word reducer cannot represent an operand or result. A decimal power requires a word exponent at most 16,384. Intermediate results must fit the digit limit.
+* The checker decodes `strVal` as Unicode scalar values. The `byteArrayVal` record requires an even length and lowercase hex digits. Both need the corresponding checked list and conversion definitions. The reader checks the expanded term in the kernel and stores its type, expansion and entire decoded sequence. Literal comparison checks every element. General reduction can open the expansion. The kernel's type inference depth also bounds the expanded list.
 * Name lookup compares the parent, component kind and all decoded bytes or the full numeric value. Different names can share a hash bucket. The stream has 128 MiB of byte storage including string terminators.
 * The file reader consumes 64 KiB blocks. A record may cross any number of block boundaries within the record limit. The stdin reader uses the same record checks.
 * The kernel reserves roughly 16 GiB of virtual address space. Its direct-mapped caches start with 2,048 slots per table and grow after 4,096 and 65,536 expression records, up to the capacity of each table. Every lookup checks the stored key. On Linux the reader requests base pages on the aligned interior of the sparse allocation using [MADV_NOHUGEPAGE](https://man7.org/linux/man-pages/man2/madvise.2.html). The OS can ignore the hint without affecting checking.
 
-The reader passes declarations to the existing native export checker. It validates parameter scope, declaration shapes and reference bounds. It registers the primitive natural number and equality constructors only after checking the inductive block and matching its signature. It enables the closed numeric reductions for `Nat.add`, `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble` after checking their signatures and their defining equations on fresh variables. A different definition with the same name retains its ordinary reduction rules. Equality conversion can regroup universe maxima when the checker establishes a bound in both directions. It also cancels a successor on each side of a bound inside a maximum and reduces `imax 1 u` to `u`. A proven lower bound of one on `v` allows `imax u v` to reduce to `max u v`, including when `v` is a maximum.
+The reader passes declarations to the existing native export checker. It validates parameter scope, declaration shapes and reference bounds. It registers the primitive natural number and equality constructors only after checking the inductive block and matching its signature. It enables the closed numeric reductions for `Nat.add`, `Nat.mul`, `Nat.sub`, `Nat.pow`, `Nat.beq` and `Nat.ble` after checking their signatures and their defining equations on fresh variables. A different definition with the same name retains its ordinary reduction rules. Equality conversion can regroup universe maxima when the checker establishes a bound in both directions. It also cancels a successor on each side of a bound inside a maximum and reduces `imax 1 u` to `u`. A proven lower bound of one on `v` allows `imax u v` to reduce to `max u v`, including when `v` is a maximum.
 
 When two applications have different transparent heads, the checker can reduce one while keeping the other head folded. The same kernel conversion procedure compares the complete resulting applications, including proof arguments. This targeted reduction keeps its target in a call parameter and leaves the ordinary weak head cache unchanged for that call.
 
@@ -56,3 +57,13 @@ When two applications have different transparent heads, the checker can reduce o
 Run `make verify` from the repository root. For a focused rerun after both stages are built, run `bash tests/cli_ndjson.sh tlean tlean_stage2`. The suite produces fresh exports with the pinned Lean toolchain, then exercises valid and mutated inputs over files and stdin. The tests also exercise legacy exports and both inductive layouts. The version 3.0 fixture uses a synthetic header on the common subset.
 
 `tests/ndjson/Or38.ndjson` is the unmodified Lean 4.38.0-rc1 export of `theorem ifOr (P Q : Prop) (p : P) : P ∨ Q := Or.inl p` from a module named `Examples`, selected with `leanexport Examples -- ifOr`. It has two minor premises and no computation rules. Its SHA-256 is `735fbadf404b625db46f4db15e115e4478533a18a5e8af128fd53c2cce6f12fe`.
+
+`tests/ndjson/Quot38.ndjson` is the Lean 4.38.0-rc1 export from `leanexport Init.Prelude -- Quot.sound`. Its SHA-256 is `3d8582ef88713e6ff42f6e8539e409a7b8268982007098bb7e92ade2e459c294`. `tests/ndjson/Bytes38.ndjson` holds the output of `leanexport Lit38 -- sameBytes` with the same toolchain. The SHA-256 is `628611edd3e9eceaa76fe98dd95c5ccc0d99c80573565bcf9eb1541250153197`. The source of `Lit38.lean` follows.
+
+```lean
+import Lean
+open Lean Elab Term
+elab "exampleBytes" : term => pure (.lit (.byteArrayVal ⟨#[0, 255, 4]⟩))
+theorem sameBytes : exampleBytes = exampleBytes := rfl
+theorem sameString : "aaa" = "aaa" := rfl
+```

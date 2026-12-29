@@ -562,6 +562,22 @@ private def ndHoleSeen : Nat := 83600023
 private def ndNonemptyChecked : Nat := 83600024
 private def ndIffChecked : Nat := 83600025
 
+private def ndListName : Nat := 83600026
+private def ndNilName : Nat := 83600027
+private def ndConsName : Nat := 83600028
+private def ndArrayName : Nat := 83600029
+private def ndArrayMk : Nat := 83600030
+private def ndByteName : Nat := 83600031
+private def ndByteMk : Nat := 83600032
+private def ndUInt8Name : Nat := 83600033
+private def ndUInt8OfNat : Nat := 83600034
+private def ndCharName : Nat := 83600035
+private def ndCharOfNat : Nat := 83600036
+private def ndStringName : Nat := 83600037
+private def ndStringOfList : Nat := 83600038
+private def ndSubName : Nat := 83600039
+private def ndPredName : Nat := 83600040
+
 private def ndSpecialName : MLIRFunc :=
   let parent := nv "parent"
   let root := nnot parent
@@ -572,11 +588,19 @@ private def ndSpecialName : MLIRFunc :=
   nfunction "tlean_nd_special_name" ["parent","text","id"]
     (nbranch root (nseq
       [ track "Nonempty" ndNonempty,track "Iff" ndIff,track "Classical" ndClassical
-      , track "propext" ndExt,track "Quot" ndQuot,track "sorryAx" ndHole ])
+      , track "propext" ndExt,track "Quot" ndQuot,track "sorryAx" ndHole
+      , track "String" ndStringName,track "Char" ndCharName,track "List" ndListName
+      , track "ByteArray" ndByteName,track "Array" ndArrayName,track "UInt8" ndUInt8Name ])
       (nseq
         [ nbranch (under ndClassical) (track "choice" ndChoice) (nc 0)
         , nbranch (under ndNonempty) (track "intro" ndNonemptyIntro) (nc 0)
         , nbranch (under ndIff) (track "intro" ndIffIntro) (nc 0)
+        , nbranch (under ndCharName) (track "ofNat" ndCharOfNat) (nc 0)
+        , nbranch (under ndUInt8Name) (track "ofNat" ndUInt8OfNat) (nc 0)
+        , nbranch (under ndStringName) (track "ofList" ndStringOfList) (nc 0)
+        , nbranch (under ndArrayName) (track "mk" ndArrayMk) (nc 0)
+        , nbranch (under ndByteName) (track "mk" ndByteMk) (nc 0)
+        , nbranch (under ndListName) (nseq [track "nil" ndNilName,track "cons" ndConsName]) (nc 0)
         , nbranch (under ndQuot) (nseq
             [track "mk" ndQuotMk,track "lift" ndQuotLift,
              track "ind" ndQuotInd,track "sound" ndQuotSound]) (nc 0) ]))
@@ -600,7 +624,8 @@ private def ndReadName : MLIRFunc :=
         (nbranch (neqv parent (nread ndNatName))
           (nseq [track "zero" ndZeroName,track "succ" ndSuccName,
             track "add" ndAddName,track "mul" ndMulName,track "pow" ndPowName,
-            track "beq" ndBeqName,track "ble" ndBleName])
+            track "beq" ndBeqName,track "ble" ndBleName,
+            track "pred" ndPredName,track "sub" ndSubName])
           (nbranch (neqv parent (nread ndBoolName))
             (nseq [track "false" ndFalseName,track "true" ndTrueName])
             (nbranch (neqv parent (nread ndEqName)) (track "refl" ndReflName) (nc 0)))) ]
@@ -679,6 +704,8 @@ private def ndReadExpr : MLIRFunc :=
                 nbranch nok (nseq [nput OFF_EXP_E_MAP id (nget OFF_EXP_E_MAP (nv "prior")),
                   nput OFF_EXP_E_DEF id (nc 1)]) (nc 0)]))
           , ("natVal", literal)
+          , ("strVal", ncall "tlean_nd_text" [id,nfield root "strVal",nc 0])
+          , ("byteArrayVal", ncall "tlean_nd_text" [id,nfield root "byteArrayVal",nc 1])
           , ("proj", sub "proj" 3 (nrow 170
               [id,nname (nfield x "typeName"),ncount x "idx",nexpr (nfield x "struct")]))
           , ("letE", sub "letE" 5
@@ -1227,7 +1254,7 @@ private def ndNatCandidate : MLIRFunc :=
   let choose := fun (next : NX) (item : Nat × Nat) =>
     nbranch (neqv name (nread item.1)) (nc item.2) next
   let candidates := [(ndAddName,K_NAT_ADD_CID),(ndMulName,K_NAT_MUL_CID),
-    (ndPowName,K_NAT_POW_CID),(ndBeqName,K_NAT_BEQ_CID),(ndBleName,K_NAT_BLE_CID)]
+    (ndPowName,K_NAT_POW_CID),(ndSubName,K_NAT_SUB_CID),(ndBeqName,K_NAT_BEQ_CID),(ndBleName,K_NAT_BLE_CID)]
   nfunction "tlean_nd_nat_candidate" ["name"] (candidates.foldl choose (nc 0))
 
 private def ndOpType : MLIRFunc :=
@@ -1265,6 +1292,17 @@ private def ndOpEquations : MLIRFunc :=
     , nall [kSame (kApp2 f zero zero) tt,
         kSame (kApp2 f zero sy) (nbranch (nis slot K_NAT_BLE_CID) tt ff),
         kSame (kApp2 f sx zero) ff,kSame (kApp2 f sx sy) prev] ]
+  let subtraction :=
+    let predId := nread ndPredName
+    let ty := nget OFF_C_TY predId
+    let nat := nread K_NAT_CID
+    let pred := kConst predId
+    let valid := nall [nlt (nc 0) predId,nis (nget OFF_C_DEF predId) 2,
+      nlt (nc 0) (nget OFF_C_VAL predId),nnot (nget OFF_C_NPARAMS predId),
+      nis (nget OFF_E_TAG ty) 5,kIsMono (nget OFF_E_A ty) nat,kIsMono (nget OFF_E_B ty) nat]
+    nbranch valid
+      (nall [kSame (kApp pred zero) zero,kSame (kApp pred sy) y,
+        kSame (kApp2 f x zero) x,kSame (kApp2 f x sy) (kApp pred prev)]) (nc 0)
   let add := nis slot K_NAT_ADD_CID
   let mul := nis slot K_NAT_MUL_CID
   let arithmetic := nseq
@@ -1284,7 +1322,8 @@ private def ndOpEquations : MLIRFunc :=
       , nbind "succ" (kConst (nread K_NAT_SUCC_CID))
       , nbind "sy" (kApp succ y), nbind "function" (kConst (nv "name"))
       , nbind "prev" (kApp2 f x y)
-      , nbind "verified" (nbranch (nv "compare") compare arithmetic)
+      , nbind "verified" (nbranch (nv "compare") compare
+          (nbranch (nis slot K_NAT_SUB_CID) subtraction arithmetic))
       , nset K_CTX_LEN (nc 0), nset K_NO_TY_CACHE (nv "old")
       , nrequire (nnot (nread K_ERR)), nand nok (nv "verified") ])
 
@@ -1542,6 +1581,9 @@ private def ndCheckLogicalInd : MLIRFunc :=
 /-- Each accepted public axiom has one closed signature and specific
     previously checked dependencies. An unused placeholder is checked
     separately and never entered into the kernel environment. -/
+private def kQuotLevel (u : NX) : NX :=
+  nbranch (nread ndModern) (ncall "tlean_k_rebuild_level" [nc 2,kOne,u]) u
+
 private def ndAxiomType : MLIRFunc :=
   let name := nv "name"
   let params := nv "params"
@@ -1556,7 +1598,7 @@ private def ndAxiomType : MLIRFunc :=
   let sound := nall
     [ nlt (nc 0) (nread K_QUOT_MK_CID),nlt (nc 0) (nread K_EQ_REFL_CID)
     , nExact ty (ndQuotSoundShape kPi kApp kBvar (kSort u) kProp
-        (kNamedU ndQuot u) (kNamedU ndQuotMk u) (kNamedU ndEqName u)) ]
+        (kNamedU ndQuot u) (kNamedU ndQuotMk u) (kNamedU ndEqName (kQuotLevel u))) ]
   let hole := nall
     [ nlt (nc 0) (nread K_BOOL_TRUE_CID),nnot (nread ndHoleSeen)
     , nExact ty (ndHoleShape kPi kBvar (kSort u) (kConst (nread ndBoolName))) ]
@@ -1580,7 +1622,7 @@ private def ndQuotType : MLIRFunc :=
     nand (neqv name (nread slot)) (nwordIs kind label)
   let defined := nlt (nc 0) (nread K_QUOT_CID)
   let mk := nlt (nc 0) (nread K_QUOT_MK_CID)
-  let root := nand (nnot (nread K_QUOT_INIT)) (nExact ty (ndQuotFor kPi kBvar su kProp su))
+  let root := nand (nnot (nread K_QUOT_INIT)) (nExact ty (ndQuotFor kPi kBvar su kProp (kSort (kQuotLevel u))))
   let ctor := nand defined (nExact ty (ndQuotCtorShape kPi kApp kBvar su kProp q))
   let lift := nseq
     [ nbind "v" (kParam params 2),nall [defined,nlt (nc 0) (nread K_EQ_REFL_CID),
@@ -1737,6 +1779,93 @@ private def kBetaPair : MLIRFunc :=
   nfunction "tlean_k_beta_pair" ["e1","e2","fuel"]
     (nbranch left (action (nv "e1") (nv "e2")) (action (nv "e2") (nv "e1")))
 
+
+private def ndLowerNibble (c : NX) : NX :=
+  nbranch (nrange c 48 58) (nminus c 48)
+    (nbranch (nrange c 97 103) (nminus c 87) nfail)
+
+/-- Decode one scalar or one pair of hex digits per iteration. A pool
+    node holds the previous tail, so the second pass visits the values
+    in reverse order. The parser has already checked the UTF-8 bytes. -/
+private def ndLiteralValues : MLIRFunc :=
+  let p := nv "p"
+  let c := nv "ch"
+  let byte := nseq
+    [ nbind "hi" (ndLowerNibble c), nbind "lo" (ndLowerNibble (nchar (ninc p)))
+    , nmove (nplus p 2), nadd (nmul (nv "hi") (nc 16)) (nv "lo") ]
+  let unicode := nbranch (nlt c (nc 128)) (nseq [nmove (ninc p),c])
+    (ncall "tlean_nd_utf8" [p,c])
+  let step := nseq
+    [ nbind "p" ncur,nbind "ch" (nchar p)
+    , nbind "point" (nbranch (nv "bytes") byte unicode)
+    , nbind "pair" (ncall "tlean_k_pool_cons" [nv "point",nv "prev"])
+    , nrequire (nand (nlt (nc 0) (nv "pair")) (nnot (nread K_ERR)))
+    , nand nok (nlt (nc 0) nbyte) ]
+  nfunction "tlean_nd_values" ["start","bytes"]
+    (nseq [nbind "saved" ncur,nmove (nv "start"),
+      nbind "values" (nloop "scan" ["more","prev"] [nlt (nc 0) nbyte,nc 0]
+        [step,nv "pair"] 1),
+      nmove (nv "saved"),nv "values"])
+
+/-- Reconstruct the ordinary Lean term for a literal from the checked
+    declarations in this file. The term passes the same type checker as
+    a user-written application, including when the list is empty. -/
+private def ndReadText : MLIRFunc :=
+  let bytes := nv "bytes"
+  let id := nv "id"
+  let node := nv "node"
+  let atKind := fun (slot : Nat) (kind : Nat) => nis (nget OFF_C_DEF (nread slot)) kind
+  let math := nall [atKind ndNatName 3,atKind ndListName 3,atKind ndConsName 4,atKind ndNilName 4]
+  let text := nall [atKind ndCharName 3,atKind ndCharOfNat 2,
+    atKind ndStringName 3,atKind ndStringOfList 2]
+  let array := nall [nread ndModern,atKind ndUInt8Name 3,atKind ndUInt8OfNat 2,
+    atKind ndArrayName 3,atKind ndArrayMk 4,atKind ndByteName 3,atKind ndByteMk 4]
+  let ptr := nv "ptr"
+  let elem := nv "elem"
+  let list := nv "list"
+  let wrap := nv "wrap"
+  let next := nget OFF_P_NEXT ptr
+  let cons := kApp2 (nv "cons") (kApp (nv "convert") (kWord (nget OFF_P_VAL ptr))) (nv "tail")
+  let build := nseq
+    [ nbind "elem" (kConst (nbranch bytes (nread ndUInt8Name) (nread ndCharName)))
+    , nbind "convert" (kConst (nbranch bytes (nread ndUInt8OfNat) (nread ndCharOfNat)))
+    , nbind "nil" (kApp (kNamedU ndNilName (nc 0)) elem)
+    , nbind "cons" (kApp (kNamedU ndConsName (nc 0)) elem)
+    , nbind "list" (nloop "rebuild" ["go","ptr","tail"]
+        [nlt (nc 0) (nv "values"),nv "values",nv "nil"]
+        [nlt (nc 0) next,next,cons] 2)
+    , nbind "wrap" (nbranch bytes
+        (kApp (kConst (nread ndByteMk)) (kApp2 (kNamedU ndArrayMk (nc 0)) elem list))
+        (kApp (kConst (nread ndStringOfList)) list))
+    , nbind "type" (ncall "tlean_k_infer_type" [wrap,nc 512])
+    , nrequire (nall [nlt (nc 0) wrap,nnot (nread K_ERR),nlt (nc 0) (nv "type"),
+        kIsMono (nv "type") (nbranch bytes (nread ndByteName) (nread ndStringName))])
+    , nbranch nok
+        (nseq [nbind "literal" (ncall "tlean_k_alloc_e"
+                  [nc 8,wrap,nget OFF_E_A (nv "type"),nv "values"]),
+          nrequire (nand (nlt (nc 0) (nv "literal")) (nnot (nread K_ERR))),
+          nbranch nok (nseq [nput OFF_EXP_E_MAP id (nv "literal"),nput OFF_EXP_E_DEF id (nc 1)]) (nc 0)])
+        (nc 0) ]
+  nfunction "tlean_nd_text" ["id","node","bytes"]
+    (nseq [nrequire (nall [ntag node 2,nnot (nget OFF_EXP_E_DEF id),math,nbranch bytes array text]),
+      nbranch nok (nseq [nbind "values" (ncall "tlean_nd_values" [nval node,bytes]),
+        nbranch nok build (nc 0)]) (nc 0)])
+
+
+private def kSameLiteral : MLIRFunc :=
+  let x := nv "x"
+  let y := nv "y"
+  let nx := nget OFF_P_NEXT x
+  let ny := nget OFF_P_NEXT y
+  let equal := nseq
+    [ nbind "matchValue" (nand (nlt (nc 0) y) (neqv (nget OFF_P_VAL x) (nget OFF_P_VAL y)))
+    , nand (nv "matchValue") (nlt (nc 0) nx) ]
+  let loop := nloop "pairs" ["more","x","y","ok"]
+    [nlt (nc 0) (nv "p"),nv "p",nv "q",nnot (nv "q")]
+    [equal,nx,ny,nand (nv "matchValue") (nnot ny)] 3
+  nfunction "tlean_k_literal_eq" ["typeA","typeB","p","q"]
+    (nbranch (neqv (nv "typeA") (nv "typeB")) loop (nc 0))
+
 def ndJsonFuncs : List MLIRFunc :=
   [ ndSparsePages
   , ndLookup
@@ -1800,6 +1929,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , kHeadNode
   , kStructMajor
   , kMeet
-  , kBetaPair ]
+  , kBetaPair
+  , ndLiteralValues
+  , ndReadText
+  , kSameLiteral ]
 
 end Titanium.Codegen

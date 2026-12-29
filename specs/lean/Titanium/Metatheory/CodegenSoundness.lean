@@ -126,6 +126,51 @@ theorem alignmentRequiresConversion (a b : Nat) (ok : Bool)
 theorem alignedApplicationEquality {A : Sort u} (x y z : A)
     (reduce : x = y) (checked : y = z) : x = z := Eq.trans reduce checked
 
+
+theorem literalListNil (nil cons convert : Expr) :
+    Titanium.Frontend.ndLiteralList nil cons convert [] = nil := rfl
+
+theorem literalListCons (nil cons convert : Expr) (x : Nat) (xs : List Nat) :
+    Titanium.Frontend.ndLiteralList nil cons convert (x :: xs) =
+      .app (.app cons (.app convert (.lit (.natVal x))))
+        (Titanium.Frontend.ndLiteralList nil cons convert xs) := by
+  simp [Titanium.Frontend.ndLiteralList]
+
+theorem literalPayloadExact (a b : Nat) (xs ys : List Nat) :
+    Titanium.Frontend.ndSameLiteral a b xs.reverse ys.reverse = true ↔ a = b ∧ xs = ys := by
+  simp [Titanium.Frontend.ndSameLiteral]
+
+theorem literalByteBound (high low : Nat) (hi : high < 16) (lo : low < 16) :
+    Titanium.Frontend.ndHexByte high low < 256 := by
+  unfold Titanium.Frontend.ndHexByte
+  omega
+
+theorem literalByteUnique (a b c d : Nat) (lb : b < 16) (ld : d < 16)
+    (same : Titanium.Frontend.ndHexByte a b = Titanium.Frontend.ndHexByte c d) :
+    a = c ∧ b = d := by
+  unfold Titanium.Frontend.ndHexByte at same
+  omega
+
+theorem checkedSubtraction (f : Nat → Nat → Nat) (p : Nat → Nat)
+    (h : Titanium.Frontend.ndSubEquations f p) (x y : Nat) :
+    f x y = x - y := by
+  obtain ⟨z, s, b, step⟩ := h
+  have hp (n : Nat) : p n = n - 1 := by
+    cases n with
+    | zero => exact z
+    | succ k => exact s k
+  induction y with
+  | zero => exact b x
+  | succ y ih =>
+    rw [step, hp, ih]
+    omega
+
+theorem legacyQuotientLevel (u : Level) :
+    Titanium.Frontend.ndQuotLevel false u = u := rfl
+
+theorem modernQuotientLevel (v : Nat → Nat) (u : Level) :
+    Level.eval v (Titanium.Frontend.ndQuotLevel true u) = Nat.max 1 (Level.eval v u) := rfl
+
 theorem primitiveRequiresAll (a b c d e : Bool)
     (accepted : Titanium.Frontend.ndAuthorizePrimitive a b c d e = true) :
     a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true := by

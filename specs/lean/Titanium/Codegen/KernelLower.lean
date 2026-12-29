@@ -1840,7 +1840,13 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                stLoadArr (R "a") OFF_E_A (R "e") 20 ++
                stLoadArr (R "b") OFF_E_B (R "e") 30 ++
                stLoadArr (R "c") OFF_E_C (R "e") 40 ++
-               [ .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
+               [ .constI64 (R "litTag") 8
+               , .cmpi64 (R "stringLike") .eq (R "tg") (R "litTag")
+               , .cmpi64 (R "litTyped") .ugt (R "b") (R "c0")
+               , .cmpi64 (R "litStream") .ugt (R "memo_limit") (R "c0")
+               , .andi1 (R "encoded") (R "stringLike") (R "litTyped")
+               , .andi1 (R "openLit") (R "encoded") (R "litStream")
+               , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
                , .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
                , .cmpi64 (R "is_const") .eq (R "tg") (R "c2")
                , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9")
@@ -2345,8 +2351,10 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                           (R "e")
                       ]
                       (R "r_prj")
-                      []
-                      (R "e")
+                      [ .ifI64 (R "literal") (R "openLit")
+                          [ .ops [ .callI64 (R "litBody") self ([R "st", R "a", R "f1"] ++ extra) ] ]
+                          (R "litBody") [] (R "e") ]
+                      (R "literal")
                   ]
                   (R "r_proj")
               ]
@@ -2976,10 +2984,19 @@ def lowerKernelIsDefEq : MLIRFunc :=
                   (R "fh_at")
                   []
                   (R "c0")
-              , .ops [ .cmpi64 (R "fast_ok") .eq (R "fast_hit") (R "c1") ]
-              , .ifI64 (R "r_fast") (R "fast_ok")
-                  []
-                  (R "c1")
+              , .ops
+                  [ .cmpi64 (R "fast_ok") .eq (R "fast_hit") (R "c1")
+                  , .cmpi64 (R "litStream") .ugt (R "memo_limit") (R "c0")
+                  , .cmpi64 (R "litLeft") .eq (R "rt1") (R "c8")
+                  , .andi1 (R "litPair") (R "rteq") (R "litLeft")
+                  , .andi1 (R "exactLit") (R "litPair") (R "litStream")
+                  , .ori1 (R "decided") (R "fast_ok") (R "exactLit") ]
+              , .ifI64 (R "r_fast") (R "decided")
+                  [ .ifI64 (R "literal") (R "exactLit")
+                      [ .ops [ .callI64 (R "compared") "tlean_k_literal_eq"
+                          [R "st", R "rb1", R "rb2", R "rc1", R "rc2"] ] ]
+                      (R "compared") [] (R "c1") ]
+                  (R "literal")
                   [ .ops
                       [ .callI64 (R "w1") "tlean_k_whnf" [R "st", R "e1", R "f128"]
                       , .callI64 (R "w2") "tlean_k_whnf" [R "st", R "e2", R "f128"]
@@ -3668,8 +3685,11 @@ def lowerKernelInferType : MLIRFunc :=
                                           (R "r_nat2")
                                           [ .ifI64 (R "r_str") (R "is_str")
                                               [ .ops
-                                                  (stLoadConst (R "scid") K_STR_CID 290 ++
-                                                   [ .cmpi64 (R "hs") .ugt (R "scid") (R "c0") ])
+                                                  (stLoadConst (R "originalSid") K_STR_CID 290 ++
+                                                   stLoadConst (R "litMode") K_EXPORT_MASK 295 ++
+                                                   [ .cmpi64 (R "litStream") .ugt (R "litMode") (R "c0")
+                                                   , .selectI64 (R "scid") (R "litStream") (R "b") (R "originalSid")
+                                                   , .cmpi64 (R "hs") .ugt (R "scid") (R "c0") ])
                                               , .ifI64 (R "r_str2") (R "hs")
                                                   [ .ops [ .callI64 (R "ret_str") "tlean_k_alloc_e" [R "st", R "c2", R "scid", R "c0", R "c0"] ] ]
                                                   (R "ret_str")
@@ -4069,8 +4089,11 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                               (R "r_nat2")
                                               [ .ifI64 (R "r_str") (R "is_str")
                                                   [ .ops
-                                                      (stLoadConst (R "scid") K_STR_CID 290 ++
-                                                       [ .cmpi64 (R "hs") .ugt (R "scid") (R "c0") ])
+                                                      (stLoadConst (R "originalSid") K_STR_CID 290 ++
+                                                       stLoadConst (R "litMode") K_EXPORT_MASK 295 ++
+                                                       [ .cmpi64 (R "litStream") .ugt (R "litMode") (R "c0")
+                                                       , .selectI64 (R "scid") (R "litStream") (R "b") (R "originalSid")
+                                                       , .cmpi64 (R "hs") .ugt (R "scid") (R "c0") ])
                                                   , .ifI64 (R "r_str2") (R "hs")
                                                       [ .ops [ .callI64 (R "ret_str") "tlean_k_alloc_e" [R "st", R "c2", R "scid", R "c0", R "c0"] ] ]
                                                       (R "ret_str")
