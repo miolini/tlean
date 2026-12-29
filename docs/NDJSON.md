@@ -37,7 +37,7 @@ Other axioms, unsafe declarations, indexed mutual recursion and general nested f
 
 ## Bounds and validation
 
-* Name and level indices start at one. Zero denotes the anonymous name or level zero. Expression indices start at zero. All three sequences are dense. A reference must point to an earlier table entry.
+* Name and level indices start at one. Zero denotes the anonymous name or level zero. Expression indices start at zero. All three sequences are dense. A reference must point to an earlier table entry. An anonymous constant or universe parameter reserves the final kernel name slot on first use. It cannot alias a named symbol. A binder or parent may use the raw index zero without reserving this slot.
 * The reader allows at most 1 MiB per record, 65,535 value nodes and 64 nesting levels. It rejects duplicate keys and malformed UTF-8. A NUL character in a decoded string is unsupported.
 * The reader and checker start expression scope and type checks for a definition with 512 steps of recursion depth. Individual transformations and level checks have separate limits.
 * Each stream supports up to 2,097,151 names, 524,287 nonzero levels and 2,097,151 expression entries. Numeric name components fit 32 bits. Each lowered row has at most 4,096 numeric tokens. Binder indices and count fields are below 4,096.
@@ -48,7 +48,7 @@ Other axioms, unsafe declarations, indexed mutual recursion and general nested f
 * In 3.2, two inhabitants of a unit-like type compare equal only after the types agree. This includes functions returning a unit-like type, and eta-enabled records whose fields are proofs or themselves unit-like. A constructor or recursor missing arguments can be compared under the missing binders. A K reduction checks the instantiated constructor type against the actual major, including the indices.
 * For a single 3.2 inductive, the result sort, number of constructors, fields and indices constrain the requested capabilities. Projections and eta require separate authorization. Impredicative types must live in Prop and cannot eliminate into a higher sort. K requires a single fieldless constructor in Prop. The motive result sort and recursor universe parameters must agree with the elimination level.
 * A single inductive recursor must have the owner's `rec` name. Its equations must apply the correct minor premise to the constructor fields in order. For a recursive field, the recursive call must use that field, applied to its local arguments, with indices from the field type. Field domains account for the motive and minor binders and may reduce a transparent wrapper.
-* A grouped block has fewer than 128 motives and fewer than 128 constructors. The shared parameters, motives and minors together with the fields of any rule must fit 127 binders. Type headers in the group can refer to earlier declarations. The checker validates each constructor against its owner and checks positivity across the group. For each recursor it checks the shared domains, the motive and major, then type-checks each rule against its constructor result. Recursive calls use fields with the shared prefix. No rule reduces until the whole block passes.
+* A grouped block has fewer than 128 motives and fewer than 128 constructors. The shared parameters, motives and minors together with the fields of any rule must fit 127 binders. Type headers in the group can refer to earlier declarations. The checker validates each constructor against its owner and checks positivity across the group. In a 3.2 group, only a type with one constructor, no indices and the projection flag can expose its fields. This does not enable eta. For each recursor it checks the shared domains, the motive and major, then type-checks each rule against its constructor result. Recursive calls use fields with the shared prefix. No rule reduces until the whole block passes.
 * Name lookup compares the parent, component kind and all decoded bytes or the full numeric value. Different names can share a hash bucket. The stream has 128 MiB of byte storage including string terminators.
 * The reader recognizes the exact compact layouts for applications, lambdas, dependent function types and constants without level arguments. The shortcut checks each byte of the fixed punctuation, names and binder information, all decimal fields and the final length. A mismatch restarts the ordinary JSON parser on the unmodified line. Both paths submit the same expression tokens for kernel processing.
 * The file reader consumes 64 KiB blocks. A record may cross any number of block boundaries within the record limit. The stdin reader uses the same record checks.
@@ -67,6 +67,53 @@ When two applications have different transparent heads, the checker can reduce o
 ## Regression tests
 
 Run `make verify` from the repository root. For a focused rerun after both stages are built, run `bash tests/cli_ndjson.sh tlean tlean_stage2`. The suite produces fresh exports with the pinned Lean toolchain, then exercises valid and mutated inputs over files and stdin. The tests also exercise legacy exports and both inductive layouts. The version 3.0 fixture uses a synthetic header on the common subset.
+
+`tests/ndjson/Group38.ndjson` comes from Lean 4.38.0-rc1 with `leanexport Group38 -- stampBeta stampAnon`. The tests remove projection permission, request projections on a type with two constructors, duplicate the anonymous declaration and change its value.
+
+```lean
+import Lean
+open Lean
+
+mutual
+  inductive Stamp where
+    | mk : Bool → Stamp
+  inductive ChainNode where
+    | nil : ChainNode
+    | more : Stamp → ChainNode → ChainNode
+end
+
+run_cmd do
+  let ty := mkConst ``Stamp
+  Elab.Command.liftCoreM <| addDecl <| .defnDecl {
+    name := `Stamp.value
+    type := mkForall `s .default ty (mkConst ``Bool)
+    value := mkLambda `s .default ty (.proj ``Stamp 0 (.bvar 0))
+    levelParams := []
+    hints := .regular 1
+    safety := .safe
+  }
+
+theorem stampBeta (x : Bool) : Stamp.value (.mk x) = x := rfl
+
+run_cmd do
+  Elab.Command.liftCoreM <| addDecl <| .defnDecl {
+    name := .anonymous
+    type := mkConst ``Bool
+    value := mkConst ``Bool.false
+    levelParams := []
+    hints := .regular 1
+    safety := .safe
+  }
+  let b := mkConst ``Bool
+  let lhs := mkConst .anonymous
+  let rhs := mkConst ``Bool.false
+  Elab.Command.liftCoreM <| addDecl <| .thmDecl {
+    name := `stampAnon
+    type := mkApp3 (mkConst ``Eq [.succ .zero]) b lhs rhs
+    value := mkApp2 (mkConst ``Eq.refl [.succ .zero]) b rhs
+    levelParams := []
+  }
+```
 
 `tests/ndjson/Eta38.ndjson` comes from Lean 4.38.0-rc1 with `leanexport Eta38 -- markK smallUnique smallMap selectEta caseEta markEta`. Its SHA-256 is `1984ee24cd47d7df317d444354e62c7a639205fc8d620d4680af6fc57be37042`. The two unit-like declarations use the official kernel's `addDecl` directly, since the elaborator does not identify those neutral terms.
 

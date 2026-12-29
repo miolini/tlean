@@ -406,7 +406,17 @@ private def ndUnsigned : MLIRFunc :=
 
 private def nref (node : NX) (lo : Nat) (limit : NX) (bias : Nat) : NX :=
   ncall "tlean_nd_uint" [node,nc lo,limit,nc bias]
-private def nname (node : NX) : NX := nref node 1 (nread ndNames) 0
+private def ndAnonUsed : Nat := 83600047
+
+private def ndReadSymbol : MLIRFunc :=
+  let id := nv "id"
+  nfunction "tlean_nd_symbol" ["node"]
+    (nseq [nbind "id" (nref (nv "node") 0 (nread ndNames) 0),
+      nbranch id id
+        (nseq [nrequire (nlt (nread ndNames) (nc ndNameBound)),
+          nset ndAnonUsed (nc 1),nc ndAnonSlot])])
+
+private def nname (node : NX) : NX := ncall "tlean_nd_symbol" [node]
 private def nbinder (node : NX) : NX := nref node 0 (nread ndNames) 0
 private def nlevel (node : NX) : NX := nref node 0 (nread ndLevels) 0
 private def nexpr (node : NX) : NX := nref node 0 (nread ndExprs) 1
@@ -643,7 +653,8 @@ private def ndReadName : MLIRFunc :=
     , ncall "tlean_nd_unique" [parent,nc 0,nv "num"], nrow 457 [name,parent,nv "num"] ]
   nfunction "tlean_nd_name" ["root"]
     (nseq
-      [ nbind "name" (nref (nfield root "in") 1 (nc ndNameBound) 0)
+      [ nbind "name" (nref (nfield root "in") 1
+          (nbranch (nread ndAnonUsed) (nc ndAnonSlot) (nc ndNameBound)) 0)
       , nrequire (neqv name (nread ndNames))
       , nbind "str" (nfield root "str")
       , nbind "obj" (nbranch str str (nfield root "num"))
@@ -879,7 +890,8 @@ private def ndPrimaryRec : MLIRFunc :=
   nfunction "tlean_nd_primary_rec" ["owner","recId"]
     (nseq [nbind "key" (nget ndNameKey (nv "recId")),
       nbind "child" (nrem key (nc ndParentStride)),
-      nbranch (nand (neqv (ndiv key (nc ndParentStride)) (nv "owner"))
+      nbranch (nand (neqv (ndiv key (nc ndParentStride))
+          (nbranch (nand (nread ndAnonUsed) (nis (nv "owner") ndAnonSlot)) (nc 0) (nv "owner")))
           (nlt child (nread ndTextUsed)))
         (nnot (nmatch (nline (ndStoredByte child)) (nword "rec"))) (nc 0)])
 
@@ -2530,7 +2542,8 @@ private def ndGroupHeader : MLIRFunc :=
   let names := nfield t "ctors"
   let modern := nall [nshape t 3 (ndInductiveFields true),ntag (nfield t "hasEta") 5,
     ntag (nfield t "hasLargeElim") 6,nbool (nfield t "hasProjections"),
-    nbool (nfield t "isImpredicative"),ntag (nfield t "isK") 5]
+    ntag (nfield t "isImpredicative") 5,ntag (nfield t "isK") 5,
+    nor (ntag (nfield t "hasProjections") 5) (nshape names 4 1)]
   let older := nand (nshape t 3 (ndInductiveFields false)) (nbool (nfield t "isReflexive"))
   let ty := nv "ty"
   let tail := nv "tail"
@@ -2577,7 +2590,9 @@ private def ndGroupCtors : MLIRFunc :=
           (nbranch (neqv (nname (nfield x "induct")) (ndecl t)) member (nc 0))
       , nrequire (neqv i (nval names)), nparams t, ncommit 9668 0
       , nrequire (nis (nget OFF_C_DEF (ndecl t)) 3)
-      , nbranch nok (nput OFF_C_STRUCT (ndecl t) (nc 0)) (nc 0) ])
+      , nbranch nok (nbranch (nand (nread ndModern) (ntag (nfield t "hasProjections") 5))
+          (nput OFF_C_STRUCT (ndecl t) (nc 0))
+          (nrequire (neqv (nget OFF_C_STRUCT (ndecl t)) (nshape names 4 1)))) (nc 0) ])
 
 /-- Traverse the level arguments of a direct motive head or recursive
     call. Only the latter also has the result universe. -/
@@ -3491,6 +3506,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndMetadata
   , ndSaveText
   , ndCheckName
+  , ndReadSymbol
   , ndReadName
   , ndReadLevel
   , ndReadBinder

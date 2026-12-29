@@ -1151,3 +1151,7 @@ Checking only empty structures misses records of proofs, functions into unit-lik
 ## 2026-12-29 - Separate virtual address space from physical memory
 
 A zero-filled heap can fail before reading the first byte on a Linux machine with less available commit than the sparse reservation. Map the columns privately on Linux and check the mapping sentinel before use. The release status also gates acceptance. The `IgnoreFailure` mutant enters the reader after failed allocation. The Linux CLI test limits address space to 1 GiB and requires exit 2 on an otherwise valid input through both file and stdin. Check the hash of the export lowering itself in each bootstrap stage.
+
+## 2026-12-29 - Separate name and projection permissions
+
+The export uses zero for an anonymous name. The kernel uses zero for a missing declaration. Reserve a disjoint slot when the stream uses an anonymous symbol. An inductive group can have a member with projections even when eta is disabled. Preserve checked field types for that member and test removal of its projection flag and an unsupported request on a second member.

@@ -57,6 +57,18 @@ def ndNameBound : Nat := 2097152
 def ndLevelBound : Nat := 524288
 def ndTokenBound : Nat := 4096
 
+/-- Kernel slot zero means missing. Reserve the last slot only when an
+    anonymous constant or universe name occurs. Binder names and parent
+    links remain raw export indices. -/
+def ndAnonSlot : Nat := ndNameBound - 1
+def ndSymbol (id : Nat) : Nat := if id == 0 then ndAnonSlot else id
+def ndNameRoom (used : Bool) : Nat := if used then ndAnonSlot else ndNameBound
+
+/-- Grouped structures may support projections independently of eta.
+    The group header has already checked the result sort and indices. -/
+def ndGroupProjects (modern requested imp : Bool) (ctors indices : Nat) : Bool :=
+  (if modern then requested && !imp else true) && ctors == 1 && indices == 0
+
 /-- Larger naturals use a stream-local table of decimal prefixes. Slot
     zero is the empty prefix. Each occupied slot stores its exact edge,
     so an open-addressing collision does not identify two literals. -/

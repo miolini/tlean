@@ -3,6 +3,23 @@ import Titanium.Frontend.NDJson
 namespace Titanium.Metatheory
 open Titanium.Frontend
 
+theorem ndAnonDistinct (a b : Nat) (ha : a < ndNameRoom true)
+    (hb : b < ndNameRoom true) (same : ndSymbol a = ndSymbol b) : a = b := by
+  change a < ndAnonSlot at ha
+  change b < ndAnonSlot at hb
+  simp only [ndSymbol, beq_iff_eq] at same
+  split at same <;> split at same <;> omega
+
+theorem ndAnonRoom (used : Bool) (i : Nat) (hi : i < ndNameRoom used)
+    (reserved : i = 0 → used = true) :
+    0 < ndSymbol i ∧ ndSymbol i < ndNameBound := by
+  cases used <;> simp [ndSymbol, ndNameRoom, ndAnonSlot, ndNameBound] at * <;> split <;> omega
+
+theorem ndGroupProjectsOnly (req imp : Bool) (ctors indices : Nat) :
+    ndGroupProjects true req imp ctors indices = true ↔
+      req = true ∧ imp = false ∧ ctors = 1 ∧ indices = 0 := by
+  simp [ndGroupProjects, and_assoc]
+
 theorem ndMappingFailures :
     ndMappingLive 0 = false ∧ ndMappingLive (2^64 - 1) = false := by decide
 

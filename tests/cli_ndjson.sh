@@ -8,6 +8,7 @@ export LEAN_SYSROOT="$toolchain" PATH="$toolchain/bin:$PATH" LEAN_PATH=.
 scratch=$(mktemp -d)
 trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
 cd "$scratch"
+cp "$repo/tests/ndjson/Group38.ndjson" Group38.ndjson
 cp "$repo/tests/ndjson/Eta38.ndjson" Eta38.ndjson
 cp "$repo/tests/ndjson/Guards38.ndjson" Guards38.ndjson
 cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
@@ -877,6 +878,22 @@ dump("wrong_rule_count", x)
 first["recs"][0]["rules"][0]["nfields"] -= 1
 first["recs"][0]["rules"][0]["rhs"] = 0
 dump("wrong_rule_body", x)
+# Only the unindexed single-constructor type has projection permission.
+x = rows("Group38")
+types = next(row["inductive"]["types"] for row in x
+             if len(row.get("inductive", {}).get("types", [])) == 2)
+assert types[0]["hasProjections"] and not types[1]["hasProjections"]
+types[0]["hasProjections"] = False
+dump("missing_group_projection", x)
+types[0]["hasProjections"] = True
+types[1]["hasProjections"] = True
+dump("bad_group_projection", x)
+x = rows("Group38")
+pos = next(i for i, r in enumerate(x) if r.get("def", {}).get("name") == 0)
+dump("duplicate_anon", x[:pos+1] + x[pos:])
+true_id = next(r["in"] for r in x if r.get("str", {}).get("str") == "true")
+x[pos]["def"]["value"] = next(r["ie"] for r in x if r.get("const", {}).get("name") == true_id)
+dump("wrong_anon", x, separators=(",", ":"))
 # The same constructor and field types do not suffice if eta is off.
 for structure in ("Small", "Select"):
     x = rows("Eta38")
@@ -1067,7 +1084,7 @@ for stage in "$@"; do
       intDivMod finReverse natMulLt punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
@@ -1076,7 +1093,8 @@ for stage in "$@"; do
     # when the sparse reservation fails, even on a valid first record.
     (ulimit -v 1048576 && expect 2 telescope)
   fi
-  for name in eta_off_Small eta_off_Select wrong_k_result \
+  for name in missing_group_projection bad_group_projection duplicate_anon wrong_anon \
+      eta_off_Small eta_off_Select wrong_k_result \
       imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
       large_without_k field_eta_disabled field_proj_disabled \
