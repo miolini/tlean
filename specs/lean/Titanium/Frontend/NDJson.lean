@@ -463,6 +463,42 @@ def ndRelationMotive (owner params slot : Nat) (domains : List Kernel.Expr) : Ke
 def ndRelationRule (minor fields : Nat) (calls : List Kernel.Expr) : Kernel.Expr :=
   calls.foldl Kernel.Expr.app (ndRelationVars (.bvar minor) 0 fields)
 
+/-- Three-parameter sum with a pair, a single payload and an empty
+    case. Every field is a parameter. Only the last parameter is
+    exposed to the positive occurrence check of a nested family. -/
+def ndChoiceCert : Nat := 4
+
+def ndChoiceParams (u v w : Kernel.Level) (body : Kernel.Expr) : Kernel.Expr :=
+  .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))
+    (.forallE (.sort (.succ w)) body))
+
+def ndChoiceType (u v w : Kernel.Level) : Kernel.Expr :=
+  ndChoiceParams u v w (.sort (.max (.max (.succ u) (.succ v)) (.succ w)))
+
+def ndChoiceResult (id : Nat) (u v w : Kernel.Level) (n : Nat) : Kernel.Expr :=
+  .app (.app (.app (.const id [u,v,w]) (.bvar (n+2))) (.bvar (n+1))) (.bvar n)
+
+def ndChoicePair (id : Nat) (u v w : Kernel.Level) : Kernel.Expr :=
+  ndChoiceParams u v w (.forallE (.bvar 2) (.forallE (.bvar 2) (ndChoiceResult id u v w 2)))
+
+def ndChoiceSingle (id : Nat) (u v w : Kernel.Level) : Kernel.Expr :=
+  ndChoiceParams u v w (.forallE (.bvar 0) (ndChoiceResult id u v w 1))
+
+def ndChoiceEmpty (id : Nat) (u v w : Kernel.Level) : Kernel.Expr :=
+  ndChoiceParams u v w (ndChoiceResult id u v w 0)
+
+def ndChoiceEligible (params indices levels ctors pair single empty : Nat)
+    (recursive family first second third : Bool) : Bool :=
+  params == 3 && indices == 0 && levels == 3 && ctors == 3 &&
+    pair == 2 && single == 1 && empty == 0 &&
+    !recursive && family && first && second && third
+
+def ndChoiceUse (predicate : Bool) (kind mark params : Nat) : Bool :=
+  !predicate && kind == 3 && mark == ndChoiceCert && params == 3
+
+def ndChoiceMotive (predicate : Bool) (kind mark params outer inner head : Nat) : Bool :=
+  ndChoiceUse predicate kind mark params && outer == 3 && inner == 3 && head == 2
+
 /-- The certificate for a binary product is distinct from the unary
     container and dependent witness certificates. It is granted after
     checking the actual type and the sole constructor, independently

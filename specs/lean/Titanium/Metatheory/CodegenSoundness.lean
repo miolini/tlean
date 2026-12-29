@@ -294,6 +294,53 @@ theorem lowerWitnessTail (family d : Nat) (index carrier : Expr) :
         (.app (.bvar (d + 1 - 3)) (.bvar 0)) := by
   simp [Titanium.Frontend.ndWitnessTail, show d + 1 - 3 = d - 2 by omega]
 
+theorem lowerChoiceParams (u v w : Level) (body : Expr) :
+    Titanium.Frontend.ndChoiceParams u v w body =
+      .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))
+        (.forallE (.sort (.succ w)) body)) := rfl
+
+theorem lowerChoiceType (u v w : Level) :
+    Titanium.Frontend.ndChoiceType u v w =
+      Titanium.Frontend.ndChoiceParams u v w
+        (.sort (.max (.max (.succ u) (.succ v)) (.succ w))) := rfl
+
+theorem lowerChoiceResult (id : Nat) (u v w : Level) (n : Nat) :
+    Titanium.Frontend.ndChoiceResult id u v w n =
+      .app (.app (.app (.const id [u,v,w]) (.bvar (n+2))) (.bvar (n+1))) (.bvar n) := rfl
+
+theorem lowerChoicePair (id : Nat) (u v w : Level) :
+    Titanium.Frontend.ndChoicePair id u v w =
+      Titanium.Frontend.ndChoiceParams u v w (.forallE (.bvar 2) (.forallE (.bvar 2)
+        (.app (.app (.app (.const id [u,v,w]) (.bvar 4)) (.bvar 3)) (.bvar 2)))) := rfl
+
+theorem lowerChoiceSingle (id : Nat) (u v w : Level) :
+    Titanium.Frontend.ndChoiceSingle id u v w =
+      Titanium.Frontend.ndChoiceParams u v w (.forallE (.bvar 0)
+        (.app (.app (.app (.const id [u,v,w]) (.bvar 3)) (.bvar 2)) (.bvar 1))) := rfl
+
+theorem lowerChoiceEmpty (id : Nat) (u v w : Level) :
+    Titanium.Frontend.ndChoiceEmpty id u v w =
+      Titanium.Frontend.ndChoiceParams u v w
+        (.app (.app (.app (.const id [u,v,w]) (.bvar 2)) (.bvar 1)) (.bvar 0)) := rfl
+
+theorem lowerChoiceEligible (params indices levels ctors pair single empty : Nat)
+    (recursive family first second third : Bool) :
+    Titanium.Frontend.ndChoiceEligible params indices levels ctors pair single empty
+      recursive family first second third = true ↔
+    params = 3 ∧ indices = 0 ∧ levels = 3 ∧ ctors = 3 ∧ pair = 2 ∧ single = 1 ∧
+    empty = 0 ∧ recursive = false ∧ family = true ∧ first = true ∧ second = true ∧ third = true := by
+  simp [Titanium.Frontend.ndChoiceEligible, and_assoc]
+
+theorem lowerChoiceUse (predicate : Bool) (kind mark params : Nat) :
+    Titanium.Frontend.ndChoiceUse predicate kind mark params = true ↔
+    predicate = false ∧ kind = 3 ∧ mark = 4 ∧ params = 3 := by
+  simp [Titanium.Frontend.ndChoiceUse, Titanium.Frontend.ndChoiceCert, and_assoc]
+
+theorem lowerChoiceMotive (predicate : Bool) (kind mark params outer inner head : Nat) :
+    Titanium.Frontend.ndChoiceMotive predicate kind mark params outer inner head = true ↔
+    predicate = false ∧ kind = 3 ∧ mark = 4 ∧ params = 3 ∧ outer = 3 ∧ inner = 3 ∧ head = 2 := by
+  simp [Titanium.Frontend.ndChoiceMotive, lowerChoiceUse, and_assoc]
+
 theorem lowerProductType (u v : Level) :
     Titanium.Frontend.ndProductType u v =
       .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))

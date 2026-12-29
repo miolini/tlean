@@ -1,36 +1,43 @@
 --------------------------- MODULE NestedProduct ---------------------------
 EXTENDS Naturals
 CONSTANT SkipCtor
-VARIABLES eligible, familyOK, ctorOK, predicate, applied, domain,
+VARIABLES eligible, familyOK, checked, variant, predicate, depth, domain,
           pc, mark, allowed
-input == <<eligible, familyOK, ctorOK, predicate, applied, domain>>
-vars == <<eligible, familyOK, ctorOK, predicate, applied, domain, pc, mark, allowed>>
+input == <<eligible, familyOK, checked, variant, predicate, depth, domain>>
+vars == <<eligible, familyOK, checked, variant, predicate, depth, domain,
+          pc, mark, allowed>>
+\* Certificate 3 is a binary product, certificate 4 is a three-way sum.
+LastCtor == IF variant = 3 THEN 1 ELSE 3
+Evidence == eligible /\ familyOK /\ (1..LastCtor \subseteq checked)
 Init ==
   /\ eligible \in BOOLEAN
   /\ familyOK \in BOOLEAN
-  /\ ctorOK \in BOOLEAN
+  /\ checked \in SUBSET (1..3)
+  /\ variant \in 3..4
   /\ predicate \in BOOLEAN
-  /\ applied \in BOOLEAN
+  /\ depth \in 0..3
   /\ domain \in BOOLEAN
   /\ pc = "committed"
   /\ mark \in 0..2
   /\ allowed = FALSE
 Certify ==
   /\ pc = "committed"
-  /\ mark' = IF eligible /\ familyOK /\ (ctorOK \/ SkipCtor) THEN 3 ELSE mark
+  /\ LET required == IF SkipCtor THEN LastCtor - 1 ELSE LastCtor
+     IN mark' = IF eligible /\ familyOK /\ (1..required \subseteq checked)
+                THEN variant ELSE mark
   /\ pc' = "certified"
   /\ UNCHANGED <<input, allowed>>
 Inspect ==
   /\ pc = "certified"
-  /\ allowed' = (mark = 3 /\ ~predicate /\ applied /\ ~domain)
+  /\ allowed' = (mark = variant /\ ~predicate /\ depth = variant - 2 /\ ~domain)
   /\ pc' = "done"
   /\ UNCHANGED <<input, mark>>
 Next == Certify \/ Inspect \/ (pc = "done" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
-ProductEvidence == mark = 3 => eligible /\ familyOK /\ ctorOK
-PositiveOnly == allowed => ~domain /\ ~predicate /\ applied /\ mark = 3
+ProductEvidence == mark \in 3..4 => (mark = variant /\ Evidence)
+PositiveOnly == allowed => ~domain /\ ~predicate /\ depth = variant - 2 /\ mark = variant
 ExactUse ==
   pc = "done" =>
-    (allowed <=> (eligible /\ familyOK /\ ctorOK /\ ~predicate /\ applied /\ ~domain))
+    (allowed <=> (Evidence /\ ~predicate /\ depth = variant - 2 /\ ~domain))
 Complete == <>(pc = "done")
 =============================================================================

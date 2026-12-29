@@ -1039,6 +1039,7 @@ private def ndReadInd : MLIRFunc :=
         (ncall "tlean_nd_positive_container" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_unary" [nv "types"]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_product" [t,names]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_choice" [t,names]) (nc 0)
     , nbranch (nand nok (nread ndModern)) (ncall "tlean_nd_certify_witness" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
         (ncall "tlean_nd_logical" [t,names,nc 1]) (nc 0)
@@ -3357,16 +3358,25 @@ private def gProduct (owner : NX) : NX :=
   nall [nnot (nread gPredicate),nis (nget OFF_C_DEF owner) 3,
     nis (nget OFF_IND_POSITIVE owner) ndProductCert,nis (nget OFF_C_IND_NP owner) 2]
 
+private def gChoice (owner : NX) : NX :=
+  nall [nnot (nread gPredicate),nis (nget OFF_C_DEF owner) 3,
+    nis (nget OFF_IND_POSITIVE owner) ndChoiceCert,nis (nget OFF_C_IND_NP owner) 3]
+
 private def kNestedArg : MLIRFunc :=
   let fn := nv "fn"
   let id := nv "id"
   let owner := nv "owner"
+  let choice := nbranch (nis (nget OFF_E_TAG id) 3)
+    (nbranch (nis (nget OFF_E_TAG owner) 2)
+      (nseq [nbind "cid" (nget OFF_E_A owner),
+        nbranch (nrange (nv "cid") 1 C_CAP)
+          (nbranch (gChoice (nv "cid")) (nc 2) (nc 1)) (nc 1)]) (nc 1)) (nc 1)
   let binary := nseq
     [ nbind "owner" (nget OFF_E_A id)
     , nbranch (nand (nis (nget OFF_E_TAG id) 2) (nrange owner 1 C_CAP))
         (nbranch (gProduct owner) (nc 2)
           (nbranch (nall [gIndexed,nis (nget OFF_C_DEF owner) 3,nis (nget OFF_IND_POSITIVE owner) 2])
-            (nc 5) (nc 1))) (nc 1) ]
+            (nc 5) (nc 1))) choice ]
   nfunction "tlean_k_nested_arg" ["fn"]
     (nseq [nbind "id" (nget OFF_E_A fn),
       nbranch (nall [gActive,nis (nget OFF_E_TAG fn) 2,nrange id 1 C_CAP])
@@ -3427,6 +3437,47 @@ private def ndCertifyProduct : MLIRFunc :=
           nExact (gType t) ty,nExact (nget OFF_C_TY (nv "ctor")) ctor,
           nnot (nread K_ERR),nok])
           (nput OFF_IND_POSITIVE id (nc ndProductCert)) (nc 0) ]) (nc 0))
+
+/-- Check the full signature, including constructor order, universe
+    arguments and each result spine, before publishing the mark. -/
+private def ndCertifyChoice : MLIRFunc :=
+  let t := nv "ind"
+  let id := ndecl t
+  let ids := nv "ids"
+  let ls := nfield t "levelParams"
+  let u := nv "u"
+  let v := nv "v"
+  let w := nv "w"
+  let su := nv "su"
+  let sv := nv "sv"
+  let sw := nv "sw"
+  let params := fun (body : NX) => kPi (kSort su) (kPi (kSort sv) (kPi (kSort sw) body))
+  let uv := ncall "tlean_k_rebuild_level" [nc 2,su,sv]
+  let ty := params (kSort (ncall "tlean_k_rebuild_level" [nc 2,uv,sw]))
+  let us := ncall "tlean_k_pool_cons" [u,ncall "tlean_k_pool_cons" [v,
+    ncall "tlean_k_pool_cons" [w,nc 0]]]
+  let result := fun (n : Nat) =>
+    kApp (kApp2 (nv "head") (kBvar (n+2)) (kBvar (n+1))) (kBvar n)
+  let pair := params (kPi (kBvar 2) (kPi (kBvar 2) (result 2)))
+  let single := params (kPi (kBvar 0) (result 1))
+  let empty := params (result 0)
+  let eligible := nall [nshape ids 4 3,nshape ls 4 3,nis (ncount t "numParams") 3,
+    nis (ncount t "numIndices") 0,ntag (nfield t "isRec") 5]
+  nfunction "tlean_nd_certify_choice" ["ind","ids"]
+    (nbranch eligible (nseq
+      [ nbind "u" (kParam ls 1),nbind "v" (kParam ls 2),nbind "w" (kParam ls 3)
+      , nbind "su" (ncall "tlean_k_rebuild_level" [nc 1,u,nc 0])
+      , nbind "sv" (ncall "tlean_k_rebuild_level" [nc 1,v,nc 0])
+      , nbind "sw" (ncall "tlean_k_rebuild_level" [nc 1,w,nc 0])
+      , nbind "head" (kNode 2 id us)
+      , nbind "pair" (nname (ninc ids)),nbind "single" (nname (nplus ids 2))
+      , nbind "empty" (nname (nplus ids 3))
+      , nbranch (nall [nis (nget ndCtorFields (nv "pair")) 2,
+          nis (nget ndCtorFields (nv "single")) 1,nis (nget ndCtorFields (nv "empty")) 0,
+          nExact (gType t) ty,nExact (nget OFF_C_TY (nv "pair")) pair,
+          nExact (nget OFF_C_TY (nv "single")) single,nExact (nget OFF_C_TY (nv "empty")) empty,
+          nnot (nread K_ERR),nok])
+          (nput OFF_IND_POSITIVE id (nc ndChoiceCert)) (nc 0) ]) (nc 0))
 
 private def ndPositiveContainer : MLIRFunc :=
   let t := nv "ind"
@@ -3920,7 +3971,11 @@ private def ndGroupFamilies : MLIRFunc :=
       (gSame family (kApp (kConst owner) (kConst (nread K_GROUP))))) (nc 1)]
   let product := nbranch (nand (gProduct owner) (nis (nget OFF_E_TAG parent) 3))
     (nis (nget OFF_E_TAG (nget OFF_E_A parent)) 2) (nc 0)
-  let nested := nbranch (nis (nget OFF_E_TAG family) 3) (nor unary product) (nc 0)
+  let inner := nget OFF_E_A parent
+  let choice := nbranch (nand (gChoice owner) (nis (nget OFF_E_TAG parent) 3))
+    (nbranch (nis (nget OFF_E_TAG inner) 3)
+      (nis (nget OFF_E_TAG (nget OFF_E_A inner)) 2) (nc 0)) (nc 0)
+  let nested := nbranch (nis (nget OFF_E_TAG family) 3) (nany [unary,product,choice]) (nc 0)
   let step := nseq
     [ nrequire (nis (nget OFF_E_TAG ptr) 5)
     , nbind "motive" (gChild ptr 5 0),nrequire (nis (nget OFF_E_TAG motive) 5)
@@ -5912,6 +5967,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndPositiveContainer
   , ndCertifyWitness
   , ndCertifyProduct
+  , ndCertifyChoice
   , ndUnaryCtor
   , ndUnaryType
   , ndCertifyUnary

@@ -184,6 +184,23 @@ inductive Stem where
   | node (child : Parcel Stem)
 theorem stemValue : @Stem.rec (fun _ => Nat) (fun _ => Nat)
     10 (fun _ v => v + 1) (fun _ v => v) (.node (.wrap .leaf)) = 11 := rfl
+inductive CellChoice (α : Type u) (β : Type v) (γ : Type w) where
+  | both (a : α) (b : β)
+  | next (c : γ)
+  | empty
+
+inductive ChoiceTree (α : Type u) (β : Type v) where
+  | leaf (a : α)
+  | branch (xs : Array (CellChoice α β (ChoiceTree α β)))
+
+inductive ChoiceUnary (α : Type u) (β : Type v) where
+  | branch (x : CellChoice α β (ChoiceUnary α β))
+
+inductive ContraChoice (α : Type u) (β : Type v) (γ : Type w) where
+  | both (a : α) (b : β)
+  | next (f : γ → α)
+  | empty
+
 inductive NoPayload (α : Type) where
 inductive EmptyStem where
   | leaf
@@ -885,6 +902,9 @@ leanexport Elementary -- witnessProof > witnessProof.ndjson
 leanexport Elementary -- witnessData witnessOther > witnesses.ndjson
 leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope.ndjson
 leanexport Elementary -- Contra Stem > withContra.ndjson
+leanexport Elementary -- ContraChoice ChoiceUnary > choicePair.ndjson
+leanexport Elementary -- ChoiceTree > ChoiceTree.ndjson
+leanexport Lean.Data.PersistentHashMap -- Lean.PersistentHashMap.Node > hashMapNode.ndjson
 for n in EmptyStem BranchChain Tree Grove GroveA BranchArrow PredWitness ExposedField LargeCarrier; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
@@ -1090,6 +1110,33 @@ root["type"] = len(terms) - 1
 dump("mutual_negative", x)
 # Use a type parameter in function domain position. Ordinary declarations
 # of Contra are valid, but its argument cannot justify nested recursion.
+# Replace the single-payload sum with a variant whose last parameter
+# appears in a function domain. Both types are valid on their own.
+x = rows("choicePair")
+ids = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+boundary = next(i for i, r in enumerate(x)
+                if "inductive" in r and r["inductive"]["types"][0]["name"] == ids["CellChoice"])
+uses = [r["const"] for r in x[boundary+1:]
+        if r.get("const", {}).get("name") == ids["CellChoice"]]
+assert uses
+for use in uses:
+    use["name"] = ids["ContraChoice"]
+dump("choice_negative", x)
+
+# Preserve the outer tree while corrupting the third nested recursor.
+for case in ("choice_fields", "choice_result", "choice_duplicate"):
+    x = rows("ChoiceTree")
+    aux = next(rec for rec in x[-1]["inductive"]["recs"] if len(rec["rules"]) == 3)
+    both, single, empty = aux["rules"]
+    assert [both["nfields"], single["nfields"], empty["nfields"]] == [2, 1, 0]
+    if case == "choice_fields":
+        single["nfields"] = 0
+    elif case == "choice_result":
+        empty["rhs"] = single["rhs"]
+    else:
+        both["ctor"] = single["ctor"]
+    dump(case, x)
+
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
 terms = {r["ie"]: r for r in x if "ie" in r}
@@ -2832,6 +2879,7 @@ for stage in "$@"; do
     expect 1 "lane_bad$offset"
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
+      choicePair ChoiceTree hashMapNode \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
       distinctSeals proofParameter betaParameter \
@@ -2923,6 +2971,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_opaqueValue wrong_opaqueValueRev \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
+      choice_negative choice_fields choice_result choice_duplicate \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
