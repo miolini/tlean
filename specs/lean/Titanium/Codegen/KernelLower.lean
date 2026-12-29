@@ -3273,11 +3273,12 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                       [ .ops
                                           [ .cmpi64 (R "streamMode") .ugt (R "memo_limit") (R "c0")
                                           , .andi1 (R "streamHead") (R "hasHead") (R "streamMode") ]
-                                      , .ifI64 (R "offset") (R "streamHead")
-                                          [ .ops [ .callI64 (R "sumMatch") "tlean_k_offset_pair" [R "st", R "e1", R "e2"] ] ]
-                                          (R "sumMatch") [] (R "c0")
-                                      , .ops [ .cmpi64 (R "sameOffsets") .eq (R "offset") (R "c1") ]
-                                      , .ifI64 (R "combined") (R "sameOffsets") [] (R "c1")
+                                      , .ifI64 (R "appTrial") (R "streamHead")
+                                          [ .ops [ .callI64 (R "trialResult") "tlean_k_application_trial"
+                                              [R "st", R "leftHead", R "rightHead", R "e1", R "e2", R "f1"] ] ]
+                                          (R "trialResult") [] (R "c0")
+                                      , .ops [ .cmpi64 (R "earlyMatch") .eq (R "appTrial") (R "c1") ]
+                                      , .ifI64 (R "combined") (R "earlyMatch") [] (R "c1")
                                           [ .ifI64 (R "majorOrder") (R "ra_eq") [] (R "c0")
                                               [ .ifI64 (R "early") (R "streamHead")
                                                   [ .ops [ .callI64 (R "readyMajor") "tlean_k_major_first"

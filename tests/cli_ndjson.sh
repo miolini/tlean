@@ -398,6 +398,15 @@ theorem quotientPred {A : Sort u} (r : A → A → Prop) (m : Quot r → Prop)
     (minor : ∀ a, m (Quot.mk r a)) (a : A) :
     Quot.ind (β := m) minor (Quot.mk r a) = minor a := rfl
 theorem structElim (p : Nat × Bool) : Prod.rec (fun x _ => x) p = p.1 := rfl
+theorem witnessProof (p : Nat → Prop) (x y : Nat) (hx : p x) (hy : p y)
+    (f : (∃ n, p n) → Nat) : f ⟨x, hx⟩ = f ⟨y, hy⟩ := rfl
+
+theorem witnessData (p : Nat → Prop) (x y : Nat) (hx : p x) (_hy : p y)
+    (f : {n // p n} → Nat) : f ⟨x, hx⟩ = f ⟨x, hx⟩ := rfl
+
+theorem witnessOther (p : Nat → Prop) (x y : Nat) (_hx : p x) (hy : p y)
+    (f : {n // p n} → Nat) : f ⟨y, hy⟩ = f ⟨y, hy⟩ := rfl
+
 theorem telescopeProof (A : Type) (P : A → A → Prop) (x y : A)
     (h k : ∀ a b, P a b) : h x y = k x y := rfl
 theorem telescopeData (A : Type) (P : A → A → Type) (x y : A)
@@ -759,6 +768,8 @@ leanexport Elementary -- arrowTy AliasRec AliasFn > AliasCtor.ndjson
 grep -q '"str":"AliasFn"' AliasCtor.ndjson
 # Reuse earlier definitions and re-enter open contexts after two large checks.
 leanexport Elementary -- foldListOffset chosenPair > scratchUse.ndjson
+leanexport Elementary -- witnessProof > witnessProof.ndjson
+leanexport Elementary -- witnessData witnessOther > witnesses.ndjson
 leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope.ndjson
 leanexport Elementary -- Contra Stem > withContra.ndjson
 for n in EmptyStem BranchChain Tree Grove GroveA BranchArrow PredWitness ExposedField LargeCarrier; do
@@ -1034,6 +1045,30 @@ assert t[right(eqs[0])["arg"]]["bvar"] == 0
 right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("mixedScopes", x, separators=(",", ":"))
 dump("dataOnly", [r for r in x if r.get("thm") != eqs[0]])
+
+# Changing the witness of an existential is allowed only with a proof
+# of the corresponding predicate. Replace hy with hx without changing y.
+data = rows("witnessProof")
+terms = {r["ie"]: r for r in data if "ie" in r}
+goal = terms[data[-1]["thm"]["type"]]
+for _ in range(6):
+    goal = terms[goal["forallE"]["body"]]
+rhs = terms[goal["app"]["arg"]]
+lhs = terms[terms[goal["app"]["fn"]]["app"]["arg"]]
+right_arg = terms[rhs["app"]["arg"]]
+left_arg = terms[lhs["app"]["arg"]]
+hx = left_arg["app"]["arg"]
+assert terms[hx]["bvar"] == 2 and terms[right_arg["app"]["arg"]]["bvar"] == 1
+assert hx < right_arg["ie"]
+right_arg["app"]["arg"] = hx
+dump("wrong_witness_proof", data)
+
+# Two elements of a subtype with distinct data are not interchangeable.
+data = rows("witnesses")
+last = [r["thm"] for r in data if "thm" in r][-2:]
+assert last[0]["type"] != last[1]["type"] and last[0]["value"] != last[1]["value"]
+last[1]["value"] = last[0]["value"]
+dump("wrong_witness_data", data)
 
 # Preserve expression sharing between the proof and data contexts.
 # Earlier proof irrelevance cannot justify equality of two data values.
@@ -2535,7 +2570,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -2612,6 +2647,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \
       ignored_field constant_major wrong_rec_name \
+      wrong_witness_proof wrong_witness_data \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \

@@ -4945,6 +4945,22 @@ theorem earlyProofPairLowering (recover : Expr → Option Expr) (isProp : Expr �
     cases hy : recover y <;> cases hp : isProp a <;>
       simp [earlyProofPair, hx, hy, hp, uniqueInhabitant]
 
+theorem proofConstructorCandidateLowering (same valid : Bool) (kind prop : Nat) :
+    proofConstructorCandidate same valid kind prop = true ↔
+      same = true ∧ kind = 4 ∧ valid = true ∧ prop = 1 := by
+  simp [proofConstructorCandidate, and_assoc]
+
+theorem applicationTrialLowering (candidate proof offsets : Bool) :
+    applicationTrial candidate proof offsets = (if candidate && proof then true else offsets) := by
+  cases candidate <;> cases proof <;> rfl
+
+theorem constructorTrialEvidence (recover : Expr → Option Expr) (isProp : Expr → Bool)
+    (same : Expr → Expr → Bool) (x y : Expr) (candidate : Bool) :
+    applicationTrial candidate (earlyProofPair recover isProp same x y) false = true ↔
+    candidate = true ∧ ∃ a b, recover x = some a ∧ recover y = some b ∧
+      isProp a = true ∧ isProp b = true ∧ same a b = true := by
+  simp only [applicationTrial, Bool.or_false, Bool.and_eq_true, earlyProofPairLowering]
+
 theorem proofPairConversion (a b : Prop) (p : a) (q : b) (same : a = b) :
     HEq p q := by
   cases same

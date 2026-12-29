@@ -1411,3 +1411,7 @@ A shared parameter and an earlier field have different offsets after inserting m
 ## 2026-12-29 - Bound comparison during let generalization
 
 When a fresh variable stands for the value of a let, a failing comparison can expand a ring operation into its implementation before retrying with the actual value. At 32 recursive comparison levels the polynomial prefix completes through ordinary substitution. Retain the full inference budget outside the speculative comparison. The regression changes the first initializer in a dependent chain and requires rejection.
+
+## 2026-12-29 - Check the proposition before comparing witnesses
+
+Congruence on existential constructors can unfold large data that need not agree. Check the two proof types first. A common constructor only selects the trial. The regression suite changes a witness without supplying its proof and tries to exchange distinct elements of a subtype.

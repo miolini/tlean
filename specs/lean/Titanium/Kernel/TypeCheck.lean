@@ -89,6 +89,14 @@ def earlyProofPair (recover : Expr → Option Expr) (isProp : Expr → Bool)
       | some b => isProp b && uniqueInhabitant true false (same a b)
     else false
 
+/-- A common constructor of a proposition can hide very different
+    witnesses. The owner flag only schedules the ordinary proof test. -/
+def proofConstructorCandidate (sameHead validOwner : Bool) (kind prop : Nat) : Bool :=
+  sameHead && kind == 4 && validOwner && prop == 1
+
+def applicationTrial (candidate proof offsets : Bool) : Bool :=
+  (candidate && proof) || offsets
+
 /-- Both lambda and dependent function comparison check domains in
 the current context before opening a shared binder for the bodies. -/
 def equalBinders (same : List Expr → Expr → Expr → Bool)

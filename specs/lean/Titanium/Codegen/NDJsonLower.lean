@@ -4795,6 +4795,22 @@ private def kProofPair : MLIRFunc :=
     (nseq [nbind "left" (ncall "tlean_k_proposition_of" [nv "x",fuel]),
       nbranch (gChecked left) other (nc 0)])
 
+/-- Before comparing constructor fields, try proof irrelevance when
+    both heads name the same constructor of a proposition. A miss
+    still tries offset arithmetic and then ordinary conversion. -/
+private def kApplicationTrial : MLIRFunc :=
+  let id := nv "ctor"
+  let owner := nv "owner"
+  let x := nv "x"
+  let y := nv "y"
+  let inspect := nseq
+    [ nbind "owner" (nget OFF_CTOR_OWNER id)
+    , nbranch (nrange owner 1 C_CAP) (nis (nget OFF_C_ISPROP owner) 1) (nc 0) ]
+  let candidate := nbranch (nand (neqv id (nv "other")) (nis (nget OFF_C_DEF id) 4)) inspect (nc 0)
+  let proof := nbranch candidate (ncall "tlean_k_proof_pair" [x,y,nv "fuel"]) (nc 0)
+  nfunction "tlean_k_application_trial" ["ctor","other","x","y","fuel"]
+    (nbranch proof (nc 1) (ncall "tlean_k_offset_pair" [x,y]))
+
 /-- A K reduction needs the full type of the instantiated constructor
     to agree with the major's type, including every index. -/
 private def kProofMajor : MLIRFunc :=
@@ -5769,6 +5785,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kOffsetApart
   , kPropositionOf
   , kProofPair
+  , kApplicationTrial
   , kMeet
   , kFrozen
   , kPreferBody
