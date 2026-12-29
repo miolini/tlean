@@ -230,6 +230,11 @@ def scopeCode : Expr → Nat
 def entrySummary (scope : Nat) (below : Bool) : Nat :=
   4 * scope + (if below then 2 else 0) + 1
 
+/-- Application nodes have exactly two expression children. Each child
+    contributes its scope bound and constant certificate. -/
+def appSummary (left right : Nat) (leftBelow rightBelow : Bool) : Nat :=
+  entrySummary (scopeJoin left right) (leftBelow && rightBelow)
+
 /-- All constant identifiers inside the term are strictly below a
     given bound. Projection metadata must respect the bound as well. -/
 def constsBelow (cap : Nat) : Expr → Bool

@@ -460,6 +460,20 @@ private def scopeUnchanged (cutoff : Reg) : List MLIROp :=
   , .andi1 (R "unchanged") (R "covered") (R "validSlot")
   , .ori1 (R "ret_e") (R "baseCase") (R "unchanged") ]
 
+/-- The application case reads two child summaries. Both indices must
+    satisfy the same arena bounds as in the general constructor. -/
+private def allocateAppScope : List MLIROp :=
+  childScopeCode (R "a") (R "funScope") (R "funBelow") 17100 17120 ++
+  childScopeCode (R "b") (R "argScope") (R "argBelow") 17140 17160 ++
+  joinScopeCodes (R "funScope") (R "argScope") (R "appScope") 17180 ++
+  [ .constI64 (R "appShift") 2
+  , .andi64 (R "appBelow") (R "funBelow") (R "argBelow")
+  , .shli64 (R "appHigh") (R "appScope") (R "appShift")
+  , .shli64 (R "appCert") (R "appBelow") (R "c1")
+  , .addi64 (R "appFlags") (R "appCert") (R "c1")
+  , .addi64 (R "appSummary") (R "appHigh") (R "appFlags") ] ++
+  stStoreArr OFF_E_DEF (R "id") (R "appSummary") 17200
+
 /-- Allocate an expression node `(tag, a, b, c)` in `%st`; sets `K_ERR=1` and returns `0` on overflow. -/
 def lowerKernelAllocE : MLIRFunc :=
   { name := "tlean_k_alloc_e"
@@ -482,9 +496,12 @@ def lowerKernelAllocE : MLIRFunc :=
                stStoreArr OFF_E_A (R "id") (R "a") 40 ++
                stStoreArr OFF_E_B (R "id") (R "b") 50 ++
                stStoreArr OFF_E_C (R "id") (R "c") 60 ++
-               allocateScopeCode)
+               [ .constI64 (R "appTag") 3, .cmpi64 (R "isApp") .eq (R "tag") (R "appTag") ])
+          , .ifI64 (R "published") (R "isApp")
+              [ .ops allocateAppScope ] (R "id")
+              [ .ops allocateScopeCode ] (R "id")
           ]
-          (R "id")
+          (R "published")
           [ .ops (stStoreConst K_ERR (R "c1") 80) ]
           (R "c0")
       ]

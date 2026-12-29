@@ -5231,6 +5231,24 @@ theorem scopeWordUpdate (code : Nat) (below : Bool) (small : code < 4294967296) 
     word < 2^64 ∧ word >>> 2 = code ∧ (word &&& 1) = 1 := by
   cases below <;> simp [Expr.entrySummary, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq] <;> omega
 
+theorem appSummaryLowering (f x : Expr) (cap : Nat) :
+    Expr.appSummary f.scopeCode x.scopeCode (f.constsBelow cap) (x.constsBelow cap) =
+      Expr.entrySummary (Expr.app f x).scopeCode ((Expr.app f x).constsBelow cap) := by
+  simp only [Expr.appSummary, Expr.scopeCode, Expr.constsBelow]
+
+theorem appSummaryWord (a b : Nat) (left right : Bool)
+    (ha : a < 4294967296) (hb : b < 4294967296) :
+    let summary := Expr.appSummary a b left right
+    summary = (Expr.scopeJoin a b <<< 2) +
+      ((((if left then 1 else 0 : Nat) &&& (if right then 1 else 0 : Nat)) <<< 1) + 1) ∧
+    summary < 2^64 ∧ summary >>> 2 = Expr.scopeJoin a b ∧ (summary &&& 1) = 1 := by
+  have small : Expr.scopeJoin a b < 4294967296 := by
+    unfold Expr.scopeJoin
+    split
+    · decide
+    · split <;> assumption
+  cases left <;> cases right <;> exact scopeWordUpdate (Expr.scopeJoin a b) _ small
+
 theorem scopeStorageBounds {e : Nat} (he : e < E_CAP) :
     OFF_E_C + e < OFF_E_DEF ∧ OFF_E_DEF + e < OFF_E_TY_CACHE ∧ K_HEAP_WORDS < 2^31 := by
   have h := expressionSlotBounds e he

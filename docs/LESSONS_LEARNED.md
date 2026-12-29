@@ -1385,3 +1385,7 @@ The application of a two-argument lambda can agree with a transparent applicatio
 A unary container rule misses a recursive field inside a list of pairs. The reader now checks both product signatures and marks only the second parameter as positive for nested data. `PairTree` and `TwinTree` require the correct recursive field even when the product has a different name. The `NestedProduct` mutant omits the constructor check and violates `ProductEvidence`.
 
 Reducing a recursor on an open major before exposing a transparent wrapper can spend the reduction budget on different subexpressions. Specialize a small wrapper and check the full applications. `wrapPair` compares `PSigma.casesOn` and `PSigma.rec` with a large branch. The negative case swaps two bound arguments of the same type.
+
+## 2026-12-29 - Compute application metadata from its two children
+
+An application has no third expression child. The general allocation rule read all three candidate summaries and selected among every constructor. `appSummaryLowering` equates the specialized result with the generic expression summary. `appSummaryWord` checks the live bit, scope decoding and word bound, including an unknown child scope.
