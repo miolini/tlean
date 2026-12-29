@@ -244,6 +244,30 @@ theorem lowerDataHead (predicate : Bool) (kind mark arity : Nat) :
       predicate = false ∧ kind = 3 ∧ ((mark = 11 ∧ arity = 1) ∨ (mark = 12 ∧ arity = 2)) := by
   simp [ndDataHead, ndUnaryDataCert, ndBinaryDataCert, and_assoc]
 
+theorem lowerBinaryRole (predicate : Bool) (kind mark arity : Nat) :
+    ndBinaryRole predicate kind mark arity = 7 ↔
+      predicate = false ∧ kind = 3 ∧ mark = 12 ∧ arity = 2 := by
+  by_cases h : arity = 2
+  · simp [ndBinaryRole, h, ndDataHead, ndBinaryDataCert, and_assoc]
+  · simp [ndBinaryRole, h]
+
+theorem lowerPrefixSplit (role : Nat) :
+    ndPrefixSplit role = true ↔ role = 6 ∨ role = 7 := by
+  simp [ndPrefixSplit]
+
+theorem lowerFinalPolarity :
+    ndFinalPolarity 6 = 1 ∧ ndFinalPolarity 7 = 2 := by decide
+
+theorem ordinaryFinalPolarity (role : Nat) (h : ndPrefixSplit role = false) :
+    ndFinalPolarity role = role := by
+  simp [ndPrefixSplit] at h
+  simp [ndFinalPolarity, h.1, h.2]
+
+theorem lowerBothNegative (fuel : Nat) (app headBad firstBad lastBad : Bool) :
+    ndBothNegative fuel app headBad firstBad lastBad = false ↔
+      fuel ≠ 0 ∧ app = true ∧ headBad = false ∧ firstBad = false ∧ lastBad = false := by
+  simp [ndBothNegative, and_assoc]
+
 theorem lowerDataShape (count levels params indices mark : Nat) (signature fields : Bool) :
     ndDataShape count levels params indices mark signature fields = true ↔
       count = 1 ∧ (params = 1 ∨ params = 2) ∧ (levels = 0 ∨ levels = params) ∧ indices = 0 ∧

@@ -4833,8 +4833,12 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                           [ .selectI64 (R "argHead") (R "neg1") (R "c1") (R "c4")
                           , .selectI64 (R "fnMode") (R "required") (R "c3") (R "argHead")
                           , .cmpi64 (R "mapValue") .eq (R "argumentMode") (R "c6")
-                          , .selectI64 (R "lastMode") (R "mapValue") (R "c1") (R "argumentMode") ]
-                      , .ifI64 (R "hf") (R "mapValue")
+                          , .constI64 (R "bothRole") 7
+                          , .cmpi64 (R "bothPositive") .eq (R "argumentMode") (R "bothRole")
+                          , .ori1 (R "splitPrefix") (R "mapValue") (R "bothPositive")
+                          , .selectI64 (R "ordinaryLast") (R "bothPositive") (R "c2") (R "argumentMode")
+                          , .selectI64 (R "lastMode") (R "mapValue") (R "c1") (R "ordinaryLast") ]
+                      , .ifI64 (R "hf") (R "splitPrefix")
                           [ .ops [ .callI64 (R "prefixBad") "tlean_k_map_occurrence"
                               [R "st", R "indCid", R "a", R "f1"] ] ]
                           (R "prefixBad")

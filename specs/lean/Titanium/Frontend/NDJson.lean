@@ -574,6 +574,19 @@ def ndDataHead (predicate : Bool) (kind mark arity : Nat) : Bool :=
   !predicate && kind == 3 &&
     ((mark == ndUnaryDataCert && arity == 1) || (mark == ndBinaryDataCert && arity == 2))
 
+/-- Only the two-parameter field certificate validates both positions.
+    Map prefixes use the same split with a forbidden final comparator. -/
+def ndBinaryRole (predicate : Bool) (kind mark arity : Nat) : Nat :=
+  if ndDataHead predicate kind mark arity && arity == 2 then 7 else 2
+
+def ndPrefixSplit (role : Nat) : Bool := role == 6 || role == 7
+
+def ndFinalPolarity (role : Nat) : Nat :=
+  if role == 6 then 1 else if role == 7 then 2 else role
+
+def ndBothNegative (fuel : Nat) (app headBad firstBad lastBad : Bool) : Bool :=
+  fuel == 0 || !app || headBad || firstBad || lastBad
+
 def ndDataShape (count levels params indices mark : Nat) (signature fields : Bool) : Bool :=
   count == 1 && (params == 1 || params == 2) && (levels == 0 || levels == params) &&
     indices == 0 && mark == 0 && signature && fields

@@ -3433,7 +3433,7 @@ private def kNestedArg : MLIRFunc :=
   let binary := nseq
     [ nbind "owner" (nget OFF_E_A id)
     , nbranch (nand (nis (nget OFF_E_TAG id) 2) (nrange owner 1 C_CAP))
-        (nbranch (gBinaryHead owner) (nc 2)
+        (nbranch (gBinaryHead owner) (nbranch (gDataMark owner ndBinaryDataCert 2) (nc 7) (nc 2))
           (nbranch (nall [gIndexed,nis (nget OFF_C_DEF owner) 3,nis (nget OFF_IND_POSITIVE owner) 2])
             (nc 5) (nc 1))) choice ]
   nfunction "tlean_k_nested_arg" ["fn"]
@@ -3635,8 +3635,8 @@ private def ndCertifyMap : MLIRFunc :=
     (nbranch eligible (nseq [nbind "ctor" (nname (ninc ids)),
       nbranch (nis (nget ndCtorFields (nv "ctor")) 1) inspect (nc 0)]) (nc 0))
 
-/-- The caller checks the final comparator in forbidden mode. Split
-    the prefix once, charging the same fuel as a normal application. -/
+/-- Split the prefix once, charging the same fuel as an application.
+    The caller checks the final argument with its own polarity. -/
 private def kMapOccurrence : MLIRFunc :=
   let fn := nv "fn"
   let fuel := nv "fuel"

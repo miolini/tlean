@@ -1,10 +1,10 @@
 --------------------------- MODULE NestedProduct ---------------------------
 EXTENDS Naturals
 CONSTANT SkipCtor
-VARIABLES eligible, familyOK, checked, variant, predicate, depth, domain,
+VARIABLES eligible, familyOK, checked, variant, predicate, depth, domain, first,
           pc, mark, allowed
-input == <<eligible, familyOK, checked, variant, predicate, depth, domain>>
-vars == <<eligible, familyOK, checked, variant, predicate, depth, domain,
+input == <<eligible, familyOK, checked, variant, predicate, depth, domain, first>>
+vars == <<eligible, familyOK, checked, variant, predicate, depth, domain, first,
           pc, mark, allowed>>
 \* Certificate 3 is a binary product, certificate 4 is a three-way sum.
 \* Certificate 5 requires a constructor, list and product, 6 a constructor and list.
@@ -19,6 +19,9 @@ LastCheck == IF variant = 3 \/ variant = 7 \/ variant >= 11 THEN 1
              ELSE IF variant = 6 \/ variant = 8 THEN 2 ELSE 3
 Prefix == IF variant = 6 \/ variant = 7 \/ variant = 11 THEN 0
           ELSE IF variant = 4 \/ variant = 9 \/ variant = 10 THEN 2 ELSE 1
+\* First selects the argument before the last. Only the two-parameter
+\* field scan establishes positivity in both slots.
+Position == ~first \/ variant = 12
 Evidence == eligible /\ familyOK /\ (1..LastCheck \subseteq checked)
 Init ==
   /\ eligible \in BOOLEAN
@@ -28,6 +31,7 @@ Init ==
   /\ predicate \in BOOLEAN
   /\ depth \in 0..3
   /\ domain \in BOOLEAN
+  /\ first \in BOOLEAN
   /\ pc = "committed"
   /\ mark \in 0..2
   /\ allowed = FALSE
@@ -40,15 +44,15 @@ Certify ==
   /\ UNCHANGED <<input, allowed>>
 Inspect ==
   /\ pc = "certified"
-  /\ allowed' = (mark = variant /\ ~predicate /\ depth = Prefix /\ ~domain)
+  /\ allowed' = (mark = variant /\ ~predicate /\ depth = Prefix /\ ~domain /\ Position)
   /\ pc' = "done"
   /\ UNCHANGED <<input, mark>>
 Next == Certify \/ Inspect \/ (pc = "done" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
 ProductEvidence == mark \in 3..12 => (mark = variant /\ Evidence)
-PositiveOnly == allowed => ~domain /\ ~predicate /\ depth = Prefix /\ mark = variant
+PositiveOnly == allowed => (~first \/ mark = 12) /\ ~domain /\ ~predicate /\ depth = Prefix /\ mark = variant
 ExactUse ==
   pc = "done" =>
-    (allowed <=> (Evidence /\ ~predicate /\ depth = Prefix /\ ~domain))
+    (allowed <=> (Evidence /\ ~predicate /\ depth = Prefix /\ ~domain /\ Position))
 Complete == <>(pc = "done")
 =============================================================================

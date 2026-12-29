@@ -1481,3 +1481,7 @@ The map value is the middle parameter. Reusing the last-argument rule would allo
 ## 2026-12-29 - Strictly positive fields under other containers
 
 The prior field scan accepted a bare parameter but missed a value stored under another checked unary container. The field scan now traverses only certified positions and codomains with closed constant domains. It verifies the parameter index at each binder depth and requires an exact result. `dataForbiddenDomain` excludes a parameter in the domain. The negative tests cover the domain and the recursor independently.
+
+## 2026-12-29 - Check the first parameter independently
+
+`StrictOrLazy` puts its recursive payload in the first branch. The field certificate proves that both parameters occur only in permitted positions. The occurrence check previously reached only the last one. Reuse the prefix traversal with field polarity on both arguments only for this certificate. The model distinguishes the first position and preserves the forbidden comparator of a map.
