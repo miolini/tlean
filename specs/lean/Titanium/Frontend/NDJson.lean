@@ -102,6 +102,11 @@ def ndNameBound : Nat := 2097152
 def ndLevelBound : Nat := 524288
 def ndTokenBound : Nat := 4096
 
+/-- A bound variable carries a context index, independent of the number
+of tokens in a row. Declaration checking enforces the actual scope. -/
+def ndBVarIndex (i : Nat) : Option Nat :=
+  if Nat.blt i Titanium.Kernel.streamBinderDepth then some i else none
+
 /-- Kernel slot zero means missing. Reserve the last slot only when an
     anonymous constant or universe name occurs. Binder names and parent
     links remain raw export indices. -/

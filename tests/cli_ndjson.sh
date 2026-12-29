@@ -56,6 +56,15 @@ set_option maxRecDepth 8192 in
 set_option maxHeartbeats 800000 in
 def deepContext := tallFunction
 open Lean in
+elab "fullContextFunction" : term => do
+  let mut body := mkBVar 8191
+  for _ in [:8192] do
+    body := mkLambda `x .default (mkConst ``Nat) body
+  return body
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 4000000 in
+def fullContext := fullContextFunction
+open Lean in
 elab "longApplication" : term => do
   let mut body := mkNatLit 0
   for _ in [:10000] do
@@ -109,6 +118,8 @@ leanexport Occurrence -- SharedDomain > SharedDomain.ndjson
 grep -Fq '"str":"SharedDomain"' SharedDomain.ndjson
 leanexport Occurrence -- deepContext > deepContext.ndjson
 grep -Fq '"str":"deepContext"' deepContext.ndjson
+leanexport Occurrence -- fullContext > fullContext.ndjson
+grep -Fq '"bvar":8191' fullContext.ndjson
 leanexport Occurrence -- deepSteps > deepSteps.ndjson
 grep -Fq '"str":"deepSteps"' deepSteps.ndjson
 for name in deepSum erasedEq discardLarge; do
@@ -1092,6 +1103,20 @@ terms[i].clear()
 terms[i].update(ie=i, bvar=1000)
 dump("unbound_deep", x)
 
+# Index 8191 is valid only under at least 8192 binders. Exercise both
+# the reader bound and the kernel scope of an otherwise identical body.
+x = rows("fullContext")
+outer = [r for r in x if r.get("bvar") == 8191]
+assert len(outer) == 1
+outer[0]["bvar"] = 8192
+dump("wrong_full_reader", x)
+outer[0]["bvar"] = 8191
+terms = [r for r in x if "ie" in r]
+decl = x[-1]["def"]
+decl["type"] = terms[decl["type"]]["forallE"]["body"]
+decl["value"] = terms[decl["value"]]["lam"]["body"]
+dump("wrong_full_scope", x)
+
 # The body selects the outermost binder of a 1100-argument function.
 x = rows("deepContext")
 outer = [r for r in x if r.get("bvar") == 1099]
@@ -2047,7 +2072,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepSum erasedEq discardLarge deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext threeScopes spaced_two compact_two reordered_two escaped_two \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -2154,7 +2179,7 @@ wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset wrongField wrongTripProduct wrongBlocked wrongResume wrongStep wrongSum deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset wrongField wrongTripProduct wrongBlocked wrongResume wrongStep wrongSum wrong_full_reader wrong_full_scope deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header badDirectHyp badContainerHyp badSmallConstructor badSmallCount \
       badWitnessHyp badIndexHyp badWitnessTail badWitnessFlags negativeWitness \
     mixedImp0 mixedImp1 mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \

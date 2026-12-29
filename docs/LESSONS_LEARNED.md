@@ -1351,3 +1351,7 @@ A valid long string exhausted the depth budget when inference first visited the 
 ## 2026-12-29 - Check proof types before reducing transports
 
 Comparing two proofs of an array bound unfolded a recursive computation on a symbolic argument inside a transport. Try the proof rule before searching two transparent definitions. [PROVED: Lean 4] `earlyProofPairLowering` requires two recovered proposition types and conversion of those types. `proofPairConversion` proves heterogeneous equality of proof terms given equal propositions. [MODEL-CHECKED: IronTLA] `ProofTrial` rejects a skipped type comparison. [DIFF-TESTED: Lean 4] File and stdin controls exercise different transports and reject a changed equality witness and unequal data of the same type.
+
+## 2026-12-29 - Validate variable indices against the binder stack
+
+An exported variable at index 4,096 failed before scope checking because the reader interpreted the index as a row token count. [PROVED: Lean 4] `ndBVarInScope` relates the reader range to actual depth under the context capacity. [DIFF-TESTED: Lean 4] The official export at depth 8,192 reaches the outermost binder. Removing one binder from both type and term leaves a dangling reference. The suite rejects it and the first out-of-range index through files and stdin.

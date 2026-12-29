@@ -750,7 +750,7 @@ private def ndReadExpr : MLIRFunc :=
           , ("forallE", ncall "tlean_nd_binder" [id,nfield root "forallE",nc 176])
           , ("lam", ncall "tlean_nd_binder" [id,nfield root "lam",nc 172])
           , ("sort", nrow 179 [id,nlevel (nfield root "sort")])
-          , ("bvar", nrow 182 [id,nsmall (nfield root "bvar")])
+          , ("bvar", nrow 182 [id,nref (nfield root "bvar") 0 (nc streamBinderDepth) 0])
           , ("const", sub "const" 2 (nseq [nrequire (nnot (neqv (ndecl x) (nread ndHole))),
               nbegin [id,ndecl x],
               ncall "tlean_nd_array" [nfield x "us",nc 1], ncommit 163 1]))

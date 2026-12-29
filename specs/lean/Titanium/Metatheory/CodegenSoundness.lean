@@ -104,6 +104,21 @@ theorem streamDepthLayout :
     streamBinderDepth = CTX_CAP ∧ CTX_CAP ≤ streamTermDepth ∧ OFF_CTX_TY + CTX_CAP ≤ OFF_WORK_A ∧
     OFF_CTX_STAMP + CTX_CAP ≤ K_SCRATCH_BASE := by decide
 
+theorem ndBVarIndexLowering (i : Nat) :
+    Titanium.Frontend.ndBVarIndex i = (if i < CTX_CAP then some i else none) := by
+  change (if Nat.blt i CTX_CAP then some i else none) = _
+  by_cases h : i < CTX_CAP <;> simp [Nat.blt_eq, h]
+
+theorem ndBVarInScope (depth i : Nat) (size : depth ≤ CTX_CAP) :
+    (Titanium.Frontend.ndBVarIndex i = some i ∧ i < depth) ↔ i < depth := by
+  rw [ndBVarIndexLowering]
+  exact ⟨fun h => h.2, fun h => ⟨ite_eq_left (Nat.lt_of_lt_of_le h size), h⟩⟩
+
+theorem ndBVarEndpoints :
+    Titanium.Frontend.ndBVarIndex 8191 = some 8191 ∧
+    Titanium.Frontend.ndBVarIndex 8192 = none ∧
+    Titanium.Frontend.ndTokenBound = 4096 := by decide
+
 theorem streamDepthIndependent (terms binders : Nat)
     (walk : terms ≤ 40004) (push : binders ≤ 4000) :
     terms < streamScopeDepth ∧ binders < CTX_CAP := by
