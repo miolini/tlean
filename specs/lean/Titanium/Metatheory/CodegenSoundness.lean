@@ -274,6 +274,34 @@ theorem lowerWitnessTail (family d : Nat) (index carrier : Expr) :
         (.app (.bvar (d + 1 - 3)) (.bvar 0)) := by
   simp [Titanium.Frontend.ndWitnessTail, show d + 1 - 3 = d - 2 by omega]
 
+theorem lowerProductType (u v : Level) :
+    Titanium.Frontend.ndProductType u v =
+      .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))
+        (.sort (.max (.succ u) (.succ v)))) := rfl
+
+theorem lowerProductCtor (id : Nat) (u v : Level) :
+    Titanium.Frontend.ndProductCtor id u v =
+      .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))
+        (.forallE (.bvar 1) (.forallE (.bvar 1)
+          (.app (.app (.const id [u,v]) (.bvar 3)) (.bvar 2))))) := rfl
+
+theorem lowerProductEligible (params indices levels ctors fields : Nat)
+    (recursive family ctor : Bool) :
+    Titanium.Frontend.ndProductEligible params indices levels ctors fields recursive family ctor = true ↔
+    params = 2 ∧ indices = 0 ∧ levels = 2 ∧ ctors = 1 ∧ fields = 2 ∧
+    recursive = false ∧ family = true ∧ ctor = true := by
+  simp [Titanium.Frontend.ndProductEligible, and_assoc]
+
+theorem lowerProductUse (predicate : Bool) (kind mark params : Nat) :
+    Titanium.Frontend.ndProductUse predicate kind mark params = true ↔
+    predicate = false ∧ kind = 3 ∧ mark = 3 ∧ params = 2 := by
+  simp [Titanium.Frontend.ndProductUse, Titanium.Frontend.ndProductCert, and_assoc]
+
+theorem lowerProductMotive (predicate : Bool) (kind mark params fn head : Nat) :
+    Titanium.Frontend.ndProductMotive predicate kind mark params fn head = true ↔
+    predicate = false ∧ kind = 3 ∧ mark = 3 ∧ params = 2 ∧ fn = 3 ∧ head = 2 := by
+  simp [Titanium.Frontend.ndProductMotive, lowerProductUse, and_assoc]
+
 theorem lowerNestedSmall (np levels direct motives : Nat) :
     Titanium.Frontend.ndNestedSmall np levels direct motives = true ↔
     np = 0 ∧ levels = 0 ∧ direct = 1 ∧ direct < motives := by
@@ -3186,6 +3214,24 @@ theorem spineBetaCompareLowering (same : Expr → Expr → Bool)
     obtain ⟨body, serial, replay⟩ := spineBetaRestLowering _ _ _ _ h
     exact ⟨body, serial, by simpa [h, replay] using hit⟩
 
+theorem recursorWrapperLowering (kind recKind tag remaining provided expected size head target : Nat) :
+    recursorWrapper kind recKind tag remaining provided expected size head target = true ↔
+      kind = 2 ∧ recKind = 5 ∧ tag = 4 ∧ 0 < remaining ∧ provided = expected ∧
+      0 < size ∧ size < 33 ∧ head = target := by
+  simp [recursorWrapper, Nat.blt_eq, and_assoc]
+
+theorem wrapperTrialLowering (same : Expr → Expr → Bool) (value : Expr) (params : List Nat)
+    (levels : List Level) (used extra : List Expr) (target : Nat) (other : Expr)
+    (hit : wrapperTrial same value params levels used extra target other = true) :
+    ∃ body us, serialBeta (Expr.substLevels params levels value) used.reverse = some body ∧
+      (getAppFnArgs (mkAppList body extra)).1 = .const target us ∧
+      same (mkAppList body extra) other = true := by
+  unfold wrapperTrial at hit
+  obtain ⟨body, serial, aligned⟩ := spineBetaCompareLowering _ _ _ _ _ hit
+  cases h : (getAppFnArgs (mkAppList body extra)).1 <;> simp [h] at aligned
+  obtain ⟨rfl, eq⟩ := aligned
+  exact ⟨body, _, serial, h, eq⟩
+
 theorem spineReplayOrder (e : Expr) (first rest : List Expr) :
     mkAppList e (first ++ rest) = mkAppList (mkAppList e first) rest := by
   induction first generalizing e with
@@ -3947,7 +3993,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 51 ∧
+    selfHostSpecPaths.length = 52 ∧
+    selfHostSpecPaths[45]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 78, 101, 115, 116, 101, 100, 80, 114, 111, 100, 117, 99, 116, 46, 116, 108, 97] ∧
     selfHostSpecPaths[44]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 101, 116, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[43]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 116, 101, 114, 97, 108, 90, 101, 114, 111, 46, 116, 108, 97] ∧
     selfHostSpecPaths[42]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 114, 97, 110, 99, 104, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧

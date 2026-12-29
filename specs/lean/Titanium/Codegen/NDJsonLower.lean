@@ -1010,6 +1010,7 @@ private def ndReadInd : MLIRFunc :=
     , nbranch (nand nok (nor (neqv (ndecl t) (nread ndListName)) (neqv (ndecl t) (nread ndArrayName))))
         (ncall "tlean_nd_positive_container" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_unary" [nv "types"]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_product" [t,names]) (nc 0)
     , nbranch (nand nok (nread ndModern)) (ncall "tlean_nd_certify_witness" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
         (ncall "tlean_nd_logical" [t,names,nc 1]) (nc 0)
@@ -2568,9 +2569,8 @@ private def kParam (params : NX) (i : Nat) : NX :=
 private def kProp : NX := kSort (nc 0)
 private def kOne : NX := ncall "tlean_k_rebuild_level" [nc 1,nc 0,nc 0]
 
-/-- Match the signature syntax without delta reduction, proof irrelevance
-    or eta. All constants in these signatures have zero or one universe
-    argument. Only binder names and annotations are ignored. -/
+/-- Match signature syntax without delta reduction, proof irrelevance
+    or eta. Compare every universe argument. Ignore binder names and annotations. -/
 def ndExactGen : Nat := OFF_OCC_FUEL + OCC_CAP
 def ndExactLeft : Nat := ndExactGen + ndExactCapacity
 def ndExactRight : Nat := ndExactLeft + ndExactCapacity
@@ -2920,17 +2920,20 @@ private def kMeet : MLIRFunc :=
       nbranch (nv "backResult") (nv "backResult") (trial "forward" s t older)])
     (nseq [nbind "leftResult" (trial "left" s t older),
       nbranch (nv "leftResult") (nv "leftResult") (trial "right" t s newer)])
-  let branch := fun (res : String) (x : NX) (y : NX) (goal : NX) => nseq
+  let fallback := fun (res : String) (x : NX) (y : NX) (goal : NX) => nseq
     [ nbind res (ncall "tlean_k_seek_rec" [x,nc 96,nc C_CAP])
     , nbranch (nis (nget OFF_E_TAG (nv res)) 2)
         (ncall "tlean_k_frozen" [nv res,y,fuel])
         (nbranch (nand (nis (nget OFF_E_TAG (nv res)) 3)
             (neqv (ncall "tlean_k_app_head" [nv res]) goal))
           (ncall "tlean_k_is_def_eq" [nv res,y,fuel]) (nc 0)) ]
+  let branch := fun (res : String) (x : NX) (y : NX) (goal : NX) (recId : NX) =>
+    nbranch (ncall "tlean_k_wrapper_trial" [y,goal,recId,x,fuel]) (nc 1)
+      (fallback res x y goal)
   let recFirst := nbranch (nand (nis (nget OFF_C_DEF newer) 5) (nis (nget OFF_C_DEF older) 2))
-    (branch "earlier" s t older)
+    (branch "earlier" s t older newer)
     (nbranch (nand (nis (nget OFF_C_DEF older) 5) (nis (nget OFF_C_DEF newer) 2))
-      (branch "later" t s newer) (nc 0))
+      (branch "later" t s newer older) (nc 0))
   nfunction "tlean_k_meet" ["source","target","newer","older","fuel"]
     (nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF newer) 2,
       nis (nget OFF_C_DEF older) 2,nlt (nc 0) (nget OFF_C_VAL newer),
@@ -3265,21 +3268,29 @@ def ndBitControls : List Nat :=
    gTotal,gSum,gUParams,gPredicate,gImp,gIndexDomain,gCarrier,gHasWitness,ndLandName,
    ndLorName,ndXorName,ndBoolEqName,ndWFRoot,ndWFNat,ndWFFix,ndWFGo,kDigitsA]
 
+/-- A product in a data family exposes only its final argument.
+    The prefix, including the first parameter, retains the ordinary
+    negative argument check. -/
+private def gProduct (owner : NX) : NX :=
+  nall [nnot (nread gPredicate),nis (nget OFF_C_DEF owner) 3,
+    nis (nget OFF_IND_POSITIVE owner) ndProductCert,nis (nget OFF_C_IND_NP owner) 2]
+
 private def kNestedArg : MLIRFunc :=
   let fn := nv "fn"
   let id := nv "id"
   let owner := nv "owner"
-  let predicate := nseq
+  let binary := nseq
     [ nbind "owner" (nget OFF_E_A id)
     , nbranch (nand (nis (nget OFF_E_TAG id) 2) (nrange owner 1 C_CAP))
-        (nbranch (nand (nis (nget OFF_C_DEF owner) 3) (nis (nget OFF_IND_POSITIVE owner) 2))
-          (nc 5) (nc 1)) (nc 1) ]
+        (nbranch (gProduct owner) (nc 2)
+          (nbranch (nall [gIndexed,nis (nget OFF_C_DEF owner) 3,nis (nget OFF_IND_POSITIVE owner) 2])
+            (nc 5) (nc 1))) (nc 1) ]
   nfunction "tlean_k_nested_arg" ["fn"]
     (nseq [nbind "id" (nget OFF_E_A fn),
       nbranch (nall [gActive,nis (nget OFF_E_TAG fn) 2,nrange id 1 C_CAP])
         (nbranch (nand (nis (nget OFF_C_DEF id) 3) (nis (nget OFF_IND_POSITIVE id) 1))
           (nc 2) (nc 1))
-        (nbranch (nall [gActive,gIndexed,nis (nget OFF_E_TAG fn) 3]) predicate (nc 1))])
+        (nbranch (nand gActive (nis (nget OFF_E_TAG fn) 3)) binary (nc 1))])
 
 /-- Certify a strictly positive dependent witness by type and
     constructor. No name is privileged. A value of two is distinct
@@ -3305,6 +3316,35 @@ private def ndCertifyWitness : MLIRFunc :=
       , nbranch (nall [gSame (gType t) (kPi a (kPi p kProp)),
           nis (nget ndCtorFields (nv "ctor")) 2, gSame (nget OFF_C_TY (nv "ctor")) intro])
           (nput OFF_IND_POSITIVE id (nc 2)) (nc 0) ]) (nc 0))
+
+/-- Certify a nonrecursive binary product by its complete signature.
+    The constructor binds one value of each parameter in order. -/
+private def ndCertifyProduct : MLIRFunc :=
+  let t := nv "ind"
+  let id := ndecl t
+  let ids := nv "ids"
+  let ls := nfield t "levelParams"
+  let u := nv "u"
+  let v := nv "v"
+  let su := nv "su"
+  let sv := nv "sv"
+  let params := fun (body : NX) => kPi (kSort su) (kPi (kSort sv) body)
+  let ty := params (kSort (ncall "tlean_k_rebuild_level" [nc 2,su,sv]))
+  let us := ncall "tlean_k_pool_cons" [u,ncall "tlean_k_pool_cons" [v,nc 0]]
+  let result := kApp2 (kNode 2 id us) (kBvar 3) (kBvar 2)
+  let ctor := params (kPi (kBvar 1) (kPi (kBvar 1) result))
+  let eligible := nall [nshape ids 4 1,nshape ls 4 2,nis (ncount t "numParams") 2,
+    nis (ncount t "numIndices") 0,ntag (nfield t "isRec") 5]
+  nfunction "tlean_nd_certify_product" ["ind","ids"]
+    (nbranch eligible (nseq
+      [ nbind "u" (kParam ls 1),nbind "v" (kParam ls 2)
+      , nbind "su" (ncall "tlean_k_rebuild_level" [nc 1,u,nc 0])
+      , nbind "sv" (ncall "tlean_k_rebuild_level" [nc 1,v,nc 0])
+      , nbind "ctor" (nname (ninc ids))
+      , nbranch (nall [nis (nget ndCtorFields (nv "ctor")) 2,
+          nExact (gType t) ty,nExact (nget OFF_C_TY (nv "ctor")) ctor,
+          nnot (nread K_ERR),nok])
+          (nput OFF_IND_POSITIVE id (nc ndProductCert)) (nc 0) ]) (nc 0))
 
 private def ndPositiveContainer : MLIRFunc :=
   let t := nv "ind"
@@ -3684,10 +3724,14 @@ private def ndGroupFamilies : MLIRFunc :=
   let primary := nseq
     [ nbind "head" (ncall "tlean_nd_bound_spine" [family,i,nread gParams])
     , nand (neqv owner (nget gBlockIds i)) (ncall "tlean_nd_group_universes" [nv "head",nc 0]) ]
-  let nested := nall [nis (nget OFF_IND_POSITIVE owner) 1,nis (nget OFF_C_IND_NP owner) 1,
-    nis (nget OFF_E_TAG family) 3,nis (nget OFF_E_TAG (gChild family 3 0)) 2,
+  let parent := nget OFF_E_A family
+  let unary := nall [nis (nget OFF_IND_POSITIVE owner) 1,nis (nget OFF_C_IND_NP owner) 1,
+    nis (nget OFF_E_TAG parent) 2,
     nbranch gSmallNested (nand (nnot (nget OFF_C_NPARAMS owner))
       (gSame family (kApp (kConst owner) (kConst (nread K_GROUP))))) (nc 1)]
+  let product := nbranch (nand (gProduct owner) (nis (nget OFF_E_TAG parent) 3))
+    (nis (nget OFF_E_TAG (nget OFF_E_A parent)) 2) (nc 0)
+  let nested := nbranch (nis (nget OFF_E_TAG family) 3) (nor unary product) (nc 0)
   let step := nseq
     [ nrequire (nis (nget OFF_E_TAG ptr) 5)
     , nbind "motive" (gChild ptr 5 0),nrequire (nis (nget OFF_E_TAG motive) 5)
@@ -4750,14 +4794,16 @@ private def kSpineBeta : MLIRFunc :=
       nbind "term" (kDischarge (nv "tail") (drop rest) (nsub (nv "size") rest)),
       nbranch nok replay (nc 0)])
 
+private def kGatherHead (app : NX) : NX :=
+  let parent := nget OFF_E_A (nv "cur")
+  nloop "find" ["more","cur","seen"] [nc 1,app,nc 0]
+    [nand (nis (nget OFF_E_TAG parent) 3) (nlt (nv "seen") (nc 31)),
+     parent,ninc (nv "seen")] 1
+
 /-- Expose a lambda at the head of two to 32 applications. Reuse the
     checked substitution order, then compare the entire result. -/
 private def kBetaSpineTrial : MLIRFunc :=
   let app := nv "app"
-  let parent := nget OFF_E_A (nv "cur")
-  let gather := nloop "find" ["more","cur","seen"] [nc 1,app,nc 0]
-    [nand (nis (nget OFF_E_TAG parent) 3) (nlt (nv "seen") (nc 31)),
-     parent,ninc (nv "seen")] 1
   let fn := nv "fn"
   let size := nv "size"
   let reduced := nv "reduced"
@@ -4766,9 +4812,46 @@ private def kBetaSpineTrial : MLIRFunc :=
     , nbranch (nall [nlt (nc 0) reduced,nnot (neqv reduced app),nnot (nread K_ERR)])
         (ncall "tlean_k_is_def_eq" [reduced,nv "other",nv "fuel"]) (nc 0) ]
   nfunction "tlean_k_beta_spine_trial" ["app","other","fuel"]
-    (nseq [nbind "fn" gather,nbind "size" (loopValue "find" 2),
+    (nseq [nbind "fn" (kGatherHead app),nbind "size" (loopValue "find" 2),
       nbranch (nall [nis (nget OFF_E_TAG fn) 4,nlt (nc 1) size,nlt size (nc 33)])
         compare (nc 0)])
+
+/-- Only open a small transparent definition whose unapplied body calls the
+    other recursor directly. Keep every argument, including an open major. -/
+private def kWrapperTrial : MLIRFunc :=
+  let app := nv "app"
+  let id := nv "wrapper"
+  let goal := nv "recursor"
+  let fn := nv "fn"
+  let size := nv "size"
+  let value := nv "value"
+  let body := nget OFF_E_B (nv "cursor")
+  let peel := nloop "peel" ["go","cursor","left"] [nc 1,value,size]
+    [nand (nlt (nc 1) (nv "left")) (nis (nget OFF_E_TAG body) 4),body,
+      nminus (nv "left") 1] 1
+  let params := nget OFF_C_UPARAMS id
+  let levels := nget OFF_E_B fn
+  let sameLen := neqv (ncall "tlean_k_pool_len" [params]) (ncall "tlean_k_pool_len" [levels])
+  let aligned := fun (x : NX) => neqv (ncall "tlean_k_app_head" [x]) goal
+  let checked := fun (x : NX) => nand (nlt (nc 0) x) (nnot (nread K_ERR))
+  let compare := nseq
+    [ nbind "reduced" (ncall "tlean_k_spine_beta" [app,nv "specialized",size])
+    , nbranch (nand (checked (nv "reduced")) (aligned (nv "reduced")))
+        (ncall "tlean_k_is_def_eq" [nv "reduced",nv "other",nv "fuel"]) (nc 0) ]
+  let specialize := nseq
+    [ nbind "specialized" (ncall "tlean_k_e_subst_u" [value,params,levels,nc streamTermDepth])
+    , nbranch (nand (checked (nv "specialized")) (nis (nget OFF_E_TAG (nv "specialized")) 4))
+        compare (nc 0) ]
+  let inspect := nseq
+    [ nbind "fn" (kGatherHead app),nbind "size" (loopValue "find" 2)
+    , nbranch (nall [nis (nget OFF_E_TAG fn) 2,neqv (nget OFF_E_A fn) id,
+        nlt (nc 0) size,nlt size (nc 33)])
+        (nbranch (nand sameLen (aligned peel)) specialize (nc 0)) (nc 0) ]
+  nfunction "tlean_k_wrapper_trial" ["app","wrapper","recursor","other","fuel"]
+    (nseq [nbind "value" (nget OFF_C_VAL id),
+      nbranch (nall [nlt (nc 0) value,nis (nget OFF_E_TAG value) 4,
+          nlt (nc 0) (ncall "tlean_k_delta_budget" [value,nc 160])])
+        inspect (nc 0)])
 
 /-- One reduction of a closed application. A miss hands control back
     to the ordinary weak-head evaluator. -/
@@ -5423,6 +5506,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kNestedArg
   , ndPositiveContainer
   , ndCertifyWitness
+  , ndCertifyProduct
   , ndUnaryCtor
   , ndUnaryType
   , ndCertifyUnary
@@ -5475,6 +5559,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kTailRun
   , kSpineBeta
   , kBetaSpineTrial
+  , kWrapperTrial
   , kSpineNext
   , kSpineDrive
   , kContract

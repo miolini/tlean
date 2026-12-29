@@ -356,6 +356,32 @@ def ndGroupImp (first current : Bool) : Bool := first == current
 def ndPredicateMinor (motives family prior ctor : Nat) : Kernel.Expr :=
   .app (.bvar (motives - (family + 1) + prior)) (.const ctor [])
 
+/-- The certificate for a binary product is distinct from the unary
+    container and dependent witness certificates. It is granted after
+    checking the actual type and the sole constructor, independently
+    of their names. Only the final argument gains a positive position. -/
+def ndProductCert : Nat := 3
+
+def ndProductType (u v : Kernel.Level) : Kernel.Expr :=
+  .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))
+    (.sort (.max (.succ u) (.succ v))))
+
+def ndProductCtor (id : Nat) (u v : Kernel.Level) : Kernel.Expr :=
+  .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))
+    (.forallE (.bvar 1) (.forallE (.bvar 1)
+      (.app (.app (.const id [u,v]) (.bvar 3)) (.bvar 2)))))
+
+def ndProductEligible (params indices levels ctors fields : Nat)
+    (recursive validType validCtor : Bool) : Bool :=
+  params == 2 && indices == 0 && levels == 2 && ctors == 1 && fields == 2 &&
+    !recursive && validType && validCtor
+
+def ndProductUse (predicate : Bool) (kind mark params : Nat) : Bool :=
+  !predicate && kind == 3 && mark == ndProductCert && params == 2
+
+def ndProductMotive (predicate : Bool) (kind mark params fn head : Nat) : Bool :=
+  ndProductUse predicate kind mark params && fn == 3 && head == 2
+
 /-- A closed recursive family may also have a Prop-valued recursor
     through monomorphic unary containers. Every field is recursive in
     this fragment, so each is followed in the minor by one hypothesis

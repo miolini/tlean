@@ -259,6 +259,30 @@ theorem sharedLocal (n : Nat) : Nat.succ n = Nat.succ n :=
   let h : a = Nat.succ n := rfl
   h
 
+inductive PairTree where
+  | tip
+  | node (xs : List (Nat × PairTree))
+
+inductive Twin (A : Type u) (B : Type v) where
+  | mk (a : A) (b : B)
+
+inductive TwinTree where
+  | tip
+  | node (xs : Twin Nat TwinTree)
+
+noncomputable def pairCount : PairTree → Nat :=
+  fun t => @PairTree.rec (fun _ => Nat) (fun _ => Nat) (fun _ => Nat)
+    1 (fun _ h => h) 0 (fun _ _ i j => Nat.add i j) (fun _ _ h => h) t
+
+theorem pairCountOne : pairCount (.node [(2, .tip)]) = 1 := rfl
+
+theorem wrapPair (p : PSigma (fun _ : Nat => Nat)) :
+    PSigma.casesOn (motive := fun _ => Nat) p
+      (fun x y => x * x * x * x + x * x * x * y + x * x * y * y + x * y * y * y + y) =
+    PSigma.rec (motive := fun _ => Nat)
+      (fun x y => (fun a b =>
+        a * a * a * a + a * a * a * b + a * a * b * b + a * b * b * b + b) x y) p := rfl
+
 theorem sharedBeta (m n : Nat) :
     Nat.add m n = (fun a b => Nat.add a b) m n := rfl
 
@@ -630,12 +654,18 @@ def Nat.zeroTest (_a _b : Nat) : Bool := false
 theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
+for n in PairTree TwinTree; do
+  leanexport Elementary -- "$n" > "$n.ndjson"
+  grep -Fq "\"str\":\"$n\"" "$n.ndjson"
+  grep -Fq '{"inductive":' "$n.ndjson"
+done
 for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal \
       sharedBeta sharedBetaTail \
+      pairCountOne wrapPair \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -999,6 +1029,43 @@ lets = [r["letE"] for r in data if "letE" in r]
 assert len(lets) == 1024 and lets[0]["type"] != lets[0]["value"]
 lets[0]["value"] = lets[0]["type"]
 dump("wrong_sharedChain", data)
+
+# A product recursor must recurse on the second field. The first
+# field is in scope but has a different type.
+for name in ("PairTree", "TwinTree"):
+    data = rows(name)
+    terms = {r["ie"]: r for r in data if "ie" in r}
+    group = data[-1]["inductive"]
+    rule = next(rec["rules"][0] for rec in group["recs"]
+                if len(rec["rules"]) == 1 and rec["rules"][0]["nfields"] == 2)
+    body = terms[rule["rhs"]]
+    while "lam" in body:
+        body = terms[body["lam"]["body"]]
+    call = terms[body["app"]["arg"]]
+    assert terms[call["app"]["arg"]]["bvar"] == 0
+    first = next(i for i, r in terms.items() if r.get("bvar") == 1)
+    assert first < call["ie"]
+    call["app"]["arg"] = first
+    dump("wrong_" + name, data)
+
+data = rows("wrapPair")
+terms = {r["ie"]: r for r in data if "ie" in r}
+goal = terms[terms[data[-1]["thm"]["type"]]["forallE"]["body"]]
+rhs = terms[goal["app"]["arg"]]
+branch = terms[terms[rhs["app"]["fn"]]["app"]["arg"]]
+call = terms[terms[branch["lam"]["body"]]["lam"]["body"]]["app"]
+inner = terms[call["fn"]]["app"]
+assert terms[inner["arg"]]["bvar"] == 1 and terms[call["arg"]]["bvar"] == 0
+inner["arg"], call["arg"] = call["arg"], inner["arg"]
+dump("wrong_wrapPair", data)
+
+data = rows("pairCountOne")
+terms = {r["ie"]: r for r in data if "ie" in r}
+goal = terms[data[-1]["thm"]["type"]]
+two = next(i for i, r in terms.items() if r.get("natVal") == "2")
+assert two < goal["ie"] and goal["app"]["arg"] != two
+goal["app"]["arg"] = two
+dump("wrong_pairCountOne", data)
 
 # Keep both arguments in scope but replace the final argument by
 # the first. Test both full beta contraction and argument replay.
@@ -2274,6 +2341,7 @@ for stage in "$@"; do
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal \
       sharedBeta sharedBetaTail \
+      PairTree TwinTree pairCountOne wrapPair \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -2331,6 +2399,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       large_without_k field_eta_disabled field_proj_disabled \
       wrong_lambda_domain \
       wrong_branchEmpty wrong_branchCons \
+      wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair \
       wrong_sharedBeta wrong_sharedBetaTail \
       wrong_sharedEq wrong_sharedLocal wrong_sharedPair wrong_sharedChain \
       wrong_transport_proof wrong_transport_data \

@@ -1379,3 +1379,9 @@ Limiting the entire inference recursion made a 5,628-binding example expand its 
 ## 2026-12-29 - Compare a lambda application before unfolding its named counterpart
 
 The application of a two-argument lambda can agree with a transparent application before either head is unfolded. Comparing their unfolded forms first can require much more work in a deeply nested match. `sharedBeta` and `sharedBetaTail` test full contraction and a remaining argument. Changing the final argument must fail both checks.
+
+## 2026-12-29 - Check nested products by their constructor and compare complete recursor applications
+
+A unary container rule misses a recursive field inside a list of pairs. The reader now checks both product signatures and marks only the second parameter as positive for nested data. `PairTree` and `TwinTree` require the correct recursive field even when the product has a different name. The `NestedProduct` mutant omits the constructor check and violates `ProductEvidence`.
+
+Reducing a recursor on an open major before exposing a transparent wrapper can spend the reduction budget on different subexpressions. Specialize a small wrapper and check the full applications. `wrapPair` compares `PSigma.casesOn` and `PSigma.rec` with a large branch. The negative case swaps two bound arguments of the same type.

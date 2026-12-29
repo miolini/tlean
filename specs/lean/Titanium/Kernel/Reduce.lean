@@ -933,6 +933,19 @@ def spineBetaCompare (same : Expr → Expr → Bool)
   | none => false
   | some reduced => same reduced other
 
+
+/-- A transparent wrapper can be compared to a recursor directly when
+    its lambda prefix exposes the same recursor, before reducing the major. -/
+def recursorWrapper (kind recKind tag remaining provided expected size head target : Nat) : Bool :=
+  kind == 2 && recKind == 5 && tag == 4 && Nat.blt 0 remaining &&
+  provided == expected && Nat.blt 0 size && Nat.blt size 33 && head == target
+
+def wrapperTrial (same : Expr → Expr → Bool) (value : Expr) (params : List Nat)
+    (levels : List Level) (used extra : List Expr) (target : Nat) (other : Expr) : Bool :=
+  spineBetaCompare (fun x y => match (getAppFnArgs x).1 with
+    | .const name _ => name == target && same x y
+    | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+    | .lit _ | .proj _ _ _ => false) (Expr.substLevels params levels value) used extra other
 /-- A successful recursor step already reapplies the extra arguments.
     The driver resumes on that result before entering the recursive evaluator. -/
 def spineIotaRest (step : Expr → Expr) (env : Env) (e : Expr) : Option Expr :=

@@ -190,6 +190,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/NestedProduct.cfg specs/tla/NestedProduct.tla \
+  specs/tla/NestedProduct_Mutant.cfg specs/tla/NestedProduct.tla
+if "$IRONTLA" -config specs/tla/NestedProduct_Mutant.cfg specs/tla/NestedProduct.tla >generated/nested_product_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ProductEvidence is violated' generated/nested_product_mutant.log; then
+  echo "ERROR: missing nested product constructor premise" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/LetTrial.cfg specs/tla/LetTrial.tla \
   specs/tla/LetTrial_Mutant.cfg specs/tla/LetTrial.tla
 if "$IRONTLA" -config specs/tla/LetTrial_Mutant.cfg specs/tla/LetTrial.tla >generated/let_trial_mutant.log 2>&1 ||
