@@ -5835,6 +5835,12 @@ theorem orderMemberFallback (resolve : Expr → Expr) (same : Expr → Expr → 
 theorem applyMembershipOrder {α : Sort u} {S T : α → Prop}
     (le : ∀ ⦃x : α⦄, S x → T x) (x : α) (mem : S x) : T x := @le x mem
 
+theorem distinctHeadsLowering (a b : Nat) (h : a ≠ b)
+    (delta prefixes normalized : Bool) :
+    wholeApplicationResult a b delta prefixes normalized = (delta || normalized) := by
+  have different : (a != b) = true := by simpa using h
+  simp [wholeApplicationResult, wholeApplicationFirst, different]
+
 theorem wholeApplicationEvidence (a b : Nat) (delta prefixes normalized : Bool)
     (h : wholeApplicationResult a b delta prefixes normalized = true) :
     delta = true ∨ prefixes = true ∨ normalized = true := by
@@ -5881,9 +5887,10 @@ theorem ruleDomainLowering (n j i : Nat) :
   split <;> rfl
 
 theorem differentHeadsRequireConversion (a b : Nat) (p q : Bool)
-    (ua : a ≠ 0) (ub : b ≠ 0) (neq : a ≠ b) :
+    (neq : a ≠ b) :
     wholeApplicationResult a b false p q = q := by
-  simp [wholeApplicationResult, wholeApplicationFirst, ua, ub, neq]
+  rw [distinctHeadsLowering a b neq]
+  rfl
 
 theorem conversionCodeLowering (fuel : Nat) (small : fuel < typeMemoBase) :
     conversionResultCode fuel false < 2^64 ∧

@@ -280,6 +280,10 @@ leanexport Init.Data.Fin.Lemmas -- Fin.reverseInduction > finReverse.ndjson
 leanexport Init.Data.String.Decode -- \
     '_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₄_eq_some_iff_utf8EncodeChar_eq' > decodeFour.ndjson
 grep -Fq '"str":"assemble₄_eq_some_iff_utf8EncodeChar_eq"' decodeFour.ndjson
+leanexport Init.Data.List.Sort.Impl -- \
+    '_private.Init.Data.List.Sort.Impl.0.List.MergeSort.Internal.mergeSortTR₂.run._mutual.eq_def' > sortRun.ndjson
+grep -Fq '"str":"mergeSortTR₂"' sortRun.ndjson
+grep -Fq '"str":"eq_def"' sortRun.ndjson
 leanexport Init -- "Int.Internal.Linear.Expr.toPoly'_k.go_eq" > linearGo.ndjson
 grep -Fq '"str":"go_eq"' linearGo.ndjson
 leanexport Init.Data.SInt.Lemmas -- \
@@ -1337,7 +1341,7 @@ for stage in "$@"; do
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      intDivMod finReverse natMulLt uint8Complement uint64Complement decodeFour intWidth linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      intDivMod finReverse natMulLt uint8Complement uint64Complement decodeFour intWidth sortRun linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \

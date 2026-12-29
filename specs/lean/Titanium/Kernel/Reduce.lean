@@ -409,11 +409,11 @@ def comparePrefix (same : Nat → Expr → Expr → Bool) : Nat → Expr → Exp
     | .bvar _ | .sort _ | .lam _ _ | .forallE _ _ | .letE _ _ _
     | .lit _ | .proj _ _ _ => false
 
-/-- With two distinct constant heads, the arguments can affect which
-    head reductions fire. Try conversion at the complete application
-    before doing speculative congruence on a proper prefix. -/
+/-- With different head identifiers, compare complete applications.
+    Zero denotes a head without a known constant, including a lambda
+    that can consume several arguments at once. -/
 def wholeApplicationFirst (left right : Nat) : Bool :=
-  left != 0 && right != 0 && left != right
+  left != right
 
 def wholeApplicationResult (left right : Nat) (converted prefixEq normalEq : Bool) : Bool :=
   converted || (!wholeApplicationFirst left right && prefixEq) || normalEq

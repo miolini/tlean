@@ -3142,7 +3142,11 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                               [ .ifI64 (R "headTrial") (R "streamHead")
                                                   [ .ops [ .callI64 (R "prefix") "tlean_k_prefix" [R "st", R "ra1", R "ra2", R "f1"] ] ]
                                                   (R "prefix")
-                                                  [ .ops [ .callI64 (R "ordinary") "tlean_k_is_def_eq" [R "st", R "ra1", R "ra2", R "f1"] ] ]
+                                                  [ .ops [ .andi1 (R "mixedHead") (R "streamMode") (R "distinct") ]
+                                                  , .ifI64 (R "ordinary") (R "mixedHead") [] (R "c0")
+                                                      [ .ops [ .callI64 (R "partialEq") "tlean_k_is_def_eq"
+                                                          [R "st", R "ra1", R "ra2", R "f1"] ] ]
+                                                      (R "partialEq") ]
                                                   (R "ordinary") ]
                                               (R "headTrial")
                                           , .ifI64 (R "preferBody") (R "streamHead")

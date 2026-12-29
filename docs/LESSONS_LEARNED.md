@@ -1207,3 +1207,7 @@ A complete stream filled the expression arena while the failing declaration pass
 ## 2026-12-29 - Retain small reduction budgets in the cache
 
 The `UInt64.not_neg_one` proof descends through 64 bit operations. A 1,024-step head budget stopped inside the recursion. Retry at a smaller budget repeated work below 32 because those results were never cached. Use 2,048 steps for stream conversion and memoize positive budgets with the same completion check at every depth. The CLI suite checks both word widths and changes only the target of each proof.
+
+## 2026-12-29 - Compare a lambda against the entire recursor application
+
+In `mergeSortTR₂.run._mutual.eq_def`, comparing a partially applied recursor against a partially applied lambda introduced more binders and traversed both branches repeatedly. Test head identifiers before converting the prefix, including zero for a lambda head. Conversion of the complete terms can now contract the lambda with all arguments in place. The CLI suite keeps the merge-sort equation and the swapped-argument beta controls.
