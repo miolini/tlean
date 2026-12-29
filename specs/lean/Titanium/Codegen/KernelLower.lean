@@ -4832,8 +4832,17 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                       , .ops
                           [ .selectI64 (R "argHead") (R "neg1") (R "c1") (R "c4")
                           , .selectI64 (R "fnMode") (R "required") (R "c3") (R "argHead")
-                          , .callI64 (R "hf") "tlean_k_has_neg_occ" [R "st", R "indCid", R "a", R "fnMode", R "f1"]
-                          , .callI64 (R "ha") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "argumentMode", R "f1"]
+                          , .cmpi64 (R "mapValue") .eq (R "argumentMode") (R "c6")
+                          , .selectI64 (R "lastMode") (R "mapValue") (R "c1") (R "argumentMode") ]
+                      , .ifI64 (R "hf") (R "mapValue")
+                          [ .ops [ .callI64 (R "prefixBad") "tlean_k_map_occurrence"
+                              [R "st", R "indCid", R "a", R "f1"] ] ]
+                          (R "prefixBad")
+                          [ .ops [ .callI64 (R "fnBad") "tlean_k_has_neg_occ"
+                              [R "st", R "indCid", R "a", R "fnMode", R "f1"] ] ]
+                          (R "fnBad")
+                      , .ops
+                          [ .callI64 (R "ha") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "lastMode", R "f1"]
                           , .cmpi64 (R "hf1") .eq (R "hf") (R "c1")
                           , .cmpi64 (R "ha1") .eq (R "ha") (R "c1")
                           , .ori1 (R "hfa") (R "hf1") (R "ha1")

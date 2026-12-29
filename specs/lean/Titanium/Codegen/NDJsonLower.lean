@@ -1040,6 +1040,8 @@ private def ndReadInd : MLIRFunc :=
     , nbranch nok (ncall "tlean_nd_certify_unary" [nv "types"]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_product" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_choice" [t,names]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_tree" [t,names]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_map" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_list_wrapper" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_uniform" [t,names]) (nc 0)
     , nbranch (nand nok (nread ndModern)) (ncall "tlean_nd_certify_witness" [t,names]) (nc 0)
@@ -3424,7 +3426,8 @@ private def kNestedArg : MLIRFunc :=
     (nbranch (nis (nget OFF_E_TAG owner) 2)
       (nseq [nbind "cid" (nget OFF_E_A owner),
         nbranch (nrange (nv "cid") 1 C_CAP)
-          (nbranch (gChoice (nv "cid")) (nc 2) (nc 1)) (nc 1)]) (nc 1)) (nc 1)
+          (nbranch (gChoice (nv "cid")) (nc 2)
+            (nbranch (gDataMark (nv "cid") ndMapCert 3) (nc 6) (nc 1))) (nc 1)]) (nc 1)) (nc 1)
   let binary := nseq
     [ nbind "owner" (nget OFF_E_A id)
     , nbranch (nand (nis (nget OFF_E_TAG id) 2) (nrange owner 1 C_CAP))
@@ -3535,6 +3538,111 @@ private def ndCertifyChoice : MLIRFunc :=
 
 private def nProbeChild (e : NX) (tag field : Nat) : NX :=
   nbranch (nis (nget OFF_E_TAG e) tag) (nget field e) (nc 0)
+
+/-- A key-dependent binary tree has two uniform recursive subtrees,
+    one key and one value at that key. The leaf carries no fields. -/
+private def ndCertifyTree : MLIRFunc :=
+  let t := nv "ind"
+  let id := ndecl t
+  let ids := nv "ids"
+  let ls := nfield t "levelParams"
+  let u := nv "u"
+  let v := nv "v"
+  let su := nv "su"
+  let sv := nv "sv"
+  let params := fun (body : NX) => kPi (kSort su) (kPi (kPi (kBvar 0) (kSort sv)) body)
+  let ty := params (kSort (ncall "tlean_k_rebuild_level" [nc 2,su,sv]))
+  let us := ncall "tlean_k_pool_cons" [u,ncall "tlean_k_pool_cons" [v,nc 0]]
+  let self := fun (n : Nat) => kApp2 (nv "head") (kBvar (n+1)) (kBvar n)
+  let inner := params (kPi (kConst (nread K_NAT_CID)) (kPi (kBvar 2)
+    (kPi (kApp (kBvar 2) (kBvar 0)) (kPi (self 3) (kPi (self 4) (self 5))))))
+  let leaf := params (self 0)
+  let eligible := nall [nshape ls 4 2,nis (ncount t "numParams") 2,
+    nis (ncount t "numIndices") 0,nshape ids 4 2,ntag (nfield t "isRec") 6,
+    nrange (nread K_NAT_CID) 1 C_CAP]
+  nfunction "tlean_nd_certify_tree" ["ind","ids"]
+    (nbranch eligible (nseq
+      [ nbind "u" (kParam ls 1),nbind "v" (kParam ls 2)
+      , nbind "su" (ncall "tlean_k_rebuild_level" [nc 1,u,nc 0])
+      , nbind "sv" (ncall "tlean_k_rebuild_level" [nc 1,v,nc 0])
+      , nbind "head" (kNode 2 id us)
+      , nbind "inner" (nname (ninc ids)),nbind "leaf" (nname (nplus ids 2))
+      , nbranch (nall [nis (nget ndCtorFields (nv "inner")) 5,nis (nget ndCtorFields (nv "leaf")) 0,
+          nExact (gType t) ty,nExact (nget OFF_C_TY (nv "inner")) inner,
+          nExact (nget OFF_C_TY (nv "leaf")) leaf,nnot (nread K_ERR),nok])
+          (nput OFF_IND_POSITIVE id (nc ndTreeCert)) (nc 0) ]) (nc 0))
+
+private def ndMapOrder : MLIRFunc :=
+  let cmp := nv "cmp"
+  let arrow := nv "arrow"
+  let result := nv "result"
+  let decorated := nis (nget OFF_E_TAG cmp) 3
+  let wrapper := nProbeChild cmp 3 OFF_E_A
+  let script := nProbeChild cmp 3 OFF_E_B
+  let closed := fun (x : NX) => nis (nget OFF_E_TAG x) 2
+  nfunction "tlean_nd_map_order" ["cmp"]
+    (nseq [nbind "wrapper" wrapper,
+      nbind "arrow" (nbranch decorated (nProbeChild (nv "wrapper") 3 OFF_E_B) cmp),
+      nbind "result" (nProbeChild (nProbeChild arrow 5 OFF_E_B) 5 OFF_E_B),
+      nall [nExact arrow (kPi (kBvar 1) (kPi (kBvar 2) result)),closed result,
+        nor (nnot decorated) (nand (closed (nProbeChild (nv "wrapper") 3 OFF_E_A)) (closed script))]])
+
+/-- First check the wrapper around a certified tree. The outer map must
+    in turn use the checked wrapper at a constant value family. -/
+private def ndCertifyMap : MLIRFunc :=
+  let t := nv "ind"
+  let id := ndecl t
+  let ids := nv "ids"
+  let ls := nfield t "levelParams"
+  let u := nv "u"
+  let v := nv "v"
+  let su := nv "su"
+  let sv := nv "sv"
+  let ty := nv "ty"
+  let cmp := nv "cmp"
+  let inner := nv "inner"
+  let us := nv "us"
+  let params := fun (value : NX) (body : NX) => kPi (kSort su) (kPi value (kPi cmp body))
+  let top := kSort (ncall "tlean_k_rebuild_level" [nc 2,su,sv])
+  let result := kApp (kApp2 (kNode 2 id us) (kBvar 3) (kBvar 2)) (kBvar 1)
+  let certify := fun (value : NX) (field : NX) (mark : Nat) =>
+    nbranch (nall [nExact (gType t) (params value top),
+      nExact ty (params value (kPi field result)),nnot (nread K_ERR),nok])
+      (nput OFF_IND_POSITIVE id (nc mark)) (nc 0)
+  let indexed := certify (kPi (kBvar 0) (kSort sv))
+    (kApp2 (kNode 2 inner us) (kBvar 2) (kBvar 1)) ndIndexedTreeCert
+  let fixed := certify (kSort sv)
+    (kApp (kApp2 (kNode 2 inner us) (kBvar 2) (kNode 4 (kBvar 2) (kBvar 2))) (kBvar 0)) ndMapCert
+  let prior := fun (tag : Nat) (arity : Nat) => nall [nis (nget OFF_C_DEF inner) 3,
+    nis (nget OFF_IND_POSITIVE inner) tag,nis (nget OFF_C_IND_NP inner) arity]
+  let check := nseq
+    [ nbind "u" (kParam ls 1),nbind "v" (kParam ls 2)
+    , nbind "su" (ncall "tlean_k_rebuild_level" [nc 1,u,nc 0])
+    , nbind "sv" (ncall "tlean_k_rebuild_level" [nc 1,v,nc 0])
+    , nbind "us" (ncall "tlean_k_pool_cons" [u,ncall "tlean_k_pool_cons" [v,nc 0]])
+    , nbranch (prior ndTreeCert 2) indexed (nbranch (prior ndIndexedTreeCert 3) fixed (nc 0)) ]
+  let inspect := nseq
+    [ nbind "ty" (nget OFF_C_TY (nv "ctor"))
+    , nbind "third" (nProbeChild (nProbeChild ty 5 OFF_E_B) 5 OFF_E_B)
+    , nbind "cmp" (nProbeChild (nv "third") 5 OFF_E_A)
+    , nbind "inner" (gGetHead (nProbeChild (nProbeChild (nv "third") 5 OFF_E_B) 5 OFF_E_A))
+    , nbranch (nand (nrange inner 1 C_CAP) (ncall "tlean_nd_map_order" [cmp])) check (nc 0) ]
+  let eligible := nall [nshape ls 4 2,nis (ncount t "numParams") 3,nis (ncount t "numIndices") 0,
+    nshape ids 4 1,ntag (nfield t "isRec") 5]
+  nfunction "tlean_nd_certify_map" ["ind","ids"]
+    (nbranch eligible (nseq [nbind "ctor" (nname (ninc ids)),
+      nbranch (nis (nget ndCtorFields (nv "ctor")) 1) inspect (nc 0)]) (nc 0))
+
+/-- The caller checks the final comparator in forbidden mode. Split
+    the prefix once, charging the same fuel as a normal application. -/
+private def kMapOccurrence : MLIRFunc :=
+  let fn := nv "fn"
+  let fuel := nv "fuel"
+  let check := fun (field : Nat) (mode : Nat) => ncall "tlean_k_has_neg_occ"
+    [nv "indCid",nget field fn,nc mode,nminus fuel 1]
+  nfunction "tlean_k_map_occurrence" ["indCid","fn","fuel"]
+    (nbranch (nand (nlt (nc 0) fuel) (nis (nget OFF_E_TAG fn) 3))
+      (nor (check OFF_E_A 1) (check OFF_E_B 2)) (nc 1))
 
 /-- A wrapper is eligible only after its inductive declaration and
     recursor, its list and any product payload are fully checked. -/
@@ -4075,10 +4183,12 @@ private def ndGroupFamilies : MLIRFunc :=
     nis (nget OFF_E_TAG parent) 2,
     nbranch gSmallNested (nand (nnot (nget OFF_C_NPARAMS owner))
       (gSame family (kApp (kConst owner) (kConst (nread K_GROUP))))) (nc 1)]
-  let product := nbranch (nand (gBinaryHead owner) (nis (nget OFF_E_TAG parent) 3))
+  let two := nor (gBinaryHead owner) (gDataMark owner ndTreeCert 2)
+  let product := nbranch (nand two (nis (nget OFF_E_TAG parent) 3))
     (nis (nget OFF_E_TAG (nget OFF_E_A parent)) 2) (nc 0)
   let inner := nget OFF_E_A parent
-  let choice := nbranch (nand (gChoice owner) (nis (nget OFF_E_TAG parent) 3))
+  let three := nany [gChoice owner,gDataMark owner ndIndexedTreeCert 3,gDataMark owner ndMapCert 3]
+  let choice := nbranch (nand three (nis (nget OFF_E_TAG parent) 3))
     (nbranch (nis (nget OFF_E_TAG inner) 3)
       (nis (nget OFF_E_TAG (nget OFF_E_A inner)) 2) (nc 0)) (nc 0)
   let nested := nbranch (nis (nget OFF_E_TAG family) 3) (nany [unary,product,choice]) (nc 0)
@@ -6112,6 +6222,10 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndCertifyWitness
   , ndCertifyProduct
   , ndCertifyChoice
+  , ndCertifyTree
+  , ndMapOrder
+  , ndCertifyMap
+  , kMapOccurrence
   , ndCertifyListWrapper
   , ndUnaryCtor
   , ndCertifyUniform

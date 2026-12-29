@@ -1473,3 +1473,7 @@ A nested recursor shares the outer parameters even when its own major is a produ
 ## 2026-12-29 - Proof elimination at a shallow depth
 
 A failed inference of the candidate constructor type left an equality recursor stuck in the completed head cache. A later check at greater depth reused it. `MissingType` now records exhaustion in `HeadBudget`. `missingProofIncomplete` covers both failed inferences. The transport tests check reduction and rejection of an altered conclusion. The separate `OrderedFinpartition.instUniqueZero._proof_1` export reproduces the cache failure.
+
+## 2026-12-29 - A positive parameter before the comparator
+
+The map value is the middle parameter. Reusing the last-argument rule would allow recursion in the comparator and reject a valid dictionary. Require the exact tree and both wrappers before splitting the fully applied map. The key and comparator are checked in forbidden mode. The tests cover three distinct type names, a contravariant value and a changed branch equation.

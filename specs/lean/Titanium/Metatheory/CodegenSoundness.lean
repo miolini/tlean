@@ -236,6 +236,88 @@ theorem lowerUnarySpine (member : Nat → Bool) (owner depth : Nat) (field body 
     (unaryParameterField member depth field && unaryParameterBody member owner (depth+1) body) =
       unaryParameterBody member owner depth (.forallE field body) := rfl
 
+theorem lowerTreeParams (u v : Level) (dep : Bool) (body : Expr) :
+    Titanium.Frontend.ndTreeParams u v dep body =
+      .forallE (.sort (.succ u)) (.forallE
+        (if dep then .forallE (.bvar 0) (.sort (.succ v)) else .sort (.succ v)) body) := rfl
+
+theorem lowerTreeType (u v : Level) :
+    Titanium.Frontend.ndTreeType u v =
+      Titanium.Frontend.ndTreeParams u v true (.sort (.max (.succ u) (.succ v))) := rfl
+
+theorem lowerTreeAt (id : Nat) (u v : Level) (n : Nat) :
+    Titanium.Frontend.ndTreeAt id u v n =
+      .app (.app (.const id [u,v]) (.bvar (n+1))) (.bvar n) := rfl
+
+theorem lowerTreeInner (id natId : Nat) (u v : Level) :
+    Titanium.Frontend.ndTreeInner id natId u v =
+      Titanium.Frontend.ndTreeParams u v true (.forallE (.const natId [])
+        (.forallE (.bvar 2) (.forallE (.app (.bvar 2) (.bvar 0))
+          (.forallE (Titanium.Frontend.ndTreeAt id u v 3)
+            (.forallE (Titanium.Frontend.ndTreeAt id u v 4)
+              (Titanium.Frontend.ndTreeAt id u v 5)))))) := rfl
+
+theorem lowerTreeLeaf (id : Nat) (u v : Level) :
+    Titanium.Frontend.ndTreeLeaf id u v =
+      Titanium.Frontend.ndTreeParams u v true (Titanium.Frontend.ndTreeAt id u v 0) := rfl
+
+theorem lowerTreeEligible (a b c d e f : Nat) (recurs known family branch empty : Bool) :
+    Titanium.Frontend.ndTreeEligible a b c d e f recurs known family branch empty = true ↔
+    a = 2 ∧ b = 2 ∧ c = 0 ∧ d = 2 ∧ recurs = true ∧ known = true ∧ e = 5 ∧ f = 0 ∧
+      family = true ∧ branch = true ∧ empty = true := by
+  simp [Titanium.Frontend.ndTreeEligible, and_assoc]
+
+theorem lowerMapComparator (result : Expr) :
+    Titanium.Frontend.ndMapComparator result =
+      .forallE (.bvar 1) (.forallE (.bvar 2) result) := rfl
+
+theorem lowerMapOrderOK (a b c d decorated : Bool) :
+    Titanium.Frontend.ndMapOrderOK a b c d decorated = true ↔
+      a = true ∧ b = true ∧ (decorated = false ∨ (c = true ∧ d = true)) := by
+  simp [Titanium.Frontend.ndMapOrderOK, and_assoc]
+
+theorem lowerMapType (u v : Level) (dep : Bool) (cmp : Expr) :
+    Titanium.Frontend.ndMapType u v dep cmp =
+      Titanium.Frontend.ndTreeParams u v dep
+        (.forallE cmp (.sort (.max (.succ u) (.succ v)))) := rfl
+
+theorem lowerIndexedTreeField (inner : Nat) (u v : Level) :
+    Titanium.Frontend.ndMapField inner u v true =
+      .app (.app (.const inner [u,v]) (.bvar 2)) (.bvar 1) := rfl
+
+theorem lowerConstantMapField (inner : Nat) (u v : Level) :
+    Titanium.Frontend.ndMapField inner u v false =
+      .app (.app (.app (.const inner [u,v]) (.bvar 2)) (.lam (.bvar 2) (.bvar 2))) (.bvar 0) := rfl
+
+theorem lowerMapCtor (id inner : Nat) (u v : Level) (dep : Bool) (cmp : Expr) :
+    Titanium.Frontend.ndMapCtor id inner u v dep cmp =
+      Titanium.Frontend.ndTreeParams u v dep (.forallE cmp
+        (.forallE (Titanium.Frontend.ndMapField inner u v dep)
+          (.app (.app (.app (.const id [u,v]) (.bvar 3)) (.bvar 2)) (.bvar 1)))) := rfl
+
+theorem lowerMapEligible (a b c d e : Nat) (recurs cmp dependency family ctor : Bool) :
+    Titanium.Frontend.ndMapEligible a b c d e recurs cmp dependency family ctor = true ↔
+      a = 2 ∧ b = 3 ∧ c = 0 ∧ d = 1 ∧ recurs = false ∧ e = 1 ∧ cmp = true ∧
+      dependency = true ∧ family = true ∧ ctor = true := by
+  simp [Titanium.Frontend.ndMapEligible, and_assoc]
+
+theorem lowerMapUse (predicate : Bool) (kind mark params : Nat) :
+    Titanium.Frontend.ndMapUse predicate kind mark params = true ↔
+      predicate = false ∧ kind = 3 ∧ mark = 10 ∧ params = 3 := by
+  simp [Titanium.Frontend.ndMapUse, Titanium.Frontend.ndMapCert, and_assoc]
+
+theorem lowerTreeMotive (predicate : Bool) (kind mark params args : Nat) :
+    Titanium.Frontend.ndTreeMotive predicate kind mark params args = true ↔
+      predicate = false ∧ kind = 3 ∧ params = args ∧ ((mark = 8 ∧ args = 2) ∨
+        ((mark = 9 ∨ mark = 10) ∧ args = 3)) := by
+  simp [Titanium.Frontend.ndTreeMotive, Titanium.Frontend.ndTreeCert,
+    Titanium.Frontend.ndIndexedTreeCert, Titanium.Frontend.ndMapCert, and_assoc]
+
+theorem lowerMapNegative (fuel : Nat) (app key value cmp : Bool) :
+    Titanium.Frontend.ndMapNegative fuel app key value cmp = false ↔
+      fuel ≠ 0 ∧ app = true ∧ key = false ∧ value = false ∧ cmp = false := by
+  simp [Titanium.Frontend.ndMapNegative, and_assoc]
+
 theorem lowerUniformEnd (head : Expr) (depth : Nat) :
     uniformParameterFields head depth 0 = .app head (.bvar depth) := rfl
 

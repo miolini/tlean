@@ -463,6 +463,71 @@ def ndRelationMotive (owner params slot : Nat) (domains : List Kernel.Expr) : Ke
 def ndRelationRule (minor fields : Nat) (calls : List Kernel.Expr) : Kernel.Expr :=
   calls.foldl Kernel.Expr.app (ndRelationVars (.bvar minor) 0 fields)
 
+/-- Ordinary checked trees and their one-field wrappers. Only the outer
+    wrapper exposes a value parameter to a new nested declaration. -/
+def ndTreeCert : Nat := 8
+def ndIndexedTreeCert : Nat := 9
+def ndMapCert : Nat := 10
+
+def ndTreeParams (u v : Kernel.Level) (dependent : Bool) (body : Kernel.Expr) : Kernel.Expr :=
+  .forallE (.sort (.succ u))
+    (.forallE (if dependent then .forallE (.bvar 0) (.sort (.succ v)) else .sort (.succ v)) body)
+
+def ndTreeType (u v : Kernel.Level) : Kernel.Expr :=
+  ndTreeParams u v true (.sort (.max (.succ u) (.succ v)))
+
+def ndTreeAt (id : Nat) (u v : Kernel.Level) (n : Nat) : Kernel.Expr :=
+  .app (.app (.const id [u,v]) (.bvar (n+1))) (.bvar n)
+
+def ndTreeInner (id natId : Nat) (u v : Kernel.Level) : Kernel.Expr :=
+  ndTreeParams u v true (.forallE (.const natId []) (.forallE (.bvar 2)
+    (.forallE (.app (.bvar 2) (.bvar 0)) (.forallE (ndTreeAt id u v 3)
+      (.forallE (ndTreeAt id u v 4) (ndTreeAt id u v 5))))))
+
+def ndTreeLeaf (id : Nat) (u v : Kernel.Level) : Kernel.Expr :=
+  ndTreeParams u v true (ndTreeAt id u v 0)
+
+def ndTreeEligible (levels params indices ctors inner leaf : Nat)
+    (recurs knownNat family branch empty : Bool) : Bool :=
+  levels == 2 && params == 2 && indices == 0 && ctors == 2 && recurs && knownNat &&
+    inner == 5 && leaf == 0 && family && branch && empty
+
+/-- The comparator mentions the key and a closed result. Both optional
+    annotation constants are closed. No occurrence of the value is allowed. -/
+def ndMapComparator (result : Kernel.Expr) : Kernel.Expr :=
+  .forallE (.bvar 1) (.forallE (.bvar 2) result)
+
+def ndMapOrderOK (arrow result wrapper script : Bool) (decorated : Bool) : Bool :=
+  arrow && result && (!decorated || (wrapper && script))
+
+def ndMapType (u v : Kernel.Level) (dependent : Bool) (cmp : Kernel.Expr) : Kernel.Expr :=
+  ndTreeParams u v dependent (.forallE cmp (.sort (.max (.succ u) (.succ v))))
+
+def ndMapField (inner : Nat) (u v : Kernel.Level) (dependent : Bool) : Kernel.Expr :=
+  if dependent then ndTreeAt inner u v 1 else
+    .app (.app (.app (.const inner [u,v]) (.bvar 2)) (.lam (.bvar 2) (.bvar 2))) (.bvar 0)
+
+def ndMapCtor (id inner : Nat) (u v : Kernel.Level) (dep : Bool) (cmp : Kernel.Expr) : Kernel.Expr :=
+  ndTreeParams u v dep (.forallE cmp (.forallE (ndMapField inner u v dep)
+    (.app (.app (.app (.const id [u,v]) (.bvar 3)) (.bvar 2)) (.bvar 1))))
+
+def ndMapEligible (levels params indices ctors fields : Nat)
+    (recurs comparator inner family ctor : Bool) : Bool :=
+  levels == 2 && params == 3 && indices == 0 && ctors == 1 && !recurs && fields == 1 &&
+    comparator && inner && family && ctor
+
+def ndMapUse (predicate : Bool) (kind mark params : Nat) : Bool :=
+  !predicate && kind == 3 && mark == ndMapCert && params == 3
+
+def ndTreeMotive (predicate : Bool) (kind mark params args : Nat) : Bool :=
+  !predicate && kind == 3 && params == args && ((mark == ndTreeCert && args == 2) ||
+    ((mark == ndIndexedTreeCert || mark == ndMapCert) && args == 3))
+
+/-- The prefix including the key and the comparator are forbidden
+    positions. Only the middle parameter has the field polarity. -/
+def ndMapNegative (fuel : Nat) (application keyBad valueBad comparatorBad : Bool) : Bool :=
+  fuel == 0 || !application || keyBad || valueBad || comparatorBad
+
 def ndUniformCert : Nat := 7
 
 def ndUniformShape (levels params indices nested : Nat) (recursive validType allCtors : Bool) : Bool :=
