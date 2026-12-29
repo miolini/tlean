@@ -89,6 +89,12 @@ def earlyProofPair (recover : Expr → Option Expr) (isProp : Expr → Bool)
       | some b => isProp b && uniqueInhabitant true false (same a b)
     else false
 
+/-- Both lambda and dependent function comparison check domains in
+the current context before opening a shared binder for the bodies. -/
+def equalBinders (same : List Expr → Expr → Expr → Bool)
+    (ctx : List Expr) (left right body other : Expr) : Bool :=
+  if same ctx left right then same (left :: ctx) body other else false
+
 /-- Combined constructive bidirectional type inference and context-aware definitional equality
     (including structural recursion, neutral-head eta, and proof irrelevance). 0 axioms. -/
 def kernelStep (fuel : Nat) (env : Env) :
@@ -276,7 +282,7 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .proj _ _ _ => false
         | .lam ty1 b1 =>
           match w2 with
-          | .lam ty2 b2 => defEqPrev ctx ty1 ty2 && defEqPrev (ty1 :: ctx) b1 b2
+          | .lam ty2 b2 => equalBinders defEqPrev ctx ty1 ty2 b1 b2
           | .bvar _ => defEqPrev (ty1 :: ctx) b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
           | .sort _ => false
           | .const _ _ => defEqPrev (ty1 :: ctx) b1 (.app (Expr.lift 1 0 w2) (.bvar 0))
@@ -292,7 +298,7 @@ def kernelStep (fuel : Nat) (env : Env) :
           | .const _ _ => false
           | .app _ _ => false
           | .lam _ _ => false
-          | .forallE ty2 b2 => defEqPrev ctx ty1 ty2 && defEqPrev (ty1 :: ctx) b1 b2
+          | .forallE ty2 b2 => equalBinders defEqPrev ctx ty1 ty2 b1 b2
           | .letE _ _ _ => false
           | .lit _ => false
           | .proj _ _ _ => false

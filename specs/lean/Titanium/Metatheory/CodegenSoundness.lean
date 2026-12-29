@@ -4585,6 +4585,18 @@ theorem etaResultLowering (types progress terms : Bool) :
     types = true ∧ progress = true ∧ terms = true := by
   simp [checkedEtaResult, and_assoc]
 
+theorem equalBindersLowering (same : List Expr → Expr → Expr → Bool)
+    (ctx : List Expr) (left right body other : Expr) :
+    equalBinders same ctx left right body other =
+      (same ctx left right && same (left :: ctx) body other) := by
+  cases h : same ctx left right <;> simp [equalBinders, h]
+
+theorem equalBindersEvidence (same : List Expr → Expr → Expr → Bool)
+    (ctx : List Expr) (left right body other : Expr)
+    (ok : equalBinders same ctx left right body other = true) :
+    same ctx left right = true ∧ same (left :: ctx) body other = true := by
+  simpa [equalBindersLowering] using ok
+
 theorem earlyProofPairLowering (recover : Expr → Option Expr) (isProp : Expr → Bool)
     (same : Expr → Expr → Bool) (x y : Expr) :
     earlyProofPair recover isProp same x y = true ↔

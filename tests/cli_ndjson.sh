@@ -200,6 +200,10 @@ structure LetWitness (x z : Nat) where
   cert : (let y : Nat := x; Nat.add y y) = z
 theorem letWitnessEq (x z : Nat) (w : LetWitness x z) : w = w := rfl
 
+def LambdaDomain := Nat
+theorem lambdaDomainEq (_flag : Bool) (f : (Nat → Nat) → Nat) :
+    f (fun x : Nat => x) = f (fun y : LambdaDomain => y) := rfl
+
 def selectBranch (xs : List Nat) (nonempty empty : Nat → Nat) : Nat :=
   match xs with
   | [] => empty 7
@@ -577,6 +581,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
       branchEmpty branchCons \
+      lambdaDomainEq \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -900,6 +905,21 @@ assert right(eqs[0])["arg"] == right(eqs[2])["arg"] != right(eqs[1])["arg"]
 right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("wrong_telescope", x, separators=(",", ":"))
 dump("wrong_data_result", [r for r in x if r.get("thm") != eqs[0]])
+
+# The same bound variable must be checked under a compatible domain.
+# Keep the right body untouched but replace the Nat alias with Bool.
+x = rows("lambdaDomainEq")
+terms = [r for r in x if "ie" in r]
+flag = terms[x[-1]["thm"]["type"]]["forallE"]
+goal = terms[terms[flag["body"]]["forallE"]["body"]]["app"]
+lhs = terms[terms[goal["fn"]]["app"]["arg"]]["app"]
+rhs = terms[goal["arg"]]["app"]
+left = terms[lhs["arg"]]["lam"]
+right = terms[rhs["arg"]]["lam"]
+assert left["body"] == right["body"] and left["type"] != right["type"]
+assert flag["type"] < rhs["arg"] and flag["type"] != right["type"]
+right["type"] = flag["type"]
+dump("wrong_lambda_domain", x)
 
 # Change only a selected branch, keeping the replacement a Nat function.
 # Equality must still check the results of both complete applications.
@@ -2106,6 +2126,7 @@ for stage in "$@"; do
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
       branchEmpty branchCons \
+      lambdaDomainEq \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -2156,6 +2177,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
       large_without_k field_eta_disabled field_proj_disabled \
+      wrong_lambda_domain \
       wrong_branchEmpty wrong_branchCons \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \

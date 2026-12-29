@@ -1361,3 +1361,7 @@ An exported variable at index 4,096 failed before scope checking because the rea
 Congruence compared two large recursive computations in a branch that two empty lists never select. When both final arguments are lambdas, first try a bounded reduction of each full application. [PROVED: Lean 4] `branchAgreementConversion` composes the two reduction witnesses when they reach one live result, assuming a symmetric and transitive conversion relation. [MODEL-CHECKED: IronTLA] `BranchTrial` fails if the right result is ignored. [DIFF-TESTED: Lean 4] The list examples accept both constructors and reject a change to either selected branch.
 
 The first trial used the same control path for a successful comparison and a beta redex. A match whose last argument was a lambda incorrectly triggered substitution on a non-lambda function. [PROVED: Lean 4] `betaDispatchLowering` and `betaOperandLowering` require a lambda in function position. Both the caller and the contraction check the tag.
+
+## 2026-12-29 - Share the domain check for both binder forms
+
+The Lean specification checked domains for both lambdas and dependent function types. The native lambda path only compared bodies. Both now use the dependent function path after verifying matching tags. [PROVED: Lean 4] `equalBindersLowering` recovers the original conjunction and `equalBindersEvidence` requires both comparisons. [DIFF-TESTED: Lean 4] A natural-number domain alias works in the exported equality. Replacing it with `Bool` fails without changing the identity body.

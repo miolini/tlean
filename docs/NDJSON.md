@@ -75,6 +75,8 @@ For a projected recursive function with a natural index, the checker can travers
 
 For two applications of the same recursor at its major premise, the checker can compare the major arguments before comparing the motives and minor premises. It still requires both comparisons for congruence. A miss before reduction leaves normal conversion and the selected branch available.
 
+Lambda and dependent function comparisons check the domains in the current context. They compare the bodies under a shared binder only after the domains agree.
+
 For a shared transparent head with a final lambda on each side, conversion can reduce both complete applications for up to 32 steps before comparing their arguments. This can avoid evaluating an unused branch. The trial succeeds only if both reductions return the same nonzero expression ID with no kernel error. Otherwise the usual comparison still runs. A beta step requires an immediate lambda in function position. A lambda passed as an argument does not satisfy this condition.
 
 Before searching the bodies of two different transparent definitions, conversion can compare their result types. Proof irrelevance applies only if the checker recovers both types, verifies that each is a proposition and establishes definitional equality of the two complete types. A failed trial leaves the usual reduction path available. Argument checking is unchanged.

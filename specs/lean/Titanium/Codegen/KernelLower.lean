@@ -3372,8 +3372,6 @@ def lowerKernelIsDefEq : MLIRFunc :=
                           , .cmpi64 (R "is_sort") .eq (R "t1") (R "c1")
                           , .cmpi64 (R "is_const") .eq (R "t1") (R "c2")
                           , .cmpi64 (R "is_app") .eq (R "t1") (R "c3")
-                          , .cmpi64 (R "is_lam") .eq (R "t1") (R "c4")
-                          , .cmpi64 (R "is_pi") .eq (R "t1") (R "c5")
                           , .cmpi64 (R "is_str") .eq (R "t1") (R "c8")
                           , .cmpi64 (R "is_proj") .eq (R "t1") (R "c9")
                           , .ori1 (R "is_lit") (R "is_nat") (R "is_str")
@@ -3441,70 +3439,50 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           (R "c0")
                                       ]
                                       (R "eap")
-                                      [ .ifI64 (R "r_lm") (R "is_lam")
+                                      [ .ifI64 (R "r_binder") (R "t1_is_bnd")
                                           [ .ops
-                                              ([ .constI64 (R "ctxcap") CTX_CAP ] ++
-                                               stLoadConst (R "clen") K_CTX_LEN 130 ++
-                                               [ .cmpi64 (R "cok_lm") .ult (R "clen") (R "ctxcap") ])
-                                          , .ifI64 (R "r_lm2") (R "cok_lm")
-                                              [ .ops
-                                                  (pushKernelBinder (R "clen") (R "a1") 140 ++
-                                                   [ .addi64 (R "clen1") (R "clen") (R "c1") ] ++
-                                                   stStoreConst K_CTX_LEN (R "clen1") 150 ++
-                                                   [ .callI64 (R "eb") "tlean_k_is_def_eq" [R "st", R "b1", R "b2", R "f1"] ] ++
-                                                   stStoreConst K_CTX_LEN (R "clen") 160)
+                                              [ .callI64 (R "ed") "tlean_k_is_def_eq" [R "st", R "a1", R "a2", R "f1"]
+                                              , .cmpi64 (R "ed1") .eq (R "ed") (R "c1")
                                               ]
-                                              (R "eb")
+                                          , .ifI64 (R "r_binder2") (R "ed1")
+                                              [ .ops
+                                                  ([ .constI64 (R "ctxcap2") CTX_CAP ] ++
+                                                   stLoadConst (R "clen2") K_CTX_LEN 170 ++
+                                                   [ .cmpi64 (R "cok2") .ult (R "clen2") (R "ctxcap2") ])
+                                              , .ifI64 (R "r_binder3") (R "cok2")
+                                                  [ .ops
+                                                      (pushKernelBinder (R "clen2") (R "a1") 180 ++
+                                                       [ .addi64 (R "clen2p") (R "clen2") (R "c1") ] ++
+                                                       stStoreConst K_CTX_LEN (R "clen2p") 190 ++
+                                                       [ .callI64 (R "ec") "tlean_k_is_def_eq" [R "st", R "b1", R "b2", R "f1"] ] ++
+                                                       stStoreConst K_CTX_LEN (R "clen2") 200)
+                                                  ]
+                                                  (R "ec")
+                                                  []
+                                                  (R "c0")
+                                              ]
+                                              (R "r_binder3")
                                               []
                                               (R "c0")
                                           ]
-                                          (R "r_lm2")
-                                          [ .ifI64 (R "r_pi") (R "is_pi")
+                                          (R "r_binder2")
+                                          [ .ifI64 (R "r_prj") (R "is_proj")
                                               [ .ops
-                                                  [ .callI64 (R "ed") "tlean_k_is_def_eq" [R "st", R "a1", R "a2", R "f1"]
-                                                  , .cmpi64 (R "ed1") .eq (R "ed") (R "c1")
+                                                  [ .andi1 (R "ab_eq") (R "aeq") (R "beq")
                                                   ]
-                                              , .ifI64 (R "r_pi2") (R "ed1")
-                                                  [ .ops
-                                                      ([ .constI64 (R "ctxcap2") CTX_CAP ] ++
-                                                       stLoadConst (R "clen2") K_CTX_LEN 170 ++
-                                                       [ .cmpi64 (R "cok2") .ult (R "clen2") (R "ctxcap2") ])
-                                                  , .ifI64 (R "r_pi3") (R "cok2")
-                                                      [ .ops
-                                                          (pushKernelBinder (R "clen2") (R "a1") 180 ++
-                                                           [ .addi64 (R "clen2p") (R "clen2") (R "c1") ] ++
-                                                           stStoreConst K_CTX_LEN (R "clen2p") 190 ++
-                                                           [ .callI64 (R "ec") "tlean_k_is_def_eq" [R "st", R "b1", R "b2", R "f1"] ] ++
-                                                           stStoreConst K_CTX_LEN (R "clen2") 200)
-                                                      ]
-                                                      (R "ec")
-                                                      []
-                                                      (R "c0")
-                                                  ]
-                                                  (R "r_pi3")
+                                              , .ifI64 (R "r_prj2") (R "ab_eq")
+                                                  [ .ops [ .callI64 (R "es") "tlean_k_is_def_eq" [R "st", R "c1f", R "c2f", R "f1"] ] ]
+                                                  (R "es")
                                                   []
                                                   (R "c0")
                                               ]
-                                              (R "r_pi2")
-                                              [ .ifI64 (R "r_prj") (R "is_proj")
-                                                  [ .ops
-                                                      [ .andi1 (R "ab_eq") (R "aeq") (R "beq")
-                                                      ]
-                                                  , .ifI64 (R "r_prj2") (R "ab_eq")
-                                                      [ .ops [ .callI64 (R "es") "tlean_k_is_def_eq" [R "st", R "c1f", R "c2f", R "f1"] ] ]
-                                                      (R "es")
-                                                      []
-                                                      (R "c0")
-                                                  ]
-                                                  (R "r_prj2")
-                                                  []
-                                                  (R "c0")
-                                              ]
-                                              (R "r_prj")
+                                              (R "r_prj2")
+                                              []
+                                              (R "c0")
                                           ]
-                                          (R "r_pi")
+                                          (R "r_prj")
                                       ]
-                                      (R "r_lm")
+                                      (R "r_binder")
                                   ]
                                   (R "r_ap")
                               ]
