@@ -79,6 +79,15 @@ def positiveAt (indName mode : Nat) (e : Expr) : Bool :=
   | 4 => !occursConst indName e || isValidIndApp indName e
   | _ => false
 
+/-- Only the whole domain of a field can expose a recursive result by
+    reduction. A failed check of a binder domain, an application argument
+    or a constructor result stays failed. -/
+def fieldRetry (mode : Nat) (direct changed : Bool) : Bool :=
+  mode == 2 && !direct && changed
+
+def positiveAfterHead (name mode : Nat) (direct changed : Bool) (head : Expr) : Bool :=
+  direct || (fieldRetry mode direct changed && isStrictlyPositiveArg name head)
+
 /-- Large-elimination guard: `Prop` inductives may only eliminate into `Type` when
     0-constructor (`False`) or 1-constructor with all `Prop` fields (`True`/`Eq`/`And`). -/
 def allowLargeElim (isPropInd : Bool) (ctors : List CtorInfo) (targetLevel : Level) : Bool :=

@@ -6,6 +6,19 @@ namespace Titanium.Metatheory
 
 open Titanium.Kernel
 
+theorem retryOnlyField (mode : Nat) (direct changed : Bool) :
+    fieldRetry mode direct changed = true ↔ mode = 2 ∧ direct = false ∧ changed = true := by
+  simp [fieldRetry, and_assoc]
+
+theorem retryStillPositive (name mode : Nat) (changed : Bool) (e : Expr)
+    (ok : positiveAfterHead name mode false changed e = true) :
+    mode = 2 ∧ changed = true ∧ isStrictlyPositiveArg name e = true := by
+  simpa [positiveAfterHead, fieldRetry, and_assoc] using ok
+
+theorem rejectHiddenNegativeDomain (name : Nat) (levels : List Level) (body : Expr) :
+    positiveAfterHead name 2 false true (.forallE (.const name levels) body) = false := by
+  simp [positiveAfterHead, isStrictlyPositiveArg, occursConst]
+
 /-- Strict positivity accepts `Nat.succ : Nat -> Nat`. -/
 theorem isStrictlyPositive_accepts_nat_succ :
     isStrictlyPositive 1 (.forallE (.const 1 []) (.const 1 [])) = true :=

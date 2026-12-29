@@ -1155,3 +1155,7 @@ A zero-filled heap can fail before reading the first byte on a Linux machine wit
 ## 2026-12-29 - Separate name and projection permissions
 
 The export uses zero for an anonymous name. The kernel uses zero for a missing declaration. Reserve a disjoint slot when the stream uses an anonymous symbol. An inductive group can have a member with projections even when eta is disabled. Preserve checked field types for that member and test removal of its projection flag and an unsupported request on a second member.
+
+## 2026-12-29 - Check reduced field types consistently
+
+A transparent type abbreviation can hide a direct recursive field or the result family of a function field. A structural check of the original application can fail even when its head reduces to that family. Check the exposed type for strict positivity and use the exposed result in the recursor equation. The negative test changes a valid abbreviation to a well-typed function space with the recursive type in its domain.

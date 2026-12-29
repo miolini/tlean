@@ -31,6 +31,17 @@ grep -qi 'error:' siblings.log
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
+def arrowTy (a _b : Type) : Type := a → a
+set_option genSizeOf false in
+section
+def firstTy (a _b : Type) : Type := a
+inductive AliasRec (α : Type) where
+  | base
+  | step : firstTy (AliasRec α) (AliasRec α) → AliasRec α
+inductive AliasFn (α : Type) where
+  | base
+  | step : (α → firstTy (AliasFn α) α) → AliasFn α
+end
 inductive Tree (α : Type u) where
   | leaf : α → Tree α
   | node : List (Tree α) → Tree α
@@ -218,6 +229,8 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
   grep -q "\"str\":\"$n\"" "$n.ndjson"
   grep -Eq '^\{"(thm|def|opaque)"' "$n.ndjson"
 done
+leanexport Elementary -- arrowTy AliasRec AliasFn > AliasCtor.ndjson
+grep -q '"str":"AliasFn"' AliasCtor.ndjson
 leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope.ndjson
 for n in Tree Grove GroveA PredWitness ExposedField LargeCarrier; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -878,6 +891,17 @@ dump("wrong_rule_count", x)
 first["recs"][0]["rules"][0]["nfields"] -= 1
 first["recs"][0]["rules"][0]["rhs"] = 0
 dump("wrong_rule_body", x)
+# Replace the transparent type abbreviation by a type-correct arrow
+# with the recursive occurrence in its domain.
+x = rows("AliasCtor")
+ids = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+definitions = {r["def"]["name"]: r["def"] for r in x if "def" in r}
+first = definitions[ids["firstTy"]]
+arrow = definitions[ids["arrowTy"]]
+assert arrow["value"] < first["value"]
+first["value"] = arrow["value"]
+dump("negative_alias", x)
+
 # Only the unindexed single-constructor type has projection permission.
 x = rows("Group38")
 types = next(row["inductive"]["types"] for row in x
@@ -1066,7 +1090,7 @@ for stage in "$@"; do
   checker="$repo/build/$stage"
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
-  for name in telescope threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -1093,7 +1117,7 @@ for stage in "$@"; do
     # when the sparse reservation fails, even on a valid first record.
     (ulimit -v 1048576 && expect 2 telescope)
   fi
-  for name in missing_group_projection bad_group_projection duplicate_anon wrong_anon \
+  for name in negative_alias missing_group_projection bad_group_projection duplicate_anon wrong_anon \
       eta_off_Small eta_off_Select wrong_k_result \
       imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \

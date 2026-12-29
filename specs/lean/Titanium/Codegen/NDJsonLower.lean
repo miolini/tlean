@@ -2903,7 +2903,7 @@ private def ndCheckRecursiveField : MLIRFunc :=
     [ nrequire (gSame (gChild idx 3 1) (gChild (nv "app") 3 1))
     , nand nok (nlt (nc 1) count) ]
   let parameters := nloop "ix" ["more","idx","app","count"]
-    [ix,loopValue "peel" 1,gChild (nv "call") 3 0,ix]
+    [ix,ncall "tlean_k_whnf" [loopValue "peel" 1,nc 128],gChild (nv "call") 3 0,ix]
     [step,gChild idx 3 0,gChild (nv "app") 3 0,nminus count 1] 2
   nfunction "tlean_nd_check_recursive_field" ["domain","arg","field","nf","rid","indices"]
     (nseq [nbind "call" peel,nbind "size" (loopValue "peel" 3),
@@ -2915,12 +2915,13 @@ private def ndCheckRecursiveField : MLIRFunc :=
       nrequire (neqv (gChild (nv "head") 2 0) (nv "rid")),
       nrequire (ncall "tlean_nd_group_universes" [nv "head",nc 0])])
 
-/-- Skip only binders in the field type, preserving its result family. -/
+/-- Peel local arguments, then expose transparent aliases of the result family. -/
 private def ndFieldResult : MLIRFunc :=
   let ty := nv "ty"
+  let result := nloop "strip" ["more","ty"] [nis (nget OFF_E_TAG (nv "domain")) 5,nv "domain"]
+      [nis (nget OFF_E_TAG (nget OFF_E_B ty)) 5,nget OFF_E_B ty] 1
   nfunction "tlean_nd_field_result" ["domain"]
-    (nloop "strip" ["more","ty"] [nis (nget OFF_E_TAG (nv "domain")) 5,nv "domain"]
-      [nis (nget OFF_E_TAG (nget OFF_E_B ty)) 5,nget OFF_E_B ty] 1)
+    (ncall "tlean_k_whnf" [result,nc 128])
 
 /-- The minor premise receives all fields in declaration order, then
     exactly the hypotheses for the recursive fields. Peel from the right. -/

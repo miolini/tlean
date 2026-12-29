@@ -4478,8 +4478,21 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                           , .cmpi64 (R "hf1") .eq (R "hf") (R "c1")
                           , .cmpi64 (R "ha1") .eq (R "ha") (R "c1")
                           , .ori1 (R "hfa") (R "hf1") (R "ha1")
-                          , .selectI64 (R "rapp") (R "hfa") (R "c1") (R "c0")
-                          ]
+                          , .selectI64 (R "rawApp") (R "hfa") (R "c1") (R "c0")
+                          , .andi1 (R "retryField") (R "hfa") (R "field") ]
+                      , .ifI64 (R "rapp") (R "retryField")
+                          [ .ops
+                              ([ .callI64 (R "exposed") "tlean_k_whnf" [R "st",R "e",R "f1"] ] ++
+                               stLoadConst (R "whErr") K_ERR 2200 ++
+                               [ .subi64 (R "difference") (R "exposed") (R "e")
+                               , .cmpi64 (R "reduced") .ugt (R "difference") (R "c0")
+                               , .cmpi64 (R "clean") .eq (R "whErr") (R "c0")
+                               , .andi1 (R "changed") (R "reduced") (R "clean") ])
+                          , .ifI64 (R "checked") (R "changed")
+                              [ .ops [ .callI64 (R "retry") "tlean_k_has_neg_occ"
+                                  [R "st",R "indCid",R "exposed",R "c2",R "f1"] ] ]
+                              (R "retry") [] (R "c1") ]
+                          (R "checked") [] (R "rawApp")
                       ]
                       (R "rapp")
                       [ .ops

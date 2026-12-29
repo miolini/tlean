@@ -131,6 +131,13 @@ theorem decimalPlaceExact (digit : Nat) (ds : List Nat) :
     decimalValue (digit :: ds) = decimalAppend (decimalValue ds) digit := by
   simp [decimalValue, decimalAppend, Nat.mul_comm, Nat.add_comm]
 
+theorem fieldRetryLowering (name mode : Nat) (direct changed : Bool) (e : Expr) :
+    positiveAfterHead name mode direct changed e =
+      if direct then true
+      else if mode == 2 && changed then positiveAt name 2 e else false := by
+  unfold positiveAfterHead fieldRetry
+  cases h : (mode == 2) <;> cases direct <;> cases changed <;> rfl
+
 theorem exportAnonLowering :
     Titanium.Frontend.ndNameBound = C_CAP ∧
     Titanium.Frontend.ndSymbol 0 = C_CAP - 1 := by decide
