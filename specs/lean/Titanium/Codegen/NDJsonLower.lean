@@ -2929,7 +2929,9 @@ private def kMeet : MLIRFunc :=
   nfunction "tlean_k_meet" ["source","target","newer","older","fuel"]
     (nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF newer) 2,
       nis (nget OFF_C_DEF older) 2,nlt (nc 0) (nget OFF_C_VAL newer),
-      nlt (nc 0) (nget OFF_C_VAL older)]) run (nbranch (nlt (nc 1) fuel) recFirst (nc 0)))
+      nlt (nc 0) (nget OFF_C_VAL older)])
+      (nbranch (ncall "tlean_k_proof_pair" [s,t,fuel]) (nc 1) run)
+      (nbranch (nlt (nc 1) fuel) recFirst (nc 0)))
 
 /-- Hold a bare transparent constant while looking for it on the other
     side. Compare every universe argument before accepting the match. -/
@@ -4412,6 +4414,39 @@ private def kUniqueFamily : MLIRFunc :=
     (nseq [nbind "closed" (nand (nnot argc) (nnot (nget OFF_C_NPARAMS owner))),
       nbranch (nand closed (nis known 1)) (nc 1) inspect])
 
+/-- Recover the proposition of a checked operand. A missing type,
+failed recovery or nonzero universe cannot supply proof evidence. -/
+private def kPropositionOf : MLIRFunc :=
+  let ty := nv "ty"
+  let fuel := nv "fuel"
+  let sort := nv "sort"
+  let level := nbranch (ncall "tlean_k_u_is_zero" [nget OFF_E_A sort,nc 32]) ty (nc 0)
+  let inspect := nseq
+    [ nbind "sort" (ncall "tlean_k_whnf" [nv "raw",nc 64])
+    , nbranch (nand (gChecked sort) (nis (nget OFF_E_TAG sort) 1)) level (nc 0) ]
+  let classify := nseq
+    [ nbind "raw" (ncall "tlean_k_infer_type_fast" [ty,fuel])
+    , nbranch (gChecked (nv "raw")) inspect (nc 0) ]
+  nfunction "tlean_k_proposition_of" ["operand","fuel"]
+    (nseq [nbind "ty" (ncall "tlean_k_infer_type_fast" [nv "operand",fuel]),
+      nbranch (gChecked ty) classify (nc 0)])
+
+/-- Try the ordinary proof rule before reducing two transparent heads.
+A failed trial always returns to the usual search. -/
+private def kProofPair : MLIRFunc :=
+  let fuel := nv "fuel"
+  let left := nv "left"
+  let right := nv "right"
+  let compare := nseq
+    [ nbind "same" (ncall "tlean_k_is_def_eq" [left,right,fuel])
+    , nand (nv "same") (nnot (nread K_ERR)) ]
+  let other := nseq
+    [ nbind "right" (ncall "tlean_k_proposition_of" [nv "y",fuel])
+    , nbranch (gChecked right) compare (nc 0) ]
+  nfunction "tlean_k_proof_pair" ["x","y","fuel"]
+    (nseq [nbind "left" (ncall "tlean_k_proposition_of" [nv "x",fuel]),
+      nbranch (gChecked left) other (nc 0)])
+
 /-- A K reduction needs the full type of the instantiated constructor
     to agree with the major's type, including every index. -/
 private def kProofMajor : MLIRFunc :=
@@ -5325,6 +5360,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , kHeadNode
   , kStructMajor
   , kOffsetApart
+  , kPropositionOf
+  , kProofPair
   , kMeet
   , kFrozen
   , kPreferBody

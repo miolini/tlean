@@ -75,6 +75,20 @@ def emptyStructure (env : Env) (type : Expr) : Bool :=
 def uniqueInhabitant (isProof isEmptyStructure sameType : Bool) : Bool :=
   (isProof || isEmptyStructure) && sameType
 
+/-- Try proof irrelevance on two already well-typed applications before
+exposing the bodies of different transparent heads. A miss leaves the
+ordinary conversion path available. -/
+def earlyProofPair (recover : Expr → Option Expr) (isProp : Expr → Bool)
+    (same : Expr → Expr → Bool) (x y : Expr) : Bool :=
+  match recover x with
+  | none => false
+  | some a =>
+    if isProp a then
+      match recover y with
+      | none => false
+      | some b => isProp b && uniqueInhabitant true false (same a b)
+    else false
+
 /-- Combined constructive bidirectional type inference and context-aware definitional equality
     (including structural recursion, neutral-head eta, and proof irrelevance). 0 axioms. -/
 def kernelStep (fuel : Nat) (env : Env) :

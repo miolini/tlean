@@ -3873,7 +3873,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 47 ∧
+    selfHostSpecPaths.length = 48 ∧
+    selfHostSpecPaths[41]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 80, 114, 111, 111, 102, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[40]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 116, 101, 114, 97, 108, 83, 117, 102, 102, 105, 120, 46, 116, 108, 97] ∧
     selfHostSpecPaths[39]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 82, 101, 98, 117, 105, 108, 100, 80, 114, 111, 98, 101, 46, 116, 108, 97] ∧
     selfHostSpecPaths[38]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 77, 101, 109, 111, 82, 111, 119, 115, 46, 116, 108, 97] ∧
@@ -4567,6 +4568,22 @@ theorem etaResultLowering (types progress terms : Bool) :
     checkedEtaResult types progress terms = true ↔
     types = true ∧ progress = true ∧ terms = true := by
   simp [checkedEtaResult, and_assoc]
+
+theorem earlyProofPairLowering (recover : Expr → Option Expr) (isProp : Expr → Bool)
+    (same : Expr → Expr → Bool) (x y : Expr) :
+    earlyProofPair recover isProp same x y = true ↔
+    ∃ a b, recover x = some a ∧ recover y = some b ∧
+      isProp a = true ∧ isProp b = true ∧ same a b = true := by
+  cases hx : recover x with
+  | none => simp [earlyProofPair, hx]
+  | some a =>
+    cases hy : recover y <;> cases hp : isProp a <;>
+      simp [earlyProofPair, hx, hy, hp, uniqueInhabitant]
+
+theorem proofPairConversion (a b : Prop) (p : a) (q : b) (same : a = b) :
+    HEq p q := by
+  cases same
+  rfl
 
 theorem uniqueInhabitantGuard (isProof isUnit sameType : Bool) :
     uniqueInhabitant isProof isUnit sameType = true ↔

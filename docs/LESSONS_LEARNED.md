@@ -1347,3 +1347,7 @@ A reduction lookup probes the newest and previous entries. Reading five fields f
 ## 2026-12-29 - Check literal suffixes during construction
 
 A valid long string exhausted the depth budget when inference first visited the completed list. Check each suffix before linking it into a longer one so ordinary inference can reuse its checked type. Keep the bound and the final wrapper check. [PROVED: Lean 4] A successful checked list equals the original expansion and each suffix passed the predicate. [MODEL-CHECKED: IronTLA] `LiteralSuffix` covers lengths 0 through 5. Ignoring one failed cell breaks `CheckedSuffix`. [DIFF-TESTED: Lean 4] The differential suite also exercises expanded 2,304-element strings and byte arrays and rejects a change near the head of each list.
+
+## 2026-12-29 - Check proof types before reducing transports
+
+Comparing two proofs of an array bound unfolded a recursive computation on a symbolic argument inside a transport. Try the proof rule before searching two transparent definitions. [PROVED: Lean 4] `earlyProofPairLowering` requires two recovered proposition types and conversion of those types. `proofPairConversion` proves heterogeneous equality of proof terms given equal propositions. [MODEL-CHECKED: IronTLA] `ProofTrial` rejects a skipped type comparison. [DIFF-TESTED: Lean 4] File and stdin controls exercise different transports and reject a changed equality witness and unequal data of the same type.

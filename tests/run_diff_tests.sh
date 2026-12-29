@@ -190,6 +190,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/ProofTrial.cfg specs/tla/ProofTrial.tla \
+  specs/tla/ProofTrial_Mutant.cfg specs/tla/ProofTrial.tla
+if "$IRONTLA" -config specs/tla/ProofTrial_Mutant.cfg specs/tla/ProofTrial.tla >generated/proof_trial_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ProofEvidence is violated' generated/proof_trial_mutant.log; then
+  echo "ERROR: Proof trial mutation ignored type equality" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/LiteralSuffix.cfg specs/tla/LiteralSuffix.tla \
   specs/tla/LiteralSuffix_Mutant.cfg specs/tla/LiteralSuffix.tla
 if "$IRONTLA" -config specs/tla/LiteralSuffix_Mutant.cfg specs/tla/LiteralSuffix.tla >generated/literal_suffix_mutant.log 2>&1 ||

@@ -189,6 +189,13 @@ structure LetWitness (x z : Nat) where
   cert : (let y : Nat := x; Nat.add y y) = z
 theorem letWitnessEq (x z : Nat) (w : LetWitness x z) : w = w := rfl
 
+theorem transportedProof (p q : Prop) (h : p = q) (hp : p) (f : q → Nat) :
+    f (Eq.mpr h.symm hp) = f (Eq.ndrec (motive := fun x : Prop => x) hp h) := rfl
+
+def keepLeft (x _y : Nat) : Nat := x
+def keepRight (_x y : Nat) : Nat := y
+theorem transportedData (x y : Nat) : keepLeft x y = keepRight y x := rfl
+
 structure DataField where
   payload : Nat
 inductive ColorTag where
@@ -546,6 +553,7 @@ lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
+      transportedProof transportedData \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -869,6 +877,32 @@ assert right(eqs[0])["arg"] == right(eqs[2])["arg"] != right(eqs[1])["arg"]
 right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("wrong_telescope", x, separators=(",", ":"))
 dump("wrong_data_result", [r for r in x if r.get("thm") != eqs[0]])
+
+# Keep both data operands well typed but change the selected value.
+# A match of their types alone cannot justify data equality.
+data = rows("transportedData")
+terms = [r for r in data if "ie" in r]
+goal = terms[data[-1]["thm"]["type"]]
+for _ in range(2):
+    goal = terms[goal["forallE"]["body"]]
+rhs = terms[goal["app"]["arg"]]["app"]
+assert terms[rhs["arg"]]["bvar"] == 1
+rhs["arg"] = terms[rhs["fn"]]["app"]["arg"]
+assert terms[rhs["arg"]]["bvar"] == 0
+dump("wrong_transport_data", data)
+
+# The transported value must still supply the equality used in Eq.ndrec.
+data = rows("transportedProof")
+terms = [r for r in data if "ie" in r]
+goal = terms[data[-1]["thm"]["type"]]
+for _ in range(5):
+    goal = terms[goal["forallE"]["body"]]
+rhs = terms[goal["app"]["arg"]]["app"]
+transport = terms[rhs["arg"]]["app"]
+assert terms[transport["arg"]]["bvar"] == 2
+transport["arg"] = terms[terms[transport["fn"]]["app"]["fn"]]["app"]["arg"]
+assert terms[transport["arg"]]["bvar"] == 1
+dump("wrong_transport_proof", data)
 
 # Change just one child of the let in the field lambda. The constructor
 # and the recursor type still carry the original field domain.
@@ -2018,6 +2052,7 @@ for stage in "$@"; do
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
+      transportedProof transportedData \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -2068,6 +2103,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
       large_without_k field_eta_disabled field_proj_disabled \
+      wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \
       ignored_field constant_major wrong_rec_name \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
