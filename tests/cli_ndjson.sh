@@ -17,6 +17,7 @@ cp "$repo/tests/ndjson/Relations38.ndjson" Relations38.ndjson
 cp "$repo/tests/ndjson/Links38.ndjson" Links38.ndjson
 cp "$repo/tests/ndjson/Related38.ndjson" Related38.ndjson
 cp "$repo/tests/ndjson/Evidence38.ndjson" Evidence38.ndjson
+cp "$repo/tests/ndjson/Decision34.ndjson" Decision34.ndjson
 cp "$repo/tests/ndjson/Certificate38.ndjson" Certificate38.ndjson
 cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
@@ -2535,6 +2536,46 @@ assert "const" in terms[pi["type"]]
 pi["type"] = universe
 dump("higher_domain", x)
 
+# The legacy division guards use two decision recursors. Change each
+# numeric result, each worker, the comparison and one recursor rule.
+for lit in ("101820", "3"):
+    x = rows("Decision34")
+    result = next(r for r in x if r.get("natVal") == lit)
+    result["natVal"] = str(int(lit) + 1)
+    dump("bad_decision_" + lit, x)
+
+for component in ("div", "modCore"):
+    x = rows("Decision34")
+    parent = 0
+    for part in ("Nat", component, "go", "_f"):
+        parent = next(r["in"] for r in x if r.get("str") == {"pre": parent, "str": part})
+    decl = next(r["def"] for r in x if r.get("def", {}).get("name") == parent)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    body = terms[decl["value"]]["lam"]
+    for _ in range(5):
+        body = terms[body["body"]]["lam"]
+    body["body"] = next(i for i, t in terms.items() if t.get("natVal") == "0")
+    dump("bad_legacy_" + component, x)
+
+x = rows("Decision34")
+nat = next(r["in"] for r in x if r.get("str") == {"pre": 0, "str": "Nat"})
+lt = next(r["in"] for r in x if r.get("str") == {"pre": nat, "str": "decLt"})
+decl = next(r["def"] for r in x if r.get("def", {}).get("name") == lt)
+terms = {r["ie"]: r for r in x if "ie" in r}
+body = terms[terms[decl["value"]]["lam"]["body"]]["lam"]["body"]
+test = terms[terms[body]["app"]["fn"]]["app"]
+assert terms[terms[test["arg"]]["app"]["arg"]]["bvar"] == 1
+test["arg"] = terms[test["arg"]]["app"]["arg"]
+dump("bad_legacy_test", x)
+
+x = rows("Decision34")
+dec = next(r["in"] for r in x if r.get("str") == {"pre": 0, "str": "Decidable"})
+block = next(r["inductive"] for r in x if "inductive" in r and r["inductive"]["types"][0]["name"] == dec)
+rules = block["recs"][0]["rules"]
+assert len(rules) == 2 and rules[0]["rhs"] != rules[1]["rhs"]
+rules[0]["rhs"] = rules[1]["rhs"]
+dump("bad_legacy_route", x)
+
 # Change only the body of an existing, correctly typed operation.
 # All of its worker declarations and dependencies remain in the stream.
 for case, component in (("divRefl", "div"), ("remRefl", "mod")):
@@ -3419,7 +3460,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       long_unicodeRefl long_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Relations38 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Relations38 Decision34 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
       slot_shift slot_shift_general \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
@@ -3470,6 +3511,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \
       different_big twice_big low_word too_many_digits bad_decimal extra_zero \
+      bad_decision_101820 bad_decision_3 bad_legacy_div bad_legacy_modCore bad_legacy_test bad_legacy_route \
       changed_worker_div changed_worker_modCore changed_div changed_mod wrong_divLarge wrong_remLarge \
       wrong_bigDiv wrong_bigMod wrong_wideDiv wrong_wideMod wrong_wideSmall wrong_wideSub \
       wrong_wideModZero wrong_wideDivZero \

@@ -3711,6 +3711,45 @@ theorem divisionGuard (T : Bool → Sort u) (branch : (b : Bool) → T b → Nat
   · exact no h
   · exact yes h
 
+theorem lowerDivDecisionHeader (kind params motives minors indices rules : Nat) :
+    divDecisionHeader kind params motives minors indices rules = true ↔
+    kind = 5 ∧ params = 1 ∧ motives = 1 ∧ minors = 2 ∧ indices = 0 ∧ 0 < rules := by
+  simp [divDecisionHeader, Nat.blt_eq, and_assoc]
+
+theorem lowerDivDecisionRule (ctor expected fields binders fn arg side : Nat) :
+    divDecisionRule ctor expected fields binders fn arg side = true ↔
+    ctor = expected ∧ fields = 1 ∧ binders = 5 ∧ fn = 2 - side ∧ arg = 0 := by
+  simp [divDecisionRule, and_assoc]
+
+theorem decisionMinorIndices :
+    2 - (0 : Nat) = 2 ∧ 2 - (1 : Nat) = 1 := ⟨rfl,rfl⟩
+
+theorem lowerDivDecisionRoute (observed mapped kind index side fields : Nat)
+    (typed rule : Bool) :
+    divDecisionRoute observed mapped kind index side fields typed rule = true ↔
+    observed = mapped ∧ kind = 4 ∧ index = side ∧ fields = 1 ∧ typed = true ∧ rule = true := by
+  simp [divDecisionRoute, and_assoc]
+
+theorem lowerDivDecisionReady (outer inner : Nat) (test neg pos : Bool) :
+    divDecisionReady outer inner test neg pos = true ↔
+    0 < outer ∧ outer = inner ∧ test = true ∧ neg = true ∧ pos = true := by
+  simp [divDecisionReady, Nat.blt_eq, and_assoc]
+
+/-- Both intermediary alternatives preserve the constructor selected
+    by the comparison. The outer case result may depend on its proof. -/
+theorem divisionDecisionGuard {I O : Bool → Type} (decide : (b : Bool) → I b)
+    (tag : (b : Bool) → I b → Bool) (encode : (b : Bool) → I b → O b)
+    (readTag : (b : Bool) → O b → Bool) (branch : (b : Bool) → O b → Nat)
+    (falseCase trueCase : Nat) (first : tag false (decide false) = false)
+    (second : tag true (decide true) = true)
+    (route : ∀ b v, readTag b (encode b v) = tag b v)
+    (no : ∀ v, readTag false v = false → branch false v = falseCase)
+    (yes : ∀ v, readTag true v = true → branch true v = trueCase) (b : Bool) :
+    branch b (encode b (decide b)) = if b then trueCase else falseCase := by
+  cases b
+  · exact no _ ((route _ _).trans first)
+  · exact yes _ ((route _ _).trans second)
+
 theorem decimalDifferenceSound (x y b : Nat) (hx : x < 10) (hy : y < 10) (hb : b ≤ 1) :
     let step := decimalDifference x y b
     step.1 < 10 ∧ step.2 ≤ 1 ∧ x + 10 * step.2 = step.1 + y + b := by

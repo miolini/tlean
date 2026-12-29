@@ -1529,3 +1529,7 @@ For the 100-node path proof, repeated evaluation of the same closed recursors sp
 ## 2026-12-29 - Preserve shared function applications at the same point
 
 Reducing both sides of a large function projection can unfold a common producer and expand its proof fields. That happened in `PrimeSpectrum.preimageEquivFiber`. When the final argument agrees and the two preceding applications have the same transparent head, compare the prefixes first. The new `wrong_samePoint` test changes the supplied function while keeping the point and producer fixed. It must fail conversion.
+
+## 2026-12-29 - Check both decision routes before using natural division
+
+The older division workers branch on a decision made from a second decision. Recognizing only the direct Boolean guard forced large remainders through repeated subtraction. Require both recursor rules and the proof-carrying arms to preserve the comparison result. `BitwiseGate` models missing evidence. `Decision34` and its mutations exercise the comparison, rule, workers and numeric results on both input paths.

@@ -6134,6 +6134,76 @@ private def ndDivisionStep : MLIRFunc :=
         (nbranch (kIsMono (ndDivFn term) (nread K_NAT_SUCC_CID)) (ndDivWh (ndDivArg term)) (nc 0)) term),
       nbranch (nis (nget OFF_E_TAG call) 3) check (nc 0)])
 
+/-- Match a fully applied, published two-way eliminator. A matching
+    signature alone does not establish what either branch returns. -/
+private def ndDecisionHead : MLIRFunc :=
+  let id := nv "id"
+  let ready := nall [nis (nget OFF_C_DEF id) 5,nis (nget OFF_C_REC_NP id) 1,
+    nis (nget OFF_C_REC_NMOT id) 1,nis (nget OFF_C_REC_NMIN id) 2,
+    nnot (nget OFF_C_REC_NIDX id),nrange (nget OFF_C_REC_RULES id) 1 P_CAP]
+  nfunction "tlean_nd_decision_head" ["input"]
+    (nseq [nbind "pre" (ndDivFn (nv "input")),nbind "no" (ndDivFn (nv "pre")),
+      nbind "mot" (ndDivFn (nv "no")),nbind "param" (ndDivFn (nv "mot")),
+      nbind "id" (ndDivChild (ndDivFn (nv "param")) 2 OFF_E_A),
+      nbranch (nrange id 1 C_CAP) (nbranch ready id (nc 0)) (nc 0)])
+
+/-- The chosen rule must be exactly five lambdas returning the
+    corresponding minor applied to the only field. Read tagged
+    children only, including when a candidate does not match. -/
+private def ndDecisionRule : MLIRFunc :=
+  let cell := nv "cell"
+  let ctor := nv "ctor"
+  let side := nv "side"
+  let tail := fun (p : NX) => nget OFF_P_NEXT p
+  let value := fun (p : NX) => nget OFF_P_VAL p
+  let strip := fun (e : NX) => ndDivChild e 4 OFF_E_B
+  let body := nv "body"
+  let check := nseq
+    [ nbind "a" (strip (value (tail (tail cell))))
+    , nbind "b" (strip (nv "a")),nbind "c" (strip (nv "b"))
+    , nbind "d" (strip (nv "c")),nbind "body" (strip (nv "d"))
+    , nbranch (nis (nget OFF_E_TAG body) 3)
+        (nall [gIsVar (nget OFF_E_A body) (nsub (nc 2) side),
+          gIsVar (nget OFF_E_B body) (nc 0)]) (nc 0) ]
+  nfunction "tlean_nd_decision_rule" ["rid","ctor","side"]
+    (nseq [nbind "first" (nget OFF_C_REC_RULES (nv "rid")),
+      nbind "cell" (nbranch (neqv (value (nv "first")) ctor) (nv "first")
+        (tail (tail (tail (nv "first"))))),
+      nbranch (nall [ndDivLive cell,neqv (value cell) ctor,nis (value (tail cell)) 1]) check (nc 0)])
+
+/-- A classifier applied to a Boolean must yield the expected
+    constructor. Its intermediate proof handler must yield that same
+    constructor for an arbitrary admissible proof. -/
+private def ndDecisionRoute : MLIRFunc :=
+  let side := nv "side"
+  let ctor := nv "ctor"
+  let classify := nv "classify"
+  let saved := nv "saved"
+  let field := nv "field"
+  let ctorHead := fun (e : NX) => ndDivFn (ndDivFn e)
+  let truth := nbranch side (nread K_BOOL_TRUE_CID) (nread K_BOOL_FALSE_CID)
+  let branch := nseq
+    [ nbind "saved" (nread K_CTX_LEN)
+    , ndLocalBind saved (nget OFF_E_A field)
+    , nbind "mapped" (ndDivWh (nget OFF_E_B field))
+    , nset K_CTX_LEN saved
+    , nand nok (kIsMono (ctorHead (nv "mapped")) ctor) ]
+  let check := nseq
+    [ nbind "field" (ndDivWh (nv "handler"))
+    , nbranch (nall [nis (nget OFF_C_DEF ctor) 4,nis (nget ndCtorFields ctor) 1,
+        neqv (nget OFF_CTOR_INDEX ctor) side,kIsMono (ctorHead classify) ctor,
+        nis (nget OFF_E_TAG field) 4])
+        (nbranch (nand (ncall "tlean_nd_proof_domain" [nget OFF_E_A field])
+            (ncall "tlean_nd_decision_rule" [nv "rid",ctor,side])) branch (nc 0)) (nc 0) ]
+  nfunction "tlean_nd_decision_route" ["rid","cases","handler","side"]
+    (nseq [nbind "classify" (ndDivWh (kApp (nv "cases") (kConst truth))),
+      nbind "ctor" (ndDivChild (ctorHead classify) 2 OFF_E_A),
+      nbranch (nrange ctor 1 C_CAP) check (nc 0)])
+
+private def ndDecisionArm (whole : NX) (positive : Bool) : NX :=
+  let prefixNode := ndDivFn whole
+  ndDivArg (if positive then prefixNode else ndDivFn prefixNode)
+
 /-- Expose a dependent Boolean case split. Verify its discriminant,
     then apply the same case function to each of the two constructors.
     Each resulting lambda is checked with a fresh final binder. -/
@@ -6173,16 +6243,26 @@ private def ndDivisionGuard : MLIRFunc :=
     , nbind "rhs" (nget OFF_E_B yes)
     , nbind "result" (nbranch (nv "base") pass (nc 0))
     , nset K_CTX_LEN idx, nv "result" ]
+  let rid := nv "rid"
+  let dec := nv "decision"
+  let route := fun (positive : Bool) => ncall "tlean_nd_decision_route"
+    [rid,nv "cases",ndDecisionArm dec positive,nc (if positive then 1 else 0)]
+  let routes := nbranch (neqv rid (ncall "tlean_nd_decision_head" [dec]))
+    (nbranch (route false) (route true) (nc 0)) (nc 0)
+  let proof := fun (e : NX) => ncall "tlean_nd_proof_domain" [nget OFF_E_A e]
   let splitCases := nseq
-    [ nbind "no" (reduce K_BOOL_FALSE_CID)
-    , nbind "yes" (reduce K_BOOL_TRUE_CID)
+    [ nbind "no" (nbranch rid (ndDivWh (ndDecisionArm whole false)) (reduce K_BOOL_FALSE_CID))
+    , nbind "yes" (nbranch rid (ndDivWh (ndDecisionArm whole true)) (reduce K_BOOL_TRUE_CID))
     , nbranch (nand (nis (nget OFF_E_TAG no) 4) (nis (nget OFF_E_TAG yes) 4))
-        branches (nc 0) ]
+        (nbranch (nbranch rid (nand (proof no) (proof yes)) (nc 1)) branches (nc 0)) (nc 0) ]
   nfunction "tlean_nd_division_guard" ["worker","input","quotient","step","wrap"]
-    (nseq [nbind "whole" (ndDivWh (nv "input")),nbind "test" (ndDivFn whole),
+    (nseq [nbind "whole" (ndDivWh (nv "input")),
+      nbind "rid" (ncall "tlean_nd_decision_head" [whole]),
+      nbind "decision" (nbranch rid (ndDivWh (ndDivArg whole)) (nc 0)),
+      nbind "test" (nbranch rid (ndDivWh (ndDivArg dec)) (ndDivFn whole)),
       nbind "discr" (ndDivArg test),nbind "cases" (ndDivFn test),
       nbranch (nand (ndDivLive (nv "cases")) (kIsMono (ndDivWh (ndDivInfer d)) (nread ndBoolName)))
-        (nbranch checkTest splitCases (nc 0)) (nc 0)])
+        (nbranch checkTest (nbranch (nbranch rid routes (nc 1)) splitCases (nc 0)) (nc 0)) (nc 0)])
 
 /-- Inspect all five binders of the worker. The two proof domains must
     be in Prop. Check the successor branch at an arbitrary counter. -/
@@ -6706,6 +6786,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndProofDomain
   , ndDivisionStart
   , ndDivisionStep
+  , ndDecisionHead
+  , ndDecisionRule
+  , ndDecisionRoute
   , ndDivisionGuard
   , ndDivisionWorker
   , ndDivision

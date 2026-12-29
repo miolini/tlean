@@ -9,6 +9,22 @@ def natEquations (op : Nat → Nat → Nat) (base : Nat → Nat)
     (step : Nat → Nat → Nat) : Prop :=
   (∀ a, op a 0 = base a) ∧ (∀ a b, op a (b+1) = step a (op a b))
 
+/-- A legacy decision uses nested recursors on one parameter,
+    two minors and a proof field in each constructor. -/
+def divDecisionHeader (kind params motives minors indices rules : Nat) : Bool :=
+  kind == 5 && params == 1 && motives == 1 && minors == 2 && indices == 0 &&
+    Nat.blt 0 rules
+
+def divDecisionRule (ctor expected fields binders fn arg side : Nat) : Bool :=
+  ctor == expected && fields == 1 && binders == 5 && fn == 2 - side && arg == 0
+
+def divDecisionRoute (observed mapped kind index side fields : Nat)
+    (typed rule : Bool) : Bool :=
+  observed == mapped && kind == 4 && index == side && fields == 1 && typed && rule
+
+def divDecisionReady (outer inner : Nat) (matchesTest negative positive : Bool) : Bool :=
+  Nat.blt 0 outer && outer == inner && matchesTest && negative && positive
+
 def natTestEquations (op : Nat → Nat → Bool) (zeroSucc : Bool) : Prop :=
   op 0 0 = true ∧ (∀ b, op 0 (b+1) = zeroSucc) ∧
   (∀ a, op (a+1) 0 = false) ∧ (∀ a b, op (a+1) (b+1) = op a b)
