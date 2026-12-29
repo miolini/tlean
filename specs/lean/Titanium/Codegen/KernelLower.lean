@@ -3002,10 +3002,14 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                        , .cmpi64 (R "betaLeft") .eq (R "fnTagLeft") (R "c4")
                                        , .cmpi64 (R "betaRight") .eq (R "fnTagRight") (R "c4")
                                        , .ori1 (R "hasBeta") (R "betaLeft") (R "betaRight")
-                                       , .ori1 (R "deferPair") (R "doneDelta") (R "hasBeta") ])
+                                       , .ori1 (R "contractPair") (R "doneDelta") (R "hasBeta")
+                                       , .selectI64 (R "deltaOnly") (R "tryDelta") (R "c1") (R "c0")
+                                       , .selectI64 (R "wholeFirst") (R "memo_fixed") (R "c0") (R "deltaOnly")
+                                       , .cmpi64 (R "skipPrefix") .eq (R "wholeFirst") (R "c1")
+                                       , .ori1 (R "deferPair") (R "contractPair") (R "skipPrefix") ])
                                   , .ifI64 (R "congruent") (R "deferPair")
                                       [ .ifI64 (R "tryBeta") (R "memo_fixed") [] (R "converted")
-                                          [ .ifI64 (R "direct") (R "doneDelta") [] (R "converted")
+                                          [ .ifI64 (R "direct") (R "tryDelta") [] (R "converted")
                                               [ .ops [ .callI64 (R "pair") "tlean_k_beta_pair" [R "st", R "e1", R "e2", R "f1"] ] ]
                                               (R "pair") ]
                                           (R "direct") ]
@@ -3059,8 +3063,9 @@ def lowerKernelIsDefEq : MLIRFunc :=
                       (R "compared") [] (R "c1") ]
                   (R "literal")
                   [ .ops
-                      [ .callI64 (R "w1") "tlean_k_whnf" [R "st", R "e1", R "f128"]
-                      , .callI64 (R "w2") "tlean_k_whnf" [R "st", R "e2", R "f128"]
+                      [ .selectI64 (R "budget") (R "litStream") (R "f512") (R "f128")
+                      , .callI64 (R "w1") "tlean_k_whnf" [R "st", R "e1", R "budget"]
+                      , .callI64 (R "w2") "tlean_k_whnf" [R "st", R "e2", R "budget"]
                       , .cmpi64 (R "wsame") .eq (R "w1") (R "w2")
                       ]
                   , .ifI64 (R "r_ws") (R "wsame")

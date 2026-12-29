@@ -1123,3 +1123,7 @@ An exhaustive wildcard match on `Expr` pulled in `Classical.choice` and `propext
 ## 2026-12-29 - Preserve type-checking boundaries when batching
 
 Conversion repeatedly recovered the type of each prefix of a dependent application. Collect the arguments and substitute them in one pass through a visible codomain. If reduction is needed to expose a function type, apply the pending substitutions before reduction. Check the scope before using the recovery cache. Keep full argument verification in the ordinary inference path. The shared-telescope regression passes through proof and data contexts in one stream and changes the second result.
+
+## 2026-12-29 - Compare complete applications first
+
+Conversion of differently headed partial functions can produce large nested case splits. For `Int.emod_add_mul_ediv`, profiling counted 6,946,234 expression allocations before changing the order and 344,444 afterward. For stream input, defer the prefix comparison until the whole terms have reduced. Do not use the head difference to decide equality. Check `Fin.reverseInduction` and `Nat.mul_lt_mul_left` to cover the deeper reduction of arithmetic tests.

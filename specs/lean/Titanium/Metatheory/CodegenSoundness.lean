@@ -5621,6 +5621,21 @@ theorem orderMemberFallback (resolve : Expr → Expr) (same : Expr → Expr → 
 theorem applyMembershipOrder {α : Sort u} {S T : α → Prop}
     (le : ∀ ⦃x : α⦄, S x → T x) (x : α) (mem : S x) : T x := @le x mem
 
+theorem wholeApplicationEvidence (a b : Nat) (delta prefixes normalized : Bool)
+    (h : wholeApplicationResult a b delta prefixes normalized = true) :
+    delta = true ∨ prefixes = true ∨ normalized = true := by
+  unfold wholeApplicationResult at h
+  cases delta <;> cases prefixes <;> cases normalized <;> simp_all
+
+theorem differentHeadsRequireConversion (a b : Nat) (p q : Bool)
+    (ua : a ≠ 0) (ub : b ≠ 0) (neq : a ≠ b) :
+    wholeApplicationResult a b false p q = q := by
+  simp [wholeApplicationResult, wholeApplicationFirst, ua, ub, neq]
+
+theorem streamHeadBudget :
+    headReductionBudget true = exportExprFuel ∧ headReductionBudget false = 128 := by
+  decide
+
 theorem betaCompareLeft (ty body other : Expr) (congruent : Bool) :
     tryApplicationCongruence (.lam ty body) other false congruent = false := rfl
 

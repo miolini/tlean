@@ -189,6 +189,12 @@ for n in Tree Grove GroveA; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
 done
+leanexport Init.Data.Int.DivMod.Bootstrap -- Int.emod_add_mul_ediv > intDivMod.ndjson
+leanexport Init.Data.Fin.Lemmas -- Fin.reverseInduction > finReverse.ndjson
+leanexport Init.Data.Nat.Mod -- Nat.mul_lt_mul_left > natMulLt.ndjson
+grep -Fq '"str":"emod_add_mul_ediv"' intDivMod.ndjson
+grep -Fq '"str":"reverseInduction"' finReverse.ndjson
+grep -Fq '"str":"mul_lt_mul_left"' natMulLt.ndjson
 leanexport Init.Data.List.Lemmas -- PUnit.ext_iff > punitExt.ndjson
 grep -Fq '"str":"ext_iff"' punitExt.ndjson
 leanexport Init.Data.String.Basic -- UInt8.size_dvd_usizeSize > sizeDivides.ndjson
@@ -857,7 +863,7 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      intDivMod finReverse natMulLt punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \

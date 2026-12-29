@@ -365,6 +365,20 @@ def tryApplicationCongruence (f g : Expr) (converted congruent : Bool) : Bool :=
   if converted || immediateBeta f || immediateBeta g then converted else congruent
 
 
+/-- With two distinct constant heads, the arguments can affect which
+    head reductions fire. Try conversion at the complete application
+    before doing speculative congruence on a proper prefix. -/
+def wholeApplicationFirst (left right : Nat) : Bool :=
+  left != 0 && right != 0 && left != right
+
+def wholeApplicationResult (left right : Nat) (converted prefixEq normalEq : Bool) : Bool :=
+  converted || (!wholeApplicationFirst left right && prefixEq) || normalEq
+
+/-- A declaration-level conversion can encounter an entire nest of
+    arithmetic case splits. Keep the ordinary source checker budget. -/
+def headReductionBudget (stream : Bool) : Nat :=
+  if stream then 512 else 128
+
 /-- A targeted weak head reduction may leave one transparent constant
     folded. The target travels with the call, never with the environment.
     Its result must pass conversion on the full application. -/
