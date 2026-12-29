@@ -51,6 +51,16 @@ theorem pairSum : @GroveA.rec Nat (fun _ => Nat) (fun _ => Nat)
 theorem unicodeRefl : "αλ😀" = "αλ😀" := rfl
 theorem emptyRefl : "" = "" := rfl
 theorem decideString : ("abc" : String) = "abc" := by decide
+theorem divRefl : 123 / 3 = 41 := rfl
+theorem remRefl : 123 % 5 = 3 := rfl
+theorem divLarge : 987654321 / 7 = 141093474 := rfl
+theorem remLarge : 987654321 % 7 = 3 := rfl
+theorem divZero : 371 / 0 = 0 := rfl
+theorem remZero : 371 % 0 = 371 := rfl
+theorem divSmall : 4 / 9 = 0 := rfl
+theorem remSmall : 4 % 9 = 4 := rfl
+theorem zeroMod (k : Nat) : 0 % k = 0 := rfl
+theorem modOpen (x : Nat) : 3 % (x + 4) = 3 := rfl
 theorem subRefl : 100 - 77 = 23 := rfl
 theorem truncateSub : 10 - 90 = 0 := rfl
 opaque alphaSeal : Nat := 1
@@ -135,6 +145,7 @@ lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
+      divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
     checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
@@ -489,6 +500,42 @@ assert "const" in terms[pi["type"]]
 pi["type"] = universe
 dump("higher_domain", x)
 
+# Change only the body of an existing, correctly typed operation.
+# All of its worker declarations and dependencies remain in the stream.
+for case, component in (("divRefl", "div"), ("remRefl", "mod")):
+    x = rows(case)
+    nat = next(r["in"] for r in x if r.get("str") == {"pre": 0, "str": "Nat"})
+    op = next(r["in"] for r in x if r.get("str") == {"pre": nat, "str": component})
+    decl = next(r["def"] for r in x if r.get("def", {}).get("name") == op)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    body = terms[terms[decl["value"]]["lam"]["body"]]["lam"]
+    body["body"] = next(i for i, r in terms.items() if r.get("bvar") == 1)
+    dump("changed_" + component, x)
+
+for case, result in (("divLarge", 141093474), ("remLarge", 3)):
+    x = rows(case)
+    ty = x[-1]["thm"]["type"]
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    right = terms[terms[ty]["app"]["arg"]]["app"]
+    lit = terms[terms[right["fn"]]["app"]["arg"]]
+    assert lit["natVal"] == str(result)
+    lit["natVal"] = str(result + 1)
+    dump("wrong_" + case, x)
+
+# A type-correct change to a helper must disable specialization as well.
+for case, component in (("divRefl", "div"), ("remRefl", "modCore")):
+    x = rows(case)
+    parent = 0
+    for part in ("Nat", component, "go", "_f"):
+        parent = next(r["in"] for r in x if r.get("str") == {"pre": parent, "str": part})
+    decl = next(r["def"] for r in x if r.get("def", {}).get("name") == parent)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    inner = terms[decl["value"]]["lam"]
+    for _ in range(5):
+        inner = terms[inner["body"]]["lam"]
+    inner["body"] = next(i for i, t in terms.items() if t.get("natVal") == "0")
+    dump("changed_worker_" + component, x)
+
 # A familiar name and type do not authorize a primitive. Rename two
 # kernel-checked definitions whose equations disagree with add and beq.
 for proof, source, target in (("evalFirstTest", "firstTest", "add"),
@@ -728,6 +775,7 @@ for stage in "$@"; do
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
+      divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
@@ -746,6 +794,7 @@ for stage in "$@"; do
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \
       different_big twice_big low_word too_many_digits bad_decimal extra_zero \
+      changed_worker_div changed_worker_modCore changed_div changed_mod wrong_divLarge wrong_remLarge \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \
       mistyped_Classical.choice mistyped_propext mistyped_Quot.sound mistyped_Missing \

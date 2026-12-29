@@ -1822,6 +1822,57 @@ theorem piLevelLowering (v : Nat → Nat) (a b : Level) :
     (a.piLevel b).eval v = Level.eval v (Level.normalize (.imax a b)) := by
   rw [eval_normalize, eval_piLevel]
 
+theorem divisionEquationsSound (q : Bool) (op : Nat → Nat → Nat)
+    (go : Nat → Nat → Nat → Nat) (checked : divisionEquations q op go)
+    (x y : Nat) : op x y = divisionResult q x y := by
+  have worker (n z : Nat) (pos : 0 < y) (lt : z < n) :
+      go y n z = divisionResult q z y := by
+    induction n generalizing z with
+    | zero => exact False.elim (Nat.not_lt_zero _ lt)
+    | succ n ih =>
+      rw [checked.2 y n z pos lt]
+      split
+      · rename_i le
+        rw [ih (z-y) (by omega)]
+        cases q
+        · exact (Nat.mod_eq_sub_mod le).symm
+        · exact (Nat.div_eq_sub_div pos le).symm
+      · rename_i smaller
+        have h := Nat.lt_of_not_ge smaller
+        cases q
+        · exact (Nat.mod_eq_of_lt h).symm
+        · exact (Nat.div_eq_of_lt h).symm
+  rw [checked.1]
+  split
+  · exact worker _ _ (by omega) (Nat.lt_succ_self _)
+  · have z : y = 0 := by omega
+    subst y
+    cases q <;> simp [divisionBase, divisionResult]
+
+theorem remainderEquationsSound (op core : Nat → Nat → Nat)
+    (wrap : remainderEquations op core) (correct : ∀ x y, core x y = x % y)
+    (x y : Nat) : op x y = x % y := by
+  cases x with
+  | zero => rw [wrap.1, Nat.zero_mod]
+  | succ x =>
+    rw [wrap.2]
+    split
+    · exact correct _ _
+    · rename_i lt
+      exact (Nat.mod_eq_of_lt (Nat.lt_of_not_ge lt)).symm
+
+theorem divisionProofArgument (P : Prop) (f : P → Nat) (p q : P) :
+    f p = f q := rfl
+
+theorem divisionGuard (T : Bool → Sort u) (branch : (b : Bool) → T b → Nat)
+    (falseCase trueCase : Nat)
+    (no : ∀ h, branch false h = falseCase)
+    (yes : ∀ h, branch true h = trueCase) (b : Bool) (h : T b) :
+    branch b h = if b then trueCase else falseCase := by
+  cases b
+  · exact no h
+  · exact yes h
+
 theorem lambdaTailExtend (n : Nat) (fn body : Expr)
     (ok : lambdaTail (n+1) fn = some body) :
     ∃ t, lambdaTail n fn = some (.lam t body) := by

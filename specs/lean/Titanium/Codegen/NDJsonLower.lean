@@ -577,6 +577,12 @@ private def ndStringName : Nat := 83600037
 private def ndStringOfList : Nat := 83600038
 private def ndSubName : Nat := 83600039
 private def ndPredName : Nat := 83600040
+private def ndDivName : Nat := 83600041
+private def ndCoreName : Nat := 83600042
+private def ndModName : Nat := 83600043
+private def ndDivGo : Nat := 83600044
+private def ndCoreGo : Nat := 83600045
+private def ndCoreReady : Nat := 83600046
 
 private def ndSpecialName : MLIRFunc :=
   let parent := nv "parent"
@@ -592,7 +598,9 @@ private def ndSpecialName : MLIRFunc :=
       , track "String" ndStringName,track "Char" ndCharName,track "List" ndListName
       , track "ByteArray" ndByteName,track "Array" ndArrayName,track "UInt8" ndUInt8Name ])
       (nseq
-        [ nbranch (under ndClassical) (track "choice" ndChoice) (nc 0)
+        [ nbranch (under ndDivName) (track "go" ndDivGo) (nc 0)
+        , nbranch (under ndCoreName) (track "go" ndCoreGo) (nc 0)
+        , nbranch (under ndClassical) (track "choice" ndChoice) (nc 0)
         , nbranch (under ndNonempty) (track "intro" ndNonemptyIntro) (nc 0)
         , nbranch (under ndIff) (track "intro" ndIffIntro) (nc 0)
         , nbranch (under ndCharName) (track "ofNat" ndCharOfNat) (nc 0)
@@ -625,7 +633,8 @@ private def ndReadName : MLIRFunc :=
           (nseq [track "zero" ndZeroName,track "succ" ndSuccName,
             track "add" ndAddName,track "mul" ndMulName,track "pow" ndPowName,
             track "beq" ndBeqName,track "ble" ndBleName,
-            track "pred" ndPredName,track "sub" ndSubName])
+            track "pred" ndPredName,track "sub" ndSubName,
+            track "div" ndDivName,track "mod" ndModName,track "modCore" ndCoreName])
           (nbranch (neqv parent (nread ndBoolName))
             (nseq [track "false" ndFalseName,track "true" ndTrueName])
             (nbranch (neqv parent (nread ndEqName)) (track "refl" ndReflName) (nc 0)))) ]
@@ -1469,7 +1478,9 @@ private def ndRegisterOp : MLIRFunc :=
         (nseq [nbind "compare" (nor (nis slot K_NAT_BEQ_CID) (nis slot K_NAT_BLE_CID)),
           nbranch (nand (nlt (nc 0) dependency) (ncall "tlean_nd_op_type" [name,compare]))
             (nbranch (ncall "tlean_nd_equations" [name,slot,compare])
-              (nput 0 slot name) (nc 0)) (nc 0)]) (nc 0)])
+              (nput 0 slot name) (nc 0)) (nc 0)])
+        (nbranch (nany [neqv name (nread ndDivName),neqv name (nread ndCoreName),
+            neqv name (nread ndModName)]) (ncall "tlean_nd_division" [name]) (nc 0))])
 
 /-- Bounded decimal work space belongs to a single reduction. Both
     operands have finished WHNF before this space is used. Buffers store
@@ -2602,6 +2613,184 @@ private def kPiLevel : MLIRFunc :=
     (nbranch (nany [nnot cod,nnot dom,neqv dom cod,one]) cod
       (ncall "tlean_k_rebuild_level" [nc 3,dom,cod]))
 
+/-- Optional matches never interpret a literal payload as a node. A
+    missing match leaves ordinary delta reduction enabled. -/
+private def ndDivChild (term : NX) (tag side : Nat) : NX :=
+  nbranch (nis (nget OFF_E_TAG term) tag) (nget side term) (nc 0)
+
+private def ndDivFn (term : NX) : NX := ndDivChild term 3 OFF_E_A
+private def ndDivArg (term : NX) : NX := ndDivChild term 3 OFF_E_B
+private def ndDivDom (term : NX) : NX := ndDivChild term 5 OFF_E_A
+private def ndDivTail (term : NX) : NX := ndDivChild term 5 OFF_E_B
+private def ndDivWh (term : NX) : NX := ncall "tlean_k_whnf" [term,nc 512]
+private def ndDivInfer (term : NX) : NX := ncall "tlean_k_infer_type" [term,nc 512]
+private def ndDivSucc (term : NX) : NX := kApp (kConst (nread K_NAT_SUCC_CID)) term
+private def ndDivLive (e : NX) : NX := nlt (nc 0) e
+
+/-- The optional worker check runs with both type and conversion caches
+    disabled. Do not retain its local contexts. -/
+private def ndDivBind (index : NX) (dom : NX) : NX :=
+  nseq [nput OFF_CTX_TY index dom,nset K_CTX_LEN (ninc index)]
+
+private def ndProofDomain : MLIRFunc :=
+  nfunction "tlean_nd_proof_domain" ["type"]
+    (nseq [nbind "sort" (ndDivWh (ndDivInfer (nv "type"))),
+      nbranch (nis (nget OFF_E_TAG (nv "sort")) 1)
+        (ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "sort"),nc 128]) (nc 0)])
+
+/-- The initial worker application must preserve the divisor and
+    dividend and pass the successor of the dividend as counter. The
+    two remaining arguments have already been checked as proofs. -/
+private def ndDivisionStart : MLIRFunc :=
+  let worker := nv "worker"
+  let step := fun (label : String) (arg : NX) => nbind label (ndDivFn arg)
+  nfunction "tlean_nd_division_start" ["worker","branch","x","y"]
+    (nseq [nbind "entry" (ncall "tlean_k_seek" [nv "branch",nc 512,worker]),
+      step "atX" (nv "entry"),step "counter" (nv "atX"),step "proof" (nv "counter"),
+      step "atY" (nv "proof"),step "head" (nv "atY"),
+      nbranch (kIsMono (nv "head") worker)
+        (nall [kSame (ndDivArg (nv "atY")) (nv "y"),
+          kSame (ndDivArg (nv "counter")) (ndDivSucc (nv "x")),
+          kSame (ndDivArg (nv "atX")) (nv "x")]) (nc 0)])
+
+/-- Reconstruct and type-check the recursive call using the decremented
+    counter, the original divisor proof, and the proof supplied by the
+    recursive branch. Both the call and the returned result must convert. -/
+private def ndDivisionStep : MLIRFunc :=
+  let quotient := nv "quotient"
+  let term := nv "term"
+  let call := nv "call"
+  let recursive := nv "recursive"
+  let y := kBvar 5
+  let x := kBvar 2
+  let head := kApp2 (kConst (nv "worker")) y (kBvar 4)
+  let next := kApp2 head (kBvar 3) (kApp2 (kConst (nread K_NAT_SUB_CID)) x y)
+  let check := nseq
+    [ nbind "recursive" (kApp next (ndDivArg call))
+    , nbranch (kIsMono (ndDivWh (ndDivInfer recursive)) (nread K_NAT_CID))
+        (kSame term (nbranch quotient (ndDivSucc recursive) recursive)) (nc 0) ]
+  nfunction "tlean_nd_division_step" ["worker","branch","quotient"]
+    (nseq [nbind "term" (ndDivWh (nv "branch")),
+      nbind "call" (nbranch quotient
+        (nbranch (kIsMono (ndDivFn term) (nread K_NAT_SUCC_CID)) (ndDivWh (ndDivArg term)) (nc 0)) term),
+      nbranch (nis (nget OFF_E_TAG call) 3) check (nc 0)])
+
+/-- Expose a dependent Boolean case split. Verify its discriminant,
+    then apply the same case function to each of the two constructors.
+    Each resulting lambda is checked with a fresh final binder. -/
+private def ndDivisionGuard : MLIRFunc :=
+  let worker := nv "worker"
+  let q := nv "quotient"
+  let step := nv "step"
+  let wrap := nv "wrap"
+  let test := nv "test"
+  let idx := nv "idx"
+  let yes := nv "yes"
+  let no := nv "no"
+  let x := nv "x"
+  let y := nv "y"
+  let whole := nv "whole"
+  let rhs := nv "rhs"
+  let d := nv "discr"
+  let xAt := fun (i : Nat) => nbranch wrap (ndDivSucc (kBvar i)) (kBvar i)
+  let useDividend := nor step wrap
+  let expected := kApp2 (kConst (nread K_NAT_BLE_CID))
+    (nbranch useDividend (kBvar 0) (kWord (nc 1)))
+    (nbranch useDividend (xAt 1) (kBvar 0))
+  let checkTest := nbranch step
+    (kSame d (kApp2 (kConst (nread K_NAT_BLE_CID)) (kBvar 4) (kBvar 1)))
+    (kSame d expected)
+  let reduce := fun (slot : Nat) => ndDivWh (kApp (nv "cases") (kConst (nread slot)))
+  let pass := nbranch step (ncall "tlean_nd_division_step" [worker,rhs,q])
+    (nbranch wrap (kSame rhs (kApp2 (kConst worker) x y))
+      (ncall "tlean_nd_division_start" [worker,rhs,x,y]))
+  let branches := nseq
+    [ nbind "x" (xAt 2)
+    , nbind "y" (nbranch step (kBvar 5) (kBvar 1))
+    , nbind "idx" (nread K_CTX_LEN)
+    , ndDivBind idx (nget OFF_E_A no)
+    , nbind "base" (kSame (nget OFF_E_B no) (nbranch q (kWord (nc 0)) x))
+    , ndDivBind idx (nget OFF_E_A yes)
+    , nbind "rhs" (nget OFF_E_B yes)
+    , nbind "result" (nbranch (nv "base") pass (nc 0))
+    , nset K_CTX_LEN idx, nv "result" ]
+  let splitCases := nseq
+    [ nbind "no" (reduce K_BOOL_FALSE_CID)
+    , nbind "yes" (reduce K_BOOL_TRUE_CID)
+    , nbranch (nand (nis (nget OFF_E_TAG no) 4) (nis (nget OFF_E_TAG yes) 4))
+        branches (nc 0) ]
+  nfunction "tlean_nd_division_guard" ["worker","input","quotient","step","wrap"]
+    (nseq [nbind "whole" (ndDivWh (nv "input")),nbind "test" (ndDivFn whole),
+      nbind "discr" (ndDivArg test),nbind "cases" (ndDivFn test),
+      nbranch (nand (ndDivLive (nv "cases")) (kIsMono (ndDivWh (ndDivInfer d)) (nread ndBoolName)))
+        (nbranch checkTest splitCases (nc 0)) (nc 0)])
+
+/-- Inspect all five binders of the worker. The two proof domains must
+    be in Prop. Check the successor branch at an arbitrary counter. -/
+private def ndDivisionWorker : MLIRFunc :=
+  let id := nv "id"
+  let y := nv "y"
+  let nat := nread K_NAT_CID
+  let schema := fun (e : NX) => kIsMono e nat
+  let workerApp := kApp2 (kApp2 (kConst id) (kBvar 3) (kBvar 2)) (ndDivSucc (kBvar 1)) (kBvar 0)
+  let proof := fun (e : NX) => ncall "tlean_nd_proof_domain" [e]
+  let run := nseq
+    [ nbind "prefix" workerApp
+    , nbind "hyp" (ndDivDom (ndDivWh (ndDivInfer (nv "prefix"))))
+    , nbranch (ndDivLive (nv "hyp"))
+        (nseq [ndDivBind (nc 4) (nv "hyp"),
+          nbind "input" (kApp (gLift (nv "prefix") (nc 1)) (kBvar 0)),
+          ncall "tlean_nd_division_guard" [id,nv "input",nv "quotient",nc 1,nc 0]]) (nc 0) ]
+  let hypotheses := nseq
+    [ ndDivBind (nc 0) (ndDivDom y)
+    , nbind "positive" (proof (ndDivDom (nv "hy")))
+    , ndDivBind (nc 1) (ndDivDom (nv "hy"))
+    , ndDivBind (nc 2) (ndDivDom (nv "fuel"))
+    , ndDivBind (nc 3) (ndDivDom (nv "x"))
+    , nbranch (nand (nv "positive") (proof (ndDivDom (nv "hx")))) run (nc 0) ]
+  nfunction "tlean_nd_division_worker" ["id","quotient"]
+    (nseq [nbind "y" (nget OFF_C_TY id),
+      nbind "hy" (ndDivTail y),nbind "fuel" (ndDivTail (nv "hy")),
+      nbind "x" (ndDivTail (nv "fuel")),nbind "hx" (ndDivTail (nv "x")),
+      nbranch (nall [ndDivLive id,nis (nget OFF_C_DEF id) 2,ndDivLive (nget OFF_C_VAL id),
+          nnot (nget OFF_C_NPARAMS id),schema (ndDivDom y),schema (ndDivDom (nv "fuel")),
+          schema (ndDivDom (nv "x")),schema (ndDivTail (nv "hx"))]) hypotheses (nc 0)])
+
+private def ndDivision : MLIRFunc :=
+  let name := nv "name"
+  let q := nv "quotient"
+  let worker := nv "worker"
+  let wrap := nv "wrap"
+  let x := kBvar 1
+  let y := kBvar 0
+  let nat := kConst (nread K_NAT_CID)
+  let f := kConst name
+  let start := nseq
+    [ ndDivBind (nc 0) nat,ndDivBind (nc 1) nat
+    , nbind "zero" (nbranch wrap (kSame (kApp2 f (kWord (nc 0)) y) (kWord (nc 0))) (nc 1))
+    , nbind "input" (kApp2 f (nbranch wrap (ndDivSucc x) x) y)
+    , nbranch (nv "zero")
+        (ncall "tlean_nd_division_guard" [worker,nv "input",q,nc 0,wrap]) (nc 0) ]
+  let check := nseq
+    [ nbind "old" (nread K_NO_TY_CACHE)
+    , nrequire (nnot (nread K_CTX_LEN)),nset K_NO_TY_CACHE (nc 1)
+    , nbind "valid" (nbranch wrap (nread ndCoreReady)
+        (ncall "tlean_nd_division_worker" [worker,q]))
+    , nset K_CTX_LEN (nc 0)
+    , nbind "ok" (nbranch (nv "valid") start (nc 0))
+    , nset K_CTX_LEN (nc 0),nset K_NO_TY_CACHE (nv "old")
+    , nrequire (nnot (nread K_ERR))
+    , nbranch (nand nok (nv "ok"))
+        (nbranch wrap (nset K_NAT_MOD_CID name)
+          (nbranch q (nset K_NAT_DIV_CID name) (nset ndCoreReady (nc 1)))) (nc 0) ]
+  nfunction "tlean_nd_division" ["name"]
+    (nseq [nbind "quotient" (neqv name (nread ndDivName)),
+      nbind "wrap" (neqv name (nread ndModName)),
+      nbind "worker" (nbranch wrap (nread ndCoreName)
+        (nbranch q (nread ndDivGo) (nread ndCoreGo))),
+      nbranch (nall [ndDivLive worker,ndDivLive (nread K_NAT_BLE_CID),ndDivLive (nread K_NAT_SUB_CID),
+          ndDivLive (nread K_BOOL_TRUE_CID),ncall "tlean_nd_op_type" [name,nc 0]]) check (nc 0)])
+
 /-- The elaborator consumes the outer successor of a Type. Expose
     exactly one common successor if every maximum summand has one.
     If either side lacks it, leave the normalized level alone. -/
@@ -2730,6 +2919,12 @@ def ndJsonFuncs : List MLIRFunc :=
   , kPushSucc
   , kPackSort
   , kPresentationSort
-  , kPiLevel ]
+  , kPiLevel
+  , ndProofDomain
+  , ndDivisionStart
+  , ndDivisionStep
+  , ndDivisionGuard
+  , ndDivisionWorker
+  , ndDivision ]
 
 end Titanium.Codegen

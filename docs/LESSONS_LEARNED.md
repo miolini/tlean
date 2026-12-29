@@ -1099,3 +1099,9 @@ Repeated substitution traversed large lambda bodies once per argument. A single 
 Factoring a common successor hid a maximum from the two-way comparison in `List.map_eq_mapTR`. Distribute the successor across each visible maximum. Simplify trivial function sorts before a long sequence of binders consumes the comparison budget. Test one missing summand as well as a valid regrouping. The exported representation function for `Simp.Config` also exceeded the old scope depth. Match the scope and inference budgets, and require rejection of a deep unbound argument in that same declaration.
 
 The first version passed the export tests and failed `level_spines.lean`. Source elaboration extracts a parameter from the outer successor in `Type u`. Give those two callers a valuation-preserving operation that exposes the common successor. Retain both the source tests and the export tests.
+
+## 2026-12-29 - Check the entire arithmetic recursion
+
+Division and remainder use a helper with an explicit counter. Matching the outer definition cannot establish the helper's behavior. Check each recursive branch in a fresh context, type-check the recursive call with its evidence, then verify the outer arguments. Mutations now change a worker body and the public definition independently. Both changes leave ordinary type-correct definitions, and both invalidate the expected arithmetic results.
+
+The self-host evaluator resolved a new private helper to the name of an existing source elaborator helper. This changed the Stage 2 output. Use distinct helper names across the lowering modules and retain the byte comparison of all three stages.

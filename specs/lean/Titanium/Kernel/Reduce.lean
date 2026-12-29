@@ -377,4 +377,32 @@ def keepWholeWHNF (target fuel generation : Nat) : Bool :=
 def alignedConversion (head target : Nat) (converts : Bool) : Bool :=
   target != 0 && head == target && converts
 
+/-- The two arithmetic workers differ only in their base and step.
+    The exported function starts with one more unit of fuel than x. -/
+def divisionBase (quotient : Bool) (x : Nat) : Nat :=
+  if quotient then 0 else x
+
+def divisionStep (quotient : Bool) (prev : Nat) : Nat :=
+  if quotient then prev + 1 else prev
+
+def divisionResult (quotient : Bool) (x y : Nat) : Nat :=
+  if quotient then x / y else x % y
+
+/-- These equations are tested with variables, including a fresh
+    variable for the decreasing recursion counter. The outer guard
+    compares 1 with the divisor. The inner guard compares the divisor
+    with the dividend. Proof arguments are irrelevant to the result. -/
+def divisionEquations (quotient : Bool) (op : Nat → Nat → Nat)
+    (go : Nat → Nat → Nat → Nat) : Prop :=
+  (∀ x y, op x y = if 1 ≤ y then go y (x+1) x else divisionBase quotient x) ∧
+  (∀ y n x, 0 < y → x < n+1 →
+    go y (n+1) x = if y ≤ x then divisionStep quotient (go y n (x-y))
+      else divisionBase quotient x)
+
+/-- The public remainder function handles zero and small dividends
+    before delegating to the checked recursion. -/
+def remainderEquations (op core : Nat → Nat → Nat) : Prop :=
+  (∀ y, op 0 y = 0) ∧
+  (∀ x y, op (x+1) y = if y ≤ x+1 then core (x+1) y else x+1)
+
 end Titanium.Kernel
