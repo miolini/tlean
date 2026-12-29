@@ -154,9 +154,9 @@ def OFF_EI_IDX : Nat := 670524288
 def OFF_EI_GEN : Nat := 670786432
 def OFF_EI_RES : Nat := 671048576
 
-def OFF_REBUILD : Nat := OFF_EI_RES + EI_CAP
-def REBUILD_CAP : Nat := 524288
-def OFF_LEVEL_CELL : Nat := OFF_REBUILD + REBUILD_CAP
+def OFF_REBUILD : Nat := 495000000
+def REBUILD_CAP : Nat := 4194304
+def OFF_LEVEL_CELL : Nat := OFF_EI_RES + EI_CAP
 def LEVEL_CELL_CAP : Nat := 131072
 def EL_CAP : Nat := 262144
 def EL_MASK : Nat := 262143
@@ -522,8 +522,10 @@ def lowerKernelRebuild : MLIRFunc :=
     retVal := R "result"
     stmts :=
       [ .ops
-          ([ .constI64 (R "zero") 0, .constI64 (R "one") 1
-           , .constI64 (R "cap") E_CAP, .constI64 (R "memo_full") (REBUILD_CAP - 1)
+          (stLoadConst (R "end") K_ENEXT 20 ++
+           [ .constI64 (R "zero") 0, .constI64 (R "one") 1
+           , .constI64 (R "cap") E_CAP, .constI64 (R "memo_full") 524287
+           , .constI64 (R "wide_mask") (REBUILD_CAP - 1)
            , .constI64 (R "memo_base") K_EXPORT_MASK
            , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
            , .loadI64Ptr (R "memo_limit") (R "memo_addr")
@@ -531,7 +533,13 @@ def lowerKernelRebuild : MLIRFunc :=
            , .cmpi64 (R "stream") .ugt (R "memo_limit") (R "zero")
            , .cmpi64 (R "small") .ult (R "memo_limit") (R "threshold")
            , .andi1 (R "short") (R "stream") (R "small")
-           , .selectI64 (R "mask") (R "short") (R "memo_limit") (R "memo_full")
+           , .selectI64 (R "usual") (R "short") (R "memo_limit") (R "memo_full")
+           , .constI64 (R "old_threshold") 262142
+           , .cmpi64 (R "large") .ugt (R "memo_limit") (R "old_threshold")
+           , .constI64 (R "frontier") 131071
+           , .cmpi64 (R "busy") .ugt (R "end") (R "frontier")
+           , .andi1 (R "expanded") (R "large") (R "busy")
+           , .selectI64 (R "mask") (R "expanded") (R "wide_mask") (R "usual")
            , .constI64 (R "prime") 2654435761
            , .mulI64 (R "x") (R "a") (R "prime")
            , .xori64 (R "y") (R "x") (R "b")
@@ -540,7 +548,6 @@ def lowerKernelRebuild : MLIRFunc :=
            , .xori64 (R "key") (R "w") (R "tag")
            , .andi64 (R "slot") (R "key") (R "mask") ] ++
            stLoadArr (R "cell") OFF_REBUILD (R "slot") 10 ++
-           stLoadConst (R "end") K_ENEXT 20 ++
            [ .constI64 (R "low") 4294967295, .constI64 (R "shift") 32
            , .andi64 (R "current") (R "cell") (R "low") ] ++
            rebuildMatch (R "current") 200)

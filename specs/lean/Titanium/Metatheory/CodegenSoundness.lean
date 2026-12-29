@@ -1953,7 +1953,7 @@ theorem rolledBackLevelCell (id limit cap v t a b : Nat) (stale : limit ≤ id) 
   rw [h, Bool.and_false, Bool.false_and, Bool.false_and]
 
 theorem levelCellBounds (s : Nat) (h : s < LEVEL_CELL_CAP) :
-    OFF_REBUILD + REBUILD_CAP ≤ OFF_LEVEL_CELL + s ∧
+    OFF_EI_RES + EI_CAP ≤ OFF_LEVEL_CELL + s ∧
     OFF_LEVEL_CELL + s < OFF_EL_E ∧ OFF_EL_E < K_HEAP_WORDS :=
   ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_LEVEL_CELL) (by decide),
     by decide⟩
@@ -2171,13 +2171,45 @@ theorem rebuildMaskBound (limit : Nat) :
     omega
   · decide
 
+theorem rebuildWindowLowering (limit frontier : Nat) :
+    rebuildWindow limit frontier =
+      if 262142 < limit ∧ 131071 < frontier then 4194303 else rebuildMask limit := by
+  simp [rebuildWindow, Nat.blt_eq]
+
+theorem rebuildWindowBound (limit frontier : Nat) :
+    rebuildWindow limit frontier < REBUILD_CAP := by
+  rw [rebuildWindowLowering]
+  split
+  · decide
+  · exact Nat.lt_trans (rebuildMaskBound limit) (by decide)
+
+theorem rebuildWindowEdges :
+    rebuildWindow 0 524288 = 524287 ∧ rebuildWindow 2047 524288 = 2047 ∧
+    rebuildWindow 262143 131071 = 524287 ∧ rebuildWindow 262143 131072 = 4194303 := by decide
+
 theorem rebuildStorageBounds :
-    E_CAP < 4294967296 ∧ REBUILD_CAP = 524288 := by decide
+    E_CAP < 4294967296 ∧ REBUILD_CAP = 4194304 := by decide
 
 theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
-    OFF_EI_RES + EI_CAP ≤ OFF_REBUILD + slot ∧ OFF_REBUILD + slot < OFF_EL_E := by
-  exact ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD)
+    OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD + slot ∧ OFF_REBUILD + slot < OFF_P_VAL := by
+  exact ⟨Nat.le_trans (by decide : OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD) (Nat.le_add_right _ _), Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD)
     (by decide)⟩
+
+private def evalRebuildWindow (next stored : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_ENEXT, next), (K_EXPORT_MASK, 262143),
+      (OFF_REBUILD + 524295, 1), (OFF_E_DEF + 1, 1), (OFF_E_TAG + 1, 7),
+      (OFF_E_A + 1, stored), (OFF_E_B + 1, 0), (OFF_E_C + 1, 0)])]
+  let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 7, 524288, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 2000000 in
+theorem rebuildExpandedHitAndMiss :
+    evalRebuildWindow 131072 524288 = 1 ∧
+    evalRebuildWindow 131071 524288 = 131071 ∧
+    evalRebuildWindow 131072 524289 = 131072 := by
+  exact ⟨rfl, rfl, rfl⟩
 
 private def evalRebuild (next idx defined origTag origA origB origC : Int) : Int :=
   let mem : List (Reg × List (Nat × Int)) :=
@@ -3838,8 +3870,10 @@ theorem heap_ei_el_wh_caches_within_cap :
     OFF_EI_VAL + EI_CAP <= OFF_EI_IDX ∧
     OFF_EI_IDX + EI_CAP <= OFF_EI_GEN ∧
     OFF_EI_GEN + EI_CAP <= OFF_EI_RES ∧
-    OFF_EI_RES + EI_CAP <= OFF_REBUILD ∧
-    OFF_REBUILD + REBUILD_CAP <= OFF_EL_E ∧
+    OFF_EI_RES + EI_CAP <= OFF_LEVEL_CELL ∧
+    OFF_LEVEL_CELL + LEVEL_CELL_CAP <= OFF_EL_E ∧
+    OFF_EXP_E_MAP + EXP_CAP <= OFF_REBUILD ∧
+    OFF_REBUILD + REBUILD_CAP <= OFF_P_VAL ∧
     OFF_EL_E + EL_CAP <= OFF_EL_CUT ∧
     OFF_EL_CUT + EL_CAP <= OFF_EL_DEL ∧
     OFF_EL_DEL + EL_CAP <= OFF_EL_GEN ∧

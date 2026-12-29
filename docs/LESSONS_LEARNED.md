@@ -1291,3 +1291,7 @@ Unfolding a primitive after a blocked reduction can replicate its recursive work
 ## 2026-12-29 - Count both application nodes of a binary sum
 
 An expression with 20,000 nested additions has a path of at least 40,000 applications. A unary chain alone did not exercise it. Doubling the conversion budget as well overflowed the native stack in a speculative comparison. Only the scope walk gets a larger budget. `kInferSpine` checks siblings at a common depth and `kPrefix` shares the prefix budget with the argument. `discardLarge` covers a discarded 48,000-step term. A negative test replaces the innermost operand with its type. `erasedEq` exercises a transparent definition with a closed result after more than one lambda.
+
+## 2026-12-29 - Account for intermediate expressions in the rebuild cache
+
+A small input can generate millions of nodes during reduction. Collisions in the input-sized table caused repeated allocations and more work for later comparisons. The table grows inside an unused range of the virtual heap. `rebuildExpandedHitAndMiss` runs the typed operations against a high slot just above and below the frontier threshold and changes one payload word.

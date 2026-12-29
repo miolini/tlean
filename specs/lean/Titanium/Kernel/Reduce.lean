@@ -342,6 +342,12 @@ def rebuildChoice (eligible : Nat → Bool) (current previous : Nat) : Nat :=
 def rebuildMask (limit : Nat) : Nat :=
   if limit != 0 && Nat.blt limit 262143 then limit else 524287
 
+/-- When a stream reaches a quarter of the ordinary table size,
+    use the upper bits of the same structural hash too.
+    A changed mask can lose hits but never authorizes a reuse. -/
+def rebuildWindow (limit frontier : Nat) : Nat :=
+  if Nat.blt 262142 limit && Nat.blt 131071 frontier then 4194303 else rebuildMask limit
+
 /-- A recursor spine consists of immutable cells. The same live-cell
     check used for universe arguments applies to expression IDs. -/
 def ruleSpine (get : Nat → Expr) (mem : Nat → Nat × Nat)
