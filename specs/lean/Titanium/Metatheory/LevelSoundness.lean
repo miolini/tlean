@@ -190,13 +190,54 @@ theorem eval_boundedBy (v : Nat → Nat) (x upper : Level) (ok : x.boundedBy upp
     | _ => exact eval_covers v _ _ ok
   | _ => exact eval_covers v _ _ ok
 
+theorem eval_subst_single (v w : Nat → Nat) (p : Nat) (r : Level)
+    (hp : r.eval w = v p) (other : ∀ q, p ≠ q → w q = v q) (x : Level) :
+    (Level.subst [p] [r] x).eval w = x.eval v := by
+  induction x with
+  | zero => rfl
+  | succ a ih => simp only [Level.subst, Level.eval, ih]
+  | max a b ha hb | imax a b ha hb => simp only [Level.subst, Level.eval, ha, hb]
+  | param q =>
+    by_cases h : p = q
+    · subst q
+      simpa [Level.subst, Level.lookupLevelParam, Level.eval] using hp
+    · simpa [Level.subst, Level.lookupLevelParam, Level.eval, h] using other q h
+
+theorem eval_specialize (v w : Nat → Nat) (p : Nat) (r : Level)
+    (hp : r.eval w = v p) (other : ∀ q, p ≠ q → w q = v q) (x : Level) :
+    (Level.specialize p r x).eval w = x.eval v := by
+  rw [Level.specialize, eval_normalize, eval_subst_single v w p r hp other]
+
+theorem eval_casesLE (v : Nat → Nat) (steps : Nat) (x y : Level)
+    (ok : Level.casesLE steps x y = true) : x.eval v ≤ y.eval v := by
+  induction steps generalizing v x y with
+  | zero => exact eval_boundedBy v _ _ ok
+  | succ n ih =>
+    rw [Level.casesLE] at ok
+    split at ok
+    · exact eval_boundedBy v _ _ (by assumption)
+    · split at ok
+      · contradiction
+      · rename_i p _
+        rw [Bool.and_eq_true] at ok
+        cases h : v p with
+        | zero =>
+          have hp : Level.eval v .zero = v p := h.symm
+          have he := eval_specialize v v p .zero hp (fun _ _ => rfl)
+          simpa only [he] using ih v _ _ ok.1
+        | succ k =>
+          let w := fun q => if p = q then k else v q
+          have hp : Level.eval w (.succ (.param p)) = v p := by simp [Level.eval, w, h]
+          have he := eval_specialize v w p _ hp (fun q neq => by simp [w, neq])
+          simpa only [he] using ih w _ _ ok.2
+
 theorem eval_equivalent (v : Nat → Nat) (x y : Level) (ok : x.equivalent y = true) :
     x.eval v = y.eval v := by
   simp only [Level.equivalent, Bool.or_eq_true, Bool.and_eq_true] at ok
   rw [← eval_normalize v x, ← eval_normalize v y]
   rcases ok with same | ⟨a, b⟩
   · rw [level_beq_eq same]
-  · exact Nat.le_antisymm (eval_boundedBy v _ _ a) (eval_boundedBy v _ _ b)
+  · exact Nat.le_antisymm (eval_casesLE v _ _ _ a) (eval_casesLE v _ _ _ b)
 
 /-- `Env.addDecl` always rejects duplicate declaration names. -/
 theorem addDecl_rejects_dup (env : Env) (d : Decl) (h : env.contains d.name = true) :

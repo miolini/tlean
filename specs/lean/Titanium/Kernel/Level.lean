@@ -132,13 +132,6 @@ def boundedBy (x upper : Level) : Bool :=
     | .zero | .succ _ | .max _ _ | .param _ => covers upper x
   | .zero | .param _ => covers upper x
 
-/-- Two successful bounds suffice for universe conversion. A one-way
-    inequality never equates different levels. -/
-def equivalent (x y : Level) : Bool :=
-  let a := normalize x
-  let b := normalize y
-  eqb a b || (boundedBy a b && boundedBy b a)
-
 /-- Look up a universe parameter `id` in parallel lists `params` and `args` (0 axioms). -/
 def lookupLevelParam (params : List Nat) (args : List Level) (id : Nat) : Option Level :=
   match params with
@@ -159,6 +152,55 @@ def subst (params : List Nat) (args : List Level) (l : Level) : Level :=
     match lookupLevelParam params args id with
     | none => .param id
     | some replacement => replacement
+
+/-- A parameter whose zero case can decide whether this level vanishes.
+    A successor is positive regardless of its argument. -/
+def zeroGuard : Level → Option Nat
+  | .zero | .succ _ => none
+  | .param p => some p
+  | .imax _ b => zeroGuard b
+  | .max a b =>
+    match zeroGuard a with
+    | some p => some p
+    | none => zeroGuard b
+
+def imaxGuard : Level → Option Nat
+  | .zero | .param _ => none
+  | .succ a => imaxGuard a
+  | .imax _ b => zeroGuard b
+  | .max a b =>
+    match imaxGuard a with
+    | some p => some p
+    | none => imaxGuard b
+
+def chooseGuard (x y : Level) : Option Nat :=
+  match imaxGuard x with
+  | some p => some p
+  | none => imaxGuard y
+
+def specialize (p : Nat) (r x : Level) : Level :=
+  normalize (subst [p] [r] x)
+
+/-- Try a structural bound first. If an imax is stuck on a parameter,
+    require the same inequality with that parameter set to zero and
+    set to a successor. Exhaustion cannot establish an inequality. -/
+def casesLE : Nat → Level → Level → Bool
+  | 0, x, y => boundedBy x y
+  | n+1, x, y =>
+    if boundedBy x y then true
+    else match chooseGuard x y with
+    | none => false
+    | some p =>
+      casesLE n (specialize p .zero x) (specialize p .zero y) &&
+      casesLE n (specialize p (.succ (.param p)) x) (specialize p (.succ (.param p)) y)
+
+def guardBudget : Nat := 16
+
+/-- A positive answer needs a bound in each direction. -/
+def equivalent (x y : Level) : Bool :=
+  let a := normalize x
+  let b := normalize y
+  eqb a b || (casesLE guardBudget a b && casesLE guardBudget b a)
 
 /-- Return true iff `x` occurs in `xs` (0 axioms). -/
 def natInList (x : Nat) (xs : List Nat) : Bool :=

@@ -8,6 +8,7 @@ export LEAN_SYSROOT="$toolchain" PATH="$toolchain/bin:$PATH" LEAN_PATH=.
 scratch=$(mktemp -d)
 trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
 cd "$scratch"
+cp "$repo/tests/ndjson/Guards38.ndjson" Guards38.ndjson
 cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
 cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
@@ -48,6 +49,13 @@ theorem groveSum : @Grove.rec Nat (fun _ => Nat) (fun _ => Nat) (fun _ => Nat)
 theorem pairSum : @GroveA.rec Nat (fun _ => Nat) (fun _ => Nat)
     (fun x _ n => x + n) 0 (fun _ _ h _ => h)
     (.root 4 (.cons (.root 7 .nil) .nil)) = 11 := rfl
+inductive PredWitness (A : Type) : Prop where
+  | intro (value : A)
+set_option inductive.autoPromoteIndices false in
+inductive ExposedField (A : Type) : A → Prop where
+  | intro (value : A) : ExposedField A value
+inductive LargeCarrier : Type 2 where
+  | intro (A : Type 1)
 structure Marker (α : Type) where
 structure DataField where
   payload : Nat
@@ -186,7 +194,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
   grep -Eq '^\{"(thm|def|opaque)"' "$n.ndjson"
 done
 leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope.ndjson
-for n in Tree Grove GroveA; do
+for n in Tree Grove GroveA PredWitness ExposedField LargeCarrier; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
 done
@@ -258,6 +266,16 @@ if lean -DwarningAsError=true WrongBig.lean > wrong_big.log 2>&1; then
   exit 1
 fi
 grep -qi 'error:' wrong_big.log
+
+cat > LegacyImax.lean <<'LEAN'
+universe u v
+def imaxAbsorb (_a : Sort u) (_b : Sort v) (α : Sort (imax u v)) : Sort (max (imax u v) v) := α
+LEAN
+if lean -DwarningAsError=true LegacyImax.lean > legacy_imax.log 2>&1; then
+  echo "Expected the pinned 4.37 kernel to reject imax absorption" >&2
+  exit 1
+fi
+grep -qi 'type mismatch' legacy_imax.log
 
 # These are mutations of test data, never an alternative checker.
 python3 - <<'PY'
@@ -818,6 +836,45 @@ dump("wrong_rule_count", x)
 first["recs"][0]["rules"][0]["nfields"] -= 1
 first["recs"][0]["rules"][0]["rhs"] = 0
 dump("wrong_rule_body", x)
+# The first declaration uses imax u v = max (imax u v) v.
+# Keep only this declaration so each negative fails at its own term.
+x = rows("Guards38")
+x = x[:next(i for i, row in enumerate(x) if "def" in row) + 1]
+g = next(row for row in x if "max" in row)
+assert g["max"] == [3, 2]
+g["max"] = [1, 2]
+dump("imax_zero_case", x)
+g["max"] = [2, 2]
+dump("imax_successor_case", x)
+g["max"] = [3, 2]
+x[0]["meta"]["format"]["version"] = "3.1.0"
+dump("imax_legacy", x)
+
+# The constructor's data field is legal only in an impredicative
+# predicate. Format 3.2 omits its Prop-only computation rule.
+x = rows("PredWitness")
+x[0]["meta"]["format"]["version"] = "3.2.0"
+g = x[-1]["inductive"]
+t = g["types"][0]
+assert not g["recs"][0]["levelParams"] and not g["recs"][0]["k"]
+t.pop("isReflexive")
+t.update(hasEta=False, hasLargeElim=False, hasProjections=False,
+         isImpredicative=True, isK=False)
+g["recs"][0]["rules"] = []
+dump("imp_predicate", x)
+t["isImpredicative"] = False
+dump("pred_data_field", x)
+
+# Lower only the result universe, leaving the same constructor and
+# elimination rule. The field Type 1 itself lives in Type 2.
+x = rows("LargeCarrier")
+g = x[-1]["inductive"]
+terms = {r["ie"]: r for r in x if "ie" in r}
+field = terms[g["ctors"][0]["type"]]["forallE"]["type"]
+assert terms[field]["sort"] != terms[g["types"][0]["type"]]["sort"]
+g["types"][0]["type"] = field
+dump("small_carrier", x)
+
 x = rows("boolId")
 for row in x:
     if "inductive" not in row:
@@ -928,7 +985,7 @@ for stage in "$@"; do
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
   for name in telescope threeScopes spaced_two compact_two reordered_two escaped_two \
-      Tree Grove GroveA treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
+      Tree Grove GroveA PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta \
@@ -943,11 +1000,12 @@ for stage in "$@"; do
       intDivMod finReverse natMulLt punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern field_eta_enabled Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Guards38 imp_predicate field_eta_enabled Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
+  for name in imax_zero_case imax_successor_case imax_legacy \
+      pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
       large_without_k field_eta_disabled field_proj_disabled \
       ignored_field constant_major wrong_rec_name \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \

@@ -1140,6 +1140,8 @@ def lowerKernelUBoundedBy : MLIRFunc :=
   }
 
 /-- Normalize, try structural equality, then check both valuation bounds. -/
+def guardLimit : Nat := 16
+
 def lowerKernelUEq : MLIRFunc :=
   { name := "tlean_k_u_eq"
     params := [(R "st", .ptr), (R "u1", .i64), (R "u2", .i64)]
@@ -1148,6 +1150,7 @@ def lowerKernelUEq : MLIRFunc :=
     stmts :=
       [ .ops
           [ .constI64 (R "budget") 128, .constI64 (R "one") 1, .constI64 (R "zero") 0
+          , .constI64 (R "cases") guardLimit
           , .cmpi64 (R "identical") .eq (R "u1") (R "u2") ]
       , .ifI64 (R "answer") (R "identical") [] (R "one")
         [ .ops
@@ -1157,10 +1160,10 @@ def lowerKernelUEq : MLIRFunc :=
           , .cmpi64 (R "same") .eq (R "eq") (R "one") ]
       , .ifI64 (R "result") (R "same") [] (R "one")
           [ .ops
-              [ .callI64 (R "ab") "tlean_k_u_bounded_by" [R "st", R "n1", R "n2", R "budget"]
+              [ .callI64 (R "ab") "tlean_k_u_cases_le" [R "st", R "n1", R "n2", R "cases"]
               , .cmpi64 (R "le") .eq (R "ab") (R "one") ]
           , .ifI64 (R "twoWay") (R "le")
-              [ .ops [ .callI64 (R "ba") "tlean_k_u_bounded_by" [R "st", R "n2", R "n1", R "budget"] ] ]
+              [ .ops [ .callI64 (R "ba") "tlean_k_u_cases_le" [R "st", R "n2", R "n1", R "cases"] ] ]
               (R "ba") [] (R "zero") ]
           (R "twoWay")
         ]

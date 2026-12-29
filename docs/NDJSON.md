@@ -43,6 +43,8 @@ Other axioms, unsafe declarations, indexed mutual recursion and general nested f
 * Each stream supports up to 2,097,151 names, 524,287 nonzero levels and 2,097,151 expression entries. Numeric name components fit 32 bits. Each lowered row has at most 4,096 numeric tokens. Binder indices and count fields are below 4,096.
 * The `natVal` field is a canonical decimal string of up to 4,096 digits. Larger-than-word literals use a table with 524,288 slots for distinct decimal prefixes. A full table or an exhausted search rejects the input. The checker compares these literals exactly. Successor, addition, truncated subtraction, multiplication, division, remainder, powers and the Boolean equality and order tests can use decimal arithmetic when the word reducer cannot represent an operand or result. A decimal power requires a word exponent at most 16,384. Intermediate results must fit the digit limit.
 * The checker decodes `strVal` as Unicode scalar values. The `byteArrayVal` record requires an even length and lowercase hex digits. Both need the corresponding checked list and conversion definitions. The reader checks the expanded term in the kernel and stores its type, expansion and entire decoded sequence. Literal comparison checks every element. General reduction can open the expansion. The kernel's type inference depth also bounds the expanded list.
+* Constructor domains use the parameters and earlier fields in scope. A field's universe must fit the result universe except for impredicative declarations (predicates in older exports). Check the constructor result's family, levels, parameters and indices. For legacy predicate elimination into a higher universe, each non-proof field must appear directly among the indices.
+* For universe bounds and 3.2 conversion, try a structural comparison first. A stuck `imax` can split on one parameter at a time. Both zero and successor specializations must establish the inequality, with at most 16 splits along a path. Legacy conversion keeps the structural comparison.
 * For a single 3.2 inductive, the result sort, number of constructors, fields and indices constrain the requested capabilities. Projections and eta require separate authorization. Impredicative types must live in Prop and cannot eliminate into a higher sort. K requires a single fieldless constructor in Prop. The motive result sort and recursor universe parameters must agree with the elimination level.
 * A single inductive recursor must have the owner's `rec` name. Its equations must apply the correct minor premise to the constructor fields in order. For a recursive field, the recursive call must use that field, applied to its local arguments, with indices from the field type. Field domains account for the motive and minor binders and may reduce a transparent wrapper.
 * A grouped block has fewer than 128 motives and fewer than 128 constructors. The shared parameters, motives and minors together with the fields of any rule must fit 127 binders. Type headers in the group can refer to earlier declarations. The checker validates each constructor against its owner and checks positivity across the group. For each recursor it checks the shared domains, the motive and major, then type-checks each rule against its constructor result. Recursive calls use fields with the shared prefix. No rule reduces until the whole block passes.
@@ -64,6 +66,18 @@ When two applications have different transparent heads, the checker can reduce o
 ## Regression tests
 
 Run `make verify` from the repository root. For a focused rerun after both stages are built, run `bash tests/cli_ndjson.sh tlean tlean_stage2`. The suite produces fresh exports with the pinned Lean toolchain, then exercises valid and mutated inputs over files and stdin. The tests also exercise legacy exports and both inductive layouts. The version 3.0 fixture uses a synthetic header on the common subset.
+
+`tests/ndjson/Guards38.ndjson` comes from Lean 4.38.0-rc1 with `leanexport GuardEx -- imaxAbsorb imaxNested imaxSame imaxPair GuardedPair`. Its SHA-256 is `0b3f2cda5f669ef1c6c682a976a4af6add88e176812c63fa2a750ed7833a505d`.
+
+```lean
+universe u v w
+def imaxAbsorb (_a : Sort u) (_b : Sort v) (α : Sort (imax u v)) : Sort (max (imax u v) v) := α
+def imaxNested (_a : Sort u) (_b : Sort v) (_c : Sort w) (α : Sort (imax u (imax v w))) : Sort (imax (max u v) w) := α
+def imaxSame (_a : Sort u) (_b : Sort v) (α : Sort (imax u v)) : Sort (imax (imax u v) v) := α
+def imaxPair (α : Sort (max (imax (u+1) u) 1)) : Sort (u+1) := α
+structure GuardedPair (_a : Sort u) (_b : Sort v) : Type (max u v) where
+  value : Sort (imax u v)
+```
 
 `tests/ndjson/Or38.ndjson` is the unmodified Lean 4.38.0-rc1 export of `theorem ifOr (P Q : Prop) (p : P) : P ∨ Q := Or.inl p` from a module named `Examples`, selected with `leanexport Examples -- ifOr`. It has two minor premises and no computation rules. Its SHA-256 is `735fbadf404b625db46f4db15e115e4478533a18a5e8af128fd53c2cce6f12fe`.
 

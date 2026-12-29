@@ -1,4 +1,5 @@
 import Titanium.Kernel.Inductive
+import Titanium.Metatheory.LevelSoundness
 import Titanium.Kernel.TypeCheck
 
 namespace Titanium.Metatheory
@@ -300,5 +301,22 @@ theorem impredicativeInProp (p d k j e l r : Bool) (n f a : Nat)
     p = true ∧ l = false ∧ j = false := by
   simp [featuresOK, eligibleProjections, eligibleLarge] at h
   exact ⟨h.1.1.1.1, h.2, h.1.1.2⟩
+
+theorem fieldUniverseBound (field result : Level)
+    (ok : fieldUniverseOK false field result = true) (v : Nat → Nat) :
+    field.eval v ≤ result.eval v := by
+  have hb : Level.casesLE Level.guardBudget field.normalize result.normalize = true := ok
+  simpa only [eval_normalize] using eval_casesLE v _ _ _ hb
+
+theorem legacyLargeField (proofField occurs : Bool)
+    (ok : exposesField true proofField occurs = true) :
+    proofField = true ∨ occurs = true := by
+  simpa [exposesField] using ok
+
+theorem constructorParamInScope (fields params i : Nat) (lt : i < params) :
+    fields ≤ constructorParamIndex fields params i ∧
+    constructorParamIndex fields params i < fields + params := by
+  unfold constructorParamIndex
+  omega
 
 end Titanium.Metatheory

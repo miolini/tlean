@@ -197,4 +197,21 @@ def effectiveEta (stream structureFlag certified : Bool) : Bool :=
 def expectedMotiveSort (large : Bool) (u : Level) : Expr :=
   .sort (if large then u else .zero)
 
+/-- Only format 3.2 enables the extended conversion rule. Field bounds
+    may prove an inequality independent of the conversion rules. -/
+def conversionDepth (stream modern : Bool) (limit : Nat) : Nat :=
+  if stream && modern then limit else 0
+
+/-- Check every non-parameter field in its open local context. -/
+def fieldUniverseOK (impredicative : Bool) (field result : Level) : Bool :=
+  impredicative || Level.casesLE Level.guardBudget field.normalize result.normalize
+
+/-- Older exports can eliminate a predicate into data when every
+    non-proof field is a direct argument in the constructor result. -/
+def exposesField (legacyLarge isProof directIndex : Bool) : Bool :=
+  !legacyLarge || isProof || directIndex
+
+def constructorParamIndex (fields params ordinal : Nat) : Nat :=
+  fields + (params - (ordinal + 1))
+
 end Titanium.Kernel

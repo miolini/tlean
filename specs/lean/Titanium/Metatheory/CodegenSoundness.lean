@@ -5627,6 +5627,32 @@ theorem wholeApplicationEvidence (a b : Nat) (delta prefixes normalized : Bool)
   unfold wholeApplicationResult at h
   cases delta <;> cases prefixes <;> cases normalized <;> simp_all
 
+theorem constructorParamLowering (fields params i : Nat) (lt : i < params) :
+    constructorParamIndex fields params i + i + 1 = fields + params := by
+  unfold constructorParamIndex
+  omega
+
+theorem guardLimitLowering : guardLimit = Level.guardBudget := rfl
+
+theorem conversionDepthLowering (stream modern : Bool) :
+    conversionDepth stream modern guardLimit =
+      (if stream then (if modern then Level.guardBudget else 0) else 0) := by
+  cases stream <;> cases modern <;> rfl
+
+theorem guardCaseLowering (x y : Level) (n p : Nat) (h : x.boundedBy y = false)
+    (pick : Level.chooseGuard x y = some p) :
+    Level.casesLE (n+1) x y =
+      (if Level.casesLE n (Level.specialize p .zero x) (Level.specialize p .zero y)
+       then Level.casesLE n (Level.specialize p (.succ (.param p)) x)
+         (Level.specialize p (.succ (.param p)) y) else false) := by
+  simp only [Level.casesLE, h, Bool.false_eq_true, ite_false, pick]
+  cases Level.casesLE n (Level.specialize p .zero x) (Level.specialize p .zero y) <;> rfl
+
+theorem fieldUniverseLowering (imp : Bool) (f r : Level) :
+    fieldUniverseOK imp f r = true ↔
+      imp = true ∨ Level.casesLE Level.guardBudget f.normalize r.normalize = true := by
+  simp [fieldUniverseOK]
+
 theorem streamEtaLowering (st cert : Bool) :
     effectiveEta true st cert = true ↔ st = true ∧ cert = true := by
   simp [effectiveEta]

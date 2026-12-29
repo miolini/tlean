@@ -1135,3 +1135,7 @@ Arity and scope alone cannot distinguish a constructor field from a constant in 
 ## 2026-12-29 - Treat export capabilities as claims
 
 A single constructor alone does not authorize eta. In format 3.2 the producer may provide projections and disable eta. Check the flags against the declaration and retain the constructor for eta only after validating all field dependencies. The differential suite holds the record term fixed and turns off eta and projections independently.
+
+## 2026-12-29 - Separate universe bounds from conversion
+
+A field can type-check and still live above its result family. Infer each field under the constructor prefix and check its level, including the impredicativity exception. A structural comparison misses valid bounds such as `imax u v <= max u v`. Specialize one unresolved parameter and require both cases to succeed. The tests force a false bound in each branch and preserve the earlier conversion behavior on 3.1 exports.

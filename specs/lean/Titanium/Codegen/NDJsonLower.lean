@@ -2240,6 +2240,153 @@ private def gTail (expr n : NX) : NX :=
   ncall "tlean_nd_group_tail" [expr,nc 5,n]
 
 
+/-- With zeroOnly set, find a parameter that can affect zeroness.
+    Otherwise find the first undecided impredicative maximum. -/
+private def kGuard : MLIRFunc :=
+  let u := nv "u"
+  let mode := nv "zeroOnly"
+  let fuel := nv "fuel"
+  let tag := nv "tag"
+  let descend := fun (base : Nat) (which : NX) =>
+    ncall "tlean_k_u_guard" [nget base u,which,nminus fuel 1]
+  let pair := nseq
+    [ nbind "left" (descend OFF_U_A mode)
+    , nbranch (nv "left") (nv "left") (descend OFF_U_B mode) ]
+  let find := nseq
+    [ nbind "tag" (nget OFF_U_TAG u)
+    , nbranch (nis tag 3) (descend OFF_U_B (nc 1))
+        (nbranch (nis tag 2) pair
+          (nbranch mode (nbranch (nis tag 4) u (nc 0))
+            (nbranch (nis tag 1) (descend OFF_U_A mode) (nc 0)))) ]
+  nfunction "tlean_k_u_guard" ["u","zeroOnly","fuel"]
+    (nbranch (nand (nlt (nc 0) fuel) (nlt (nc 0) u)) find (nc 0))
+
+/-- Substitution is all-or-nothing. A truncated branch must never be
+    mistaken for the specialization of a whole level. -/
+private def kAssignLevel : MLIRFunc :=
+  let u := nv "u"
+  let p := nv "p"
+  let r := nv "r"
+  let fuel := nv "fuel"
+  let tag := nv "tag"
+  let a := nv "a"
+  let descend := fun (arg : NX) => ncall "tlean_k_u_assign" [arg,p,r,nminus fuel 1]
+  let node := ncall "tlean_k_rebuild_level" [tag,descend a,
+    nbranch (nis tag 1) (nc 0) (descend (nget OFF_U_B u))]
+  let walk := nseq
+    [ nbind "tag" (nget OFF_U_TAG u),nbind "a" (nget OFF_U_A u)
+    , nbranch (nis tag 4) (nbranch (neqv a p) r u) node ]
+  nfunction "tlean_k_u_assign" ["u","p","r","fuel"]
+    (nbranch u (nbranch fuel walk (nseq [nset K_ERR (nc 1),nc 0])) (nc 0))
+
+private def kConversionLE : MLIRFunc :=
+  nfunction "tlean_k_u_cases_le" ["x","y","depth"]
+    (ncall "tlean_k_u_by_cases" [nv "x",nv "y",
+      nbranch (nread K_EXPORT_MASK) (nbranch (nread ndModern) (nv "depth") (nc 0)) (nc 0)])
+
+private def kCasesLE : MLIRFunc :=
+  let a := nv "a"
+  let b := nv "b"
+  let depth := nv "depth"
+  let guardNode := nv "guardNode"
+  let p := nv "p"
+  let selectGuard := fun (u : NX) => ncall "tlean_k_u_guard" [u,nc 0,nc 256]
+  let specialize := fun (u : NX) (r : NX) => ncall "tlean_k_u_norm"
+    [ncall "tlean_k_u_assign" [u,p,r,nc 512],nc 256]
+  let compare := fun (r : NX) => ncall "tlean_k_u_by_cases"
+    [specialize a r,specialize b r,nminus depth 1]
+  let positive := nseq
+    [ nbind "replacement" (ncall "tlean_k_rebuild_level" [nc 1,guardNode,nc 0])
+    , compare (nv "replacement") ]
+  let both := nseq
+    [ nbind "p" (nget OFF_U_A guardNode)
+    , nbind "ok" (nbranch (compare (nc 0)) positive (nc 0))
+    , nand (nv "ok") (nnot (nread K_ERR)) ]
+  let split := nseq
+    [ nbind "left" (selectGuard a)
+    , nbind "guardNode" (nbranch (nv "left") (nv "left") (selectGuard b))
+    , nbranch guardNode both (nc 0) ]
+  nfunction "tlean_k_u_by_cases" ["a","b","depth"]
+    (nbranch (ncall "tlean_k_u_bounded_by" [a,b,nc 256]) (nc 1)
+      (nbranch depth split (nc 0)))
+
+/-- Only a direct index, never a subterm inside one, exposes a field. -/
+private def ndDirectIndex : MLIRFunc :=
+  let e := nv "e"
+  let left := nv "left"
+  let step := nseq
+    [ nbind "hit" (gIsVar (gChild e 3 1) (nv "field"))
+    , nall [nok,nnot (nv "hit"),nlt (nc 1) left] ]
+  nfunction "tlean_nd_direct_index" ["result","indices","field"]
+    (nloop "scan" ["active","e","left","found"]
+      [nv "indices",nv "result",nv "indices",nc 0]
+      [step,gChild e 3 0,nminus left 1,nv "hit"] 3)
+
+/-- Validate the complete constructor result, including its parameter
+    spine and level arguments. The indices cannot mention the family. -/
+private def ndConstructorResult : MLIRFunc :=
+  let e := nv "e"
+  let ni := nv "ni"
+  let owner := nv "owner"
+  let step := nseq
+    [ nrequire (nnot (ncall "tlean_k_has_neg_occ" [owner,gChild e 3 1,nc 1,nc 512]))
+    , nand nok (nlt (nc 1) (nv "left")) ]
+  let skip := nloop "indices" ["active","e","left"] [ni,nv "result",ni]
+    [step,gChild e 3 0,nminus (nv "left") 1] 1
+  nfunction "tlean_nd_constructor_result" ["owner","result","np","ni","nf"]
+    (nseq [nbind "base" skip,
+      nbind "head" (ncall "tlean_nd_bound_spine" [nv "base",nv "nf",nv "np"]),
+      nrequire (neqv (gChild (nv "head") 2 0) owner),
+      nrequire (ncall "tlean_nd_group_universes" [nv "head",nc 0])])
+
+/-- Local binder slots are used only with conversion and inference memo
+    reuse disabled. The caller restores the prior empty context. -/
+private def ndLocalBind (index : NX) (dom : NX) : NX :=
+  nseq [nput OFF_CTX_TY index dom,nset K_CTX_LEN (ninc index)]
+
+private def ndFieldLevels : MLIRFunc :=
+  let i := nv "i"
+  let t := nv "ty"
+  let dom := nv "dom"
+  let parent := nv "parent"
+  let length := nv "len"
+  let np := nv "np"
+  let ni := nv "ni"
+  let nf := nv "nf"
+  let upper := nv "upper"
+  let result := nv "result"
+  let u := nv "u"
+  let parameter := nseq
+    [ nbind "expected" (gChild parent 5 0)
+    , nrequire (nbranch (gSame dom (nv "expected")) (nc 1) (kSame dom (nv "expected"))) ]
+  let field := nseq
+    [ nbind "sort" (ncall "tlean_k_whnf" [gInfer dom,nc 512])
+    , nbind "u" (gChild (nv "sort") 1 0)
+    , nrequire (nor (nv "imp") (ncall "tlean_k_u_by_cases"
+        [ncall "tlean_k_u_norm" [u,nc 256],upper,nc guardLimit]))
+    , nbranch (nv "legacy")
+        (nrequire (nor (ncall "tlean_k_u_is_zero" [u,nc 256])
+          (ncall "tlean_nd_direct_index" [result,ni,nsub length (ninc i)]))) (nc 0)
+    , nrequire (nnot (nread K_ERR)) ]
+  let step := nseq
+    [ nbind "dom" (gChild t 5 0)
+    , nbranch (nlt i np) parameter field
+    , ndLocalBind i dom
+    , nand nok (nlt (ninc i) length) ]
+  let check := nloop "fields" ["more","i","ty","parent"]
+    [length,nc 0,nv "initial",nv "type"]
+    [step,ninc i,gChild t 5 1,nbranch (nlt i np) (gChild parent 5 1) parent] 2
+  nfunction "tlean_nd_field_levels" ["owner","type","ctor","np","ni","upper","imp","legacy"]
+    (nseq
+      [ nbind "initial" (nget OFF_C_TY (nv "ctor")),nbind "nf" (nget ndCtorFields (nv "ctor"))
+      , nbind "len" (nadd np nf),nbind "result" (gTail (nv "initial") length)
+      , nrequire (nlt length (nc CTX_CAP))
+      , nbranch nok (ncall "tlean_nd_constructor_result" [nv "owner",result,np,ni,nf]) (nc 0)
+      , nbind "prior" (nread K_NO_TY_CACHE),nrequire (nnot (nread K_CTX_LEN))
+      , nset K_NO_TY_CACHE (nc 1)
+      , nbranch nok check (nc 0),nset K_CTX_LEN (nc 0),nset K_NO_TY_CACHE (nv "prior")
+      , nrequire (nnot (nread K_ERR)) ])
+
 /-- In 3.2 a positive feature bit is a request. Validate each request
     against the result sort and the actual constructors. -/
 private def ndFeatures : MLIRFunc :=
@@ -2287,6 +2434,11 @@ private def ndFeatures : MLIRFunc :=
           (neqv (nval levels) (ninc (nval (nread gLevels)))))
       , nrequire (ncall "tlean_nd_group_levels" [levels,large])
       , nbranch (nread ndModern) requested old
+      , nbind "upper" (ncall "tlean_k_u_norm" [level,nc 256])
+      , nbind "skipBound" (nbranch (nread ndModern) (ntag (nfield t "isImpredicative") 6) prop)
+      , nbind "legacyLarge" (nall [nnot (nread ndModern),large,nnot (nv "positive")])
+      , neach "ctorSorts" ids (ncall "tlean_nd_field_levels"
+          [owner,gType t,nname (nv "element"),np,ni,nv "upper",nv "skipBound",nv "legacyLarge"])
       , nbind "motive" (gChild (gTail (gType r) np) 5 0)
       , nrequire (gSame (gTail (nv "motive") (ninc ni))
           (nbranch large (kSort (kParam levels 1)) kProp))
@@ -2908,11 +3060,6 @@ private def ndDivInfer (term : NX) : NX := ncall "tlean_k_infer_type" [term,nc 5
 private def ndDivSucc (term : NX) : NX := kApp (kConst (nread K_NAT_SUCC_CID)) term
 private def ndDivLive (e : NX) : NX := nlt (nc 0) e
 
-/-- The optional worker check runs with both type and conversion caches
-    disabled. Do not retain its local contexts. -/
-private def ndDivBind (index : NX) (dom : NX) : NX :=
-  nseq [nput OFF_CTX_TY index dom,nset K_CTX_LEN (ninc index)]
-
 private def ndProofDomain : MLIRFunc :=
   nfunction "tlean_nd_proof_domain" ["type"]
     (nseq [nbind "sort" (ndDivWh (ndDivInfer (nv "type"))),
@@ -2989,9 +3136,9 @@ private def ndDivisionGuard : MLIRFunc :=
     [ nbind "x" (xAt 2)
     , nbind "y" (nbranch step (kBvar 5) (kBvar 1))
     , nbind "idx" (nread K_CTX_LEN)
-    , ndDivBind idx (nget OFF_E_A no)
+    , ndLocalBind idx (nget OFF_E_A no)
     , nbind "base" (kSame (nget OFF_E_B no) (nbranch q (kWord (nc 0)) x))
-    , ndDivBind idx (nget OFF_E_A yes)
+    , ndLocalBind idx (nget OFF_E_A yes)
     , nbind "rhs" (nget OFF_E_B yes)
     , nbind "result" (nbranch (nv "base") pass (nc 0))
     , nset K_CTX_LEN idx, nv "result" ]
@@ -3019,15 +3166,15 @@ private def ndDivisionWorker : MLIRFunc :=
     [ nbind "prefix" workerApp
     , nbind "hyp" (ndDivDom (ndDivWh (ndDivInfer (nv "prefix"))))
     , nbranch (ndDivLive (nv "hyp"))
-        (nseq [ndDivBind (nc 4) (nv "hyp"),
+        (nseq [ndLocalBind (nc 4) (nv "hyp"),
           nbind "input" (kApp (gLift (nv "prefix") (nc 1)) (kBvar 0)),
           ncall "tlean_nd_division_guard" [id,nv "input",nv "quotient",nc 1,nc 0]]) (nc 0) ]
   let hypotheses := nseq
-    [ ndDivBind (nc 0) (ndDivDom y)
+    [ ndLocalBind (nc 0) (ndDivDom y)
     , nbind "positive" (proof (ndDivDom (nv "hy")))
-    , ndDivBind (nc 1) (ndDivDom (nv "hy"))
-    , ndDivBind (nc 2) (ndDivDom (nv "fuel"))
-    , ndDivBind (nc 3) (ndDivDom (nv "x"))
+    , ndLocalBind (nc 1) (ndDivDom (nv "hy"))
+    , ndLocalBind (nc 2) (ndDivDom (nv "fuel"))
+    , ndLocalBind (nc 3) (ndDivDom (nv "x"))
     , nbranch (nand (nv "positive") (proof (ndDivDom (nv "hx")))) run (nc 0) ]
   nfunction "tlean_nd_division_worker" ["id","quotient"]
     (nseq [nbind "y" (nget OFF_C_TY id),
@@ -3047,7 +3194,7 @@ private def ndDivision : MLIRFunc :=
   let nat := kConst (nread K_NAT_CID)
   let f := kConst name
   let start := nseq
-    [ ndDivBind (nc 0) nat,ndDivBind (nc 1) nat
+    [ ndLocalBind (nc 0) nat,ndLocalBind (nc 1) nat
     , nbind "zero" (nbranch wrap (kSame (kApp2 f (kWord (nc 0)) y) (kWord (nc 0))) (nc 1))
     , nbind "input" (kApp2 f (nbranch wrap (ndDivSucc x) x) y)
     , nbranch (nv "zero")
@@ -3181,6 +3328,13 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndGroupNames
   , ndGroupLevels
   , ndFeatures
+  , kGuard
+  , kAssignLevel
+  , kCasesLE
+  , kConversionLE
+  , ndDirectIndex
+  , ndConstructorResult
+  , ndFieldLevels
   , ndGroupTail
   , ndGroupHeader
   , ndGroupForward
