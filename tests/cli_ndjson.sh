@@ -462,6 +462,21 @@ set_option exponentiation.threshold 4294967295 in
 theorem limbOneMax : Nat.pow 1 4294967295 = 1 := rfl
 set_option exponentiation.threshold 4294967295 in
 theorem limbZeroMax : Nat.pow 0 4294967295 = 0 := rfl
+theorem colAndWord : Nat.land 18446744072957914705 9223372041149743099 = 9223372040398106193 := rfl
+theorem colAndWide : Nat.land 18446744073709551618 9223372036854775811 = 2 := rfl
+theorem colAndRun : Nat.shiftRight (Nat.land (Nat.sub (Nat.shiftLeft 1 37828) 1) (Nat.shiftLeft 13 37825)) 37824 = 10 := rfl
+theorem colAndLeft : Nat.land 0 123456789 = 0 := rfl
+theorem colAndRight : Nat.land 123456789 0 = 0 := rfl
+theorem colOrWord : Nat.lor 18446744072957914705 9223372041149743099 = 18446744073709551611 := rfl
+theorem colOrWide : Nat.lor 18446744073709551618 9223372036854775811 = 27670116110564327427 := rfl
+theorem colOrRun : Nat.shiftRight (Nat.lor (Nat.sub (Nat.shiftLeft 1 37828) 1) (Nat.shiftLeft 13 37825)) 37824 = 31 := rfl
+theorem colOrLeft : Nat.lor 0 123456789 = 123456789 := rfl
+theorem colOrRight : Nat.lor 123456789 0 = 123456789 := rfl
+theorem colXorWord : Nat.xor 18446744072957914705 9223372041149743099 = 9223372033311445418 := rfl
+theorem colXorWide : Nat.xor 18446744073709551618 9223372036854775811 = 27670116110564327425 := rfl
+theorem colXorRun : Nat.shiftRight (Nat.xor (Nat.sub (Nat.shiftLeft 1 37828) 1) (Nat.shiftLeft 13 37825)) 37824 = 21 := rfl
+theorem colXorLeft : Nat.xor 0 123456789 = 123456789 := rfl
+theorem colXorRight : Nat.xor 123456789 0 = 123456789 := rfl
 theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
 theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
 theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
@@ -505,6 +520,9 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       limbModBits limbModEdge limbModUnit \
       limbHalf limbRadixQuot limbRadixMod limbQuotCarry limbShortMod \
       limbOneMax limbZeroMax \
+      colAndWord colAndWide colAndRun colAndLeft colAndRight \
+      colOrWord colOrWide colOrRun colOrLeft colOrRight \
+      colXorWord colXorWide colXorRun colXorLeft colXorRight \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1254,6 +1272,71 @@ for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")
     body["body"] = next(i for i, row in terms.items() if row.get("bvar") == 1)
     dump("changed_" + op, x)
 
+# Keep each public operation, type and truth table. Change its shared
+# worker entry to return x. Ordinary reduction must now prove x=x
+# and reject the former bitwise result, even under the original names.
+for source in ("colAndWord", "colOrWord", "colXorWord"):
+    x = rows(source)
+    ident = next(r["in"] for r in x if r.get("str", {}).get("str") == "bitwise")
+    fn = next(r["def"] for r in x if r.get("def", {}).get("name") == ident)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    fx = terms[terms[fn["value"]]["lam"]["body"]]["lam"]
+    inner = terms[fx["body"]]["lam"]
+    inner["body"] = next(i for i, t in terms.items() if t.get("bvar") == 1)
+    dump("changed_" + source, x)
+    thm = x.pop()["thm"]
+    out = copy.deepcopy(terms[thm["type"]])
+    lhs = terms[terms[out["app"]["fn"]]["app"]["arg"]]["app"]
+    out["app"]["arg"] = terms[lhs["fn"]]["app"]["arg"]
+    out["ie"] = thm["type"] = len(terms)
+    dump("first_" + source, x + [out, {"thm": thm}])
+
+# Change just the name, keeping the other operation's table, and
+# then ask for the value suggested by that name.
+for source, old, new, target in (
+        ("colAndWord", "land", "lor", "colOrWord"),
+        ("colOrWord", "lor", "xor", "colXorWord"),
+        ("colXorWord", "xor", "land", "colAndWord")):
+    x = rows(source)
+    key = next(r["str"] for r in x if r.get("str", {}).get("str") == old)
+    key["str"] = new
+    dump("retitled_" + source, x)
+    oracle = rows(target)
+    ref = {r["ie"]: r for r in oracle if "ie" in r}
+    expected = ref[oracle[-1]["thm"]["type"]]["app"]["arg"]
+    if "app" in ref[expected]:
+        expected = ref[ref[expected]["app"]["fn"]]["app"]["arg"]
+    thm = x.pop()["thm"]
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    out = copy.deepcopy(terms[thm["type"]])
+    out["app"]["arg"] = len(terms)
+    out["ie"] = thm["type"] = len(terms) + 1
+    dump("wrong_retitled_" + source,
+         x + [{"ie": len(terms), "natVal": ref[expected]["natVal"]}, out, {"thm": thm}])
+
+# Change the worker's odd branch inside the two positive inputs.
+# With AND as the table this implementation returns zero on all pairs.
+x = rows("colAndWord")
+bit = next(r["in"] for r in x if r.get("str", {}).get("str") == "bitwise")
+worker = next(r["in"] for r in x if r.get("str", {}).get("pre") == bit
+              and r["str"]["str"] == "_unary")
+root = next(r["def"]["value"] for r in x if r.get("def", {}).get("name") == worker)
+terms = {r["ie"]: r for r in x if "ie" in r}
+zero = next(i for i,t in terms.items() if t.get("natVal") == "0")
+last = max(i for i,t in terms.items() if i < root and "letE" in t)
+decision = terms[last]["letE"]["body"]
+while "letE" in terms[decision]:
+    decision = terms[decision]["letE"]["body"]
+yes = terms[terms[decision]["app"]["fn"]]["app"]["arg"]
+total = terms[yes]["lam"]["body"]
+terms[total]["app"]["arg"] = zero
+dump("changed_bit_step", x)
+thm = x.pop()["thm"]
+out = copy.deepcopy(terms[thm["type"]])
+out["app"]["arg"] = zero
+out["ie"] = thm["type"] = len(terms)
+dump("zero_bit_step", x + [out, {"thm": thm}])
+
 # A changed major and a changed minor independently break congruence.
 x = rows("openBranches")
 terms = {r["ie"]: r for r in x if "ie" in r}
@@ -1359,6 +1442,11 @@ for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("limbHalf", 0), ("limbRadixQuot", 0), ("limbRadixMod", 0),
                       ("limbQuotCarry", 0), ("limbShortMod", 0),
                       ("limbOneMax", 0), ("limbZeroMax", 1),
+                      ("colAndWord", 0), ("colAndWide", 0), ("colAndRun", 0),
+                      ("colAndLeft", 1), ("colAndRight", 1), ("colOrWord", 0),
+                      ("colOrWide", 0), ("colOrRun", 0), ("colOrLeft", 0),
+                      ("colOrRight", 0), ("colXorWord", 0), ("colXorWide", 0),
+                      ("colXorRun", 0), ("colXorLeft", 0), ("colXorRight", 0),
                       ("runShiftHigh", 37), ("carryAcross", 0), ("runLow", 2**64 + 3), ("runBorrow", 2**64),
                       ("runDecimal", 2**65-2), ("runBoundary", 3), ("runSaturate", 1),
                       ("runZero", 1), ("runProduct", 0), ("runPredecessor", 2),
@@ -1862,6 +1950,11 @@ for stage in "$@"; do
       limbModBits limbModEdge limbModUnit \
       limbHalf limbRadixQuot limbRadixMod limbQuotCarry limbShortMod \
       limbOneMax limbZeroMax \
+      retitled_colAndWord retitled_colOrWord retitled_colXorWord \
+      zero_bit_step first_colAndWord first_colOrWord first_colXorWord \
+      colAndWord colAndWide colAndRun colAndLeft colAndRight \
+      colOrWord colOrWide colOrRun colOrLeft colOrRight \
+      colXorWord colXorWide colXorRun colXorLeft colXorRight \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1908,6 +2001,12 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_limbHalf wrong_limbRadixQuot wrong_limbRadixMod wrong_limbQuotCarry \
       wrong_limbShortMod \
       wrong_limbOneMax wrong_limbZeroMax \
+      wrong_retitled_colAndWord wrong_retitled_colOrWord wrong_retitled_colXorWord \
+      changed_bit_step changed_colAndWord changed_colOrWord changed_colXorWord \
+      wrong_colAndWord wrong_colAndWide wrong_colAndRun wrong_colAndLeft \
+      wrong_colAndRight wrong_colOrWord wrong_colOrWide wrong_colOrRun \
+      wrong_colOrLeft wrong_colOrRight wrong_colXorWord wrong_colXorWide \
+      wrong_colXorRun wrong_colXorLeft wrong_colXorRight \
       wrong_runShiftHigh wrong_carryAcross wrong_runLow wrong_runBorrow wrong_runDecimal wrong_runBoundary wrong_runSaturate \
       wrong_runZero wrong_runProduct wrong_runPredecessor wrong_runEqual wrong_runCompare \
       wrong_entryEnd wrong_entryShort wrong_entryChanged wrong_entryAdded \

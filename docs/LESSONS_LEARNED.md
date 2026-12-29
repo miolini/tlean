@@ -1307,3 +1307,7 @@ A shift and a multiplication can produce far more digits than a literal in the i
 ## 2026-12-29 - Bound the intermediate before choosing a division algorithm
 
 An export timed out after 90 seconds. Sampling showed repeated shifted subtraction, and a debugger identified a 19,307-limb input divided by two. When the divisor is at most 2^32, the preceding remainder and the next digit fit together in a 64-bit word. `limbHalf`, `limbRadixQuot`, `limbRadixMod`, `limbQuotCarry` and `limbShortMod` cover that path. `limbModEdge` checks the complement test for doubling close to the word limit. Check a zero exponent and bases zero or one before bounding the exponent. `limbOneMax` and `limbZeroMax` check the exponent 4,294,967,295. The `LimbScratch` mutant aliases the next square with the live base.
+
+## 2026-12-29 - Check both bitwise branches and isolate name slots
+
+A matching operation name and truth table do not fix the worker equations. Check both zero inputs and the full recursive call in each branch. A counter wrapped in `WellFounded.Nat.eager` needs a check of the discriminant and both branches under their proof binders. The controls alter the table, the worker entry and the odd branch independently. Inductive blocks can also change the temporary group registers between declarations. `limbRegistrationDisjoint` checks their order against every new selector, and `limbRegistrationKeys` checks the names supplied to the emitter.

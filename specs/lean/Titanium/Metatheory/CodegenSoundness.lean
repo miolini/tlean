@@ -638,6 +638,103 @@ theorem limbPowTrivial (x y : Nat) (tiny : x < 2) (pos : 0 < y) :
   | zero => omega
   | succ n => rcases t with rfl | rfl <;> simp [smallBasePower, Nat.pow_succ]
 
+theorem limbBitTableLowering (code : Nat) (f : Bool → Bool → Bool)
+    (ff : f false false = false) (ft : f false true = limbTruth code false true)
+    (tf : f true false = limbTruth code true false)
+    (tt : f true true = limbTruth code true true) (a b : Bool) :
+    f a b = limbTruth code a b := by
+  cases a <;> cases b
+  · simp [limbTruth, ff]
+  · exact ft
+  · exact tf
+  · exact tt
+
+theorem limbBitWorker (op : Nat → Nat → Nat) (work : Nat → Nat → Nat → Nat)
+    (f : Bool → Bool → Bool) (rules : limbBitEquations op work f) (x y : Nat) :
+    op x y = Nat.bitwise f x y := by
+  rcases rules with ⟨start, left, right, step⟩
+  have go (k a b : Nat) (live : a < k) : work k a b = Nat.bitwise f a b := by
+    induction k generalizing a b with
+    | zero => omega
+    | succ k ih =>
+      cases a with
+      | zero =>
+        rw [left]
+        unfold Nat.bitwise
+        simp
+      | succ a =>
+        cases b with
+        | zero =>
+          rw [right]
+          unfold Nat.bitwise
+          simp
+        | succ b =>
+          rw [step _ _ _ (by omega), ih _ _ (by omega)]
+          conv =>
+            rhs
+            unfold Nat.bitwise
+          simp [limbBitStep]
+  exact (start x y).trans (go (x+1) x y (by omega))
+
+theorem limbBitOpLowering (code x y : Nat) :
+    limbBitOp code x y = Nat.bitwise (limbTruth code) x y := by
+  have rules : limbBitEquations (limbBitOp code) (limbBitFold (limbTruth code))
+      (limbTruth code) :=
+    ⟨fun _ _ => rfl, fun _ _ => rfl, fun _ _ => rfl, fun _ _ _ _ => rfl⟩
+  exact limbBitWorker _ _ _ rules x y
+
+theorem limbBitNative (code x y : Nat) :
+    (if code == 1 then x &&& y else if code == 2 then x ||| y else x ^^^ y) =
+      limbBitOp code x y := by
+  rw [limbBitOpLowering]
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_bitwise (by simp [limbTruth])]
+  unfold limbTruth
+  split
+  · exact Nat.testBit_and _ _ _
+  · split
+    · exact Nat.testBit_or _ _ _
+    · exact Nat.testBit_xor _ _ _
+
+theorem limbBitColumnLowering (code x y i : Nat) :
+    limbBitOp code x y / 2^(32*i) % limbRadix =
+      limbBitOp code (x / 2^(32*i) % limbRadix) (y / 2^(32*i) % limbRadix) := by
+  have h : limbTruth code false false = false := by simp [limbTruth]
+  rw [show limbRadix = 2^32 by decide, limbBitOpLowering,
+    Nat.bitwise_div_two_pow h, Nat.bitwise_mod_two_pow h, limbBitOpLowering]
+
+theorem limbBitBound (code x y : Nat) (hx : x < limbRadix) (hy : y < limbRadix) :
+    limbBitOp code x y < limbRadix := by
+  rw [limbBitOpLowering, show limbRadix = 2^32 by decide]
+  exact Nat.bitwise_lt_two_pow hx hy
+
+theorem limbGateLowering (a b c d e f g : Bool) :
+    limbGate a b c d e f g = true ↔ a = true ∧ b = true ∧ c = true ∧
+      d = true ∧ e = true ∧ f = true ∧ g = true := by
+  simp [limbGate, and_assoc]
+
+theorem limbSelectLowering (id a b c : Nat) :
+    limbSelect id a b c ≠ 0 ↔ id ≠ 0 ∧ (id = a ∨ id = b ∨ id = c) := by
+  unfold limbSelect
+  simp only [beq_iff_eq]
+  split <;> simp_all
+  split <;> simp_all
+  split <;> simp_all
+
+theorem limbRegistrationKeys :
+    (["land","lor","xor","beq","WellFounded","Nat","fix","go"].all
+      (fun name => Titanium.Frontend.ndKeywords.contains name)) = true ∧
+    K_OCC_VISIT < K_NAT_LAND_CID ∧ K_NAT_LAND_CID + 1 = K_NAT_LOR_CID ∧
+    K_NAT_LOR_CID + 1 = K_NAT_XOR_CID ∧ K_NAT_XOR_CID < 64 := by decide
+
+theorem limbRegistrationDisjoint : ndBitControls.Pairwise (· < ·) := by decide
+
+theorem limbEagerLowering (x no yes : Nat) (b : Bool)
+    (low : no = x+1) (high : yes = x+1) :
+    limbEager b no yes = x+1 := by
+  simp [limbEager, low, high]
+
 theorem exportMappingLowering (address : Nat) :
     Titanium.Frontend.ndMappingLive address = true ↔
       address ≠ 0 ∧ address ≠ 18446744073709551615 := by
@@ -3472,7 +3569,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 41 ∧
+    selfHostSpecPaths.length = 42 ∧
+    selfHostSpecPaths[35]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 105, 116, 119, 105, 115, 101, 71, 97, 116, 101, 46, 116, 108, 97] ∧
     selfHostSpecPaths[34]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 109, 98, 83, 99, 114, 97, 116, 99, 104, 46, 116, 108, 97] ∧
     selfHostSpecPaths[33]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 77, 97, 103, 110, 105, 116, 117, 100, 101, 82, 117, 110, 115, 46, 116, 108, 97] := by
   decide

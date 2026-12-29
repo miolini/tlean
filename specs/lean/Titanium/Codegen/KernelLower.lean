@@ -52,6 +52,9 @@ def K_WH_TRIPS : Nat := 36
 def K_NAT_SHL_CID : Nat := 37
 def K_NAT_SHR_CID : Nat := 38
 def K_OCC_VISIT : Nat := 39
+def K_NAT_LAND_CID : Nat := 40
+def K_NAT_LOR_CID : Nat := 41
+def K_NAT_XOR_CID : Nat := 42
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -2015,6 +2018,9 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                            stLoadConst (R "np_mul_cid") K_NAT_MUL_CID 7426 ++
                            stLoadConst (R "np_shl_cid") K_NAT_SHL_CID 9100 ++
                            stLoadConst (R "np_shr_cid") K_NAT_SHR_CID 9110 ++
+                           stLoadConst (R "np_land_cid") K_NAT_LAND_CID 9140 ++
+                           stLoadConst (R "np_lor_cid") K_NAT_LOR_CID 9150 ++
+                           stLoadConst (R "np_xor_cid") K_NAT_XOR_CID 9160 ++
                            [ .cmpi64 (R "defKind") .eq (R "cd") (R "c2")
                            , .cmpi64 (R "defBody") .ugt (R "cval") (R "c0")
                            , .andi1 (R "is_defn") (R "defKind") (R "defBody")
@@ -2039,7 +2045,13 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                            , .cmpi64 (R "np_shr") .eq (R "a") (R "np_shr_cid")
                            , .ori1 (R "np_shift") (R "np_shl") (R "np_shr")
                            , .ori1 (R "np_normal_op") (R "np_orig") (R "np_fast")
-                           , .ori1 (R "np_any") (R "np_normal_op") (R "np_shift")
+                           , .cmpi64 (R "np_land") .eq (R "a") (R "np_land_cid")
+                           , .cmpi64 (R "np_lor") .eq (R "a") (R "np_lor_cid")
+                           , .cmpi64 (R "np_xor") .eq (R "a") (R "np_xor_cid")
+                           , .ori1 (R "np_and_or") (R "np_land") (R "np_lor")
+                           , .ori1 (R "np_bits") (R "np_and_or") (R "np_xor")
+                           , .ori1 (R "np_with_shift") (R "np_normal_op") (R "np_shift")
+                           , .ori1 (R "np_any") (R "np_with_shift") (R "np_bits")
                            , .andi1 (R "is_np") (R "np_anz") (R "np_any")
                            , .selectI64 (R "is_np_i") (R "is_np") (R "c1") (R "c0")
                            , .cmpi64 (R "not_np") .eq (R "is_np_i") (R "c0")
@@ -2241,6 +2253,9 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                        stLoadConst (R "nb_mul_cid") K_NAT_MUL_CID 7446 ++
                                        stLoadConst (R "nb_shl_cid") K_NAT_SHL_CID 9120 ++
                                        stLoadConst (R "nb_shr_cid") K_NAT_SHR_CID 9130 ++
+                                       stLoadConst (R "nb_land_cid") K_NAT_LAND_CID 9170 ++
+                                       stLoadConst (R "nb_lor_cid") K_NAT_LOR_CID 9180 ++
+                                       stLoadConst (R "nb_xor_cid") K_NAT_XOR_CID 9190 ++
                                        [ .cmpi64 (R "nb_fna_c") .eq (R "fna_tg") (R "c2")
                                        , .cmpi64 (R "nb_anz") .ugt (R "fna_a") (R "c0")
                                        , .cmpi64 (R "nb_m0") .eq (R "fna_a") (R "nb_sub_cid")
@@ -2263,7 +2278,13 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                        , .cmpi64 (R "nb_shr") .eq (R "fna_a") (R "nb_shr_cid")
                                        , .ori1 (R "nb_shift") (R "nb_shl") (R "nb_shr")
                                        , .ori1 (R "nb_normal_op") (R "nb_orig") (R "nb_fast")
-                                       , .ori1 (R "nb_any") (R "nb_normal_op") (R "nb_shift")
+                                       , .cmpi64 (R "nb_land") .eq (R "fna_a") (R "nb_land_cid")
+                                       , .cmpi64 (R "nb_lor") .eq (R "fna_a") (R "nb_lor_cid")
+                                       , .cmpi64 (R "nb_xor") .eq (R "fna_a") (R "nb_xor_cid")
+                                       , .ori1 (R "nb_and_or") (R "nb_land") (R "nb_lor")
+                                       , .ori1 (R "nb_bits") (R "nb_and_or") (R "nb_xor")
+                                       , .ori1 (R "nb_with_shift") (R "nb_normal_op") (R "nb_shift")
+                                       , .ori1 (R "nb_any") (R "nb_with_shift") (R "nb_bits")
                                        , .andi1 (R "nb_0") (R "fn_is_app") (R "nb_fna_c")
                                        , .andi1 (R "nb_1") (R "nb_anz") (R "nb_any")
                                        , .andi1 (R "is_nat_bin") (R "nb_0") (R "nb_1")
@@ -2285,8 +2306,13 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                          , .callI64 (R "shifted") "tlean_k_shift"
                                                              [R "st", R "e_nb", R "fnb", R "b", R "left_shift", R "f1"] ] ]
                                                   (R "shifted")
-                                                  [ .ops [ .callI64 (R "normal_nat") "tlean_k_reduce_nat" [R "st", R "e_nb", R "f1"] ] ]
-                                                  (R "normal_nat") ]
+                                                  [ .ifI64 (R "other_nat") (R "nb_bits")
+                                                      [ .ops [ .callI64 (R "bits_nat") "tlean_k_bit_op"
+                                                          [R "st", R "fna_a", R "fnb", R "b", R "f1"] ] ]
+                                                      (R "bits_nat")
+                                                      [ .ops [ .callI64 (R "normal_nat") "tlean_k_reduce_nat" [R "st", R "e_nb", R "f1"] ] ]
+                                                      (R "normal_nat") ]
+                                                  (R "other_nat") ]
                                               (R "nat_result") ]
                                           (R "nb_normal")
                                       , .ops [ .cmpi64 (R "nb_red_ok") .ugt (R "nb_red") (R "c0") ]

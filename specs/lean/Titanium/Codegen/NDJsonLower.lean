@@ -596,6 +596,14 @@ private def ndCoreGo : Nat := 83600045
 private def ndCoreReady : Nat := 83600046
 private def ndShlName : Nat := 83600048
 private def ndShrName : Nat := 83600049
+private def ndLandName : Nat := 83600066
+private def ndLorName : Nat := 83600067
+private def ndXorName : Nat := 83600068
+private def ndBoolEqName : Nat := 83600069
+private def ndWFRoot : Nat := 83600070
+private def ndWFNat : Nat := 83600071
+private def ndWFFix : Nat := 83600072
+private def ndWFGo : Nat := 83600073
 
 private def ndSpecialName : MLIRFunc :=
   let parent := nv "parent"
@@ -608,10 +616,14 @@ private def ndSpecialName : MLIRFunc :=
     (nbranch root (nseq
       [ track "Nonempty" ndNonempty,track "Iff" ndIff,track "Classical" ndClassical
       , track "propext" ndExt,track "Quot" ndQuot,track "sorryAx" ndHole
+      , track "WellFounded" ndWFRoot
       , track "String" ndStringName,track "Char" ndCharName,track "List" ndListName
       , track "ByteArray" ndByteName,track "Array" ndArrayName,track "UInt8" ndUInt8Name ])
       (nseq
-        [ nbranch (under ndDivName) (track "go" ndDivGo) (nc 0)
+        [ nbranch (under ndWFRoot) (track "Nat" ndWFNat) (nc 0)
+        , nbranch (under ndWFNat) (track "fix" ndWFFix) (nc 0)
+        , nbranch (under ndWFFix) (track "go" ndWFGo) (nc 0)
+        , nbranch (under ndDivName) (track "go" ndDivGo) (nc 0)
         , nbranch (under ndCoreName) (track "go" ndCoreGo) (nc 0)
         , nbranch (under ndClassical) (track "choice" ndChoice) (nc 0)
         , nbranch (under ndNonempty) (track "intro" ndNonemptyIntro) (nc 0)
@@ -647,10 +659,11 @@ private def ndReadName : MLIRFunc :=
             track "add" ndAddName,track "mul" ndMulName,track "pow" ndPowName,
             track "beq" ndBeqName,track "ble" ndBleName,
             track "shiftLeft" ndShlName,track "shiftRight" ndShrName,
+            track "land" ndLandName,track "lor" ndLorName,track "xor" ndXorName,
             track "pred" ndPredName,track "sub" ndSubName,
             track "div" ndDivName,track "mod" ndModName,track "modCore" ndCoreName])
           (nbranch (neqv parent (nread ndBoolName))
-            (nseq [track "false" ndFalseName,track "true" ndTrueName])
+            (nseq [track "false" ndFalseName,track "true" ndTrueName,track "beq" ndBoolEqName])
             (nbranch (neqv parent (nread ndEqName)) (track "refl" ndReflName) (nc 0)))) ]
   let numName := nseq
     [ nbind "num" (nref (nfield obj "i") 0 (nc 4294967296) 0)
@@ -1480,7 +1493,8 @@ private def ndNatCandidate : MLIRFunc :=
     nbranch (neqv name (nread item.1)) (nc item.2) next
   let candidates := [(ndAddName,K_NAT_ADD_CID),(ndMulName,K_NAT_MUL_CID),
     (ndPowName,K_NAT_POW_CID),(ndSubName,K_NAT_SUB_CID),(ndBeqName,K_NAT_BEQ_CID),(ndBleName,K_NAT_BLE_CID),
-    (ndShlName,K_NAT_SHL_CID),(ndShrName,K_NAT_SHR_CID)]
+    (ndShlName,K_NAT_SHL_CID),(ndShrName,K_NAT_SHR_CID),
+    (ndLandName,K_NAT_LAND_CID),(ndLorName,K_NAT_LOR_CID),(ndXorName,K_NAT_XOR_CID)]
   nfunction "tlean_nd_nat_candidate" ["name"] (candidates.foldl choose (nc 0))
 
 private def ndOpType : MLIRFunc :=
@@ -1574,7 +1588,8 @@ private def ndRegisterOp : MLIRFunc :=
       nbranch slot
         (nseq [nbind "compare" (nor (nis slot K_NAT_BEQ_CID) (nis slot K_NAT_BLE_CID)),
           nbranch (nand (nlt (nc 0) dependency) (ncall "tlean_nd_op_type" [name,compare]))
-            (nbranch (ncall "tlean_nd_equations" [name,slot,compare])
+            (nbranch (nbranch (nrange slot K_NAT_LAND_CID (K_NAT_XOR_CID+1))
+                (ncall "tlean_nd_bit_check" [name,slot]) (ncall "tlean_nd_equations" [name,slot,compare]))
               (nput 0 slot name) (nc 0)) (nc 0)])
         (nbranch (nany [neqv name (nread ndDivName),neqv name (nread ndCoreName),
             neqv name (nread ndModName)]) (ncall "tlean_nd_division" [name]) (nc 0))])
@@ -2326,6 +2341,42 @@ private def kWideOp : MLIRFunc :=
           (ncall "tlean_k_mag_op" [op,x,y]) wide) (nc 0))
       (nc 0))
 
+/-- Both arguments reach a literal before either scratch input is
+    opened. Missing high columns denote zero for all three tables. -/
+private def kBitOp : MLIRFunc :=
+  let op := nv "op"
+  let x := nv "x"
+  let y := nv "y"
+  let a := nc MAG_A
+  let b := nc MAG_B
+  let c := nc MAG_C
+  let i := nv "i"
+  let len := nv "len"
+  let useAnd := nv "useAnd"
+  let useOr := nv "useOr"
+  let word := fun (e : NX) => nis (nget OFF_E_TAG e) 7
+  let literal := fun (e : NX) => nor (word e) (nis (nget OFF_E_TAG e) wideNatTag)
+  let opAt := fun (l : NX) (r : NX) =>
+    nbranch useAnd (nand l r) (nbranch useOr (nor l r) (nb MLIROp.xori64 l r))
+  let step := nseq
+    [ nbind "u" (kDigit a i),nbind "v" (kDigit b i)
+    , kWrite c i (opAt (nv "u") (nv "v")),nlt i len ]
+  let scan := nloop "bits" ["go","i"] [nc 1,nc 1] [step,ninc i] 1
+  let wide := nseq
+    [ ncall "tlean_k_mag_open" [x,a],ncall "tlean_k_mag_open" [y,b]
+    , nbind "len" (nbranch (nlt (kLen a) (kLen b)) (kLen b) (kLen a))
+    , nbranch nok (nseq [scan,ncall "tlean_k_mag_trim" [c,len],
+        ncall "tlean_k_mag_close" [c]]) (nc 0) ]
+  let value := nbranch (nand (word x) (word y))
+    (kWord (opAt (nget OFF_E_A x) (nget OFF_E_A y))) wide
+  nfunction "tlean_k_bit_op" ["op","lhs","rhs","fuel"]
+    (nseq [nbind "useAnd" (neqv op (nread K_NAT_LAND_CID)),
+      nbind "useOr" (neqv op (nread K_NAT_LOR_CID)),
+      nbind "x" (ncall "tlean_k_whnf" [nv "lhs",nv "fuel"]),
+      nbind "y" (ncall "tlean_k_whnf" [nv "rhs",nv "fuel"]),
+      nbranch (nall [nok,nlt (nc 0) op,nany [useAnd,useOr,neqv op (nread K_NAT_XOR_CID)],
+          literal x,literal y]) value (nc 0)])
+
 def kShiftLimit : Nat := 13607
 
 /-- Normalize both arguments before entering the scratch columns.
@@ -3029,6 +3080,13 @@ private def gIndexed : NX := nand gSmallNested (nis (nread gParams) 1)
 private def gIndexDomain : Nat := 83600063
 private def gCarrier : Nat := 83600064
 private def gHasWitness : Nat := 83600065
+
+/-- All persistent operation selectors must be separate from temporary
+    inductive group state. The final element bounds this register area. -/
+def ndBitControls : List Nat :=
+  [ndShlName,ndShrName,gFirst,gParams,gLevels,gMotives,gMinors,gShared,gDirect,gLocal,
+   gTotal,gSum,gUParams,gPredicate,gImp,gIndexDomain,gCarrier,gHasWitness,ndLandName,
+   ndLorName,ndXorName,ndBoolEqName,ndWFRoot,ndWFNat,ndWFFix,ndWFGo,kDigitsA]
 
 private def kNestedArg : MLIRFunc :=
   let fn := nv "fn"
@@ -4708,6 +4766,205 @@ private def ndDivision : MLIRFunc :=
       nbranch (nall [ndDivLive worker,ndDivLive (nread K_NAT_BLE_CID),ndDivLive (nread K_NAT_SUB_CID),
           ndDivLive (nread K_BOOL_TRUE_CID),ncall "tlean_nd_op_type" [name,nc 0]]) check (nc 0)])
 
+/-- Registration checks for binary natural operations. The names
+    only locate candidates. The captured parts of the worker and its
+    pair constructor must be closed under the three fresh variables. -/
+private def ndBitClosed (e : NX) : NX :=
+  nand (ndDivLive e) (nis (ndiv (nget OFF_E_DEF e) (nc 4)) 1)
+
+private def ndBitAt (slot : Nat) (x y : NX) : NX := kApp2 (kConst (nread slot)) x y
+
+private def ndBitTruth : MLIRFunc :=
+  let slot := nv "slot"
+  let f := nv "f"
+  let ff := kConst (nread K_BOOL_FALSE_CID)
+  let tt := kConst (nread K_BOOL_TRUE_CID)
+  let b := kConst (nread ndBoolName)
+  let ty := kPi b (kPi b b)
+  let different := nbranch (nis slot K_NAT_LAND_CID) ff tt
+  let equal := nbranch (nis slot K_NAT_XOR_CID) ff tt
+  let test := fun (x : NX) (y : NX) (r : NX) => kSame (kApp2 f x y) r
+  let cases := nall [test ff ff ff,test ff tt different,test tt ff different,test tt tt equal,
+    kSame (ndBitAt ndBoolEqName ff tt) ff,kSame (ndBitAt ndBoolEqName tt tt) tt]
+  nfunction "tlean_nd_bit_truth" ["slot","f"]
+    (nbranch (nall [kSame (ndDivInfer f) ty,
+        kSame (nget OFF_C_TY (nread ndBoolEqName)) ty,
+        nnot (nget OFF_C_NPARAMS (nread ndBoolEqName))]) cases (nc 0))
+
+/-- Both output branches have the same recursive call. It takes the
+    preceding fuel and the pair of halves. The last argument must be
+    a proof, checked in the branch's own context. -/
+private def ndBitResult : MLIRFunc :=
+  let head := nv "head"
+  let pair := nv "pair"
+  let body := nv "body"
+  let yes := nv "yes"
+  let half := fun (i : Nat) => ndBitAt K_NAT_DIV_CID (ndDivSucc (kBvar i)) (kWord (nc 2))
+  let args := kApp2 pair (half 4) (half 3)
+  let expected := kApp2 head (kBvar 2) args
+  let seek := fun (t : NX) => ncall "tlean_k_seek" [t,nc 512,nread K_NAT_ADD_CID]
+  let outer := nv "outer"
+  let sum := nv "sum"
+  let rhs := nv "rhs"
+  let call := nv "call"
+  let pre := nv "pre"
+  let check := nseq
+    [ nbind "call" (ndDivWh rhs)
+    , nbind "pre" (ndDivFn call)
+    , nbranch (ndDivLive pre) (nseq
+        [ nbind "hyp" (ndDivDom (ndDivWh (ndDivInfer pre)))
+        , nbranch (ndDivLive (nv "hyp")) (nall
+            [ ncall "tlean_nd_proof_domain" [nv "hyp"],kSame pre expected,
+              kSame (ndDivArg (ndDivFn sum)) rhs ]) (nc 0) ]) (nc 0) ]
+  let valid := fun (s : NX) => kIsMono (ndDivFn (ndDivFn s)) (nread K_NAT_ADD_CID)
+  let inner := nseq
+    [ nbind "sum" (nbranch yes (seek (ndDivArg (ndDivFn outer))) outer)
+    , nbind "rhs" (ndDivArg sum)
+    , nbranch (nand (valid sum) (ndDivLive rhs)) check (nc 0) ]
+  nfunction "tlean_nd_bit_result" ["head","pair","body","yes"]
+    (nseq [nbind "outer" (seek body),nbranch (valid outer)
+      (nbranch (nbranch yes (kSame (ndDivArg outer) (kWord (nc 1))) (nc 1)) inner (nc 0))
+      (nc 0)])
+
+/-- The two inputs are successors. The discriminant must equal the
+    selected truth table applied to the checked remainder tests. -/
+private def ndBitDecision : MLIRFunc :=
+  let f := nv "f"
+  let d := nv "d"
+  let test := nv "test"
+  let whole := nv "whole"
+  let cases := nv "cases"
+  let bit := fun (i : Nat) =>
+    ndBitAt K_NAT_BEQ_CID (ndBitAt K_NAT_MOD_CID (ndDivSucc (kBvar i)) (kWord (nc 2)))
+      (kWord (nc 1))
+  let discr := ndBitAt ndBoolEqName (kApp2 f (bit 3) (bit 2)) (kConst (nread K_BOOL_TRUE_CID))
+  let reduce := fun (slot : Nat) => ndDivWh (kApp cases (kConst (nread slot)))
+  let check := fun (arg : NX) (yes : Nat) => nseq
+    [ ndLocalBind (nc 4) (nget OFF_E_A arg)
+    , ncall "tlean_nd_bit_result" [nv "head",nv "pair",nget OFF_E_B arg,nc yes] ]
+  let branches := nseq
+    [ nbind "low" (check (nv "no") 0)
+    , nset K_CTX_LEN (nc 4)
+    , nbind "high" (nbranch (nv "low") (check (nv "yes") 1) (nc 0))
+    , nset K_CTX_LEN (nc 4),nv "high" ]
+  let splitCases := nseq
+    [ nbind "no" (reduce K_BOOL_FALSE_CID),nbind "yes" (reduce K_BOOL_TRUE_CID)
+    , nbranch (nand (nis (nget OFF_E_TAG (nv "no")) 4)
+        (nis (nget OFF_E_TAG (nv "yes")) 4)) branches (nc 0) ]
+  nfunction "tlean_nd_bit_decision" ["head","pair","f","input"]
+    (nseq [nbind "whole" (ndDivWh (nv "input")),nbind "test" (ndDivFn whole),
+      nbind "d" (ndDivArg test),nbind "cases" (ndDivFn test),
+      nbranch (nand (ndDivLive cases) (ndDivLive d))
+        (nbranch (kIsMono (ndDivWh (ndDivInfer d)) (nread ndBoolName))
+          (nbranch (kSame d discr) splitCases (nc 0)) (nc 0)) (nc 0)])
+
+/-- Rebuild the worker application with fresh fuel. Its proof premise
+    is bound separately in each branch. No branch may retain a local. -/
+private def ndBitCase : MLIRFunc :=
+  let head := nv "head"
+  let pair := nv "pair"
+  let mode := nv "mode"
+  let left := nis mode 0
+  let right := nis mode 1
+  let zero := kWord (nc 0)
+  let sx := ndDivSucc (kBvar 2)
+  let y := kBvar 1
+  let first := nbranch left zero sx
+  let second := nbranch left y (nbranch right zero (ndDivSucc y))
+  let args := kApp2 pair first second
+  let pre := kApp2 head (ndDivSucc (kBvar 0)) args
+  let identity := nbranch left (kBvar 2) (ndDivSucc (kBvar 3))
+  let answer := nbranch (nis (nv "slot") K_NAT_LAND_CID) zero identity
+  let run := nseq
+    [ ndLocalBind (nc 3) (nv "hyp")
+    , nbind "input" (kApp (gLift (nv "pre") (nc 1)) (kBvar 0))
+    , nbind "valid" (nbranch (nis mode 2)
+        (ncall "tlean_nd_bit_decision" [head,pair,nv "f",nv "input"])
+        (kSame (nv "input") answer))
+    , nset K_CTX_LEN (nc 3),nv "valid" ]
+  nfunction "tlean_nd_bit_case" ["head","pair","slot","f","mode"]
+    (nseq [nbind "pre" pre,nbind "hyp" (ndDivDom (ndDivWh (ndDivInfer (nv "pre")))),
+      nbranch (ndDivLive (nv "hyp"))
+        (nbranch (ncall "tlean_nd_proof_domain" [nv "hyp"]) run (nc 0)) (nc 0)])
+
+/-- Check a direct successor or the conditional used to force eager
+    evaluation of a closed counter. The latter exposes a Bool case
+    split on equality with itself. Both proof branches must return
+    the successor under one more binder. -/
+private def ndBitCounter : MLIRFunc :=
+  let counter := nv "counter"
+  let whole := nv "whole"
+  let want := ndDivSucc (kBvar 2)
+  let guardTerm := ndBitAt ndBoolEqName (ndBitAt K_NAT_BEQ_CID want want)
+    (kConst (nread K_BOOL_TRUE_CID))
+  let arm := fun (slot : Nat) => ndDivWh (kApp (nv "cases") (kConst (nread slot)))
+  let check := fun (body : NX) =>
+    nseq [ndLocalBind (nc 3) (nget OFF_E_A body),
+      kSame (nget OFF_E_B body) (ndDivSucc (kBvar 3))]
+  let verify := nseq
+    [ nbind "low" (check (nv "no")),nset K_CTX_LEN (nc 3)
+    , nbind "high" (check (nv "yes")),nset K_CTX_LEN (nc 3)
+    , nand (nv "low") (nv "high") ]
+  let cases := nseq
+    [ nbind "no" (arm K_BOOL_FALSE_CID),nbind "yes" (arm K_BOOL_TRUE_CID)
+    , nbranch (nand (nis (nget OFF_E_TAG (nv "no")) 4)
+        (nis (nget OFF_E_TAG (nv "yes")) 4)) verify (nc 0) ]
+  let wrapped := nseq
+    [ nbind "whole" (ndDivWh counter)
+    , nbind "test" (ndDivFn whole),nbind "d" (ndDivArg (nv "test"))
+    , nbind "cases" (ndDivFn (nv "test"))
+    , nbranch (nand (ndDivLive (nv "cases")) (ndDivLive (nv "d")))
+        (nbranch (kSame (nv "d") guardTerm) cases (nc 0)) (nc 0) ]
+  nfunction "tlean_nd_bit_counter" ["counter"]
+    (nbranch (kSame counter want) (nc 1) wrapped)
+
+private def ndBitEntry : MLIRFunc :=
+  let name := nv "name"
+  let x := kBvar 2
+  let y := kBvar 1
+  let nat := kConst (nread K_NAT_CID)
+  let entry := nv "entry"
+  let before := nv "before"
+  let counter := nv "counter"
+  let head := nv "head"
+  let args := nv "args"
+  let pair := nv "pair"
+  let check := fun (mode : Nat) =>
+    ncall "tlean_nd_bit_case" [head,pair,nv "slot",nv "f",nc mode]
+  let checks := nbranch (check 0) (nbranch (check 1) (check 2) (nc 0)) (nc 0)
+  let verify := nseq
+    [ nbind "hyp" (ndDivDom (ndDivWh (ndDivInfer before)))
+    , nbranch (ndDivLive (nv "hyp")) (nbranch (nall
+        [ ncall "tlean_nd_proof_domain" [nv "hyp"]
+        , ncall "tlean_nd_bit_counter" [ndDivArg counter]
+        , kSame (ndDivArg (ndDivFn args)) x,kSame (ndDivArg args) y ]) checks (nc 0)) (nc 0) ]
+  nfunction "tlean_nd_bit_entry" ["name","slot","f"]
+    (nseq [ndLocalBind (nc 0) nat,ndLocalBind (nc 1) nat,ndLocalBind (nc 2) nat,
+      nbind "entry" (ncall "tlean_k_seek" [kApp2 (kConst name) x y,nc 512,nread ndWFGo]),
+      nbind "before" (ndDivFn entry),nbind "counter" (ndDivFn before),
+      nbind "head" (ndDivFn counter),nbind "args" (ndDivArg before),
+      nbind "pair" (ndDivFn (ndDivFn args)),
+      nbranch (nand (ndBitClosed head) (ndBitClosed pair)) verify (nc 0)])
+
+private def ndBitCheck : MLIRFunc :=
+  let name := nv "name"
+  let slot := nv "slot"
+  let f := nv "f"
+  let live := fun (id : Nat) => ndDivLive (nread id)
+  let ready := nall [live K_NAT_ADD_CID,live K_NAT_DIV_CID,live K_NAT_MOD_CID,
+    live K_NAT_BEQ_CID,live K_BOOL_TRUE_CID,live K_BOOL_FALSE_CID,live ndWFGo,
+    live ndBoolEqName,ndBitClosed f,nis (nget OFF_C_DEF name) 2,
+    ndDivLive (nget OFF_C_DEF (nread ndBoolEqName)),ndDivLive (nget OFF_C_DEF (nread ndWFGo))]
+  let check := nseq
+    [ nbind "old" (nread K_NO_TY_CACHE)
+    , nrequire (nnot (nread K_CTX_LEN)),nset K_NO_TY_CACHE (nc 1)
+    , nbind "table" (ncall "tlean_nd_bit_truth" [slot,f])
+    , nbind "ok" (nbranch (nv "table") (ncall "tlean_nd_bit_entry" [name,slot,f]) (nc 0))
+    , nset K_CTX_LEN (nc 0),nset K_NO_TY_CACHE (nv "old")
+    , nrequire (nnot (nread K_ERR)),nand nok (nv "ok") ]
+  nfunction "tlean_nd_bit_check" ["name","slot"]
+    (nseq [nbind "f" (ndDivArg (nget OFF_C_VAL name)),nbranch ready check (nc 0)])
+
 /-- The elaborator consumes the outer successor of a Type. Expose
     exactly one common successor if every maximum summand has one.
     If either side lacks it, leave the normalized level alone. -/
@@ -4815,6 +5072,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kMagShort
   , kMagDivMod
   , kMagOp
+  , kBitOp
   , kMagMajor
   , kWideOp
   , kShift
@@ -4914,6 +5172,13 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndDivisionStep
   , ndDivisionGuard
   , ndDivisionWorker
-  , ndDivision ]
+  , ndDivision
+  , ndBitTruth
+  , ndBitResult
+  , ndBitDecision
+  , ndBitCase
+  , ndBitCounter
+  , ndBitEntry
+  , ndBitCheck ]
 
 end Titanium.Codegen

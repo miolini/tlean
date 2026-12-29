@@ -103,6 +103,48 @@ def limbWidth (len bits : Nat) : Nat := (len - 1) * 32 + bits
 def limbPowerRoute (wordExponent wideBase : Bool) (n : Nat) : Bool :=
   wordExponent && (wideBase || decide (128 < n))
 
+/-- Codes 1, 2 and 3 select conjunction, disjunction and exclusive
+    disjunction. The operation is installed only after matching all four
+    Boolean inputs and the zero and successor equations on fresh terms. -/
+def limbTruth (code : Nat) (a b : Bool) : Bool :=
+  if code == 1 then a && b else if code == 2 then a || b else a != b
+
+def limbBitStep (f : Bool → Bool → Bool) (x y r : Nat) : Nat :=
+  if f (decide (x % 2 = 1)) (decide (y % 2 = 1)) then r + r + 1 else r + r
+
+def limbBitFold (f : Bool → Bool → Bool) : Nat → Nat → Nat → Nat
+  | 0, _, _ => 0
+  | _+1, 0, y => if f false true then y else 0
+  | _+1, x+1, 0 => if f true false then x+1 else 0
+  | k+1, x+1, y+1 =>
+    limbBitStep f (x+1) (y+1) (limbBitFold f k ((x+1)/2) ((y+1)/2))
+
+def limbBitOp (code x y : Nat) : Nat :=
+  limbBitFold (limbTruth code) (x+1) x y
+
+/-- The worker starts at fuel x+1. Its proof argument is irrelevant.
+    Both zero branches apply even when only one argument is zero.
+    The step decreases fuel exactly once. -/
+def limbBitEquations (op : Nat → Nat → Nat) (work : Nat → Nat → Nat → Nat)
+    (f : Bool → Bool → Bool) : Prop :=
+  (∀ x y, op x y = work (x+1) x y) ∧
+  (∀ k y, work (k+1) 0 y = if f false true then y else 0) ∧
+  (∀ k x, work (k+1) (x+1) 0 = if f true false then x+1 else 0) ∧
+  (∀ k x y, x+1 ≤ k → work (k+1) (x+1) (y+1) =
+    limbBitStep f (x+1) (y+1) (work k ((x+1)/2) ((y+1)/2)))
+
+def limbGate (schema table entry left right low high : Bool) : Bool :=
+  schema && table && entry && left && right && low && high
+
+def limbSelect (id andId orId xorId : Nat) : Nat :=
+  if id == 0 then 0 else if id == andId then 1 else
+    if id == orId then 2 else if id == xorId then 3 else 0
+
+/-- A conditional wrapper is transparent on a variable if both
+    branches return that variable and the guard is the checked
+    equality test on the same input. -/
+def limbEager (guard : Bool) (no yes : Nat) : Nat := if guard then yes else no
+
 def limbCode (slots id : Nat) : Nat := slots + id
 
 def decimalColumn (x y stored carry : Nat) : Nat × Nat :=

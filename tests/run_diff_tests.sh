@@ -186,6 +186,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/BitwiseGate.cfg specs/tla/BitwiseGate.tla \
+  specs/tla/BitwiseGate_Mutant.cfg specs/tla/BitwiseGate.tla
+if "$IRONTLA" -config specs/tla/BitwiseGate_Mutant.cfg specs/tla/BitwiseGate.tla >generated/bit_gate_mutant.log 2>&1 ||
+   ! grep -q 'Invariant AllChecked is violated' generated/bit_gate_mutant.log; then
+  echo "ERROR: bypassing the right zero case must violate AllChecked" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/LimbScratch.cfg specs/tla/LimbScratch.tla \
   specs/tla/LimbScratch_Mutant.cfg specs/tla/LimbScratch.tla
 if "$IRONTLA" -config specs/tla/LimbScratch_Mutant.cfg specs/tla/LimbScratch.tla >generated/limb_scratch_mutant.log 2>&1 ||

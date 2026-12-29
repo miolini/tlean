@@ -175,6 +175,7 @@ def ndKeywords : List String :=
   , "Quot", "mk", "sound", "sorryAx"
   , "byteArrayVal", "List", "nil", "cons", "Array", "ByteArray", "UInt8"
   , "ofNat", "Char", "ofList", "pred", "modCore", "go", "shiftLeft", "shiftRight"
+  , "land", "lor", "xor", "WellFounded", "fix"
   ]
 
 section
