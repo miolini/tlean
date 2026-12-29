@@ -2,6 +2,33 @@ import Titanium.Kernel.Inductive
 
 namespace Titanium.Kernel
 
+/-- The evaluator may use the following equations only after checking
+    both sides with fresh variables in the given environment. The
+    successor branch refers to the operation before specialization. -/
+def natEquations (op : Nat → Nat → Nat) (base : Nat → Nat)
+    (step : Nat → Nat → Nat) : Prop :=
+  (∀ a, op a 0 = base a) ∧ (∀ a b, op a (b+1) = step a (op a b))
+
+def natTestEquations (op : Nat → Nat → Bool) (zeroSucc : Bool) : Prop :=
+  op 0 0 = true ∧ (∀ b, op 0 (b+1) = zeroSucc) ∧
+  (∀ a, op (a+1) 0 = false) ∧ (∀ a b, op (a+1) (b+1) = op a b)
+
+/-- Little-endian decimal digits. A completed column emits its low digit
+    and carries the quotient to the next column. -/
+def decimalValue : List Nat → Nat
+  | [] => 0
+  | d :: ds => d + 10 * decimalValue ds
+
+def decimalColumn (x y stored carry : Nat) : Nat × Nat :=
+  let total := x * y + stored + carry
+  (total % 10, total / 10)
+
+def decimalAppend (acc d : Nat) : Nat := acc * 10 + d
+
+def decimalPower (x : Nat) : Nat → Nat
+  | 0 => 1
+  | n+1 => decimalPower x n * x
+
 /-- Native natural literals occupy a single unsigned word. Leave terms that
     need more space unreduced. Successor uses the addition branch with one. -/
 def checkedNatBinary (multiply : Bool) (a b : Nat) : Option Nat :=

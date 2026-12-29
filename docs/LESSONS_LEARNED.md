@@ -1035,3 +1035,9 @@ The selector consumes one byte before the file reader starts. Place a UTF-8 cont
 ### Reserve the self-host inputs before allocating strings
 
 The larger provenance list reached the old 4 KiB scratch limit. `selfHostSpecPathsFit` now checks the same boundary the emitter uses. The Stage 1 and 2 byte comparison also caught different evaluation of a conditional constant. Both stages now take the three cache sizes directly from the same specification.
+
+### Validate arithmetic operations before accelerating them
+
+A name and a function type can match a primitive even when the body behaves differently. Check the equations with open arguments and register each operation only after its prerequisites pass. The regression suite renames two unrelated definitions to `Nat.add` and `Nat.beq`. Their original proofs must pass and the proofs that depend on primitive behavior must fail.
+
+Crossing the word boundary also needs a common literal representation. Reuse the same decimal prefix table for computed results and imported literals. The suite changes only the expected result in five separate exports.

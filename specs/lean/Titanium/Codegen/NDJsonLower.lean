@@ -531,6 +531,18 @@ private def ndCheckName : MLIRFunc :=
       , nloop "probe" ["more","id"] [nlt (nc 0) head,head] [step,nv "next"] 1
       , nbranch nok save (nc 0) ])
 
+/-- An operation name is only a candidate. Validate its closed type and
+    its defining equations on fresh variables before installing the ID.
+    The open comparisons run with the type and conversion caches disabled. -/
+private def ndBoolName : Nat := 83600001
+private def ndFalseName : Nat := 83600002
+private def ndTrueName : Nat := 83600003
+private def ndAddName : Nat := 83600004
+private def ndMulName : Nat := 83600005
+private def ndPowName : Nat := 83600006
+private def ndBeqName : Nat := 83600007
+private def ndBleName : Nat := 83600008
+
 private def ndReadName : MLIRFunc :=
   let root := nv "root"
   let name := nv "name"
@@ -538,18 +550,21 @@ private def ndReadName : MLIRFunc :=
   let str := nv "str"
   let text := nv "text"
   let obj := nv "obj"
+  let track := fun (s : String) (slot : Nat) =>
+    nbranch (nwordIs text s) (nset slot name) (nc 0)
   let stringName := nseq
     [ nbind "text" (nfield str "str"), nrequire (ntag text 2)
     , nbranch nok (ncall "tlean_nd_unique" [parent,nval text,nc 0]) (nc 0)
     , nrow 467 [name,parent]
     , nbranch (nnot parent)
-        (nseq [nbranch (nwordIs text "Nat") (nset ndNatName name) (nc 0),
-          nbranch (nwordIs text "Eq") (nset ndEqName name) (nc 0)])
+        (nseq [track "Nat" ndNatName,track "Eq" ndEqName,track "Bool" ndBoolName])
         (nbranch (neqv parent (nread ndNatName))
-          (nseq [nbranch (nwordIs text "zero") (nset ndZeroName name) (nc 0),
-            nbranch (nwordIs text "succ") (nset ndSuccName name) (nc 0)])
-          (nbranch (nand (neqv parent (nread ndEqName)) (nwordIs text "refl"))
-            (nset ndReflName name) (nc 0))) ]
+          (nseq [track "zero" ndZeroName,track "succ" ndSuccName,
+            track "add" ndAddName,track "mul" ndMulName,track "pow" ndPowName,
+            track "beq" ndBeqName,track "ble" ndBleName])
+          (nbranch (neqv parent (nread ndBoolName))
+            (nseq [track "false" ndFalseName,track "true" ndTrueName])
+            (nbranch (neqv parent (nread ndEqName)) (track "refl" ndReflName) (nc 0)))) ]
   let numName := nseq
     [ nbind "num" (nref (nfield obj "i") 0 (nc 4294967296) 0)
     , ncall "tlean_nd_unique" [parent,nc 0,nv "num"], nrow 457 [name,parent,nv "num"] ]
@@ -748,6 +763,7 @@ private def ndReadDecl : MLIRFunc :=
       , ncontext x, nscoped (nty x), nscoped (nexpr (nfield x "value"))
       , nbegin [name,nty x,nexpr (nfield x "value")], nparams x
       , ncommit 4262 0
+      , nbranch (nand nok (nis mode 0)) (ncall "tlean_nd_register_op" [name]) (nc 0)
       , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
       , nbranch (nand nok (nlt (nc 0) mode)) (nput OFF_C_VAL name (nc 0)) (nc 0)
       , nbranch nok nrecord (nc 0) ])
@@ -836,6 +852,8 @@ private def ndReadInd : MLIRFunc :=
     , nbranch nok (ncall "tlean_nd_rec" [ninc rs,t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNatName)))
         (ncall "tlean_nd_nat" [t,names]) (nc 0)
+    , nbranch (nand nok (neqv (ndecl t) (nread ndBoolName)))
+        (ncall "tlean_nd_bool" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndEqName)))
         (ncall "tlean_nd_eq" [t,names,ninc rs]) (nc 0)
     , nbranch nok nrecord (nc 0) ]
@@ -1123,6 +1141,285 @@ private def ndWideLiteral : MLIRFunc :=
           nlt (nc 0) (nread K_NAT_CID)])
       , nbranch nok install (nc 0) ])
 
+private def kNode (tag : Nat) (a b : NX) : NX :=
+  ncall "tlean_k_alloc_e" [nc tag,a,b,nc 0]
+private def kBvar (i : Nat) : NX := kNode 0 (nc i) (nc 0)
+private def kWord (n : NX) : NX := kNode 7 n (nc 0)
+private def kConst (id : NX) : NX := kNode 2 id (nc 0)
+private def kApp (f x : NX) : NX := kNode 3 f x
+private def kApp2 (f x y : NX) : NX := kApp (kApp f x) y
+private def kSame (lhs rhs : NX) : NX := ncall "tlean_k_is_def_eq" [lhs,rhs,nc 512]
+private def kIsMono (e id : NX) : NX := nall
+  [nis (nget OFF_E_TAG e) 2,neqv (nget OFF_E_A e) id,nnot (nget OFF_E_B e)]
+
+private def ndCheckBool : MLIRFunc :=
+  let t := nv "ind"
+  let ids := nv "ids"
+  let b := nread ndBoolName
+  let f := nread ndFalseName
+  let y := nread ndTrueName
+  let level := nv "level"
+  nfunction "tlean_nd_bool" ["ind","ids"]
+    (nseq
+      [ nrequire (nall [nshape ids 4 2,nshape (nfield t "levelParams") 4 0,
+          nis (ncount t "numParams") 0,nis (ncount t "numIndices") 0,
+          ntag (nfield t "isRec") 5])
+      , nbranch nok (nseq
+          [ nbind "level" (ncall "tlean_nd_child" [nget OFF_C_TY b,nc 1,nc 0])
+          , nrequire (nall [nis (nget OFF_U_TAG level) 1,nnot (nget OFF_U_A level),
+              neqv (nname (ninc ids)) f,neqv (nname (nplus ids 2)) y,
+              kIsMono (nget OFF_C_TY f) b,kIsMono (nget OFF_C_TY y) b]) ]) (nc 0)
+      , nbranch nok (nseq [nset K_BOOL_FALSE_CID f,nset K_BOOL_TRUE_CID y]) (nc 0) ])
+
+private def ndNatCandidate : MLIRFunc :=
+  let name := nv "name"
+  let choose := fun (next : NX) (item : Nat × Nat) =>
+    nbranch (neqv name (nread item.1)) (nc item.2) next
+  let candidates := [(ndAddName,K_NAT_ADD_CID),(ndMulName,K_NAT_MUL_CID),
+    (ndPowName,K_NAT_POW_CID),(ndBeqName,K_NAT_BEQ_CID),(ndBleName,K_NAT_BLE_CID)]
+  nfunction "tlean_nd_nat_candidate" ["name"] (candidates.foldl choose (nc 0))
+
+private def ndOpType : MLIRFunc :=
+  let nat := nread K_NAT_CID
+  let ty := nv "ty"
+  let body := nv "body"
+  let compare := nv "compare"
+  let dom := fun (p : NX) => kIsMono (nget OFF_E_A p) nat
+  nfunction "tlean_nd_op_type" ["name","compare"]
+    (nseq [nbind "ty" (nget OFF_C_TY (nv "name")),
+      nbranch (nall [nlt (nc 0) nat,nis (nget OFF_E_TAG ty) 5,
+          nnot (nget OFF_C_NPARAMS (nv "name")),
+          nor (nnot compare) (nlt (nc 0) (nread K_BOOL_TRUE_CID))])
+        (nseq [nbind "body" (nget OFF_E_B ty),
+          nbranch (nis (nget OFF_E_TAG body) 5)
+            (nall [dom ty,dom body,kIsMono (nget OFF_E_B body)
+              (nbranch compare (nread ndBoolName) nat)]) (nc 0)]) (nc 0)])
+
+private def ndOpEquations : MLIRFunc :=
+  let slot := nv "slot"
+  let f := nv "function"
+  let x := nv "x"
+  let y := nv "y"
+  let zero := nv "zero"
+  let sx := nv "sx"
+  let sy := nv "sy"
+  let prev := nv "prev"
+  let succ := nv "succ"
+  let tt := nv "yes"
+  let ff := nv "no"
+  let compare := nseq
+    [ nbind "sx" (kApp succ x)
+    , nbind "yes" (kConst (nread K_BOOL_TRUE_CID))
+    , nbind "no" (kConst (nread K_BOOL_FALSE_CID))
+    , nall [kSame (kApp2 f zero zero) tt,
+        kSame (kApp2 f zero sy) (nbranch (nis slot K_NAT_BLE_CID) tt ff),
+        kSame (kApp2 f sx zero) ff,kSame (kApp2 f sx sy) prev] ]
+  let add := nis slot K_NAT_ADD_CID
+  let mul := nis slot K_NAT_MUL_CID
+  let arithmetic := nseq
+    [ nbind "base" (nbranch add x (nbranch mul zero (kWord (nc 1))))
+    , nbind "step" (nbranch add (kApp succ prev)
+        (kApp2 (kConst (nbranch mul (nread K_NAT_ADD_CID) (nread K_NAT_MUL_CID))) prev x))
+    , nand (kSame (kApp2 f x zero) (nv "base")) (kSame (kApp2 f x sy) (nv "step")) ]
+  nfunction "tlean_nd_equations" ["name","slot","compare"]
+    (nseq
+      [ nbind "nat" (kConst (nread K_NAT_CID))
+      , nbind "old" (nread K_NO_TY_CACHE)
+      , nrequire (nnot (nread K_CTX_LEN)), nset K_NO_TY_CACHE (nc 1)
+      , nput OFF_CTX_TY (nc 0) (nv "nat"), nput OFF_CTX_TY (nc 1) (nv "nat")
+      , nset K_CTX_LEN (nc 2)
+      , nbind "x" (kBvar 1), nbind "y" (kBvar 0)
+      , nbind "zero" (kConst (nread K_NAT_ZERO_CID))
+      , nbind "succ" (kConst (nread K_NAT_SUCC_CID))
+      , nbind "sy" (kApp succ y), nbind "function" (kConst (nv "name"))
+      , nbind "prev" (kApp2 f x y)
+      , nbind "verified" (nbranch (nv "compare") compare arithmetic)
+      , nset K_CTX_LEN (nc 0), nset K_NO_TY_CACHE (nv "old")
+      , nrequire (nnot (nread K_ERR)), nand nok (nv "verified") ])
+
+private def ndRegisterOp : MLIRFunc :=
+  let name := nv "name"
+  let slot := nv "slot"
+  let compare := nv "compare"
+  let dependency := nbranch (nis slot K_NAT_POW_CID) (nread K_NAT_MUL_CID)
+    (nbranch (nis slot K_NAT_MUL_CID) (nread K_NAT_ADD_CID) (nc 1))
+  nfunction "tlean_nd_register_op" ["name"]
+    (nseq [nbind "slot" (ncall "tlean_nd_nat_candidate" [name]),
+      nbranch slot
+        (nseq [nbind "compare" (nor (nis slot K_NAT_BEQ_CID) (nis slot K_NAT_BLE_CID)),
+          nbranch (nand (nlt (nc 0) dependency) (ncall "tlean_nd_op_type" [name,compare]))
+            (nbranch (ncall "tlean_nd_equations" [name,slot,compare])
+              (nput 0 slot name) (nc 0)) (nc 0)]) (nc 0)])
+
+/-- Bounded decimal work space belongs to a single reduction. Both
+    operands have finished WHNF before this space is used. Buffers store
+    their length followed by little-endian digits. The product buffer has
+    space for twice the input digit limit before normalization. -/
+private def kDigitsA : Nat := 83610000
+private def kDigitsB : Nat := 83620000
+private def kDigitsC : Nat := 83630000
+private def kDigitsD : Nat := 83640000
+
+private def kLen (base : NX) : NX := nget 0 base
+private def kRead (base i : NX) : NX := nget 0 (nadd base i)
+private def kWrite (base i v : NX) : NX := nput 0 (nadd base i) v
+private def kFinish (base len : NX) : NX := nseq [nput 0 base len,base]
+private def kSingle (base digit : NX) : NX := nseq [kWrite base (nc 1) digit,kFinish base (nc 1)]
+private def kDigit (base i : NX) : NX :=
+  nbranch (nlt (kLen base) i) (nc 0) (kRead base i)
+
+private def kWideExpand : MLIRFunc :=
+  let e := nv "e"
+  let dst := nv "dst"
+  let v := nv "value"
+  let index := nv "i"
+  let word := nloop "decodeWord" ["run","i","word"] [nc 1,nc 0,v]
+    [ nseq [nbind "next" (ndiv (nv "word") (nc 10)),
+        kWrite dst (ninc index) (nrem (nv "word") (nc 10)),nlt (nc 0) (nv "next")]
+    , ninc index,nv "next" ] 1
+  let link := nloop "decodeWide" ["more","i","id"] [nc 1,nc 0,v]
+    [ nseq
+        [ nrequire (nall [nlt index (nc ndDecimalDigits),nrange (nv "id") 1 (ndDecimalSlots+1)])
+        , nbind "edge" (nbranch nok (nget ndDigitTable (nminus (nv "id") 1)) (nc 0))
+        , nrequire (nlt (nc 0) (nv "edge")),nbind "raw" (nminus (nv "edge") 1)
+        , nbind "parent" (ndiv (nv "raw") (nc 10))
+        , nbranch nok (kWrite dst (ninc index) (nrem (nv "raw") (nc 10))) (nc 0)
+        , nand nok (nlt (nc 0) (nv "parent")) ]
+    , ninc index,nv "parent" ] 1
+  nfunction "tlean_k_wide_expand" ["e","dst"]
+    (nseq [nbind "value" (nget OFF_E_A e),
+      kFinish dst (nbranch (nis (nget OFF_E_TAG e) 7) word link)])
+
+private def kWideEncode : MLIRFunc :=
+  let a := nv "a"
+  let i := nv "i"
+  let fits := nv "fits"
+  let acc := nv "acc"
+  let digit := nv "digit"
+  let more := nlt (nc 1) i
+  let step := nseq
+    [ nbind "digit" (kRead a i)
+    , nbind "fits" (nor (nlt acc (nc 1844674407370955161))
+        (nand (nis acc 1844674407370955161) (nlt digit (nc 6))))
+    , nand fits more ]
+  let read := nloop "value" ["go","i","acc"] [nc 1,kLen a,nc 0]
+    [step,nbranch fits (nminus i 1) i,nadd (nmul acc (nc 10)) digit] 1
+  let intern := nloop "intern" ["run","j","prev"] [nc 1,kLen a,nc 0]
+    [nand nok (nlt (nc 1) (nv "j")),nminus (nv "j") 1,
+     ncall "tlean_nd_digit_step" [nv "prev",kRead a (nv "j")]] 2
+  nfunction "tlean_k_wide_encode" ["a"]
+    (nseq
+      [ nrequire (nrange (kLen a) 1 (ndDecimalDigits+1))
+      , nbranch nok (nseq [nbind "remaining" read,
+          nbranch (nv "remaining")
+            (nseq [nbind "code" intern,
+              nbranch nok (kNode wideNatTag (nv "code") (nc 0)) (nc 0)])
+            (kWord (fun i => ([],Reg.proj "value" 2,i)))]) (nc 0) ])
+
+private def kWideAdd : MLIRFunc :=
+  let a := nv "a"
+  let b := nv "b"
+  let out := nv "out"
+  let i := nv "i"
+  let sum := nv "sum"
+  let step := nseq
+    [ nbind "sum" (nadd (nadd (kDigit a i) (kDigit b i)) (nv "carry"))
+    , kWrite out i (nrem sum (nc 10))
+    , nor (nlt i (nv "limit")) (nlt (nc 9) sum) ]
+  nfunction "tlean_k_wide_add" ["a","b","out"]
+    (nseq [nbind "limit" (nbranch (nlt (kLen a) (kLen b)) (kLen b) (kLen a)),
+      nbind "next" (nloop "digits" ["go","i","carry"] [nc 1,nc 1,nc 0]
+        [step,ninc i,ndiv sum (nc 10)] 1),
+      kFinish out (nminus (nv "next") 1)])
+
+private def kWideCmp : MLIRFunc :=
+  let a := nv "a"
+  let b := nv "b"
+  let i := nv "i"
+  let x := nv "x"
+  let y := nv "y"
+  let cmp := nloop "digits" ["go","i","result"] [nc 1,kLen a,nc 0]
+    [ nseq [nbind "x" (kRead a i),nbind "y" (kRead b i),nand (neqv x y) (nlt (nc 1) i)]
+    , nminus i 1,nbranch (neqv x y) (nc 0) (nbranch (nlt x y) (nc 1) (nc 2)) ] 2
+  nfunction "tlean_k_wide_cmp" ["a","b"]
+    (nbranch (neqv (kLen a) (kLen b)) cmp (nbranch (nlt (kLen a) (kLen b)) (nc 1) (nc 2)))
+
+private def kWideMul : MLIRFunc :=
+  let a := nv "a"
+  let b := nv "b"
+  let out := nv "out"
+  let i := nv "i"
+  let j := nv "j"
+  let col := nv "column"
+  let total := nv "total"
+  let limit := nv "limit"
+  let zero := fun (x : NX) => nand (nis (kLen x) 1) (nnot (kRead x (nc 1)))
+  let clear := nloop "clear" ["more","pos"] [nc 1,nc 1]
+    [nseq [kWrite out (nv "pos") (nc 0),nlt (nv "pos") limit],ninc (nv "pos")] 1
+  let column := nseq
+    [ nbind "column" (nminus (nadd i j) 1)
+    , nbind "total" (nadd (nmul (nv "x") (kRead b j))
+        (nadd (kRead out col) (nv "carry")))
+    , kWrite out col (nrem total (nc 10)), nlt j (kLen b) ]
+  let row := nseq
+    [ nbind "x" (kRead a i)
+    , nbind "last" (nloop "inner" ["go","j","carry"] [nc 1,nc 1,nc 0]
+        [column,ninc j,ndiv total (nc 10)] 2)
+    , kWrite out (nadd i (kLen b)) (nv "last"),nlt i (kLen a) ]
+  let product := nseq
+    [ nbind "limit" (nadd (kLen a) (kLen b))
+    , clear,nloop "multiply" ["run","i"] [nc 1,nc 1] [row,ninc i] 1
+    , nbind "size" (nbranch (kRead out limit) limit (nminus limit 1))
+    , nrequire (nlt (nv "size") (nc (ndDecimalDigits+1))),kFinish out (nv "size") ]
+  nfunction "tlean_k_wide_mul" ["a","b","out"]
+    (nbranch (nor (zero a) (zero b)) (kSingle out (nc 0)) product)
+
+private def kWidePow : MLIRFunc :=
+  let n := nv "n"
+  let acc := nv "acc"
+  let work := nv "work"
+  let run := nloop "power" ["go","left","acc","work"]
+    [nlt (nc 0) n,n,kSingle (nc kDigitsC) (nc 1),nc kDigitsD]
+    [ nseq [ncall "tlean_k_wide_mul" [acc,nv "a",work],nand nok (nlt (nc 1) (nv "left"))]
+    , nminus (nv "left") 1,work,acc ] 2
+  nfunction "tlean_k_wide_pow" ["a","n"]
+    (nseq [nrequire (nlt n (nc (ndDecimalDigits * 4 + 1))),nbranch nok run (nc 0)])
+
+/-- Run only after word reduction fails. Do not interpret a table ID as
+    a word or an open term as a literal. The zero RHS denotes successor. -/
+private def kWideOp : MLIRFunc :=
+  let op := nv "op"
+  let x := nv "x"
+  let y := nv "y"
+  let isOp := fun (slot : Nat) => neqv op (nread slot)
+  let literal := fun (arg : NX) =>
+    nor (nis (nget OFF_E_TAG arg) 7) (nis (nget OFF_E_TAG arg) wideNatTag)
+  let succ := nand (nnot y) (isOp K_NAT_SUCC_CID)
+  let a := nc kDigitsA
+  let b := nc kDigitsB
+  let c := nc kDigitsC
+  let compare := nseq
+    [ nbind "order" (ncall "tlean_k_wide_cmp" [a,b])
+    , nbind "test" (nbranch (isOp K_NAT_BEQ_CID) (nnot (nv "order")) (nlt (nv "order") (nc 2)))
+    , kConst (nbranch (nv "test") (nread K_BOOL_TRUE_CID) (nread K_BOOL_FALSE_CID)) ]
+  let power := nbranch (nand (isOp K_NAT_POW_CID) (nis (nget OFF_E_TAG y) 7))
+    (ncall "tlean_k_wide_pow" [a,nget OFF_E_A y]) (nc 0)
+  let compute := nbranch (nor succ (isOp K_NAT_ADD_CID))
+    (ncall "tlean_k_wide_add" [a,b,c])
+    (nbranch (isOp K_NAT_MUL_CID) (ncall "tlean_k_wide_mul" [a,b,c]) power)
+  let arithmetic := nseq [nbind "out" compute,
+    nbranch (nand nok (nlt (nc 0) (nv "out")))
+      (ncall "tlean_k_wide_encode" [nv "out"]) (nc 0)]
+  let wide := nseq
+    [ ncall "tlean_k_wide_expand" [x,a]
+    , nbranch succ (kSingle b (nc 1)) (ncall "tlean_k_wide_expand" [y,b])
+    , nbranch nok (nbranch (nor (isOp K_NAT_BEQ_CID) (isOp K_NAT_BLE_CID))
+        compare arithmetic) (nc 0) ]
+  nfunction "tlean_k_wide_op" ["op","x","y"]
+    (nbranch (nread K_EXPORT_MASK)
+      (nbranch (nall [nok,nlt (nc 0) op,literal x,nor succ (literal y)]) wide (nc 0))
+      (nc 0))
+
 def ndJsonFuncs : List MLIRFunc :=
   [ ndSparsePages
   , ndLookup
@@ -1162,6 +1459,18 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndExprChild
   , ndCheckEq
   , ndDigitStep
-  , ndWideLiteral ]
+  , ndWideLiteral
+  , ndCheckBool
+  , ndNatCandidate
+  , ndOpType
+  , ndOpEquations
+  , ndRegisterOp
+  , kWideExpand
+  , kWideEncode
+  , kWideAdd
+  , kWideCmp
+  , kWideMul
+  , kWidePow
+  , kWideOp ]
 
 end Titanium.Codegen

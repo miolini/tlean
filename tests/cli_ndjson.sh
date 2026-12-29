@@ -33,10 +33,27 @@ theorem swap (P Q : Prop) (h : P ∧ Q) : Q ∧ P := ⟨h.right, h.left⟩
 theorem either (P Q : Prop) (p : P) : P ∨ Q := Or.inl p
 def inc (n : Nat) : Nat := n + 1
 theorem two : 1 + 1 = 2 := rfl
+theorem natPow32 : (2 : Nat) ^ 32 = 4294967296 := rfl
+theorem natPow64 : (2 : Nat) ^ 64 = 18446744073709551616 := rfl
+theorem natPow128 : (2 : Nat) ^ 128 = 340282366920938463463374607431768211456 := rfl
+theorem bigSucc : Nat.succ 18446744073709551615 = 18446744073709551616 := rfl
+theorem bigProd : (4294967296 : Nat) * 4294967296 = 18446744073709551616 := rfl
+theorem bigSum : (18446744073709551616 : Nat) + 1 = 18446744073709551617 := rfl
+theorem bigDecide : (2 : Nat) ^ 64 = 18446744073709551616 := by decide
+theorem bigLe : (18446744073709551616 : Nat) ≤ 18446744073709551617 := by decide
+theorem decNat : Nat.beq 11 11 = true := rfl
+theorem addNat : Nat.add 8192 16384 = 24576 := rfl
+theorem mulNat : Nat.mul 10000 45 = 450000 := rfl
+def Nat.firstTest (a _b : Nat) : Nat := a
+theorem evalFirstTest : Nat.firstTest 4 5 = 4 := rfl
+def Nat.zeroTest (_a _b : Nat) : Bool := false
+theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl \
-    maxWord aboveWord sameBig manyDigits; do
+    maxWord aboveWord sameBig manyDigits \
+      natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
+      decNat addNat mulNat evalFirstTest evalZeroTest; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q "\"str\":\"$n\"" "$n.ndjson"
   grep -Eq '^\{"(thm|def|opaque)"' "$n.ndjson"
@@ -80,6 +97,39 @@ def rows(name):
 
 def dump(name, data, **options):
     Path(name + ".ndjson").write_text("\n".join(json.dumps(r, **options) for r in data))
+
+# A familiar name and type do not authorize a primitive. Rename two
+# kernel-checked definitions whose equations disagree with add and beq.
+for proof, source, target in (("evalFirstTest", "firstTest", "add"),
+                              ("evalZeroTest", "zeroTest", "beq")):
+    x = rows(proof)
+    ids = {row["str"]["str"]: row["in"] for row in x
+           if "str" in row and not row["str"]["pre"]}
+    keys = [row["str"] for row in x
+            if "str" in row and row["str"]["pre"] == ids["Nat"]]
+    assert source in [k["str"] for k in keys] and target not in [k["str"] for k in keys]
+    next(k for k in keys if k["str"] == source)["str"] = target
+    dump("renamed_" + target, x)
+    theorem = x.pop()["thm"]
+    terms = {row["ie"]: row for row in x if "ie" in row}
+    ty = copy.deepcopy(terms[theorem["type"]])
+    expr = len(terms)
+    if target == "add":
+        x.append({"ie": expr, "natVal": "9"})
+    else:
+        yes = next(row["in"] for row in x if row.get("str") == {"pre": ids["Bool"], "str": "true"})
+        x.append({"ie": expr, "const": {"name": yes, "us": []}})
+    ty["ie"] = expr + 1
+    ty["app"]["arg"] = expr
+    theorem["type"] = ty["ie"]
+    dump("forged_" + target, x + [ty, {"thm": theorem}])
+
+for source, value in (("natPow64", 2**64), ("natPow128", 2**128),
+                      ("bigProd", 2**64), ("bigSum", 2**64 + 1), ("bigSucc", 2**64)):
+    x = rows(source)
+    result = next(row for row in x if row.get("natVal") == str(value))
+    result["natVal"] = str(value + 2)
+    dump("wrong_" + source, x)
 
 # The same number of fields, parameters and indices does not suffice to
 # register equality. OtherEq's index is Prop instead of the parameter type.
@@ -284,6 +334,9 @@ for stage in "$@"; do
   "$checker" --help | grep -q "Lean NDJSON"
   for name in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl \
       maxWord aboveWord sameBig manyDigits \
+      natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
+      decNat addNat mulNat evalFirstTest evalZeroTest \
+      renamed_add renamed_beq \
       OtherEq eq_of_heq noConfusion repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
@@ -292,6 +345,7 @@ for stage in "$@"; do
   for name in version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra nonprop free_universe repeated_universe wrong_field_count \
       different_big twice_big low_word too_many_digits bad_decimal extra_zero \
+      forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       wrong_equality missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \

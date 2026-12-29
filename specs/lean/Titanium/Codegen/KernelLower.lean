@@ -1850,6 +1850,9 @@ def lowerKernelWhnf : MLIRFunc :=
                            stLoadConst (R "np_pow_cid") K_NAT_POW_CID 7230 ++
                            stLoadConst (R "np_beq_cid") K_NAT_BEQ_CID 7240 ++
                            stLoadConst (R "np_ble_cid") K_NAT_BLE_CID 7250 ++
+                           stLoadConst (R "np_export") K_EXPORT_MASK 7420 ++
+                           stLoadConst (R "np_add_cid") K_NAT_ADD_CID 7423 ++
+                           stLoadConst (R "np_mul_cid") K_NAT_MUL_CID 7426 ++
                            [ .cmpi64 (R "is_defn") .eq (R "cd") (R "c2")
                            , .cmpi64 (R "np_anz") .ugt (R "a") (R "c0")
                            , .cmpi64 (R "np_m0") .eq (R "a") (R "np_sub_cid")
@@ -1862,7 +1865,13 @@ def lowerKernelWhnf : MLIRFunc :=
                            , .ori1 (R "np_23") (R "np_m2") (R "np_m3")
                            , .ori1 (R "np_45") (R "np_m4") (R "np_m5")
                            , .ori1 (R "np_03") (R "np_01") (R "np_23")
-                           , .ori1 (R "np_any") (R "np_03") (R "np_45")
+                           , .ori1 (R "np_orig") (R "np_03") (R "np_45")
+                           , .cmpi64 (R "np_nd") .ugt (R "np_export") (R "c0")
+                           , .cmpi64 (R "np_add") .eq (R "a") (R "np_add_cid")
+                           , .cmpi64 (R "np_mul") .eq (R "a") (R "np_mul_cid")
+                           , .ori1 (R "np_arith") (R "np_add") (R "np_mul")
+                           , .andi1 (R "np_fast") (R "np_nd") (R "np_arith")
+                           , .ori1 (R "np_any") (R "np_orig") (R "np_fast")
                            , .andi1 (R "is_np") (R "np_anz") (R "np_any")
                            , .selectI64 (R "is_np_i") (R "is_np") (R "c1") (R "c0")
                            , .cmpi64 (R "not_np") .eq (R "is_np_i") (R "c0")
@@ -1929,10 +1938,15 @@ def lowerKernelWhnf : MLIRFunc :=
                                            ]
                                        ]
                                        (R "ns_lit")
-                                       [ .ifI64 (R "ns_no") (R "fn_same") [] (R "e")
-                                           [ .ops [ .callI64 (R "ns_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
-                                           (R "ns_no_a") ]
-                                       (R "ns_no")
+                                       [ .ops
+                                           [ .callI64 (R "ns_wide") "tlean_k_wide_op" [R "st", R "nsucc_cid", R "ns_bw", R "c0"]
+                                           , .cmpi64 (R "ns_reduced") .ugt (R "ns_wide") (R "c0") ]
+                                       , .ifI64 (R "ns_out") (R "ns_reduced") [] (R "ns_wide")
+                                           [ .ifI64 (R "ns_no") (R "fn_same") [] (R "e")
+                                               [ .ops [ .callI64 (R "ns_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                               (R "ns_no_a") ]
+                                           (R "ns_no") ]
+                                       (R "ns_out")
                                    ]
                                    (R "r_ns2")
                                    [ .ops
@@ -2023,6 +2037,9 @@ def lowerKernelWhnf : MLIRFunc :=
                                        stLoadConst (R "nb_pow_cid") K_NAT_POW_CID 7330 ++
                                        stLoadConst (R "nb_beq_cid") K_NAT_BEQ_CID 7340 ++
                                        stLoadConst (R "nb_ble_cid") K_NAT_BLE_CID 7350 ++
+                                       stLoadConst (R "nb_export") K_EXPORT_MASK 7440 ++
+                                       stLoadConst (R "nb_add_cid") K_NAT_ADD_CID 7443 ++
+                                       stLoadConst (R "nb_mul_cid") K_NAT_MUL_CID 7446 ++
                                        [ .cmpi64 (R "nb_fna_c") .eq (R "fna_tg") (R "c2")
                                        , .cmpi64 (R "nb_anz") .ugt (R "fna_a") (R "c0")
                                        , .cmpi64 (R "nb_m0") .eq (R "fna_a") (R "nb_sub_cid")
@@ -2035,7 +2052,13 @@ def lowerKernelWhnf : MLIRFunc :=
                                        , .ori1 (R "nb_23") (R "nb_m2") (R "nb_m3")
                                        , .ori1 (R "nb_45") (R "nb_m4") (R "nb_m5")
                                        , .ori1 (R "nb_03") (R "nb_01") (R "nb_23")
-                                       , .ori1 (R "nb_any") (R "nb_03") (R "nb_45")
+                                       , .ori1 (R "nb_orig") (R "nb_03") (R "nb_45")
+                                       , .cmpi64 (R "nb_nd") .ugt (R "nb_export") (R "c0")
+                                       , .cmpi64 (R "nb_add") .eq (R "fna_a") (R "nb_add_cid")
+                                       , .cmpi64 (R "nb_mul") .eq (R "fna_a") (R "nb_mul_cid")
+                                       , .ori1 (R "nb_arith") (R "nb_add") (R "nb_mul")
+                                       , .andi1 (R "nb_fast") (R "nb_nd") (R "nb_arith")
+                                       , .ori1 (R "nb_any") (R "nb_orig") (R "nb_fast")
                                        , .andi1 (R "nb_0") (R "fn_is_app") (R "nb_fna_c")
                                        , .andi1 (R "nb_1") (R "nb_anz") (R "nb_any")
                                        , .andi1 (R "is_nat_bin") (R "nb_0") (R "nb_1")
@@ -4978,7 +5001,11 @@ def lowerKernelReduceNat : MLIRFunc :=
                   ] (R "r_sub")
               ] (R "r_add")
               [] (R "c0")
-          ] (R "r_lits")
+          , .ops [ .cmpi64 (R "got_word") .ugt (R "r_lits") (R "c0") ]
+          , .ifI64 (R "maybe_wide") (R "got_word") [] (R "r_lits")
+              [ .ops [ .callI64 (R "wide") "tlean_k_wide_op" [R "st", R "cid", R "xw", R "yw"] ] ]
+              (R "wide")
+          ] (R "maybe_wide")
           [] (R "c0")
       ]
   }

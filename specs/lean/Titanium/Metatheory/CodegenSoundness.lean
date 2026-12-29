@@ -22,6 +22,71 @@ theorem exportCacheSelection (request stored : Nat) (size : Nat) (h : 0 < size)
     stored = request ∧ request % size < size :=
   ⟨Nat.eq_of_beq_eq_true hit, Nat.mod_lt _ h⟩
 
+theorem registeredAdd (op : Nat → Nat → Nat)
+    (rules : natEquations op (fun a => a) (fun _ v => v.succ)) (a b : Nat) :
+    op a b = a + b := by
+  induction b with
+  | zero => exact rules.1 a
+  | succ b ih => rw [rules.2 a b, ih, Nat.add_succ]
+
+theorem registeredMul (op : Nat → Nat → Nat)
+    (rules : natEquations op (fun _ => 0) (fun a v => v + a)) (a b : Nat) :
+    op a b = a * b := by
+  induction b with
+  | zero => exact rules.1 a
+  | succ b ih => rw [rules.2 a b, ih, Nat.mul_succ]
+
+theorem registeredPow (op : Nat → Nat → Nat)
+    (rules : natEquations op (fun _ => 1) (fun a v => v * a)) (a b : Nat) :
+    op a b = a ^ b := by
+  induction b with
+  | zero => exact rules.1 a
+  | succ b ih => rw [rules.2 a b, ih, Nat.pow_succ]
+
+theorem registeredTest (f g : Nat → Nat → Bool) (b : Bool)
+    (h : natTestEquations f b) (k : natTestEquations g b) (x y : Nat) :
+    f x y = g x y := by
+  induction x generalizing y with
+  | zero =>
+    cases y with
+    | zero => exact h.1.trans k.1.symm
+    | succ y => exact (h.2.1 y).trans (k.2.1 y).symm
+  | succ x ih =>
+    cases y with
+    | zero => exact (h.2.2.1 x).trans (k.2.2.1 x).symm
+    | succ y => exact (h.2.2.2 x y).trans ((ih y).trans (k.2.2.2 x y).symm)
+
+theorem registeredBeq (f : Nat → Nat → Bool) (h : natTestEquations f false)
+    (a b : Nat) : f a b = Nat.beq a b :=
+  registeredTest f Nat.beq false h ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩ a b
+
+theorem registeredBle (f : Nat → Nat → Bool) (h : natTestEquations f true)
+    (a b : Nat) : f a b = Nat.ble a b :=
+  registeredTest f Nat.ble true h ⟨rfl, fun _ => rfl, fun _ => rfl, fun _ _ => rfl⟩ a b
+
+theorem decimalColumnExact (x y z carry : Nat) :
+    (decimalColumn x y z carry).1 + 10 * (decimalColumn x y z carry).2 =
+      x * y + z + carry :=
+  Nat.mod_add_div _ _
+
+theorem decimalColumnBound (x y z carry : Nat)
+    (hx : x < 10) (hy : y < 10) (hz : z < 10) (hc : carry < 10) :
+    (decimalColumn x y z carry).1 < 10 ∧ (decimalColumn x y z carry).2 < 10 := by
+  have bound : x * y ≤ 9 * 9 := Nat.mul_le_mul
+    (Nat.le_of_lt_succ hx) (Nat.le_of_lt_succ hy)
+  unfold decimalColumn
+  dsimp
+  exact ⟨Nat.mod_lt _ (by decide), Nat.div_lt_of_lt_mul (by omega)⟩
+
+theorem decimalPlaceExact (digit : Nat) (ds : List Nat) :
+    decimalValue (digit :: ds) = decimalAppend (decimalValue ds) digit := by
+  simp [decimalValue, decimalAppend, Nat.mul_comm, Nat.add_comm]
+
+theorem decimalPowerExact (x y : Nat) : decimalPower x y = x ^ y := by
+  induction y with
+  | zero => rfl
+  | succ y ih => rw [decimalPower, ih, Nat.pow_succ]
+
 theorem chainedProjection {α β γ : Type} (base : α) (first : α → Option β)
     (second : β → Option γ) (mid : β) (h : first base = some mid) :
     (first base).bind second = second mid := by rw [h]; rfl
