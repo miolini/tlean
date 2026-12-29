@@ -79,6 +79,17 @@ def positiveAt (indName mode : Nat) (e : Expr) : Bool :=
   | 4 => !occursConst indName e || isValidIndApp indName e
   | _ => false
 
+/-- Each root fixes both the owner and the active mutual group. The
+    saturated visit id disables reuse. -/
+def freshOccurrenceVisit (last : Nat) : Nat :=
+  if Nat.blt last 4294967296 then last+1 else last
+
+/-- A recorded absence of recursive constants belongs to the negative
+    traversal only. A hit requires the exact node and depth budget. -/
+def occurrenceReusable (visit saved mode node old fuel budget : Nat) : Bool :=
+  visit != 0 && Nat.blt visit 4294967296 && mode == 1 &&
+    visit == saved && node == old && fuel == budget
+
 /-- Only the whole domain of a field can expose a recursive result by
     reduction. A failed check of a binder domain, an application argument
     or a constructor result stays failed. -/

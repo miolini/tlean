@@ -2646,7 +2646,7 @@ private def ndConstructorResult : MLIRFunc :=
   let ni := nv "ni"
   let owner := nv "owner"
   let step := nseq
-    [ nrequire (nnot (ncall "tlean_k_has_neg_occ" [owner,gChild e 3 1,nc 1,nc 512]))
+    [ nrequire (nnot (ncall "tlean_k_start_occ" [owner,gChild e 3 1,nc 1,nc 512]))
     , nand nok (nlt (nc 1) (nv "left")) ]
   let skip := nloop "indices" ["active","e","left"] [ni,nv "result",ni]
     [step,gChild e 3 0,nminus (nv "left") 1] 1
@@ -2688,7 +2688,8 @@ private def ndFieldLevels : MLIRFunc :=
   let step := nseq
     [ nbind "dom" (gChild t 5 0)
     , nbranch (nlt i np) parameter field
-    , ndLocalBind i dom
+    , nrequire (neqv (nread K_CTX_LEN) i)
+    , nrequire (ncall "tlean_k_open_binder" [dom])
     , nand nok (nlt (ninc i) length) ]
   let check := nloop "fields" ["more","i","ty","parent"]
     [length,nc 0,nv "initial",nv "type"]
@@ -2699,9 +2700,8 @@ private def ndFieldLevels : MLIRFunc :=
       , nbind "len" (nadd np nf),nbind "result" (gTail (nv "initial") length)
       , nrequire (nlt length (nc CTX_CAP))
       , nbranch nok (ncall "tlean_nd_constructor_result" [nv "owner",result,np,ni,nf]) (nc 0)
-      , nbind "prior" (nread K_NO_TY_CACHE),nrequire (nnot (nread K_CTX_LEN))
-      , nset K_NO_TY_CACHE (nc 1)
-      , nbranch nok check (nc 0),nset K_CTX_LEN (nc 0),nset K_NO_TY_CACHE (nv "prior")
+      , nrequire (nnot (nread K_CTX_LEN))
+      , nbranch nok check (nc 0),nset K_CTX_LEN (nc 0)
       , nrequire (nnot (nread K_ERR)) ])
 
 /-- In 3.2 a positive feature bit is a request. Validate each request

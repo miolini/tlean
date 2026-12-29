@@ -51,6 +51,7 @@ def K_BINDER_NEXT : Nat := 35
 def K_WH_TRIPS : Nat := 36
 def K_NAT_SHL_CID : Nat := 37
 def K_NAT_SHR_CID : Nat := 38
+def K_OCC_VISIT : Nat := 39
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -98,6 +99,11 @@ def OFF_REC_MAJOR_PARAMS : Nat := OFF_C_IND_NP
 def P_CAP : Nat := 67108864
 def OFF_P_VAL : Nat := 500000000
 def OFF_P_NEXT : Nat := 567108864
+
+def OCC_CAP : Nat := 4096
+def OFF_OCC_VISIT : Nat := 74000000
+def OFF_OCC_NODE : Nat := OFF_OCC_VISIT + OCC_CAP
+def OFF_OCC_FUEL : Nat := OFF_OCC_NODE + OCC_CAP
 
 def CTX_CAP : Nat := 1024
 def OFF_CTX_TY : Nat := 77594880
@@ -4486,6 +4492,54 @@ def lowerKernelInferTypeFast : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Open a new visit for each constructor or index. The owner and
+    positive family are constant throughout this call. -/
+def lowerKernelStartOccurrence : MLIRFunc :=
+  { name := "tlean_k_start_occ"
+    params := [(R "st", .ptr), (R "owner", .i64), (R "node", .i64), (R "mode", .i64), (R "fuel", .i64)]
+    retTy := .i64
+    ops := stLoadConst (R "last") K_OCC_VISIT 10 ++
+      [ .constI64 (R "cap") typeMemoBase
+      , .constI64 (R "one") 1
+      , .cmpi64 (R "room") .ult (R "last") (R "cap")
+      , .addi64 (R "inc") (R "last") (R "one")
+      , .selectI64 (R "next") (R "room") (R "inc") (R "last") ] ++
+      stStoreConst K_OCC_VISIT (R "next") 20 ++
+      [ .callI64 (R "violation") "tlean_k_has_neg_occ"
+          [R "st", R "owner", R "node", R "mode", R "fuel"] ]
+    retVal := R "violation" }
+
+/-- Store only completed negative traversals that found no occurrence. -/
+private def memoOccurrence (visit : List MLIRStmt) : List MLIRStmt :=
+  [ .ops
+      (stLoadConst (R "visit") K_OCC_VISIT 3000 ++
+       [ .constI64 (R "limit") typeMemoBase
+       , .constI64 (R "mask") (OCC_CAP - 1)
+       , .andi64 (R "slot") (R "e") (R "mask")
+       , .cmpi64 (R "live") .ugt (R "visit") (R "c0")
+       , .cmpi64 (R "fresh") .ult (R "visit") (R "limit")
+       , .cmpi64 (R "negative") .eq (R "mode") (R "c1")
+       , .andi1 (R "current") (R "live") (R "fresh")
+       , .andi1 (R "eligible") (R "current") (R "negative") ] ++
+       stLoadArr (R "saved") OFF_OCC_VISIT (R "slot") 3010 ++
+       stLoadArr (R "oldNode") OFF_OCC_NODE (R "slot") 3020 ++
+       stLoadArr (R "budget") OFF_OCC_FUEL (R "slot") 3030 ++
+       [ .cmpi64 (R "thisVisit") .eq (R "visit") (R "saved")
+       , .cmpi64 (R "thisNode") .eq (R "e") (R "oldNode")
+       , .cmpi64 (R "thisBudget") .eq (R "fuel") (R "budget")
+       , .andi1 (R "present") (R "eligible") (R "thisVisit")
+       , .andi1 (R "exact") (R "thisNode") (R "thisBudget")
+       , .andi1 (R "memoHit") (R "present") (R "exact") ])
+  , .ifI64 (R "answer") (R "memoHit") [] (R "c0")
+      (visit ++
+       [ .ops [ .cmpi64 (R "valid") .eq (R "res") (R "c0")
+              , .andi1 (R "record") (R "eligible") (R "valid") ]
+       , .ifI64 (R "savedResult") (R "record")
+           [ .ops (stStoreArr OFF_OCC_NODE (R "slot") (R "e") 3040 ++
+                   stStoreArr OFF_OCC_FUEL (R "slot") (R "fuel") 3050 ++
+                   stStoreArr OFF_OCC_VISIT (R "slot") (R "visit") 3060) ]
+           (R "res") [] (R "res") ]) (R "savedResult") ]
+
 /-- Return one for a violation of `positiveAt`, including exhausted fuel.
     The mode distinguishes constructor binders from field binders. -/
 def lowerKernelHasNegOcc : MLIRFunc :=
@@ -4505,8 +4559,8 @@ def lowerKernelHasNegOcc : MLIRFunc :=
           , .andi1 (R "ready") (R "has_f") (R "ez")
           , .cmpi64 (R "knownMode") .ult (R "mode") (R "c5")
           , .andi1 (R "go") (R "ready") (R "knownMode")
-          ]
-      , .ifI64 (R "res") (R "go")
+          ] ] ++ memoOccurrence
+      [ .ifI64 (R "res") (R "go")
           [ .ops
               ([ .subi64 (R "f1") (R "fuel") (R "c1") ] ++
                stLoadArr (R "tg") OFF_E_TAG (R "e") 10 ++
@@ -4621,7 +4675,7 @@ def lowerKernelHasNegOcc : MLIRFunc :=
           []
           (R "c1")
       ]
-    retVal := R "res"
+    retVal := R "answer"
   }
 
 /-- Validate and commit an inductive declaration (`numParams`, `indCid`, `tyE`, `ctorsPool` of `(ctorCid, ctorTyE)` pairs encoded as interleaved pool, `uParams`), extracting `StructInfo` for 1-ctor inductives. Returns `1` on accept, `0` on reject. -/
@@ -4708,7 +4762,7 @@ def lowerKernelCheckInd : MLIRFunc :=
                [ .cmpi64 (R "ccd0") .eq (R "ccd") (R "c0")
                , .constI64 (R "ctorFuel") 256
                , .callI64 (R "cty_s") "tlean_k_infer_type" [R "st", R "cty", R "ctorFuel"]
-               , .callI64 (R "neg") "tlean_k_has_neg_occ" [R "st", R "indCid", R "cty", R "c0", R "ctorFuel"]
+               , .callI64 (R "neg") "tlean_k_start_occ" [R "st", R "indCid", R "cty", R "c0", R "ctorFuel"]
                , .cmpi64 (R "cty_ok") .ugt (R "cty_s") (R "c0")
                , .cmpi64 (R "neg0") .eq (R "neg") (R "c0")
                , .andi1 (R "ck1") (R "cc_lt") (R "cc_ne")
@@ -5450,6 +5504,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelIsDefEq
   , lowerKernelInferType
   , lowerKernelInferTypeFast
+  , lowerKernelStartOccurrence
   , lowerKernelHasNegOcc
   , lowerKernelCheckInd
   , lowerKernelInitQuot

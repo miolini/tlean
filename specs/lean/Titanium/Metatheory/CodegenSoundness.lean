@@ -1477,6 +1477,30 @@ theorem generatedSummandBounds :
     probeSummands 1 3 6 = 1 ∧ probeSummands 3 4 0 = 0 := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
+theorem occurrenceVisitFresh (v : Nat) :
+    freshOccurrenceVisit v < 4294967296 → v < freshOccurrenceVisit v := by
+  simp only [freshOccurrenceVisit, Nat.blt_eq]
+  split <;> omega
+
+theorem occurrenceKeyLowering (v saved mode node old fuel budget : Nat) :
+    occurrenceReusable v saved mode node old fuel budget = true ↔
+    v ≠ 0 ∧ v < 4294967296 ∧ mode = 1 ∧ v = saved ∧ node = old ∧ fuel = budget := by
+  simp [occurrenceReusable, Nat.blt_eq, and_assoc]
+
+theorem occurrenceReusePreserves (ok : Nat → Nat → Nat → Nat → Bool)
+    (v saved mode node old fuel budget : Nat)
+    (hit : occurrenceReusable v saved mode node old fuel budget = true)
+    (clean : ok saved 1 old budget = true) : ok v mode node fuel = true := by
+  obtain ⟨_, _, rfl, rfl, rfl, rfl⟩ := (occurrenceKeyLowering ..).mp hit
+  exact clean
+
+theorem occurrenceTableLayout :
+    OFF_C_REC_RULES + C_CAP ≤ OFF_OCC_VISIT ∧
+    OFF_OCC_VISIT + OCC_CAP ≤ OFF_OCC_NODE ∧
+    OFF_OCC_NODE + OCC_CAP ≤ OFF_OCC_FUEL ∧
+    OFF_OCC_FUEL + OCC_CAP ≤ OFF_CTX_TY ∧
+    typeMemoBase = 4294967296 := by decide
+
 private def probeConstructor (dom result mode : Int) : Int :=
   let mem := [(Reg.named "__heap", [(OFF_E_TAG + 1, 5), (OFF_E_A + 1, dom),
     (OFF_E_B + 1, result), (OFF_E_TAG + 2, 2), (OFF_E_A + 2, 11),
@@ -1716,6 +1740,11 @@ theorem binderTokenFresh (token : Nat) (h : token < typeMemoBase) :
     token < binderAdvance token ∧ binderAdvance token ≤ typeMemoBase := by
   simp [binderAdvance, typeMemoAdvance, h]
   omega
+
+theorem fieldStampLowering (epoch previous : Nat) (h : previous < typeMemoBase) :
+    previous < streamStamp epoch (binderAdvance previous) false false ∧
+    streamStamp epoch (binderAdvance previous) false true = epoch :=
+  ⟨(binderTokenFresh previous h).1, rfl⟩
 
 theorem binderTokenSaturates (depth : Nat) :
     binderAdvance typeMemoBase = typeMemoBase ∧ binderUsable (depth+1) typeMemoBase = false := by

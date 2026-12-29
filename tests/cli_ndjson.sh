@@ -29,6 +29,24 @@ if lean -DwarningAsError=true Siblings.lean > siblings.log 2>&1; then
 fi
 grep -qi 'error:' siblings.log
 
+# Build a compact expression DAG in official Lean with two shared children
+# at each of 36 layers. Avoid materializing the expanded syntax tree.
+cat > Occurrence.lean <<'LEAN'
+import Lean
+open Lean in
+elab "sharedProp" : term => do
+  let mut p := mkConst ``True
+  for _ in [:36] do
+    p := mkApp2 (mkConst ``And) p p
+  return p
+set_option genSizeOf false in
+inductive SharedDomain : Prop where
+  | mk : SharedDomain → (sharedProp → SharedDomain) → SharedDomain
+LEAN
+lean -DwarningAsError=true -o Occurrence.olean Occurrence.lean
+leanexport Occurrence -- SharedDomain > SharedDomain.ndjson
+grep -Fq '"str":"SharedDomain"' SharedDomain.ndjson
+
 cat > Elementary.lean <<'LEAN'
 universe u v w
 def arrowTy (a _b : Type) : Type := a → a
@@ -413,6 +431,19 @@ def self_ref(r, key, field):
     return canonical(r)
 for key, field in (("app", "fn"), ("app", "arg"), ("lam", "body"), ("forallE", "type")):
     single_change("self_" + field, key, lambda r, _: self_ref(r, key, field))
+
+# The same family occurs first in a direct field, then under an arrow
+# in the domain of the second field. The second occurrence is forbidden.
+x = rows("SharedDomain")
+terms = {r["ie"]: r for r in x if "ie" in r}
+ctor = x[-1]["inductive"]["ctors"][0]
+first = terms[ctor["type"]]["forallE"]
+second = terms[first["body"]]["forallE"]
+pair = terms[terms[second["type"]]["forallE"]["type"]]["app"]
+assert terms[pair["fn"]]["app"]["arg"] == pair["arg"]
+assert first["type"] < pair["fn"]
+pair["arg"] = first["type"]
+dump("shared_negative", x)
 
 # A mutual block must have matching members, universes, minor premises
 # and complete, distinct recursors, including all auxiliary equations.
@@ -1323,7 +1354,7 @@ for stage in "$@"; do
     expect 1 "lane_bad$offset"
   done
   for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
-      Tree Grove GroveA PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
+      Tree Grove GroveA SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta \
@@ -1362,7 +1393,7 @@ for stage in "$@"; do
       ignored_field constant_major wrong_rec_name \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
-      mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \
+      mutual_order mutual_header mutual_negative shared_negative nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \

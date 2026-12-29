@@ -1211,3 +1211,7 @@ The `UInt64.not_neg_one` proof descends through 64 bit operations. A 1,024-step 
 ## 2026-12-29 - Compare a lambda against the entire recursor application
 
 In `mergeSortTR₂.run._mutual.eq_def`, comparing a partially applied recursor against a partially applied lambda introduced more binders and traversed both branches repeatedly. Test head identifiers before converting the prefix, including zero for a lambda head. Conversion of the complete terms can now contract the lambda with all arguments in place. The CLI suite keeps the merge-sort equation and the swapped-argument beta controls.
+
+## 2026-12-29 - Reuse checks on shared constructor domains
+
+Repeated conjunctions can represent a binary tree with two edges to one node at each level. The positivity traversal and the field sort check both expanded the shared subtrees. Reuse absence of recursive constants only for the same visit, negative mode, expression and remaining depth. Push ordinary stamped binders when checking fields. The fixture builds 36 shared levels in official Lean and moves the family from a direct field into a negative position in the rejection test.
