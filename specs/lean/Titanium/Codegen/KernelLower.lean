@@ -3993,9 +3993,11 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                    stLoadArr (R "if_crs") OFF_IF_RES (R "if_slot") 530 ++
                    [ .cmpi64 (R "if_gnz") .ugt (R "if_gen") (R "c0")
                    , .cmpi64 (R "if_hg") .eq (R "if_cgn") (R "if_gen")
-                   , .cmpi64 (R "if_he") .eq (R "if_ce") (R "e")
+                   , .mulI64 (R "if_epoch") (R "epoch") (R "radix")
+                   , .addi64 (R "if_key") (R "if_epoch") (R "e")
+                   , .cmpi64 (R "if_he") .eq (R "if_ce") (R "if_key")
                    , .cmpi64 (R "if_hr") .ugt (R "if_crs") (R "c0")
-                   , .andi1 (R "if_a0") (R "m_c0") (R "if_can_c")
+                   , .andi1 (R "if_a0") (R "can_memo") (R "if_can_c")
                    , .andi1 (R "if_a1") (R "if_a0") (R "if_gnz")
                    , .andi1 (R "if_a2") (R "if_hg") (R "if_he")
                    , .andi1 (R "if_a3") (R "if_a1") (R "if_a2")
@@ -4077,26 +4079,35 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                           (R "r_cin_ic")
                           [ .ifI64 (R "r_app") (R "is_app")
                               [ .ops
-                                  [ .callI64 (R "tf") "tlean_k_infer_type_fast" [R "st", R "a", R "f1"]
-                                  , .cmpi64 (R "tfp") .ugt (R "tf") (R "c0")
-                                  ]
-                              , .ifI64 (R "r_app2") (R "tfp")
+                                  (stLoadArr (R "prefixTag") OFF_E_TAG (R "a") 8100 ++
+                                   [ .cmpi64 (R "manyArgs") .eq (R "prefixTag") (R "c3")
+                                   , .andi1 (R "useRecovery") (R "plainStream") (R "manyArgs") ])
+                              , .ifI64 (R "recovered") (R "useRecovery")
+                                  [ .ops [ .callI64 (R "fastType") "tlean_k_recover_spine" [R "st", R "e", R "fuel"] ] ]
+                                  (R "fastType")
                                   [ .ops
-                                      ([ .callI64 (R "tfw") "tlean_k_whnf" [R "st", R "tf", R "f128_k"] ] ++
-                                       stLoadArr (R "ftg") OFF_E_TAG (R "tfw") 110 ++
-                                       stLoadArr (R "fcod") OFF_E_B (R "tfw") 130 ++
-                                       [ .cmpi64 (R "is_fpi") .eq (R "ftg") (R "c5") ])
-                                  , .ifI64 (R "r_app3") (R "is_fpi")
-                                      [ .ops [ .callI64 (R "ret_pi") "tlean_k_e_inst" [R "st", R "fcod", R "b", R "c0", R "f512_k"] ] ]
-                                      (R "ret_pi")
+                                      [ .callI64 (R "tf") "tlean_k_infer_type_fast" [R "st", R "a", R "f1"]
+                                      , .cmpi64 (R "tfp") .ugt (R "tf") (R "c0")
+                                      ]
+                                  , .ifI64 (R "r_app2") (R "tfp")
+                                      [ .ops
+                                          ([ .callI64 (R "tfw") "tlean_k_whnf" [R "st", R "tf", R "f128_k"] ] ++
+                                           stLoadArr (R "ftg") OFF_E_TAG (R "tfw") 110 ++
+                                           stLoadArr (R "fcod") OFF_E_B (R "tfw") 130 ++
+                                           [ .cmpi64 (R "is_fpi") .eq (R "ftg") (R "c5") ])
+                                      , .ifI64 (R "r_app3") (R "is_fpi")
+                                          [ .ops [ .callI64 (R "ret_pi") "tlean_k_e_inst" [R "st", R "fcod", R "b", R "c0", R "f512_k"] ] ]
+                                          (R "ret_pi")
+                                          []
+                                          (R "c0")
+                                      ]
+                                      (R "r_app3")
                                       []
                                       (R "c0")
                                   ]
-                                  (R "r_app3")
-                                  []
-                                  (R "c0")
+                                  (R "r_app2")
                               ]
-                              (R "r_app2")
+                              (R "recovered")
                               [ .ifI64 (R "r_lam") (R "is_lam")
                                   [ .ops
                                       (stLoadConst (R "clen2") K_CTX_LEN 150 ++
@@ -4313,7 +4324,7 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                        ])
                   , .ifI64 (R "ifcache_miss") (R "if_do_st")
                       [ .ops
-                          (stStoreArr OFF_IF_E (R "if_slot") (R "e") 550 ++
+                          (stStoreArr OFF_IF_E (R "if_slot") (R "if_key") 550 ++
                            stStoreArr OFF_IF_GEN (R "if_slot") (R "if_gen") 560 ++
                            stStoreArr OFF_IF_RES (R "if_slot") (R "r_bv") 570)
                       ]

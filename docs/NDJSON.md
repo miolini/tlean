@@ -53,6 +53,8 @@ The reader passes declarations to the existing native export checker. It validat
 
 Weak head reduction can substitute up to 32 arguments in a single pass when it exposes a matching sequence of lambdas. Substitution preserves outer variables under any remaining binders. If a lambda is hidden, evaluation continues with ordinary reduction.
 
+Checked application inference verifies each argument against its instantiated domain. During conversion the checker can recover an existing term's type by substituting a block of arguments into the codomain. The recovery cache checks both the arena generation and the scope of the expression. A recovered result never enters the checked type cache.
+
 When two applications have different transparent heads, the checker can reduce one while keeping the other head folded. The same kernel conversion procedure compares the complete resulting applications, including proof arguments. This targeted reduction keeps its target in a call parameter and leaves the ordinary weak head cache unchanged for that call.
 
 [PROVED: Lean 4] The indexing, stream, signature, universe and positivity lemmas are listed in the [traceability matrix](TRACEABILITY.md). These lemmas do not prove equivalence of the entire reader with the official exporter. The independent Stage 0 `tlean-emit --check-export-spec` command remains a reference for legacy text only.

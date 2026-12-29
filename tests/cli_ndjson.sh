@@ -93,6 +93,15 @@ theorem quotientPred {A : Sort u} (r : A → A → Prop) (m : Quot r → Prop)
     (minor : ∀ a, m (Quot.mk r a)) (a : A) :
     Quot.ind (β := m) minor (Quot.mk r a) = minor a := rfl
 theorem structElim (p : Nat × Bool) : Prod.rec (fun x _ => x) p = p.1 := rfl
+theorem telescopeProof (A : Type) (P : A → A → Prop) (x y : A)
+    (h k : ∀ a b, P a b) : h x y = k x y := rfl
+theorem telescopeData (A : Type) (P : A → A → Type) (x y : A)
+    (h _k : ∀ a b, P a b) : h x y = h x y := rfl
+theorem telescopeOther (A : Type) (P : A → A → Type) (x y : A)
+    (_h k : ∀ a b, P a b) : k x y = k x y := rfl
+def passArrow (A : Sort u) (x : A) : A := x
+theorem hiddenProof (P : Nat → Prop) (x : Nat) (f g : ∀ a, P a) :
+    passArrow (∀ a, P a) f x = passArrow (∀ a, P a) g x := rfl
 def reorder (x y z : Nat) := fun (f : Nat → Nat → Nat → Nat) => f z x y
 theorem betaScoped (x y z : Nat) : reorder x y z = (fun f => f z x y) := rfl
 theorem betaDirect (x y z : Nat) (f : Nat → Nat → Nat → Nat) :
@@ -167,6 +176,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
     checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
+      telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
@@ -174,6 +184,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
   grep -q "\"str\":\"$n\"" "$n.ndjson"
   grep -Eq '^\{"(thm|def|opaque)"' "$n.ndjson"
 done
+leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope.ndjson
 for n in Tree Grove GroveA; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
@@ -363,6 +374,17 @@ assert t[right(eqs[0])["arg"]]["bvar"] == 0
 right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("mixedScopes", x, separators=(",", ":"))
 dump("dataOnly", [r for r in x if r.get("thm") != eqs[0]])
+
+# Preserve expression sharing between the proof and data contexts.
+# Earlier proof irrelevance cannot justify equality of two data values.
+x = rows("telescope")
+t = {r["ie"]: r for r in x if "ie" in r}
+eqs = [r["thm"] for r in x if "thm" in r]
+assert len(eqs) == 3
+assert right(eqs[0])["arg"] == right(eqs[2])["arg"] != right(eqs[1])["arg"]
+right(eqs[1])["arg"] = right(eqs[0])["arg"]
+dump("wrong_telescope", x, separators=(",", ":"))
+dump("wrong_data_result", [r for r in x if r.get("thm") != eqs[0]])
 
 # Neither a nonempty record nor an enumeration supports zero-field eta.
 for case in ("dataFieldEq", "colorEq"):
@@ -822,7 +844,7 @@ for stage in "$@"; do
   checker="$repo/build/$stage"
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
-  for name in threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in telescope threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -831,6 +853,7 @@ for stage in "$@"; do
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
       checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
+      telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
@@ -841,7 +864,7 @@ for stage in "$@"; do
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
+  for name in wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \

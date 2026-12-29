@@ -2642,6 +2642,41 @@ private def kInferSpine : MLIRFunc :=
       nbranch (nand (nlt (nc 0) (nv "result")) (nnot (nread K_ERR)))
         (kDischarge (nv "result") app (loopValue "arguments" 2)) (nc 0)])
 
+/-- Recover the type of a term that is already typed. This path is for
+    conversion only. The result never populates the checked type memo.
+    The raw prefix is only needed when the next binder is hidden. -/
+private def kRecoverSpine : MLIRFunc :=
+  let app := nv "app"
+  let fuel := nv "fuel"
+  let size := nv "size"
+  let parent := nget OFF_E_A (nv "current")
+  let gather := nloop "unroll" ["more","current","seen"] [nc 1,app,nc 0]
+    [ nall [nis (nget OFF_E_TAG parent) 3,nlt (nv "seen") (nc 31),
+        nlt (nplus (nv "seen") 2) fuel],parent,ninc (nv "seen") ] 1
+  let rem := nv "remaining"
+  let ty := nv "type"
+  let pending := nv "pending"
+  let visible := nv "visible"
+  let arrow := nv "arrow"
+  let valid := nv "valid"
+  let prior := ncall "tlean_k_drop_args" [app,rem]
+  let expose := ncall "tlean_k_whnf" [kDischarge ty prior pending,nc 128]
+  let step := nseq
+    [ nbind "visible" (nis (nget OFF_E_TAG ty) 5)
+    , nbind "arrow" (nbranch visible ty expose)
+    , nbind "valid" (nis (nget OFF_E_TAG arrow) 5)
+    , nand valid (nlt (nc 1) rem) ]
+  let recover := nloop "recover" ["checking","type","pending","remaining"]
+    [nv "initial",nv "initial",nc 0,size]
+    [step,nbranch valid (nget OFF_E_B arrow) (nc 0),
+      nbranch visible (ninc pending) (nc 1),nminus rem 1] 1
+  nfunction "tlean_k_recover_spine" ["app","fuel"]
+    (nseq [nbind "head" gather,nbind "size" (loopValue "unroll" 2),
+      nbind "initial" (ncall "tlean_k_infer_type_fast" [nv "head",nsub fuel size]),
+      nbind "result" recover,
+      nbranch (nand (nlt (nc 0) (nv "result")) (nnot (nread K_ERR)))
+        (kDischarge (nv "result") app (loopValue "recover" 2)) (nc 0)])
+
 /-- A variable or a registered non-computing data head is already
     neutral. For a lambda telescope, discharge all arguments in one
     traversal. Zero delegates to ordinary weak-head reduction. -/
@@ -3013,6 +3048,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kDropArgs
   , kSpineVariable
   , kInferSpine
+  , kRecoverSpine
   , kContract
   , kPushSucc
   , kPackSort

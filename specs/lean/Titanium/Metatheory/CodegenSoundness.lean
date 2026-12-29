@@ -1765,6 +1765,21 @@ theorem spineSerial (args : List Expr) (e : Expr) (d : Nat) :
   | nil => exact spineNil e d
   | cons a args ih => rw [spineCons, Expr.instantiateSerial, ih]
 
+theorem recoveryCodomain (args : List Expr) (e : Expr) :
+    recoverSpineResult args e = Expr.instantiateSerial args 0 e :=
+  spineSerial args e 0
+
+theorem recoveryKeyExact (old now i j : Nat)
+    (a : i < E_CAP) (b : j < E_CAP) (h : recoveryKey old i = recoveryKey now j) :
+    old = now ∧ i = j := by
+  have hi : i < typeMemoBase := Nat.lt_trans a (by decide)
+  have hj : j < typeMemoBase := Nat.lt_trans b (by decide)
+  unfold recoveryKey at h
+  have he : old = now := by
+    rw [← typeMemoGeneration old i hi, h, typeMemoGeneration now j hj]
+  subst now
+  exact ⟨rfl, Nat.add_left_cancel h⟩
+
 /-- The native walk can stop at any depth. A remaining successor
     stays attached to the subtree, preserving its entire offset. -/
 def pushSuccBounded : Nat → Level → Level

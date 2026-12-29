@@ -393,6 +393,14 @@ def checkSpineArgument (fuel : Nat) (env : Env) (ctx previous : List Expr)
   | .error _ => false
   | .ok ty => isDefEqCtx fuel env ctx ty (Expr.instantiateMany previous 0 domain)
 
+/-- Type recovery for conversion uses the same substitution law as a
+    checked application. Its cache is separate from checked inference. -/
+def recoverSpineResult (previous : List Expr) (codomain : Expr) : Expr :=
+  Expr.instantiateMany previous 0 codomain
+
+def recoveryKey (epoch expr : Nat) : Nat :=
+  typeMemoEncode epoch expr
+
 def spineMemoKey (root count : Nat) : Nat := count * 268435473 + root
 
 /-- A fresh slot stamp distinguishes sibling contexts of equal depth.

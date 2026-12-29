@@ -1119,3 +1119,7 @@ An interpolation error can leave a string value containing the rest of the outpu
 Neither side of a comparison between two variables has a constructor head. Test eta with two neutral terms. Require complete application of the same checked structure type, and reject the analogous change for a record with data or an enumeration.
 
 An exhaustive wildcard match on `Expr` pulled in `Classical.choice` and `propext` through the match compiler. Listing the remaining constructors explicitly restored the constructive dependency closure. The namespace audit caught the change at the kernel boundary.
+
+## 2026-12-29 - Preserve type-checking boundaries when batching
+
+Conversion repeatedly recovered the type of each prefix of a dependent application. Collect the arguments and substitute them in one pass through a visible codomain. If reduction is needed to expose a function type, apply the pending substitutions before reduction. Check the scope before using the recovery cache. Keep full argument verification in the ordinary inference path. The shared-telescope regression passes through proof and data contexts in one stream and changes the second result.
