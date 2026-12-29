@@ -1331,3 +1331,11 @@ An idle step can repeat before a worker finishes. The earlier configurations had
 ## 2026-12-29 - Compare distinct copies of let expressions under applications
 
 Lifting a field type across a recursor telescope produced a second copy of a `let`. The signature check compared applications and binders but rejected distinct let nodes before looking at their children. Outer weak head reduction kept the application intact. Check the type, value and body in order. The `LetWitness` regression changes only the rule lambda's copy and keeps the constructor signature unchanged.
+
+## 2026-12-29 - Resolving a variable before the substitution cache
+
+A variable has no expression children to visit. Probing and filling a five-word row for it can evict a useful compound substitution. [PROVED: Lean 4] `instantiateLeafSerial` and `instantiateLeafSingle` identify the result with serial and single substitution. The scope and fuel exits still precede the dispatch. [DIFF-TESTED: Lean 4] The file and stdin suites require `leafNested`, `leafCaptured` and `leafOrder` to pass and reject an altered right-hand side for each.
+
+## 2026-12-29 - An instance-name prefix is insufficient for the audit
+
+The earlier auxiliary filter matched every occurrence of `.inst`. This also matched ordinary substitution definitions. A wildcard branch in the first variable-dispatch specification introduced axiom dependencies in Lean's match code. A direct axiom report exposed them. Spell out the other constructors and require instance registration in Lean's environment for the instance filter. The audit now tests an ordinary name beginning with `inst`. [PROVED: Lean 4] The corrected dispatch has no axiom dependencies. The updated audit rejected the earlier wildcard implementation.

@@ -2821,6 +2821,24 @@ theorem spineSerial (args : List Expr) (e : Expr) (d : Nat) :
   | nil => exact spineNil e d
   | cons a args ih => rw [spineCons, Expr.instantiateSerial, ih]
 
+/-- The leaf lookup has the full serial substitution result, including
+lifting below binders and decrementing indices outside the argument list. -/
+theorem instantiateLeafSerial (args : List Expr) (e result : Expr) (d : Nat)
+    (hit : Expr.instantiateLeaf args d e = some result) :
+    result = Expr.instantiateSerial args d e := by
+  rw [← spineSerial]
+  cases e <;> simp [Expr.instantiateLeaf] at hit
+  exact hit.symm
+
+theorem instantiateLeafSingle (arg e result : Expr) (d : Nat)
+    (hit : Expr.instantiateLeaf [arg] d e = some result) :
+    result = Expr.instantiate arg d e :=
+  instantiateLeafSerial [arg] e result d hit
+
+theorem instantiateLeafDispatch (args : List Expr) (d : Nat) (e : Expr) :
+    (Expr.instantiateLeaf args d e).isSome = true ↔ ∃ i, e = .bvar i := by
+  cases e <;> simp [Expr.instantiateLeaf]
+
 theorem recoveryCodomain (args : List Expr) (e : Expr) :
     recoverSpineResult args e = Expr.instantiateSerial args 0 e :=
   spineSerial args e 0

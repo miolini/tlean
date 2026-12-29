@@ -1492,6 +1492,14 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
           (finishTransform (R "noChange"))
           (R "finished")
           [ .ops
+              ([ .subi64 (R "f1") (R "fuel") (R "c1") ] ++
+               stLoadArr (R "tg") OFF_E_TAG (R "e") 10 ++
+               stLoadArr (R "a") OFF_E_A (R "e") 20 ++
+               [ .cmpi64 (R "is_bv") .eq (R "tg") (R "c0") ])
+          , .ifI64 (R "resolved") (R "is_bv")
+              variableCase
+              (R "r_hit")
+          [ .ops
               (pack ++ [ .cmpi64 (R "smallFuel") .ult (R "fuel") (R "radix")
                , .cmpi64 (R "smallIdx") .ult (R "idx") (R "radix")
                , .andi1 (R "i_can_c") (R "smallFuel") (R "smallIdx")
@@ -1542,25 +1550,17 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
           , .ifI64 (R "icache") (R "ei_hit")
               [] (R "icrs")
               [ .ops
-                  ([ .subi64 (R "f1") (R "fuel") (R "c1")
-                   , .addi64 (R "idx1") (R "idx") (R "c1")
-               ] ++
-               stLoadArr (R "tg") OFF_E_TAG (R "e") 10 ++
-               stLoadArr (R "a") OFF_E_A (R "e") 20 ++
+                  ([ .addi64 (R "idx1") (R "idx") (R "c1") ] ++
                stLoadArr (R "b") OFF_E_B (R "e") 30 ++
                stLoadArr (R "c") OFF_E_C (R "e") 40 ++
-               [ .cmpi64 (R "is_bv") .eq (R "tg") (R "c0")
-               , .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
+               [ .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
                , .cmpi64 (R "is_lam") .eq (R "tg") (R "c4")
                , .cmpi64 (R "is_pi") .eq (R "tg") (R "c5")
                , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
                , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9")
                , .ori1 (R "is_bnd") (R "is_lam") (R "is_pi")
                ])
-          , .ifI64 (R "r_bv") (R "is_bv")
-              variableCase
-              (R "r_hit")
-              [ .ifI64 (R "r_app") (R "is_app")
+          , .ifI64 (R "r_app") (R "is_app")
                   [ .ops
                       [ .callI64 (R "ifn") self ([R "st", R "a", R "val", R "idx", R "f1"] ++ extra)
                       , .callI64 (R "iarg") self ([R "st", R "b", R "val", R "idx", R "f1"] ++ extra)
@@ -1624,11 +1624,9 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
                       (R "r_let")
                   ]
                   (R "r_bnd")
-              ]
-              (R "r_app")
           , .ops
               (stLoadConst (R "ei_kerr") K_ERR 260 ++
-               [ .cmpi64 (R "icomp_ok") .ugt (R "r_bv") (R "c0")
+               [ .cmpi64 (R "icomp_ok") .ugt (R "r_app") (R "c0")
                , .cmpi64 (R "ike_0") .eq (R "ei_kerr") (R "c0")
                , .andi1 (R "ist1") (R "ia1") (R "icomp_ok")
                , .andi1 (R "ido_st") (R "ist1") (R "ike_0")
@@ -1639,15 +1637,17 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
                    stStoreArr OFF_EI_VAL (R "memoRowIndex") key 280 ++
                    stStoreArr OFF_EI_IDX (R "memoRowIndex") (R "idxKey") 290 ++
                    stStoreArr OFF_EI_GEN (R "memoRowIndex") (R "ei_gen") 300 ++
-                   stStoreArr OFF_EI_RES (R "memoRowIndex") (R "r_bv") 310)
+                   stStoreArr OFF_EI_RES (R "memoRowIndex") (R "r_app") 310)
               ]
-              (R "r_bv")
+              (R "r_app")
               []
-              (R "r_bv")
+              (R "r_app")
           ]
           (R "icache_miss")
           ]
           (R "icache")
+          ]
+          (R "resolved")
       ]
     retVal := R "res"
   }

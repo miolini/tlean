@@ -69,12 +69,21 @@ private def codegenStdlibBoundary : List String :=
 private def hasSuffixAny (s : String) (suffixes : List String) : Bool :=
   suffixes.any fun suf => s.endsWith suf
 
-private def isCompilerAux (nm : Name) : Bool :=
+/-- Generated instance roots are registered in Lean's environment.
+Their generated equality and representation methods are direct children.
+An ordinary declaration beginning with the same letters is still audited. -/
+private def isInstanceAux (env : Environment) (nm : Name) : Bool :=
+  let s := nm.toString
+  ((s.splitOn ".inst").length > 1) &&
+    (Lean.Meta.isInstanceCore env nm ||
+      (hasSuffixAny s [".beq", ".repr", ".decEq"] && Lean.Meta.isInstanceCore env nm.getPrefix))
+
+private def isCompilerAux (env : Environment) (nm : Name) : Bool :=
   let s := nm.toString
   nm.isInternal ||
   s.startsWith "Titanium.Audit." ||
   (s.splitOn "._").length > 1 ||
-  (s.splitOn ".inst").length > 1 ||
+  isInstanceAux env nm ||
   hasSuffixAny s
     [ ".rec", ".recOn", ".casesOn", ".noConfusion", ".noConfusionType"
     , ".below", ".brecOn", ".ctorIdx", ".sizeOf_spec", ".inj", ".injEq"
@@ -84,6 +93,8 @@ private def isCompilerAux (nm : Name) : Bool :=
 
 #eval show CoreM Unit from do
   let env ← getEnv
+  if isCompilerAux env `Titanium.Kernel.instantiateProbe then
+    throwError "Audit failure: ordinary declarations with an inst prefix must be checked"
   let mut kernelCount : Nat := 0
   let mut frontendCount : Nat := 0
   let mut metaCount : Nat := 0
@@ -94,7 +105,7 @@ private def isCompilerAux (nm : Name) : Bool :=
     if s.startsWith "Titanium." || s == "main" then
       if cinfo.isUnsafe && !s.endsWith ".ctorIdx._impl" then
         throwError "Audit failure: unsafe declaration {nm} is forbidden"
-      if !isCompilerAux nm then
+      if !isCompilerAux env nm then
         let axioms ← collectAxioms nm
         for ax in axioms do
           if !allowedAxioms.contains ax then

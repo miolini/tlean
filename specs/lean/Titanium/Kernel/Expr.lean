@@ -119,6 +119,13 @@ def lookupArgument (args : List Expr) (depth idx : Nat) : Expr :=
     | some arg => lift depth 0 arg
     | none => .bvar (idx - args.length)
 
+/-- A variable has no children to traverse. After the ordinary scope
+and fuel checks, resolve it before consulting the compound-term cache. -/
+def instantiateLeaf (args : List Expr) (depth : Nat) : Expr → Option Expr
+  | .bvar i => some (lookupArgument args depth i)
+  | .sort _ | .const _ _ | .app _ _ | .lam _ _ => none
+  | .forallE _ _ | .letE _ _ _ | .lit _ | .proj _ _ _ => none
+
 /-- Substitute a nonempty or empty argument spine in one traversal. -/
 def instantiateMany (args : List Expr) (depth : Nat) : Expr → Expr
   | .bvar i => lookupArgument args depth i

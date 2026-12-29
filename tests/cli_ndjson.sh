@@ -516,6 +516,10 @@ set_option maxHeartbeats 16000000 in
 theorem spineNested : Nat.mul 3 (spineCount 2400 7) = 7221 := by decide +kernel
 set_option maxHeartbeats 16000000 in
 theorem spineChain : Nat.mul 2 (spineCount 1300 (spineCount 1200 1)) = 5002 := by decide +kernel
+def leafChoose (x y : Nat) : Nat → Nat := fun z => Nat.add x (Nat.add y z)
+theorem leafNested : leafChoose 6 8 9 = 23 := rfl
+theorem leafCaptured : (fun x y : Nat => (fun _z : Nat => x) y) 5 6 = 5 := rfl
+theorem leafOrder : (fun x y z : Nat => Nat.sub x (Nat.sub y z)) 9 7 4 = 6 := rfl
 theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
 theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
 theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
@@ -565,6 +569,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       packedCarry packedBack packedFirst packedMiddle packedLast \
       packedOdd packedEven packedPower packedFold packedRepeat \
       spineOdd spineEven spineBase spineNested spineChain \
+      leafNested leafCaptured leafOrder \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1518,6 +1523,7 @@ for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("packedRepeat", 0),
                       ("spineOdd", 402), ("spineEven", 204), ("spineBase", 803),
                       ("spineNested", 7220), ("spineChain", 5001),
+                      ("leafNested", 24), ("leafCaptured", 6), ("leafOrder", 7),
                       ("runShiftHigh", 37), ("carryAcross", 0), ("runLow", 2**64 + 3), ("runBorrow", 2**64),
                       ("runDecimal", 2**65-2), ("runBoundary", 3), ("runSaturate", 1),
                       ("runZero", 1), ("runProduct", 0), ("runPredecessor", 2),
@@ -2029,6 +2035,7 @@ for stage in "$@"; do
       packedCarry packedBack packedFirst packedMiddle packedLast \
       packedOdd packedEven packedPower packedFold packedRepeat \
       spineOdd spineEven spineBase spineNested spineChain \
+      leafNested leafCaptured leafOrder \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -2087,6 +2094,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_packedFold wrong_packedRepeat \
       wrong_spineOdd wrong_spineEven wrong_spineBase wrong_spineNested \
       wrong_spineChain \
+      wrong_leafNested wrong_leafCaptured wrong_leafOrder \
       wrong_runShiftHigh wrong_carryAcross wrong_runLow wrong_runBorrow wrong_runDecimal wrong_runBoundary wrong_runSaturate \
       wrong_runZero wrong_runProduct wrong_runPredecessor wrong_runEqual wrong_runCompare \
       wrong_entryEnd wrong_entryShort wrong_entryChanged wrong_entryAdded \
