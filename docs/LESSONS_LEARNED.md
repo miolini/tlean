@@ -1147,3 +1147,7 @@ A word-only constructor view left natural recursion stuck at 2^64 even when the 
 ## 2026-12-29 - Expand only authorized constructors and recursors
 
 Checking only empty structures misses records of proofs, functions into unit-like types and constructors with missing arguments. Cache a positive result by family only when it takes no parameters or universe arguments. Compare missing arguments in a fresh context and require the complete comparison to succeed. A fieldless K constructor still needs the same type as the major at the supplied indices.
+
+## 2026-12-29 - Separate virtual address space from physical memory
+
+A zero-filled heap can fail before reading the first byte on a Linux machine with less available commit than the sparse reservation. Map the columns privately on Linux and check the mapping sentinel before use. The release status also gates acceptance. The `IgnoreFailure` mutant enters the reader after failed allocation. The Linux CLI test limits address space to 1 GiB and requires exit 2 on an otherwise valid input through both file and stdin. Check the hash of the export lowering itself in each bootstrap stage.

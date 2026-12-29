@@ -131,6 +131,15 @@ theorem decimalPlaceExact (digit : Nat) (ds : List Nat) :
     decimalValue (digit :: ds) = decimalAppend (decimalValue ds) digit := by
   simp [decimalValue, decimalAppend, Nat.mul_comm, Nat.add_comm]
 
+theorem exportHeapFlagsLowering :
+    Titanium.Frontend.ndMapFlags = 16418 ∧ Titanium.Frontend.ndMapProtection = 3 ∧
+      K_HEAP_WORDS * 8 < 2^64 := by decide
+
+theorem exportMappingLowering (address : Nat) :
+    Titanium.Frontend.ndMappingLive address = true ↔
+      address ≠ 0 ∧ address ≠ 18446744073709551615 := by
+  simp [Titanium.Frontend.ndMappingLive]
+
 theorem wideMajorLowering (s v : Nat) :
     wideMajor s v = Expr.app (.const s []) (.lit (.natVal (v-1))) := rfl
 

@@ -245,6 +245,16 @@ if "$IRONTLA" -config specs/tla/NDJsonBuffer_Mutant.cfg specs/tla/NDJsonBuffer.t
   exit 1
 fi
 
+check_tla_spec \
+  specs/tla/ExportHeap.cfg specs/tla/ExportHeap.tla \
+  specs/tla/ExportHeap_Mutant.cfg specs/tla/ExportHeap.tla
+
+if "$IRONTLA" -config specs/tla/ExportHeap_Mutant.cfg specs/tla/ExportHeap.tla > generated/heap_mutant.log 2>&1 ||
+   ! grep -q 'Invariant CanRead is violated' generated/heap_mutant.log; then
+  echo "ERROR: reading without an export heap must violate CanRead" >&2
+  exit 1
+fi
+
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
 H1="$(shasum -a 256 generated/tlean_kernel.mlir | awk '{print $1}')"
@@ -266,7 +276,7 @@ while IFS= read -r line; do
 done < <(grep '^// Spec-SHA256:' generated/tlean_kernel.mlir)
 for spec in specs/lean/Titanium/Kernel/*.lean specs/tla/*.tla \
   specs/lean/Titanium/Codegen/MLIR.lean specs/lean/Titanium/Codegen/KernelLower.lean \
-  specs/lean/Titanium/Codegen/SelfHostEvalLower.lean \
+  specs/lean/Titanium/Codegen/SelfHostEvalLower.lean specs/lean/Titanium/Codegen/ExportLower.lean \
   specs/lean/Titanium/Frontend/NDJson.lean specs/lean/Titanium/Codegen/NDJsonLower.lean; do
   case "$spec" in
     *_Mutant.tla) continue ;;

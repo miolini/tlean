@@ -9,6 +9,16 @@ native export environment reserves expression slot zero, so translate
 both definitions and references. A reference must precede its use.
 -/
 
+/-- Linux private anonymous storage is zero-filled. Do not reserve swap
+    for untouched sparse columns. Failed mappings cannot enter the reader. -/
+def ndMapFlags : Nat := 2 + 32 + 16384
+def ndMapProtection : Nat := 1 + 2
+def ndMappingLive (address : Nat) : Bool :=
+  address != 0 && address != 18446744073709551615
+
+def ndHeapStatus (live : Bool) (reader release : Nat) : Nat :=
+  if live && release == 0 then reader else 2
+
 /-- The export heap uses sparse columns. Round a live allocation inward
     to 64 KiB boundaries before requesting base pages on Linux. The
     allocator keeps both edge pages and all allocation metadata. -/

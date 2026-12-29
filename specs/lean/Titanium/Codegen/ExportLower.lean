@@ -1,6 +1,8 @@
 import Titanium.Codegen.KernelLower
+import Titanium.Frontend.NDJson
 
 namespace Titanium.Codegen
+open Titanium.Frontend
 
 private abbrev R := Reg.named
 
@@ -966,23 +968,20 @@ def lowerExportLegacyStream : MLIRFunc :=
 
 /-- Select NDJSON on the first nonblank opening brace. An invalid NDJSON
     document cannot fall back to the legacy checker. -/
-def lowerExportFullStream : MLIRFunc :=
-  { name := "tlean_check_export_full_stream"
-    params := [(R "fp", .ptr), (R "use_stdin", .i64)]
+def lowerExportHeapBody : MLIRFunc :=
+  { name := "tlean_check_export_heap"
+    params := [(R "fp", .ptr), (R "use_stdin", .i64), (R "st", .ptr)]
     retTy := .i64
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "sz") K_HEAP_WORDS
-          , .constI64 (R "c8") 8
-          , .constI64 (R "c0") 0
+          [ .constI64 (R "c0") 0
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "c9") 9
           , .constI64 (R "c13") 13
           , .constI64 (R "c32") 32
           , .constI64 (R "brace") 123
-          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
           , .nullPtr (R "null")
           , .ptrNe (R "alloc") (R "st") (R "null")
           , .cmpi64 (R "us1") .eq (R "use_stdin") (R "c1")
@@ -1008,7 +1007,6 @@ def lowerExportFullStream : MLIRFunc :=
               (R "jr")
               [.ops [.callI64 (R "lr") "tlean_exp_legacy" [R "st",R "fp",R "use_stdin",.proj "look" 1]]]
               (R "lr")
-          , .ops [.callVoidExtern "free" [R "st"] [.ptr]]
           , .ifI64 (R "final_rc") (R "us1")
               [] (R "result")
               [ .ops
@@ -1023,6 +1021,78 @@ def lowerExportFullStream : MLIRFunc :=
       ]
     retVal := R "checked"
   }
+
+/-- Select the Linux mapping ABI only after a successful platform query.
+    Other hosts use the zero-filled allocator. -/
+def lowerExportHost : MLIRFunc :=
+  { name := "tlean_export_linux"
+    params := []
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "sz") 4096
+          , .constI64 (R "zero") 0, .constI64 (R "one") 1
+          , .constI32 (R "z") 0, .nullPtr (R "null")
+          , .callExtern (R "buf") "calloc" [R "one",R "sz"] [.i64,.i64] .ptr
+          , .ptrNe (R "live") (R "buf") (R "null") ]
+      , .ifI64 (R "platform") (R "live")
+          [ .ops
+              [ .callExtern (R "u") "uname" [R "buf"] [.ptr] .i32
+              , .cmpi32 (R "ok") .eq (R "u") (R "z") ]
+          , .ifI64 (R "os") (R "ok")
+              [ .ops
+                  [ .addrOf (R "linux") "ndLinux"
+                  , .callExtern (R "cmp") "strcmp" [R "buf",R "linux"] [.ptr,.ptr] .i32
+                  , .cmpi32 (R "isLinux") .eq (R "cmp") (R "z")
+                  , .selectI64 (R "value") (R "isLinux") (R "one") (R "zero") ] ]
+              (R "value") [] (R "zero")
+          , .ops [.callVoidExtern "free" [R "buf"] [.ptr]] ]
+          (R "os") [] (R "zero") ]
+    retVal := R "platform" }
+
+/-- Map the sparse columns privately. A failed mapping or failed release
+    cannot yield a successful check. The reader rejects a null pointer. -/
+def lowerExportFullStream : MLIRFunc :=
+  { name := "tlean_check_export_full_stream"
+    params := [(R "fp", .ptr), (R "use_stdin", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "zero") 0
+          , .constI64 (R "one") 1
+          , .constI64 (R "error") 2
+          , .constI64 (R "bytes") (K_HEAP_WORDS * 8)
+          , .callI64 (R "host") "tlean_export_linux" []
+          , .cmpi64 (R "linux") .eq (R "host") (R "one") ]
+      , .ifI64 (R "verdict") (R "linux")
+          [ .ops
+              [ .nullPtr (R "null")
+              , .constI32 (R "prot") ndMapProtection
+              , .constI32 (R "flags") ndMapFlags
+              , .constI32 (R "fd") 4294967295
+              , .constI64 (R "failed") 18446744073709551615
+              , .callExtern (R "mapped") "mmap"
+                  [R "null",R "bytes",R "prot",R "flags",R "fd",R "zero"]
+                  [.ptr,.i64,.i32,.i32,.i32,.i64] .ptr
+              , .ptrToI64 (R "addr") (R "mapped")
+              , .cmpi64 (R "ok") .ult (R "addr") (R "failed") ]
+          , .ifI64 (R "status") (R "ok")
+              [ .ops
+                  [ .callI64 (R "reader") "tlean_check_export_heap" [R "fp",R "use_stdin",R "mapped"]
+                  , .callExtern (R "release") "munmap" [R "mapped",R "bytes"] [.ptr,.i64] .i32
+                  , .constI32 (R "z") 0
+                  , .cmpi32 (R "released") .eq (R "release") (R "z")
+                  , .selectI64 (R "result") (R "released") (R "reader") (R "error") ] ]
+              (R "result") [] (R "error") ]
+          (R "status")
+          [ .ops
+              [ .callExtern (R "st") "calloc" [R "one",R "bytes"] [.i64,.i64] .ptr
+              , .callI64 (R "fallback") "tlean_check_export_heap" [R "fp",R "use_stdin",R "st"]
+              , .callVoidExtern "free" [R "st"] [.ptr] ] ]
+          (R "fallback") ]
+    retVal := R "verdict" }
 
 /-- Check a `.export` file via `@tlean_check_export_full_stream`. -/
 def lowerExportFullFile : MLIRFunc :=
@@ -1069,6 +1139,8 @@ def exportLowerFuncs : List MLIRFunc :=
   [ lowerExportFullLine
   , lowerExportGet
   , lowerExportLegacyStream
+  , lowerExportHeapBody
+  , lowerExportHost
   , lowerExportFullStream
   , lowerExportFullFile
   , lowerExportFullStdin

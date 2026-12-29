@@ -3,6 +3,18 @@ import Titanium.Frontend.NDJson
 namespace Titanium.Metatheory
 open Titanium.Frontend
 
+theorem ndMappingFailures :
+    ndMappingLive 0 = false ∧ ndMappingLive (2^64 - 1) = false := by decide
+
+theorem ndHeapAccept (live : Bool) (reader release : Nat) :
+    ndHeapStatus live reader release = 0 ↔
+      live = true ∧ release = 0 ∧ reader = 0 := by
+  unfold ndHeapStatus
+  split <;> simp_all
+
+theorem ndHeapPreservesVerdict (reader : Nat) :
+    ndHeapStatus true reader 0 = reader := rfl
+
 theorem ndPageRange (address size : Nat) (h : ndPageBlock ≤ size) :
     ndPageSkip address + ndPageBytes size ≤ size := by
   have h₁ : ndPageSkip address ≤ ndPageBlock := Nat.sub_le _ _

@@ -15,7 +15,7 @@ namespace Titanium.Codegen
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec ndBufferSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec : String) : MLIRModule :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -50,6 +50,8 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/tla/NDJsonStream.tla {sha256Hex ndStreamSpec}"
       , s!"Spec-SHA256: specs/tla/ConversionContext.tla {sha256Hex conversionSpec}"
       , s!"Spec-SHA256: specs/tla/NDJsonBuffer.tla {sha256Hex ndBufferSpec}"
+      , s!"Spec-SHA256: specs/tla/ExportHeap.tla {sha256Hex exportHeapSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Codegen/ExportLower.lean {sha256Hex exportLowerSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Codegen/KernelLower.lean {sha256Hex nativeLowerSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Codegen/MLIR.lean {sha256Hex typedMLIRSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Codegen/SelfHostEvalLower.lean {sha256Hex selfHostEvalSpec}"
@@ -67,6 +69,8 @@ def buildKernelModule
       , { name := "ferror", params := [.ptr], retTy := .i32 }
       , { name := "fclose", params := [.ptr], retTy := .i32 }
       , { name := "uname", params := [.ptr], retTy := .i32 }
+      , { name := "mmap", params := [.ptr, .i64, .i32, .i32, .i32, .i64], retTy := .ptr }
+      , { name := "munmap", params := [.ptr, .i64], retTy := .i32 }
       , { name := "madvise", params := [.ptr, .i64, .i32], retTy := .i32 }
       , { name := "calloc", params := [.i64, .i64], retTy := .ptr }
       , { name := "malloc", params := [.i64], retTy := .ptr }
@@ -99,9 +103,9 @@ def buildKernelModule
 def emitKernelMLIR
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec ndBufferSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec : String) : String :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec : String) : String :=
   printModule (buildKernelModule levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec
     exprArenaSpec surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec ndBufferSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec)
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec)
 
 end Titanium.Codegen

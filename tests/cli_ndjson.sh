@@ -1071,6 +1071,11 @@ for stage in "$@"; do
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
+  if [[ $(uname -s) == Linux ]]; then
+    # Constrain address space in a subshell. The reader must not start
+    # when the sparse reservation fails, even on a valid first record.
+    (ulimit -v 1048576 && expect 2 telescope)
+  fi
   for name in eta_off_Small eta_off_Select wrong_k_result \
       imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
