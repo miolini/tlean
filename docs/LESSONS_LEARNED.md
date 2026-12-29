@@ -1397,3 +1397,9 @@ A group of closed predicates can carry different numbers of indices and several 
 Self-hosting the larger lowering exhausted the 23 million value slots. The evaluator retains its allocation checks and sticky failure flag. `selfHostEvalArenaBounds` now covers the size in bytes as well as separation of all three sub-arenas.
 
 The native project audit also loads specification and metatheory modules outside the emitter import graph. Its combined token count reached the previous 1048576 entry limit. Derive all four column offsets from one capacity, prove their separation and the byte bound, and keep the overflow rejection. Gate 7d exercises the complete project and altered inputs.
+
+## 2026-12-29 - Compare the result of an applied projection
+
+Two functions can agree at the supplied inputs while their partially applied forms differ. Trying to compare the functions first expanded a large chain of algebra structures. Defer speculative congruence when the prefix already supplies a further argument to a projected function. `projectedCall` checks equal results at distinct inputs. Its negative control changes the input to the identity function.
+
+Unconditionally unfolding applied projections made small inputs more expensive. Keep the prefix comparison for small arguments. Two large arithmetic operands also made eager conversion slower. Check the declared field type before deferring the prefix. `projectedLarge` covers two distinct applications with 183 nodes apiece. Its negative control changes the final input.

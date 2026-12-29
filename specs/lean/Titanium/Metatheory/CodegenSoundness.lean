@@ -1061,6 +1061,36 @@ theorem preferProjectionLowering (transparent lambda : Bool) (body target idx : 
       transparent = true ∧ lambda = true ∧ body = 9 ∧ target = 0 ∧ idx = 0 := by
   simp [preferProjection, and_assoc]
 
+theorem appliedProjectionLowering (kind binders supplied body target index : Nat) :
+    preferAppliedProjection kind binders supplied body target index = true ↔
+      0 < binders ∧ binders < supplied ∧ kind = 2 ∧ body = 9 ∧ target = 0 ∧ index = 0 := by
+  simp [preferAppliedProjection, preferProjection, Nat.blt_eq, and_assoc]
+
+theorem functionProjectionLowering (field arg rest result : Nat) :
+    functionProjection field arg rest result = true ↔
+      field = 5 ∧ (arg = 5 ∨ rest = 5 ∧ result = 3) := by
+  simp [functionProjection]
+
+theorem fixedResultPrefix (prefer congruent : Bool) (arg : Nat) (h : arg ≠ 5) :
+    projectedPrefixTrial (prefer && functionProjection 5 arg 5 0) congruent = congruent := by
+  simp [functionProjection, projectedPrefixTrial, h]
+
+theorem largeProjectionInputsLowering (different : Bool) (l r lf rf : Nat) :
+    largeProjectionInputs different l r lf rf = true ↔
+      different = true ∧ l = 3 ∧ r = 3 ∧ lf = 0 ∧ rf = 0 := by
+  simp [largeProjectionInputs, and_assoc]
+
+theorem smallProjectionKeepsPrefix (prefer congruent : Bool) (l r lf rf : Nat) (positive : 0 < lf) :
+    projectedPrefixTrial (prefer && largeProjectionInputs true l r lf rf) congruent = congruent := by
+  simp [projectedPrefixTrial, largeProjectionInputs, Nat.ne_of_gt positive]
+
+theorem projectedPrefixLowering (prefer congruent normalized : Bool) :
+    (projectedPrefixTrial prefer congruent || normalized) =
+      chooseArgumentCheck prefer congruent normalized := rfl
+
+theorem appliedProjectionRequiresConversion (congruent normalized : Bool) :
+    (projectedPrefixTrial true congruent || normalized) = normalized := rfl
+
 theorem lowerDeferField (projection : Bool) (left right : Nat) :
     deferField projection left right = true ↔ projection = true ∧ left ≠ right := by
   simp [deferField]

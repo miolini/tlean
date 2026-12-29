@@ -831,6 +831,28 @@ def preferAlignedBody (transparent : Bool) (supplied available scope : Nat) : Bo
 def preferProjection (transparent lambda : Bool) (bodyTag targetTag index : Nat) : Bool :=
   transparent && lambda && bodyTag == 9 && targetTag == 0 && index == 0
 
+/-- A transparent projection may return a function. With more arguments
+    than binders, compare the applied field before attempting congruence
+    on the values that supplied those arguments. -/
+def preferAppliedProjection (kind binders supplied body target index : Nat) : Bool :=
+  Nat.blt 0 binders && Nat.blt binders supplied &&
+    preferProjection (kind == 2) true body target index
+
+/-- Defer a large argument only for a field that takes a function or
+    returns an indexed result under the next binder. Ordinary binary
+    operations with a fixed result keep the prefix comparison. -/
+def functionProjection (field argument rest result : Nat) : Bool :=
+  field == 5 && (argument == 5 || (rest == 5 && result == 3))
+
+/-- A small argument is normally cheaper to compare in the original
+    spine. Defer only when both pending inputs are distinct applications
+    and both exhaust the same traversal budget as transparent delta. -/
+def largeProjectionInputs (different : Bool) (left right leftFuel rightFuel : Nat) : Bool :=
+  different && left == 3 && right == 3 && leftFuel == 0 && rightFuel == 0
+
+def projectedPrefixTrial (prefer congruent : Bool) : Bool :=
+  !prefer && congruent
+
 /-- Keep two applications of the same producer folded and compare
     their arguments before expanding the projected computation. -/
 def deferField (projection : Bool) (left right : Nat) : Bool :=

@@ -284,6 +284,22 @@ theorem wrapPair (p : PSigma (fun _ : Nat => Nat)) :
       (fun x y => (fun a b =>
         a * a * a * a + a * a * a * b + a * a * b * b + a * b * b * b + b) x y) p := rfl
 
+structure ApplyAt where
+  run : (Nat → Nat) → Nat → Nat
+
+def evaluator : ApplyAt := ⟨fun f n => f n⟩
+
+theorem projectedCall (x y : Nat) :
+    evaluator.run (fun _ => x) y = evaluator.run (fun z => z) x := rfl
+
+def withBase (base : Nat) (f : Nat → Nat) (arg : Nat) : Nat :=
+  Nat.add base (f arg)
+
+theorem projectedLarge (x y : Nat) :
+    evaluator.run (withBase (x * x * x + x * x * y + x * y * y + y * y * y) (fun _ => x)) y =
+    evaluator.run (withBase (x * x * x + x * x * y + x * y * y + y * y * y) (fun z => z)) x :=
+  rfl
+
 mutual
   inductive Marked : Nat → Prop where
     | first : Marked 0
@@ -678,7 +694,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal \
       sharedBeta sharedBetaTail \
-      pairCountOne wrapPair markedOne \
+      pairCountOne wrapPair markedOne projectedCall projectedLarge \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -1147,6 +1163,20 @@ first = relation_body(branch, "forallE", 4)
 second = relation_body(first, "forallE", 1)
 second["forallE"]["type"] = first["forallE"]["type"]
 dump("wrong_modern_hyp", data)
+
+# Equal outputs at these two inputs do not imply equality at every input.
+for name in ("projectedCall", "projectedLarge"):
+    data = rows(name)
+    terms = {r["ie"]: r for r in data if "ie" in r}
+    goal = terms[data[-1]["thm"]["type"]]
+    for _ in range(2):
+        goal = terms[goal["forallE"]["body"]]
+    lhs = terms[terms[goal["app"]["fn"]]["app"]["arg"]]
+    rhs = terms[goal["app"]["arg"]]
+    assert terms[lhs["app"]["arg"]]["bvar"] == 0
+    assert terms[rhs["app"]["arg"]]["bvar"] == 1
+    rhs["app"]["arg"] = lhs["app"]["arg"]
+    dump("wrong_" + name, data)
 
 data = rows("wrapPair")
 terms = {r["ie"]: r for r in data if "ie" in r}
@@ -2441,7 +2471,7 @@ for stage in "$@"; do
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal \
       sharedBeta sharedBetaTail \
-      PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations \
+      PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -2499,7 +2529,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       large_without_k field_eta_disabled field_proj_disabled \
       wrong_lambda_domain \
       wrong_branchEmpty wrong_branchCons \
-      wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair \
+      wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair wrong_projectedCall wrong_projectedLarge \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \
       wrong_relation_rules wrong_modern_rules wrong_relation_elim wrong_modern_hyp \
       wrong_sharedBeta wrong_sharedBetaTail \

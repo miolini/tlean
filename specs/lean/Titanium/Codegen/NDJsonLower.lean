@@ -4035,6 +4035,48 @@ private def kMajorFirst : MLIRFunc :=
   nfunction "tlean_k_major_first" ["owner","lhs","rhs"]
     (nbranch (nis (nget OFF_C_DEF id) 5) inspect (nc 0))
 
+/-- When a projection returns a function, a prefix can already contain
+    an argument to that function. Compare the whole computation first.
+    Returning zero here only declines speculative congruence. -/
+private def kProjectedPrefix : MLIRFunc :=
+  let owner := nv "owner"
+  let lhs := nv "lhs"
+  let fn := nv "fn"
+  let cur := nv "cur"
+  let app := fun (x : NX) => nis (nget OFF_E_TAG x) 3
+  let lam := fun (x : NX) => nis (nget OFF_E_TAG x) 4
+  let next := nget OFF_E_B fn
+  let parent := nget OFF_E_A cur
+  let piE := fun (x : NX) => nis (nget OFF_E_TAG x) 5
+  let ty := nv "ty"
+  let scan := nloop "binders" ["more","cur","fn","ty"] [nc 1,lhs,nv "value",nget OFF_C_TY owner]
+    [nall [app parent,lam next,piE ty],parent,next,
+      nbranch (piE ty) (nget OFF_E_B ty) (nc 0)] 2
+  let field := loopValue "binders" 3
+  let rest := nget OFF_E_B field
+  let higher := nbranch (piE field)
+    (nor (piE (nget OFF_E_A field))
+      (nbranch (piE rest) (app (nget OFF_E_B rest)) (nc 0))) (nc 0)
+  let body := nv "body"
+  let target := nget OFF_E_C body
+  let inspect := nseq
+    [ nbind "body" scan
+    , nbranch (nand (nis (nget OFF_E_TAG body) 9) (app (loopValue "binders" 1)))
+        (nand (gIsVar target (nc 0)) higher) (nc 0) ]
+  let prefer := nseq
+    [ nbind "value" (nget OFF_C_VAL owner)
+    , nbranch (nall [nis (nget OFF_C_DEF owner) 2,lam (nv "value"),app lhs]) inspect (nc 0) ]
+  let x := nv "x"
+  let y := nv "y"
+  let large := fun (e : NX) => nnot (ncall "tlean_k_delta_budget" [e,nc 160])
+  let heavy := nseq
+    [ nbind "x" (nget OFF_E_B lhs),nbind "y" (nget OFF_E_B (nv "rhs"))
+    , nbranch (nall [nnot (neqv x y),app x,app y])
+        (nbranch (large x) (large y) (nc 0)) (nc 0) ]
+  let postpone := nbranch (nand prefer (app (nv "rhs"))) heavy (nc 0)
+  nfunction "tlean_k_projected_prefix" ["owner","lhs","rhs","fuel"]
+    (nbranch postpone (nc 0) (ncall "tlean_k_prefix" [lhs,nv "rhs",nv "fuel"]))
+
 /-- Check one constructor of a closed unary container. The type
     parameter moves under one binder per field. A peer application
     must have this same parameter and no level arguments. -/
@@ -5694,6 +5736,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kBranchTrial
   , kPrefix
   , kMajorFirst
+  , kProjectedPrefix
   , ndLiteralValues
   , ndReadText
   , kSameLiteral
