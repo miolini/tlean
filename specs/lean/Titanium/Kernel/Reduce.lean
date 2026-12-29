@@ -742,6 +742,11 @@ def reductionTrips (n : Nat) : Nat := if Nat.blt n typeMemoBase then n+1 else n
 def finishedReduction (start finish : Nat) : Bool :=
   start == finish && Nat.blt start typeMemoBase
 
+/-- Structure eta can get stuck while inferring the neutral scrutinee.
+    Its enclosing reduction may then only be reused at that depth. -/
+def structureTrips (ty trips : Nat) : Nat :=
+  if ty == 0 then reductionTrips trips else trips
+
 /-- Low bits hold the expression id. A complete computation has no
     high tag. A bounded prefix may only serve the same positive budget. -/
 def headMemoWord (fuel result : Nat) (complete : Bool) : Nat :=

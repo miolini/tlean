@@ -1433,3 +1433,7 @@ Different heads alone caused an unrelated field-theory export to exceed 93 secon
 ## 2026-12-29 - Parameter count is independent of field count
 
 Two exported projections had 17 and 18 parameters. The receiver scan stopped at 16 even with a 16,384-slot scratch row. Bound the scan by that row and prove each write and reverse read lies before `OFF_WORK_B`. Test several parameter positions through a dependent field and reject mismatched field types, an absent field and an invalid target.
+
+## 2026-12-29 - Blocked structure elimination during a shallow reduction
+
+`ConLeche.Frontend.Olean.Emit.block_spec` eliminated the pair produced by a fold. A shallow attempt ran out of depth while inferring the pair type. The surrounding reduction cached a stuck recursor without a depth tag. Treat missing structure type evidence as an incomplete reduction. `missingMajorIncomplete` covers the saturated counter case too. Retain the original type and owner checks on each retry.

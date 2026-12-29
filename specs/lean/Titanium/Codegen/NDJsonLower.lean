@@ -2854,8 +2854,13 @@ private def kStructMajor : MLIRFunc :=
     [ nbind "fields" (nget ndCtorFields ctor)
     , nloop "project" ["again","j","acc"] [nlt (nc 0) f,nc 0,params]
         [nlt (ninc (nv "j")) f,ninc (nv "j"),kApp (nv "acc") proj] 2 ]
+  let mark := nseq
+    [ nbind "trips" (nread K_WH_TRIPS)
+    , nbranch (nlt (nv "trips") (nc typeMemoBase))
+        (nset K_WH_TRIPS (ninc (nv "trips"))) (nc 0) ]
   let neutral := nseq
     [ nbind "ty" (ncall "tlean_k_infer_type" [major,nminus fuel 1])
+    , nbranch (nv "ty") (nc 0) mark
     , nbind "wh" (ncall "tlean_k_whnf" [nv "ty",nminus fuel 1])
     , nbind "head" (ncall "tlean_k_head_node" [nv "wh"])
     , nbranch (nand (nis (nget OFF_E_TAG h) 2) (neqv (nget OFF_E_A h) owner)) expand major ]

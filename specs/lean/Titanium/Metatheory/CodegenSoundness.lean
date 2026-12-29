@@ -7536,6 +7536,27 @@ theorem finishedHeadLowering (start finish : Nat) :
     finishedReduction start finish = true ↔ start = finish ∧ start < 4294967296 := by
   simp [finishedReduction, Nat.blt_eq, typeMemoBase]
 
+theorem structureTripsLowering (ty trips : Nat) :
+    structureTrips ty trips =
+      if ty == 0 && Nat.blt trips typeMemoBase then trips + 1 else trips := by
+  cases h : (ty == 0) <;> simp [structureTrips, h, reductionTrips]
+
+theorem missingMajorIncomplete (start trips : Nat) (earlier : start ≤ trips) :
+    finishedReduction start (structureTrips 0 trips) = false := by
+  cases h : Nat.blt trips typeMemoBase with
+  | true =>
+    have lt := Nat.lt_succ_of_le earlier
+    simp [structureTrips, reductionTrips, h, finishedReduction, Nat.ne_of_lt lt]
+  | false =>
+    by_cases eq : start = trips
+    · subst start
+      simp [structureTrips, reductionTrips, h, finishedReduction]
+    · simp [structureTrips, reductionTrips, h, finishedReduction, eq]
+
+theorem typedMajorKeepsBudget (ty trips : Nat) (ok : ty ≠ 0) :
+    structureTrips ty trips = trips := by
+  simp [structureTrips, ok]
+
 theorem headMemoWordLowering (fuel id : Nat) (complete : Bool)
     (f : fuel < typeMemoBase) (h : id < E_CAP) :
     headMemoWord fuel id complete < 2^64 ∧ headMemoWord fuel id complete % 2^32 = id := by

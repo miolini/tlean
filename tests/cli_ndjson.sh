@@ -436,6 +436,20 @@ theorem quotientApp {A : Sort u} {B : Sort v} (r : A → A → Prop)
 theorem quotientPred {A : Sort u} (r : A → A → Prop) (m : Quot r → Prop)
     (minor : ∀ a, m (Quot.mk r a)) (a : A) :
     Quot.ind (β := m) minor (Quot.mk r a) = minor a := rfl
+def choosePair (rows : List Nat) (x : Nat) : Nat × List Nat :=
+  rows.foldl (fun s n => (s.1 + n, n :: s.2)) (x, [])
+
+def unpackRows (rows : List Nat) (x : Nat) : Nat × Bool :=
+  match choosePair rows x with
+  | (sum, _) => (sum, true)
+
+def unpackResult (rows : List Nat) (x : Nat) : Nat × Nat :=
+  match unpackRows rows x with
+  | (sum, _) => (sum, x)
+
+theorem foldedProjection (rows : List Nat) (x : Nat) :
+    (unpackResult rows x).1 = (choosePair rows x).1 := rfl
+
 theorem structElim (p : Nat × Bool) : Prod.rec (fun x _ => x) p = p.1 := rfl
 theorem witnessProof (p : Nat → Prop) (x y : Nat) (hx : p x) (hy : p y)
     (f : (∃ n, p n) → Nat) : f ⟨x, hx⟩ = f ⟨y, hy⟩ := rfl
@@ -760,7 +774,7 @@ for n in PairTree TwinTree Marked LeftSteps Relates; do
   grep -Fq "\"str\":\"$n\"" "$n.ndjson"
   grep -Fq '{"inductive":' "$n.ndjson"
 done
-for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
+for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
@@ -1230,6 +1244,16 @@ for name in ("LeftSteps", "Links38"):
     assert a < major["ie"]
     major["app"]["arg"] = a
     dump("wrong_steps_hyp_" + name, data)
+
+data = rows("foldedProjection")
+terms = {r["ie"]: r for r in data if "ie" in r}
+target = terms[data[-1]["thm"]["type"]]
+for _ in range(2):
+    target = terms[target["forallE"]["body"]]
+point = next(i for i, r in terms.items() if r.get("bvar") == 0)
+assert point < target["ie"] and "app" in terms[target["app"]["arg"]]
+target["app"]["arg"] = point
+dump("wrong_folded_projection", data)
 
 for field in (1, 2, 4):
     data = rows("wideApply")
@@ -2661,7 +2685,7 @@ for stage in "$@"; do
   done
   for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
-      idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
+      idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
@@ -2730,7 +2754,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair wrong_projectedCall wrong_projectedLarge \
       wrong_projectedLocal wrong_projectedLocalRev \
       wrong_projectedMixed wrong_projectedMixedRev \
-      wrong_wide_1 wrong_wide_2 wrong_wide_4 wrong_wide_target \
+      wrong_wide_1 wrong_wide_2 wrong_wide_4 wrong_wide_target wrong_folded_projection \
       wrong_fold_1_Relates wrong_fold_3_Relates wrong_fold_argument_Relates \
       wrong_fold_1_Related38 wrong_fold_3_Related38 wrong_fold_argument_Related38 \
       wrong_steps_order wrong_steps_parameter wrong_steps_reflexive \
