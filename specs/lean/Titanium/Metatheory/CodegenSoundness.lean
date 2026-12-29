@@ -373,6 +373,30 @@ theorem lowerCopyShape (mode kind source target ty oldTy value oldValue : Nat) (
       0 < value ∧ ty = oldTy ∧ value = oldValue ∧ name = true ∧ params = true := by
   simp [Titanium.Frontend.ndCopyShape, Nat.blt_eq, and_assoc]
 
+theorem lowerQueueCopy (mode kind original copy : Nat) (path : Bool) :
+    Titanium.Frontend.ndQueueCopy mode kind original copy path = true ↔
+      mode = 0 ∧ kind = 0 ∧ 0 < original ∧ 0 < copy ∧ original ≠ copy ∧ path = true := by
+  simp [Titanium.Frontend.ndQueueCopy, Nat.blt_eq, and_assoc]
+
+theorem lowerCopyLevelStep (left right x y : Nat) :
+    Titanium.Frontend.ndCopyLevelStep left right x y = true ↔ 0 < left ∧ 0 < right ∧ x = y := by
+  simp [Titanium.Frontend.ndCopyLevelStep, Nat.blt_eq, and_assoc]
+
+theorem lowerCopyResolved (original copy ty ty' value value' n n' : Nat) (levels : Bool) :
+    Titanium.Frontend.ndCopyResolved original copy ty ty' value value' n n' levels = true ↔
+      original = 2 ∧ copy = 2 ∧ 0 < ty ∧ 0 < value ∧ ty = ty' ∧
+      value = value' ∧ n = n' ∧ levels = true := by
+  simp [Titanium.Frontend.ndCopyResolved, Nat.blt_eq, and_assoc]
+
+theorem allCopiesResolved (resolved : Nat → Nat → Bool) (pairs : List (Nat × Nat)) :
+    Titanium.Frontend.ndCopiesComplete resolved pairs = true ↔
+      ∀ pair ∈ pairs, resolved pair.1 pair.2 = true := by
+  induction pairs with
+  | nil => simp [Titanium.Frontend.ndCopiesComplete]
+  | cons x xs ih =>
+    obtain ⟨a,b⟩ := x
+    simp [Titanium.Frontend.ndCopiesComplete, ih]
+
 theorem lowerCopyGroup (identical copy : Bool) :
     Titanium.Frontend.ndCopyGroup identical copy = true ↔ identical = true ∨ copy = true := by
   simp [Titanium.Frontend.ndCopyGroup]

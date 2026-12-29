@@ -1493,3 +1493,7 @@ Copying a checked definition with a new generated name can preserve the original
 ## 2026-12-29 - Recheck Boolean claims exported without a proof body
 
 Some exports contain a closed Boolean equality without its original computation proof. A name pattern does not establish the result. Reconstruct a reflexivity witness and require kernel type inference and conversion against the actual proposition. Slot zero is reserved for the duration of that check and restored even on failure. The model tests a missing conversion check and the command tests a changed input and a changed safety flag.
+
+## 2026-12-29 - Validate the source of a generated copy in either order
+
+Dependency order can put a generated definition before the source named in its singleton group. Check its type and value immediately, then keep only the two name identifiers for the metadata comparison. Require every pair to resolve through checked transparent definitions before accepting the stream. The CLI tests reverse the declaration order and separately remove the source, replace its value and reverse its universe parameters.

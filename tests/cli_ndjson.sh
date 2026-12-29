@@ -1418,6 +1418,26 @@ assert terms[otherType]["app"]["arg"] != target["arg"]
 target["fn"] = terms[otherType]["app"]["fn"]
 dump("falseClaim", x)
 
+# Reordered copies retain ordinary declaration checking and need a matching source at EOF.
+x = rows("freshCopy")
+ids = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+defs = [r["def"] for r in x if "def" in r]
+original = next(d for d in defs if d["name"] == ids["sourcePair"])
+other = next(d for d in defs if d["name"] == ids["otherPair"])
+alias = next(d for d in defs if d["all"] == [original["name"]] and d != original)
+assert alias["type"] == original["type"] == other["type"]
+assert alias["value"] == original["value"] != other["value"]
+src = x.pop(next(i for i,r in enumerate(x) if r.get("def") == original))
+after = 1 + next(i for i,r in enumerate(x) if r.get("def") == alias)
+dump("missingSource", x[:after])
+x.insert(after, src)
+dump("laterCopy", x)
+original["value"] = other["value"]
+dump("laterBody", x)
+original["value"] = alias["value"]
+original["levelParams"].reverse()
+dump("laterLevels", x)
+
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
 terms = {r["ie"]: r for r in x if "ie" in r}
@@ -3161,7 +3181,7 @@ for stage in "$@"; do
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       choicePair ChoiceTree hashMapNode wrappedData bothPackets etaPair etaPairRev \
-      mapTrees mapJson covStore bothFirst freshCopy claims computedClaim \
+      mapTrees mapJson covStore bothFirst freshCopy laterCopy claims computedClaim \
       indexClosed indexValue \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
@@ -3257,7 +3277,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       choice_negative choice_fields choice_result choice_duplicate badBagField badGraphField \
       negativePacket badPacketRec wrong_etaPair wrong_etaPairRev wrongIndexClosed \
       negativeMap badMapRec negativeDelay badStoreRec negativeFirst \
-      copyOtherBody copyReverseLevels copyOtherGroup copyOtherMarker unsafeClaim falseClaim \
+      copyOtherBody copyReverseLevels copyOtherGroup copyOtherMarker missingSource laterBody laterLevels unsafeClaim falseClaim \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \

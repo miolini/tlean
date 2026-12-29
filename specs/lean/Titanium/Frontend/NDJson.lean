@@ -225,6 +225,23 @@ def ndCopyShape (mode kind source target ty oldTy value oldValue : Nat)
     Nat.blt 0 ty && Nat.blt 0 value && ty == oldTy && value == oldValue &&
     nameOK && paramsOK
 
+/-- A later source must still resolve to a matching, checked definition.
+    The pending list stores pairs of slots, never usable declarations. -/
+def ndQueueCopy (mode kind original copy : Nat) (path : Bool) : Bool :=
+  mode == 0 && kind == 0 && Nat.blt 0 original && Nat.blt 0 copy &&
+    !(original == copy) && path
+
+def ndCopyLevelStep (left right x y : Nat) : Bool :=
+  Nat.blt 0 left && Nat.blt 0 right && x == y
+
+def ndCopyResolved (original copy ty ty' value value' n n' : Nat) (sameLevels : Bool) : Bool :=
+  original == 2 && copy == 2 && Nat.blt 0 ty && Nat.blt 0 value &&
+    ty == ty' && value == value' && n == n' && sameLevels
+
+def ndCopiesComplete (resolved : Nat → Nat → Bool) : List (Nat × Nat) → Bool
+  | [] => true
+  | (a,b) :: more => resolved a b && ndCopiesComplete resolved more
+
 def ndCopyGroup (identical copy : Bool) : Bool := identical || copy
 
 def ndCopyAccepted (group inScope checked : Bool) : Bool := group && inScope && checked

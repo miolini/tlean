@@ -418,6 +418,7 @@ private def nref (node : NX) (lo : Nat) (limit : NX) (bias : Nat) : NX :=
 private def ndAnonUsed : Nat := 83600047
 
 private def ndNextSlot : Nat := 83600076
+private def ndPendingCopies : Nat := 83600077
 
 /-- Lookup and allocation both preserve the bidirectional mapping.
     Raw zero is reserved lazily, including for universe parameters. -/
@@ -505,7 +506,7 @@ private def ndMetadata : MLIRFunc :=
       , nrequire (nall [ntag m 3,ntag (nfield m "format") 3,
           nany [nwordIs v "nd30", nwordIs v "nd31", nwordIs v "nd32"]])
       , nset ndModern (nwordIs v "nd32")
-      , nset ndHeader (nc 1), nset ndNextSlot (nc 1), nset ndNames (nc 1), nset ndLevels (nc 1) ])
+      , nset ndHeader (nc 1), nset ndNextSlot (nc 1), nset ndPendingCopies (nc 0), nset ndNames (nc 1), nset ndLevels (nc 1) ])
 
 /-- Bucket heads are dense. Each chain is strictly decreasing in name ID.
     Compare the complete parent and decoded component after a hash match.
@@ -1367,6 +1368,8 @@ private def ndReadStream : MLIRFunc :=
         [nc 1,nc 123,nc 0,nc 1,nc 0,nc 0]
         [next,nbranch (nv "again") get (nc 0),nadd (nv "filled") (nv "bulk"),
          nadd (nv "row") (nand endLine (nv "again")),ninc (nv "at"),nv "bytes"] 3)
+    , nbranch (nand nok (nlt (nc 0) (nread ndPendingCopies)))
+        (nrequire (ncall "tlean_nd_resolve_copies" [])) (nc 0)
     , nbranch nok
         (nbranch (nand (nread ndHeader) (nlt (nc 0) (nread ndCommitted)))
           (nc 0) (ndPuts (nword "ndNoDecl")))
@@ -3439,7 +3442,7 @@ def ndBitControls : List Nat :=
   [ndAnonUsed,ndShlName,ndShrName,gFirst,gParams,gLevels,gMotives,gMinors,gShared,gDirect,gLocal,
    gTotal,gSum,gUParams,gPredicate,gImp,gIndexDomain,gCarrier,gHasWitness,ndLandName,
    ndLorName,ndXorName,ndBoolEqName,ndWFRoot,ndWFNat,ndWFFix,ndWFGo,
-    gRelation,gRelationSeen,ndNextSlot,kDigitsA]
+    gRelation,gRelationSeen,ndNextSlot,ndPendingCopies,kDigitsA]
 
 /-- A product in a data family exposes only its final argument.
     The prefix, including the first parameter, retains the ordinary
@@ -3797,8 +3800,60 @@ private def ndGeneratedPath : MLIRFunc :=
         number (nv "target"),word (nv "hyg") "ndHygiene",word (nv "ctx") "ndContextMarker",
         number (nv "serial")]) modules (nc 0)])
 
-/-- Only a previously checked transparent definition with the identical
-    type, value and ordered universe parameters can supply the old name. -/
+/-- Unresolved names confer no kernel authority. The two list cells
+    contain only the original slot, the checked copy slot and a link. -/
+private def ndQueueDefinition : MLIRFunc :=
+  let original := nv "original"
+  let copy := nv "copy"
+  let enqueue := nseq
+    [ nbind "second" (ncall "tlean_k_pool_cons" [copy,nread ndPendingCopies])
+    , nbind "first" (ncall "tlean_k_pool_cons" [original,nv "second"])
+    , nbranch (nall [nlt (nc 0) (nv "second"),nlt (nv "second") (nv "first"),
+        nnot (nread K_ERR)]) (nseq [nset ndPendingCopies (nv "first"),nc 1]) (nc 0) ]
+  nfunction "tlean_nd_queue_definition" ["original","copy"]
+    (nbranch (nall [nnot (nget OFF_C_DEF original),
+      ncall "tlean_nd_generated_path" [nget ndSourceBase original,nget ndSourceBase copy]])
+      enqueue (nc 0))
+
+private def ndResolveDefinition : MLIRFunc :=
+  let a := nv "original"
+  let b := nv "copy"
+  let x := nv "x"
+  let y := nv "y"
+  let both := fun (p : NX) (q : NX) => nand (nlt (nc 0) p) (nlt (nc 0) q)
+  let step := nseq
+    [ nbind "equal" (neqv (nget OFF_P_VAL x) (nget OFF_P_VAL y))
+    , nand (nv "equal") (both (nget OFF_P_NEXT x) (nget OFF_P_NEXT y)) ]
+  let left := nget OFF_C_UPARAMS a
+  let right := nget OFF_C_UPARAMS b
+  let same := nloop "levels" ["more","x","y","valid"] [both left right,left,right,nc 1]
+    [step,nget OFF_P_NEXT x,nget OFF_P_NEXT y,nv "equal"] 3
+  let levels := nseq
+    [ nbind "matchLevels" same
+    , nall [nv "matchLevels",nnot (fun i => ([],Reg.proj "levels" 1,i)),
+        nnot (fun i => ([],Reg.proj "levels" 2,i))] ]
+  let fields := nall [nis (nget OFF_C_DEF a) 2,nis (nget OFF_C_DEF b) 2,
+    both (nget OFF_C_TY a) (nget OFF_C_VAL a),neqv (nget OFF_C_TY a) (nget OFF_C_TY b),
+    neqv (nget OFF_C_VAL a) (nget OFF_C_VAL b),neqv (nget OFF_C_NPARAMS a) (nget OFF_C_NPARAMS b)]
+  nfunction "tlean_nd_resolve_definition" ["original","copy"]
+    (nbranch fields levels (nc 0))
+
+private def ndResolveCopies : MLIRFunc :=
+  let first := nv "first"
+  let second := nv "second"
+  let next := nv "next"
+  let step := nseq
+    [ nbind "second" (nget OFF_P_NEXT first)
+    , nbind "next" (nget OFF_P_NEXT second)
+    , nbind "valid" (nbranch (nand (nlt next second) (nlt second first))
+        (ncall "tlean_nd_resolve_definition" [nget OFF_P_VAL first,nget OFF_P_VAL second]) (nc 0))
+    , nand (nv "valid") (nlt (nc 0) next) ]
+  nfunction "tlean_nd_resolve_copies" []
+    (nloop "copies" ["more","first","ok"] [nread ndPendingCopies,nread ndPendingCopies,nc 1]
+      [step,next,nv "valid"] 2)
+
+/-- Check an existing original now. If it follows the copy, require
+    the same comparison at the end of the stream. -/
 private def ndDefinitionCopy : MLIRFunc :=
   let x := nv "decl"
   let old := nv "old"
@@ -3823,7 +3878,9 @@ private def ndDefinitionCopy : MLIRFunc :=
         (nc 0) ]
   nfunction "tlean_nd_definition_copy" ["decl","old","name","mode"]
     (nbranch (nall [nis (nv "mode") 0,nrange old 1 C_CAP,nrange name 1 C_CAP,
-      nnot (neqv old name),nis (nget OFF_C_DEF old) 2,nok]) same (nc 0))
+      nnot (neqv old name),nok])
+      (nbranch (nis (nget OFF_C_DEF old) 2) same
+        (ncall "tlean_nd_queue_definition" [old,name])) (nc 0))
 
 /-- Validate the all-list of an ordinary declaration. Names that occur
     only in this metadata confer no authority to reference a term. -/
@@ -6450,6 +6507,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndUnaryType
   , ndCertifyUnary
   , ndGeneratedPath
+  , ndQueueDefinition
+  , ndResolveDefinition
+  , ndResolveCopies
   , ndDefinitionCopy
   , ndDeclarationGroup
   , ndGroupNames
