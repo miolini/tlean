@@ -197,6 +197,8 @@ set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
 theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
 theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
+theorem chosenPair (a b : Nat) :
+    Bool.rec (motive := fun _ => Nat) (a + b) (b + a) true = b + a := rfl
 theorem foldValues (n : Nat) : [2, n, 1].sum = 2 + (n + (1 + 0)) := rfl
 def heldValue : Nat := 9
 def otherValue : Nat := 6
@@ -250,7 +252,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
-      foldValues takeLeft takeRight selectBoth dropInput \
+      chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
@@ -836,6 +838,23 @@ for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")
     body["body"] = next(i for i, row in terms.items() if row.get("bvar") == 1)
     dump("changed_" + op, x)
 
+# A selected application has to agree at every argument.
+x = rows("chosenPair")
+terms = {r["ie"]: r for r in x if "ie" in r}
+body = x[-1]["thm"]["type"]
+for _ in range(2):
+    body = terms[body]["forallE"]["body"]
+target = terms[body]["app"]
+selected = terms[target["arg"]]["app"]
+# Replace b + a by the other branch a + b. The same head cannot justify rfl.
+major = terms[terms[target["fn"]]["app"]["arg"]]["app"]
+branches = terms[major["fn"]]["app"]
+other = terms[branches["fn"]]["app"]["arg"]
+assert terms[other]["app"]["arg"] != selected["arg"]
+assert terms[terms[other]["app"]["fn"]]["app"]["fn"] == terms[selected["fn"]]["app"]["fn"]
+target["arg"] = other
+dump("wrong_chosenPair", x)
+
 # A projected tail and a sum with the same head can differ in one argument.
 x = rows("foldValues")
 terms = {r["ie"]: r for r in x if "ie" in r}
@@ -1287,7 +1306,7 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
-      foldValues takeLeft takeRight selectBoth dropInput \
+      chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
@@ -1323,7 +1342,7 @@ for stage in "$@"; do
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
       wrong_uint8Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
-      wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
+      wrong_chosenPair wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
       wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       wrong_emptyShift wrong_hugeShift \

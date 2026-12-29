@@ -477,6 +477,11 @@ def seekDirections (recent earlier : Bool) : Bool :=
 def alignedConversion (head target : Nat) (converts : Bool) : Bool :=
   target != 0 && head == target && converts
 
+/-- Once iota has selected a function application, a matching head
+    permits comparison of the whole applications by ordinary conversion. -/
+def selectedApplication (tag head target : Nat) (converted : Bool) : Bool :=
+  (tag == 3) && alignedConversion head target converted
+
 /-- If a projection or let reduces to the other application's head,
     compare the entire resulting application, including its arguments. -/
 def seekThroughBinding (tag : Nat) (head target : Nat) (checked : Bool) : Bool :=

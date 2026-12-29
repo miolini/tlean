@@ -2187,14 +2187,17 @@ private def kMeet : MLIRFunc :=
     , nbranch (neqv (ncall "tlean_k_app_head" [nv out]) goal)
         (ncall "tlean_k_is_def_eq" [nv out,y,fuel]) (nc 0) ]
   let run := nbranch (trial "left" s t older) (nc 1) (trial "right" t s newer)
-  let branch := fun (res : String) (x : NX) (y : NX) => nseq
+  let branch := fun (res : String) (x : NX) (y : NX) (goal : NX) => nseq
     [ nbind res (ncall "tlean_k_seek_rec" [x,nc 96,nc C_CAP])
     , nbranch (nis (nget OFF_E_TAG (nv res)) 2)
-        (ncall "tlean_k_frozen" [nv res,y,fuel]) (nc 0) ]
+        (ncall "tlean_k_frozen" [nv res,y,fuel])
+        (nbranch (nand (nis (nget OFF_E_TAG (nv res)) 3)
+            (neqv (ncall "tlean_k_app_head" [nv res]) goal))
+          (ncall "tlean_k_is_def_eq" [nv res,y,fuel]) (nc 0)) ]
   let recFirst := nbranch (nand (nis (nget OFF_C_DEF newer) 5) (nis (nget OFF_C_DEF older) 2))
-    (branch "earlier" s t)
+    (branch "earlier" s t older)
     (nbranch (nand (nis (nget OFF_C_DEF older) 5) (nis (nget OFF_C_DEF newer) 2))
-      (branch "later" t s) (nc 0))
+      (branch "later" t s newer) (nc 0))
   nfunction "tlean_k_meet" ["source","target","newer","older","fuel"]
     (nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF newer) 2,
       nis (nget OFF_C_DEF older) 2,nlt (nc 0) (nget OFF_C_VAL newer),

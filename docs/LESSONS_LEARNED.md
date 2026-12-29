@@ -1191,3 +1191,7 @@ Reducing both sides of a branch equation to weak head form can force the same ex
 ## 2026-12-29 - Recursor allocation
 
 Rebuilding a recursor application with fresh expression IDs defeats the next reduction cache lookup. Check the allocation frontier and the complete payload before reusing a candidate. Include the cell constructor in `reduceRecFnEnv` so the typed interpreter evaluates the same nested calls in the iota test. The miss and rollback tests still exercise fresh allocation.
+
+## 2026-12-29 - Applications produced by iota reduction
+
+A recursor rule can return an application whose head is already present on the other side. Unfolding both terms before comparing them caused repeated arithmetic reductions in an ordinal proof. Keep the head folded and compare the complete applications. `tests/cli_ndjson.sh` swaps two open arguments of an addition under a Boolean recursor and requires rejection of the resulting reflexivity proof.

@@ -277,6 +277,15 @@ theorem alignmentRequiresConversion (a b : Nat) (ok : Bool)
     b ≠ 0 ∧ a = b ∧ ok = true := by
   simpa [alignedConversion, and_assoc] using accepted
 
+theorem selectedApplicationLowering (tag head goal : Nat) (converted : Bool) :
+    selectedApplication tag head goal converted = true ↔
+    tag = 3 ∧ goal ≠ 0 ∧ head = goal ∧ converted = true := by
+  simp [selectedApplication, alignedConversion, and_assoc]
+
+theorem selectedApplicationSound (tag head goal : Nat) (converted : Bool)
+    (ok : selectedApplication tag head goal converted = true) :
+    converted = true := ((selectedApplicationLowering _ _ _ _).mp ok).2.2.2
+
 theorem seekThroughBindingLowering (tag a b : Nat) (checked : Bool) :
     seekThroughBinding tag a b checked = true ↔
       (tag = 9 ∨ tag = 6) ∧ b ≠ 0 ∧ a = b ∧ checked = true := by
