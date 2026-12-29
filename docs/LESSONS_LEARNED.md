@@ -1339,3 +1339,7 @@ A variable has no expression children to visit. Probing and filling a five-word 
 ## 2026-12-29 - An instance-name prefix is insufficient for the audit
 
 The earlier auxiliary filter matched every occurrence of `.inst`. This also matched ordinary substitution definitions. A wildcard branch in the first variable-dispatch specification introduced axiom dependencies in Lean's match code. A direct axiom report exposed them. Spell out the other constructors and require instance registration in Lean's environment for the instance filter. The audit now tests an ordinary name beginning with `inst`. [PROVED: Lean 4] The corrected dispatch has no axiom dependencies. The updated audit rejected the earlier wildcard implementation.
+
+## 2026-12-29 - Filtering rebuild candidates before reading the expression
+
+A reduction lookup probes the newest and previous entries. Reading five fields for a collision can fetch unrelated memory. A packed hash fragment can exclude a candidate before those reads. [PROVED: Lean 4] The expression limit fits in 28 bits. The candidate still needs a live ID, a definition flag and exact field equality. [MODEL-CHECKED: IronTLA] `RebuildProbe` explores allocation, rewind and reallocation with a many-to-one hint. Its mutant returns a distinct payload with the same hint. The evaluator tests include a first-entry mismatch with a correct fallback, and a matching hint with a wrong field.

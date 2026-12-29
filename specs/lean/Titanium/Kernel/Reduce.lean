@@ -491,8 +491,18 @@ def reduceNodeHit (id next cap : Nat) (defined : Bool)
   decide (0 < id) && decide (id < next) && decide (id < cap) && defined &&
     (tag == seenTag && a == seenA && b == seenB && c == seenC)
 
+/-- Every expression ID fits in the low 28 bits. Four further hash
+bits can reject a collision before reading the candidate. A match
+still requires the entire live expression to agree. -/
+def rebuildHint (hash : Nat) : Nat := (hash / 4194304) % 16
+
+def rebuildToken (hash id : Nat) : Nat := rebuildHint hash * 268435456 + id
+
+def rebuildProbe (hash token : Nat) : Nat :=
+  if token / 268435456 == rebuildHint hash then token % 268435456 else 0
+
 /-- Two reduction candidates share a word. A collision inserts the
-    newest id in the low half. The old low half becomes the fallback.
+    newest token in the low half. The old low half becomes the fallback.
     The same live-node predicate protects both lookups. -/
 def rebuildCell (current previous : Nat) : Nat := previous * 4294967296 + current
 

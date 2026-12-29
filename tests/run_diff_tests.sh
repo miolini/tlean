@@ -190,6 +190,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/RebuildProbe.cfg specs/tla/RebuildProbe.tla \
+  specs/tla/RebuildProbe_Mutant.cfg specs/tla/RebuildProbe.tla
+if "$IRONTLA" -config specs/tla/RebuildProbe_Mutant.cfg specs/tla/RebuildProbe.tla >generated/rebuild_probe_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ExactReuse is violated' generated/rebuild_probe_mutant.log; then
+  echo "ERROR: A hash collision must not certify expression identity" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/MemoRows.cfg specs/tla/MemoRows.tla \
   specs/tla/MemoRows_Mutant.cfg specs/tla/MemoRows.tla
 if "$IRONTLA" -config specs/tla/MemoRows_Mutant.cfg specs/tla/MemoRows.tla >generated/memo_rows_mutant.log 2>&1 ||

@@ -552,16 +552,30 @@ def lowerKernelRebuild : MLIRFunc :=
            , .andi64 (R "slot") (R "key") (R "mask") ] ++
            stLoadArr (R "cell") OFF_REBUILD (R "slot") 10 ++
            [ .constI64 (R "low") 4294967295, .constI64 (R "shift") 32
-           , .andi64 (R "current") (R "cell") (R "low") ] ++
+           , .constI64 (R "aboveSlot") 22, .constI64 (R "hintMask") 15
+           , .constI64 (R "fieldBits") 28, .constI64 (R "idMask") 268435455
+           , .shrui64 (R "rest") (R "key") (R "aboveSlot")
+           , .andi64 (R "hint") (R "rest") (R "hintMask")
+           , .andi64 (R "first") (R "cell") (R "low")
+           , .shrui64 (R "firstHint") (R "first") (R "fieldBits")
+           , .andi64 (R "firstId") (R "first") (R "idMask")
+           , .cmpi64 (R "sameHint") .eq (R "firstHint") (R "hint")
+           , .selectI64 (R "current") (R "sameHint") (R "firstId") (R "zero") ] ++
            rebuildMatch (R "current") 200)
       , .ifI64 (R "result") (.tmp 221) [] (R "current")
-          [ .ops ([ .shrui64 (R "previous") (R "cell") (R "shift") ] ++
+          [ .ops ([ .shrui64 (R "second") (R "cell") (R "shift")
+                    , .shrui64 (R "secondHint") (R "second") (R "fieldBits")
+                    , .andi64 (R "secondId") (R "second") (R "idMask")
+                    , .cmpi64 (R "otherHint") .eq (R "secondHint") (R "hint")
+                    , .selectI64 (R "previous") (R "otherHint") (R "secondId") (R "zero") ] ++
                    rebuildMatch (R "previous") 300)
           , .ifI64 (R "fallback") (.tmp 321) [] (R "previous")
               [ .ops
                   ([ .callI64 (R "newId") "tlean_k_alloc_e" [R "st", R "tag", R "a", R "b", R "c"]
-                   , .shli64 (R "older") (R "current") (R "shift")
-                   , .addi64 (R "pair") (R "older") (R "newId") ] ++
+                   , .shli64 (R "older") (R "first") (R "shift")
+                   , .shli64 (R "high") (R "hint") (R "fieldBits")
+                   , .addi64 (R "token") (R "high") (R "newId")
+                   , .addi64 (R "pair") (R "older") (R "token") ] ++
                    stStoreArr OFF_REBUILD (R "slot") (R "pair") 80) ]
               (R "newId") ]
           (R "fallback")

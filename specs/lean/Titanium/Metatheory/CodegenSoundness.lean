@@ -2643,6 +2643,44 @@ theorem ruleSpineLowering (get : Nat → Expr) (mem : Nat → Nat × Nat)
   rw [eq]
   rfl
 
+theorem rebuildHintLowering (hash : Nat) :
+    ((hash >>> 22) &&& 15) = rebuildHint hash := by
+  rw [show (15:Nat) = 2^4-1 by decide, Nat.and_two_pow_sub_one_eq_mod,
+      Nat.shiftRight_eq_div_pow]
+  rfl
+
+theorem rebuildTokenLowering (hash id : Nat) (small : id < E_CAP) :
+    (rebuildHint hash <<< 28) + id = rebuildToken hash id ∧
+    rebuildToken hash id < 4294967296 ∧ rebuildProbe hash (rebuildToken hash id) = id := by
+  have hint : rebuildHint hash < 16 := Nat.mod_lt _ (by decide)
+  unfold E_CAP at small
+  unfold rebuildProbe rebuildToken
+  rw [Nat.shiftLeft_eq]
+  have hi : (rebuildHint hash * 268435456 + id) / 268435456 = rebuildHint hash := by omega
+  have lo : (rebuildHint hash * 268435456 + id) % 268435456 = id := by omega
+  rw [hi, lo, ite_eq_left (by simp)]
+  exact ⟨rfl, by omega, rfl⟩
+
+theorem rebuildProbeLowering (hash word : Nat) :
+    (if (word >>> 28) == rebuildHint hash then word &&& 268435455 else 0) =
+      rebuildProbe hash word := by
+  rw [show (268435455:Nat) = 2^28-1 by decide, Nat.and_two_pow_sub_one_eq_mod,
+      Nat.shiftRight_eq_div_pow]
+  rfl
+
+theorem rebuildProbeHit (hash word next cap tag a b c t x y z : Nat) (defined : Bool)
+    (hit : reduceNodeHit (rebuildProbe hash word) next cap defined tag a b c t x y z = true) :
+    word / 268435456 = rebuildHint hash ∧
+    0 < word % 268435456 ∧ word % 268435456 < next ∧ word % 268435456 < cap ∧
+    defined = true ∧ (tag, a, b, c) = (t, x, y, z) := by
+  unfold rebuildProbe at hit
+  split at hit
+  · rename_i h
+    simp only [reduceNodeHit, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hit
+    obtain ⟨⟨⟨⟨pos, live⟩, bound⟩, active⟩, ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩⟩ := hit
+    exact ⟨eq_of_beq h, pos, live, bound, active, rfl⟩
+  · simp [reduceNodeHit] at hit
+
 theorem rebuildCellLowering (current previous : Nat)
     (hc : current < 4294967296) (hp : previous < 4294967296) :
     rebuildCell current previous < 18446744073709551616 ∧
@@ -2698,7 +2736,7 @@ theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
 private def evalRebuildWindow (next stored : Int) : Int :=
   let mem : List (Reg × List (Nat × Int)) :=
     [(Reg.named "__heap", [(K_ENEXT, next), (K_EXPORT_MASK, 262143),
-      (OFF_REBUILD + 524295, 1), (OFF_E_DEF + 1, 1), (OFF_E_TAG + 1, 7),
+      (OFF_REBUILD + 524295, 3221225473), (OFF_E_DEF + 1, 1), (OFF_E_TAG + 1, 7),
       (OFF_E_A + 1, stored), (OFF_E_B + 1, 0), (OFF_E_C + 1, 0)])]
   let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
   (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 7, 524288, 0, 0] mem []).1
@@ -2717,6 +2755,14 @@ private def evalRebuild (next idx defined origTag origA origB origC : Int) : Int
       (OFF_E_TAG + 1, origTag), (OFF_E_A + 1, origA), (OFF_E_B + 1, origB), (OFF_E_C + 1, origC)])]
   let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
   (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 0, 0, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 2000000 in
+theorem rebuildHintMiss :
+    evalRebuild 2 268435457 1 0 0 0 0 = 2 ∧
+    evalRebuild 2 4563402753 1 0 0 0 0 = 1 ∧
+    evalRebuild 2 4563402753 1 0 1 0 0 = 2 := by
+  exact ⟨rfl, rfl, rfl⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 2000000 in
@@ -3790,7 +3836,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 45 ∧
+    selfHostSpecPaths.length = 46 ∧
+    selfHostSpecPaths[39]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 82, 101, 98, 117, 105, 108, 100, 80, 114, 111, 98, 101, 46, 116, 108, 97] ∧
     selfHostSpecPaths[38]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 77, 101, 109, 111, 82, 111, 119, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[37]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 83, 112, 105, 110, 101, 82, 101, 112, 108, 97, 121, 46, 116, 108, 97] ∧
     selfHostSpecPaths[36]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 80, 97, 99, 107, 101, 100, 77, 97, 103, 110, 105, 116, 117, 100, 101, 115, 46, 116, 108, 97] ∧
