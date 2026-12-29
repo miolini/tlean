@@ -1303,3 +1303,7 @@ Reducing each step of a structural lookup independently repeated the traversal d
 ## 2026-12-29 - Carry across the decimal input limit
 
 A shift and a multiplication can produce far more digits than a literal in the input. A sum can cross the same boundary even when both operands still fit. Use the limb reducer before a wide successor, sum or product. Reuse a run only after comparing its parent, endpoint and limb. The `carryAcross` control adds two copies of `2^13606`, shifts by 13,607 and checks both the correct result and an altered result. `MagnitudeRuns` drops the limb comparison in the mutation test.
+
+## 2026-12-29 - Bound the intermediate before choosing a division algorithm
+
+An export timed out after 90 seconds. Sampling showed repeated shifted subtraction, and a debugger identified a 19,307-limb input divided by two. When the divisor is at most 2^32, the preceding remainder and the next digit fit together in a 64-bit word. `limbHalf`, `limbRadixQuot`, `limbRadixMod`, `limbQuotCarry` and `limbShortMod` cover that path. `limbModEdge` checks the complement test for doubling close to the word limit. Check a zero exponent and bases zero or one before bounding the exponent. `limbOneMax` and `limbZeroMax` check the exponent 4,294,967,295. The `LimbScratch` mutant aliases the next square with the live base.

@@ -531,6 +531,113 @@ theorem limbRunDropLast (xs : List Nat) :
   rw [limbAppend]
   simp [limbValue]
 
+theorem limbPowLowering (acc base n : Nat) :
+    let step := limbPowStep acc base n
+    step.1 * step.2.1 ^ step.2.2 = acc * base ^ n := by
+  dsimp [limbPowStep]
+  by_cases h : n > 1
+  · rw [ite_eq_left h, ← Nat.pow_two, ← Nat.pow_mul]
+    split
+    · rename_i bit
+      have a : n % 2 = 1 := by simpa using bit
+      have z : base ^ n = base * base ^ (2 * (n / 2)) := by
+        conv =>
+          lhs
+          rw [show n = 2 * (n / 2) + 1 by omega]
+        rw [Nat.pow_succ, Nat.mul_comm]
+      rw [z, Nat.mul_assoc]
+    · rename_i bit
+      have a : n % 2 ≠ 1 := by simpa using bit
+      rw [show 2 * (n / 2) = n by omega]
+  · have e : n = 0 ∨ n = 1 := by omega
+    rcases e with rfl | rfl <;> simp
+
+theorem limbWordPushLowering (r d bit : Nat) (hr : r < d) (hb : bit < 2)
+    (hd : d < 2^64) :
+    limbWordPush r d bit = (r * 2 + bit) % d ∧
+    limbWordPush r d bit < d ∧
+    (if r < d - r then r + r else r - (d - r)) + bit < 2^64 := by
+  have e : limbWordPush r d bit = (r * 2 + bit) % d := by
+    unfold limbWordPush
+    by_cases h : r * 2 + bit < d
+    · rw [Nat.mod_eq_of_lt h]
+      simp only [beq_iff_eq]
+      split <;> split <;> omega
+    · rw [Nat.mod_eq_sub_mod (by omega : d ≤ r * 2 + bit),
+        Nat.mod_eq_of_lt (by omega : r * 2 + bit - d < d)]
+      simp only [beq_iff_eq]
+      split <;> split <;> omega
+  refine ⟨e, e ▸ ?_, ?_⟩
+  · exact Nat.mod_lt _ (by omega)
+  · split <;> omega
+
+theorem limbAlignLowering (r d gap : Nat) (fits : d ≤ r)
+    (high : r < d * 2^gap * 2) (low : d * 2^gap < r * 2) :
+    let k := limbAlign r d gap
+    d * 2^k ≤ r ∧ r < d * 2^k * 2 := by
+  dsimp [limbAlign]
+  split
+  · rename_i h
+    cases gap with
+    | zero =>
+      simp at h
+      omega
+    | succ n =>
+      simp only [Nat.succ_sub_one]
+      rw [Nat.pow_succ, ← Nat.mul_assoc] at h low
+      omega
+  · omega
+
+theorem limbDivStepLowering (q r d k : Nat) (lo : d * 2^k ≤ r) (hi : r < d * 2^k * 2) :
+    let step := limbDivStep q r d k
+    step.2 + d * step.1 = r + d * q ∧ step.2 < d * 2^k ∧ step.2 < r := by
+  dsimp [limbDivStep]
+  rw [Nat.mul_add]
+  omega
+
+theorem limbDivFinish (n q r d : Nat) (eq : r + d * q = n) (lt : r < d) :
+    limbDivisionResult true n d = q ∧ limbDivisionResult false n d = r := by
+  subst n
+  simp [limbDivisionResult, Nat.add_mul_div_left _ _ (show 0 < d by omega),
+    Nat.div_eq_of_lt lt, Nat.mod_eq_of_lt lt]
+
+theorem limbShortDivLowering (r digit divisor : Nat) (hd : divisor ≤ limbRadix)
+    (hr : r < divisor) (hx : digit < limbRadix) :
+    let step := limbShortDiv r digit divisor
+    r * limbRadix + digit < 2^64 ∧ step.1 < limbRadix ∧ step.2 < divisor ∧
+    step.2 + divisor * step.1 = r * limbRadix + digit := by
+  have z := Nat.mul_le_mul_right limbRadix hr
+  rw [Nat.succ_mul] at z
+  have bound : r * limbRadix + digit < divisor * limbRadix := by omega
+  have hp : 0 < divisor := by omega
+  exact ⟨Nat.lt_of_lt_of_le bound (Nat.le_trans (Nat.mul_le_mul_right limbRadix hd)
+      (by decide +kernel : limbRadix * limbRadix ≤ 2^64)),
+    (Nat.div_lt_iff_lt_mul hp).2 (by rw [Nat.mul_comm limbRadix]; exact bound),
+    Nat.mod_lt _ hp, Nat.mod_add_div _ _⟩
+
+theorem limbWidthLowering (len bits : Nat) (valid : 0 < len) (inside : len ≤ limbLimit)
+    (pos : 0 < bits) (bound : bits ≤ 32) :
+    0 < limbWidth len bits ∧ limbWidth len bits ≤ limbPowerBound := by
+  unfold limbWidth limbPowerBound
+  omega
+
+theorem limbPowerRouteLowering (word wider : Bool) (n : Nat) :
+    limbPowerRoute word wider n = true ↔
+      word = true ∧ (wider = true ∨ 128 < n) := by simp [limbPowerRoute]
+
+theorem limbPowerLimit (b n limit : Nat) (base : 2 ≤ b) (big : limit * 32 ≤ n) :
+    limbRadix^limit ≤ b^n := by
+  rw [show limbRadix = 2^32 by decide, ← Nat.pow_mul, Nat.mul_comm 32]
+  exact Nat.le_trans (Nat.pow_le_pow_right (by decide : 0 < 2) big)
+    (Nat.pow_le_pow_left base _)
+
+theorem limbPowTrivial (x y : Nat) (tiny : x < 2) (pos : 0 < y) :
+    smallBasePower x y = some x ∧ x ^ y = x := by
+  have t : x = 0 ∨ x = 1 := by omega
+  cases y with
+  | zero => omega
+  | succ n => rcases t with rfl | rfl <;> simp [smallBasePower, Nat.pow_succ]
+
 theorem exportMappingLowering (address : Nat) :
     Titanium.Frontend.ndMappingLive address = true ↔
       address ≠ 0 ∧ address ≠ 18446744073709551615 := by
@@ -3365,7 +3472,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 40 ∧
+    selfHostSpecPaths.length = 41 ∧
+    selfHostSpecPaths[34]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 109, 98, 83, 99, 114, 97, 116, 99, 104, 46, 116, 108, 97] ∧
     selfHostSpecPaths[33]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 77, 97, 103, 110, 105, 116, 117, 100, 101, 82, 117, 110, 115, 46, 116, 108, 97] := by
   decide
 

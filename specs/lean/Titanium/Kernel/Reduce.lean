@@ -70,6 +70,39 @@ def limbShiftSize (length skip top split : Nat) : Nat :=
   length + skip + (if top < split then 0 else 1)
 
 
+/-- A squaring step preserves the product of the accumulated value
+    and the unconsumed power. The last bit needs no further square. -/
+def limbPowStep (acc base n : Nat) : Nat × Nat × Nat :=
+  (if n % 2 == 1 then acc * base else acc,
+   if n > 1 then base * base else base, n / 2)
+
+/-- Append a single binary digit to a reduced remainder. Test the
+    complement before doubling so every live sum fits in a word. -/
+def limbWordPush (r d bit : Nat) : Nat :=
+  let doubled := if r < d - r then r + r else r - (d - r)
+  if doubled + bit == d then 0 else doubled + bit
+
+def limbAlign (numerator divisor gap : Nat) : Nat :=
+  if numerator < divisor * 2^gap then gap - 1 else gap
+
+def limbDivStep (q r d k : Nat) : Nat × Nat :=
+  (q + 2^k, r - d * 2^k)
+
+def limbDivisionResult (quotient : Bool) (n d : Nat) : Nat :=
+  if quotient then n / d else n % d
+
+def limbPowerBound : Nat := limbLimit * 32
+
+/-- Bring down one digit, including the previous remainder at the
+    next higher position. A divisor at most the radix fits this step. -/
+def limbShortDiv (r digit divisor : Nat) : Nat × Nat :=
+  ((r * limbRadix + digit) / divisor, (r * limbRadix + digit) % divisor)
+
+def limbWidth (len bits : Nat) : Nat := (len - 1) * 32 + bits
+
+def limbPowerRoute (wordExponent wideBase : Bool) (n : Nat) : Bool :=
+  wordExponent && (wideBase || decide (128 < n))
+
 def limbCode (slots id : Nat) : Nat := slots + id
 
 def decimalColumn (x y stored carry : Nat) : Nat × Nat :=

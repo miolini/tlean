@@ -186,6 +186,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/LimbScratch.cfg specs/tla/LimbScratch.tla \
+  specs/tla/LimbScratch_Mutant.cfg specs/tla/LimbScratch.tla
+if "$IRONTLA" -config specs/tla/LimbScratch_Mutant.cfg specs/tla/LimbScratch.tla >generated/limb_scratch_mutant.log 2>&1 ||
+   ! grep -q 'Invariant Separate is violated' generated/limb_scratch_mutant.log; then
+  echo "ERROR: a write to a live operand must violate Separate" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/MagnitudeRuns.cfg specs/tla/MagnitudeRuns.tla \
   specs/tla/MagnitudeRuns_Mutant.cfg specs/tla/MagnitudeRuns.tla
 if "$IRONTLA" -config specs/tla/MagnitudeRuns_Mutant.cfg specs/tla/MagnitudeRuns.tla >generated/magnitude_mutant.log 2>&1 ||

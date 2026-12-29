@@ -432,6 +432,36 @@ theorem runPredecessor : Nat.shiftRight (earlierNat (Nat.shiftLeft 1 45000)) 449
 theorem runEqual : Nat.beq (Nat.shiftLeft 3 50000)
     (Nat.add (Nat.shiftLeft 1 50000) (Nat.shiftLeft 1 50001)) = true := rfl
 theorem runCompare : Nat.ble (Nat.shiftLeft 1 45000) (Nat.shiftLeft 2 44998) = false := rfl
+set_option exponentiation.threshold 65536 in
+theorem limbPowZero : Nat.pow (Nat.shiftLeft 1 51001) 0 = 1 := rfl
+set_option exponentiation.threshold 65536 in
+theorem limbPowSmall : Nat.shiftRight (Nat.pow 3 9301) 14723 = 436680 := rfl
+set_option exponentiation.threshold 65536 in
+theorem limbPowLarge : Nat.shiftRight (Nat.pow 1000003 32000) 637800 = 1289 := rfl
+set_option exponentiation.threshold 65536 in
+theorem limbPowCarry : Nat.shiftRight (Nat.pow 18446744073709551617 257) 16384 = 18446744073709551873 := rfl
+theorem limbDivCuts : Nat.shiftRight (Nat.div (Nat.sub (Nat.shiftLeft 1 40000) 1) (Nat.sub (Nat.shiftLeft 1 400) 1)) 39598 = 4 := rfl
+theorem limbDivNear : Nat.div (Nat.shiftLeft 17 40011) (Nat.shiftLeft 9 40011) = 1 := rfl
+theorem limbDivSmall : Nat.div 87 (Nat.shiftLeft 1 18000) = 0 := rfl
+theorem limbDivZero : Nat.div (Nat.shiftLeft 1 25000) 0 = 0 := rfl
+theorem limbModZero : Nat.shiftRight (Nat.mod (Nat.shiftLeft 7 25000) 0) 25000 = 7 := rfl
+theorem limbModWide : Nat.mod (Nat.add (Nat.shiftLeft 9 25000) 13) (Nat.shiftLeft 3 24999) = 13 := rfl
+set_option exponentiation.threshold 65536 in
+theorem limbModBits : Nat.mod (Nat.pow 1000003 32000) 2305843009213693951 = 34238353347407940 := rfl
+theorem limbModEdge : Nat.mod (Nat.sub (Nat.shiftLeft 1 50123) 1) 18446744073709551613 = 11567601610119991039 := rfl
+theorem limbModUnit : Nat.mod (Nat.shiftLeft 1 18000) 1 = 0 := rfl
+set_option exponentiation.threshold 65536 in
+theorem limbHalf : Nat.shiftRight (Nat.div (Nat.pow 1000003 32000) 2) 637800 = 644 := rfl
+theorem limbRadixQuot : Nat.shiftRight (Nat.div (Nat.shiftLeft 19 44040) 4294967296) 44008 = 19 := rfl
+theorem limbRadixMod : Nat.mod (Nat.add (Nat.shiftLeft 1 20000) 4294967295) 4294967296 = 4294967295 := rfl
+set_option exponentiation.threshold 65536 in
+theorem limbQuotCarry : Nat.shiftRight (Nat.div (Nat.pow 5 7100) 4277777777) 16431 = 6791314 := rfl
+set_option exponentiation.threshold 65536 in
+theorem limbShortMod : Nat.mod (Nat.pow 5 7100) 4277777777 = 427851113 := rfl
+set_option exponentiation.threshold 4294967295 in
+theorem limbOneMax : Nat.pow 1 4294967295 = 1 := rfl
+set_option exponentiation.threshold 4294967295 in
+theorem limbZeroMax : Nat.pow 0 4294967295 = 0 := rfl
 theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
 theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
 theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
@@ -470,6 +500,11 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       entryEnd entryShort entryChanged entryAdded entryOpen \
+      limbPowZero limbPowSmall limbPowLarge limbPowCarry limbDivCuts \
+      limbDivNear limbDivSmall limbDivZero limbModZero limbModWide \
+      limbModBits limbModEdge limbModUnit \
+      limbHalf limbRadixQuot limbRadixMod limbQuotCarry limbShortMod \
+      limbOneMax limbZeroMax \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1316,6 +1351,14 @@ for source, expected, other in (("runEqual", "true", "false"), ("runCompare", "f
 for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("oneLargePow", 0), ("zeroLargePow", 1),
                       ("nextAtTwo", 8), ("twoSteps", 1), ("twoStepsSymm", 3), ("zeroStep", 1), ("manySteps", 1234568),
+                      ("limbPowZero", 0), ("limbPowSmall", 0), ("limbPowLarge", 0),
+                      ("limbPowCarry", 0), ("limbDivCuts", 0), ("limbDivNear", 0),
+                      ("limbDivSmall", 1), ("limbDivZero", 1), ("limbModZero", 0),
+                      ("limbModWide", 0), ("limbModBits", 0), ("limbModEdge", 0),
+                      ("limbModUnit", 1),
+                      ("limbHalf", 0), ("limbRadixQuot", 0), ("limbRadixMod", 0),
+                      ("limbQuotCarry", 0), ("limbShortMod", 0),
+                      ("limbOneMax", 0), ("limbZeroMax", 1),
                       ("runShiftHigh", 37), ("carryAcross", 0), ("runLow", 2**64 + 3), ("runBorrow", 2**64),
                       ("runDecimal", 2**65-2), ("runBoundary", 3), ("runSaturate", 1),
                       ("runZero", 1), ("runProduct", 0), ("runPredecessor", 2),
@@ -1814,6 +1857,11 @@ for stage in "$@"; do
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       entryEnd entryShort entryChanged entryAdded entryOpen \
+      limbPowZero limbPowSmall limbPowLarge limbPowCarry limbDivCuts \
+      limbDivNear limbDivSmall limbDivZero limbModZero limbModWide \
+      limbModBits limbModEdge limbModUnit \
+      limbHalf limbRadixQuot limbRadixMod limbQuotCarry limbShortMod \
+      limbOneMax limbZeroMax \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1853,6 +1901,13 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrongMajor wrongMinor wrongAnchor wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
       wrong_chosenPair wrong_scratchUse wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
+      wrong_limbPowZero wrong_limbPowSmall wrong_limbPowLarge wrong_limbPowCarry \
+      wrong_limbDivCuts wrong_limbDivNear wrong_limbDivSmall wrong_limbDivZero \
+      wrong_limbModZero wrong_limbModWide wrong_limbModBits wrong_limbModEdge \
+      wrong_limbModUnit \
+      wrong_limbHalf wrong_limbRadixQuot wrong_limbRadixMod wrong_limbQuotCarry \
+      wrong_limbShortMod \
+      wrong_limbOneMax wrong_limbZeroMax \
       wrong_runShiftHigh wrong_carryAcross wrong_runLow wrong_runBorrow wrong_runDecimal wrong_runBoundary wrong_runSaturate \
       wrong_runZero wrong_runProduct wrong_runPredecessor wrong_runEqual wrong_runCompare \
       wrong_entryEnd wrong_entryShort wrong_entryChanged wrong_entryAdded \
