@@ -2292,10 +2292,18 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                stLoadArr (R "nb_def") OFF_C_DEF (R "safe_nba") 7360 ++
                                                stLoadArr (R "nb_val") OFF_C_VAL (R "safe_nba") 7370 ++
                                                stLoadArr (R "nb_up") OFF_C_UPARAMS (R "safe_nba") 7380 ++
+                                               stLoadConst (R "nb_end") K_WH_TRIPS 9050 ++
+                                               readScopeCode (R "e_nb") (R "nb_scope") 9060 ++
                                                [ .cmpi64 (R "nb_d2") .eq (R "nb_def") (R "c2")
                                                , .cmpi64 (R "nb_has_val") .ugt (R "nb_val") (R "c0")
                                                , .andi1 (R "nb_body") (R "nb_d2") (R "nb_has_val")
-                                               , .andi1 (R "nb_can_unf") (R "nb_in") (R "nb_body")
+                                               , .cmpi64 (R "nb_stable") .eq (R "whStart") (R "nb_end")
+                                               , .subi64 (R "nb_difference") (R "nb_scope") (R "c1")
+                                               , .cmpi64 (R "nb_open") .ugt (R "nb_difference") (R "c0")
+                                               , .ori1 (R "nb_fallback") (R "memo_fixed") (R "nb_open")
+                                               , .ori1 (R "nb_allowed") (R "nb_fallback") (R "nb_stable")
+                                               , .andi1 (R "nb_valid") (R "nb_in") (R "nb_body")
+                                               , .andi1 (R "nb_can_unf") (R "nb_valid") (R "nb_allowed")
                                                ])
                                           , .ifI64 (R "nb_unf_res") (R "nb_can_unf")
                                               [ .ops

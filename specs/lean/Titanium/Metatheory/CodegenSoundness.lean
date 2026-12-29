@@ -6310,6 +6310,31 @@ theorem lowerResumeOrRetry (before after current next err budget scope : Nat) :
   by_cases h : current = next <;> by_cases hs : scope = 1 <;>
     simp [resumeHead, retryBlockedHead, Nat.blt_eq, (extendHeadLowering budget).1, h, hs, and_assoc]
 
+theorem lowerPrimitiveDelta (stream : Bool) (scope : Nat) (before after : Nat) :
+    allowPrimitiveDelta (stream && scope == 1) before after = true ↔
+    (stream = false ∨ scope ≠ 1) ∨ before = after := by
+  cases stream <;> simp [allowPrimitiveDelta]
+
+theorem primitiveMissPreserves (equivalent : Nat → Nat → Prop)
+    (refl : ∀ x, equivalent x x) (stream : Bool) (scope : Nat) (before after current opened : Nat)
+    (step : equivalent current opened) :
+    equivalent current (primitiveMiss (stream && scope == 1) before after current opened) := by
+  unfold primitiveMiss
+  split
+  · exact step
+  · exact refl _
+
+theorem openPrimitiveFallback (before after current opened scope : Nat)
+    (openTerm : scope ≠ 1) :
+    primitiveMiss (true && scope == 1) before after current opened = opened := by
+  simp [primitiveMiss, allowPrimitiveDelta, openTerm]
+
+theorem primitiveMissAfterTrip (before after current opened : Nat) (trip : before < after) :
+    primitiveMiss true before after current opened = current ∧
+    primitiveMiss true before before current opened = opened ∧
+    primitiveMiss false before after current opened = opened := by
+  simp [primitiveMiss, allowPrimitiveDelta, Nat.ne_of_lt trip]
+
 theorem headPassesPreserve (related : Nat → Nat → Prop)
     (ident : ∀ x, related x x)
     (chain : ∀ x y z, related x y → related y z → related x z)

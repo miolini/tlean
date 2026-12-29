@@ -298,6 +298,9 @@ def fieldRight (x : Nat) : Nat × Nat := (0, x)
 def fieldSteps : Nat → Nat → Nat
   | 0, x => x
   | n + 1, x => fieldSteps n (x + 1)
+set_option maxRecDepth 32768 in
+set_option maxHeartbeats 4000000 in
+theorem tripProduct : Nat.mul 3 (fieldSteps 650 0) = 1950 := rfl
 theorem projectionFirst (x y : Nat) : (fieldLeft x).1 = (fieldRight y).1 := rfl
 theorem projectionCost : (fieldLeft (fieldSteps 32768 0)).1 =
     (fieldRight (fieldSteps 32769 0)).1 := rfl
@@ -398,7 +401,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
-      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion projectionFirst projectionCost sameProducer \
+      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion tripProduct projectionFirst projectionCost sameProducer \
       heldAddOffset heldMulOffset openBranches selectedMajor foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
@@ -895,6 +898,13 @@ goal = terms[cursor]["app"]
 assert terms[goal["arg"]]["bvar"] == 2 and terms[binder["type"]]["bvar"] == 1
 goal["arg"] = binder["type"]
 dump("wrongResume", x)
+
+# A closed primitive can exhaust several head passes. Its result still has to match.
+x = rows("tripProduct")
+product = [r for r in x if r.get("natVal") == "1950"]
+assert len(product) == 1
+product[0]["natVal"] = "1951"
+dump("wrongTripProduct", x)
 
 # Force the projection to return the input instead of a constant.
 x = rows("projectionFirst")
@@ -1703,7 +1713,7 @@ for stage in "$@"; do
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
-      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion projectionFirst projectionCost sameProducer \
+      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion tripProduct projectionFirst projectionCost sameProducer \
       heldAddOffset heldMulOffset openBranches selectedMajor foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
@@ -1754,7 +1764,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset wrongField wrongBlocked wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset wrongField wrongTripProduct wrongBlocked wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header badDirectHyp badContainerHyp badSmallConstructor badSmallCount \
       badWitnessHyp badIndexHyp badWitnessTail badWitnessFlags negativeWitness \
     mixedImp0 mixedImp1 mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \

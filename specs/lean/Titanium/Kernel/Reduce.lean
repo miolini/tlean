@@ -457,6 +457,15 @@ def compareMajorFirst (stream : Bool) (kind params motives minors indices left r
 def orderedCongruence (majorFirst functions arguments : Bool) : Bool :=
   if majorFirst then arguments && functions else functions && arguments
 
+/-- Keep a closed stream arithmetic application folded when reducing
+    its operands already exhausted this pass. Open terms always retain
+    the ordinary definition. Unknown scope is treated as open. -/
+def allowPrimitiveDelta (stream : Bool) (before after : Nat) : Bool :=
+  !stream || before == after
+
+def primitiveMiss (stream : Bool) (before after current opened : Nat) : Nat :=
+  if allowPrimitiveDelta stream before after then opened else current
+
 /-- A declaration-level conversion can encounter an entire nest of
     arithmetic case splits. Keep the ordinary source checker budget. -/
 def headReductionBudget (stream : Bool) : Nat :=

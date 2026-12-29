@@ -1283,3 +1283,7 @@ A neutral Boolean recursor can have a recursive minor premise that contains the 
 ## 2026-12-29 - Avoid rebuilding a shared subtree after a slot collision
 
 One displaced child can give a fresh identifier to every application that contains it. The rebuild table now packs the last two identifiers per slot. This changes candidate selection only. Neither candidate carries a type or proof verdict. Check each ID again before reading its fields. The evaluator tests include a stale first candidate with a valid second one, a changed payload, an undefined node and a stale fallback.
+
+## 2026-12-29 - Defer arithmetic expansion only for closed operands
+
+Unfolding a primitive after a blocked reduction can replicate its recursive worker. Deferring every such expansion lost conversions on variables. `lowerKernelWhnfMode` checks the cached scope code and the head budget counter. Unknown scope still permits the ordinary body. The tests compare a product after a long recursion, mutate the product and keep two open arithmetic identities.
