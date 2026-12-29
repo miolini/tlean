@@ -713,6 +713,11 @@ def wholeApplicationFirst (left right : Nat) : Bool :=
 def wholeApplicationResult (left right : Nat) (converted prefixEq normalEq : Bool) : Bool :=
   converted || (!wholeApplicationFirst left right && prefixEq) || normalEq
 
+/-- Measure an argument only if the unfolded function can consume it.
+    An absent head or a non-lambda still declines the delta trial. -/
+def deltaArgumentBudget (fn : Nat) (visit : Unit → Nat) : Nat :=
+  if fn == 4 then visit () else 0
+
 /-- An application ending in a lambda may still have an ordinary
 constant as its function. Only inspect the immediate function to
 choose a beta redex. Zero means neither function is a lambda. -/

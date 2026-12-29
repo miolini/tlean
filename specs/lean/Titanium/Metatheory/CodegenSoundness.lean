@@ -8121,6 +8121,15 @@ theorem lowerCompareMajorFirst (s : Bool) (k p m n i l r : Nat) :
     s = true ∧ k = 5 ∧ l = p + m + n + i ∧ r = p + m + n + i := by
   simp [compareMajorFirst, and_assoc]
 
+theorem deltaArgumentBudgetLowering (fn : Nat) (visit : Unit → Nat) :
+    (0 < deltaArgumentBudget fn visit ↔ fn = 4 ∧ 0 < visit ()) := by
+  by_cases h : fn = 4 <;> simp [deltaArgumentBudget, h]
+
+theorem deltaArgumentPreservation (fn : Nat) (visit inst : Unit → Nat) :
+    (if Nat.blt 0 (deltaArgumentBudget fn visit) then inst () else 0) =
+      (if fn == 4 && Nat.blt 0 (visit ()) then inst () else 0) := by
+  by_cases h : fn = 4 <;> simp [deltaArgumentBudget, h]
+
 theorem betaDispatchLowering (stream : Bool) (l r : Nat) :
     betaDispatch stream l r = true ↔ stream = true ∧ (l = 4 ∨ r = 4) := by
   simp [betaDispatch]

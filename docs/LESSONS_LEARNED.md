@@ -1549,3 +1549,7 @@ Opening theorem bodies during every conversion made `decodeFour` exceed 100 seco
 ## 2026-12-29 - Give proof comparison and reduction separate limits
 
 A shallow conversion limit pushed a chain of shared proofs into repeated substitution. The small proof of twelve conditional eliminations exceeded 12 seconds even though the abstract check took under 0.1 seconds at comparison depth 32. Keep one head pass of depth 16. `letTrialWindow` pins both limits. `proofCascade` checks the complete chain and a changed conclusion. `proofWindow` replaces a shared initializer with a proof of a different proposition.
+
+## 2026-12-29 - Measure delta arguments after recognizing a lambda
+
+The old trial spent up to 160 node visits on each remaining argument after an earlier step had failed. `deltaArgumentPreservation` checks that testing the function first preserves both substitution and ordinary fallback.

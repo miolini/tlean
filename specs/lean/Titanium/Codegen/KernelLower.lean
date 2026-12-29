@@ -3007,10 +3007,11 @@ def lowerKernelDeltaApp : MLIRFunc :=
                , .callI64 (R "fn") "tlean_k_delta_app" [R "st", R "a", R "next"] ] ++
                stLoadArr (R "ft") OFF_E_TAG (R "fn") 40 ++
                stLoadArr (R "body") OFF_E_B (R "fn") 50 ++
-               [ .cmpi64 (R "lambda") .eq (R "ft") (R "four")
-               , .callI64 (R "argSize") "tlean_k_delta_budget" [R "st", R "b", R "bound"]
-               , .cmpi64 (R "smallArg") .ugt (R "argSize") (R "zero")
-               , .andi1 (R "canBeta") (R "lambda") (R "smallArg") ])
+               [ .cmpi64 (R "lambda") .eq (R "ft") (R "four") ])
+          , .ifI64 (R "argSize") (R "lambda")
+              [ .ops [ .callI64 (R "measured") "tlean_k_delta_budget"
+                           [R "st", R "b", R "bound"] ] ] (R "measured") [] (R "zero")
+          , .ops [ .cmpi64 (R "canBeta") .ugt (R "argSize") (R "zero") ]
           , .ifI64 (R "beta") (R "canBeta")
               [ .ops [ .callI64 (R "inst") "tlean_k_e_inst" [R "st", R "body", R "b", R "zero", R "budget"] ] ]
               (R "inst") [] (R "zero")
