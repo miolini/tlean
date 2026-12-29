@@ -582,10 +582,15 @@ def heldConstantMatch (target : Nat) (levels : List Level → Bool) (result : Ex
   | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
   | .lit _ | .proj _ _ _ => false
 
-/-- Unfold an application of a constant function before speculative
-    congruence. All arguments still undergo ordinary type inference. -/
+/-- After consuming one lambda per supplied argument, prefer the
+    remaining closed body before speculative congruence. All arguments
+    still undergo ordinary type inference. -/
 def preferBodyConversion (transparent lambda : Bool) (bodyScope : Nat) : Bool :=
   transparent && lambda && bodyScope == 1
+
+/-- The selected binder must still be present after walking the prefix. -/
+def preferAlignedBody (transparent : Bool) (supplied available scope : Nat) : Bool :=
+  preferBodyConversion transparent (supplied < available) scope
 
 /-- Direct field projections can discard every other field. Defer the
     speculative argument comparison until the projection reduces. -/

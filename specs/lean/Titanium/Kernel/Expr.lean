@@ -6,6 +6,16 @@ namespace Titanium.Kernel
     The parser's JSON nesting bound is independent of this expression bound. -/
 def streamTermDepth : Nat := 20480
 
+/-- Scope visits both applications of a binary operation. Inference and
+    conversion can process an application spine as one step to an argument. -/
+def streamScopeDepth : Nat := 40960
+
+/-- A spine walk discharges each sibling at the same child depth. The
+    prefix itself consumes one step for every removed application. -/
+def spineChildFuel (fuel : Nat) : Nat := fuel - 1
+
+def prefixFuel (fuel removed : Nat) : Nat := fuel - removed
+
 /-- Maximum number of simultaneously active binders. Traversing an application
     need not extend the binder stack. -/
 def streamBinderDepth : Nat := 8192

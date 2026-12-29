@@ -814,7 +814,7 @@ private def ndScopeExpr : MLIRFunc :=
     (ndVisit ndVisited 2097151 e (nv "fuel") body)
 
 private def ncontext (obj : NX) : NX := ncall "tlean_nd_context" [obj]
-private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc streamTermDepth]
+private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc streamScopeDepth]
 
 private def ndSpine : MLIRFunc :=
   let e := nv "e"
@@ -2352,7 +2352,7 @@ private def kPreferBody : MLIRFunc :=
     (ncall "tlean_k_app_head" [nv "rightArg"]))
   let projection := nbranch (tag body 9)
     (nall [tag target 0,nis (nget OFF_E_A target) 0,different]) (nc 0)
-  let closed := nand (tag fn 2) (nis (ndiv (nget OFF_E_DEF body) (nc 4)) 1)
+  let closed := nis (ndiv (nget OFF_E_DEF body) (nc 4)) 1
   let inspect := nseq
     [ nbind "binder" remaining
     , nbranch (tag (nv "binder") 4)
@@ -2417,7 +2417,7 @@ private def kPrefix : MLIRFunc :=
   let pair := fun (tag : Nat) =>
     nand (nis (nget OFF_E_TAG x) tag) (nis (nget OFF_E_TAG y) tag)
   let matchedPrefix := ncall "tlean_k_prefix" [nget OFF_E_A x,nget OFF_E_A y,less]
-  let argument := ncall "tlean_k_is_def_eq" [nget OFF_E_B x,nget OFF_E_B y,less]
+  let argument := ncall "tlean_k_is_def_eq" [nget OFF_E_B x,nget OFF_E_B y,fuel]
   nfunction "tlean_k_prefix" ["lhs","rhs","fuel"]
     (nbranch fuel (nbranch (pair 3) (nbranch matchedPrefix argument (nc 0))
       (nbranch (pair 2) (ncall "tlean_k_is_def_eq" [x,y,fuel]) (nc 0))) (nc 0))
@@ -3893,7 +3893,7 @@ private def kInferSpine : MLIRFunc :=
         (ncall "tlean_k_is_def_eq" [nv "actual",nv "domain",budget]) (nc 0) ]
   let step := nseq
     [ nbind "entry" (ncall "tlean_k_drop_args" [app,nminus rem 1])
-    , nbind "prior" (nget OFF_E_A (nv "entry")),nbind "budget" (nsub fuel rem)
+    , nbind "prior" (nget OFF_E_A (nv "entry")),nbind "budget" (nminus fuel 1)
     , nbind "actual" (ncall "tlean_k_infer_type" [nget OFF_E_B (nv "entry"),budget])
     , nbind "visible" (nis (nget OFF_E_TAG ty) 5)
     , nbind "binders" (nbranch visible pending (nc 0))

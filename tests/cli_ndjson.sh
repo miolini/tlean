@@ -64,9 +64,30 @@ elab "longApplication" : term => do
 set_option maxRecDepth 30000 in
 set_option maxHeartbeats 2000000 in
 def deepSteps : Nat := longApplication
+def erasedArg (n : Nat) (_ : Fin (n + 1)) : Nat := 0
+theorem erasedEq (n : Nat) (a b : Fin (n + 1)) : erasedArg n a = erasedArg n b := rfl
+open Lean in
+elab "longSum" : term => do
+  let mut body := mkNatLit 0
+  for _ in [:20000] do
+    body := mkApp2 (mkConst ``Nat.add) body (mkNatLit 1)
+  return body
+set_option maxRecDepth 50000 in
+set_option maxHeartbeats 4000000 in
+def deepSum : Nat := longSum
 inductive CounterPath where
   | base
   | more : CounterPath → CounterPath
+noncomputable def tallPath (n : Nat) : CounterPath :=
+  Nat.rec (motive := fun _ => CounterPath) CounterPath.base (fun _ ih => .more ih) n
+noncomputable def doublePath (n : Nat) : CounterPath :=
+  Nat.rec (motive := fun _ => CounterPath) CounterPath.base (fun _ ih => .more (.more ih)) n
+def discardPath (_ : CounterPath) : CounterPath := CounterPath.base
+def wrapPath (x : CounterPath) : CounterPath := discardPath (.more x)
+attribute [local irreducible] tallPath doublePath
+set_option maxRecDepth 200000 in
+set_option maxHeartbeats 12000000 in
+theorem discardLarge : wrapPath (tallPath 48000) = wrapPath (doublePath 24001) := rfl
 noncomputable def appendPath (x y : CounterPath) : CounterPath :=
   CounterPath.rec y (fun _ n => .more n) x
 noncomputable def copyPath (x : CounterPath) : CounterPath :=
@@ -90,6 +111,10 @@ leanexport Occurrence -- deepContext > deepContext.ndjson
 grep -Fq '"str":"deepContext"' deepContext.ndjson
 leanexport Occurrence -- deepSteps > deepSteps.ndjson
 grep -Fq '"str":"deepSteps"' deepSteps.ndjson
+for name in deepSum erasedEq discardLarge; do
+  leanexport Occurrence -- "$name" > "$name.ndjson"
+  grep -Fq "\"str\":\"$name\"" "$name.ndjson"
+done
 leanexport Occurrence -- blockedReduction > blockedReduction.ndjson
 grep -Fq '"str":"blockedReduction"' blockedReduction.ndjson
 
@@ -886,6 +911,18 @@ for _ in range(9999):
     assert terms[step]["app"]["fn"] == succ
 terms[step]["app"]["arg"] = decl["type"]
 dump("wrongStep", x)
+
+# A left-associated sum has two applications per layer. Replace the first zero by its type.
+x = rows("deepSum")
+terms = {r["ie"]: r for r in x if "ie" in r}
+decl = x[-1]["def"]
+step = decl["value"]
+for _ in range(20000):
+    partial = terms[terms[step]["app"]["fn"]]["app"]
+    step = partial["arg"]
+assert terms[terms[terms[step]["app"]["fn"]]["app"]["arg"]]["natVal"] == "0" and decl["type"] < step
+partial["arg"] = decl["type"]
+dump("wrongSum", x)
 
 # The final pass must compare the proposition under both binders.
 x = rows("resumeConversion")
@@ -1701,7 +1738,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepSum erasedEq discardLarge deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -1764,7 +1801,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset wrongField wrongTripProduct wrongBlocked wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset wrongField wrongTripProduct wrongBlocked wrongResume wrongStep wrongSum deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header badDirectHyp badContainerHyp badSmallConstructor badSmallCount \
       badWitnessHyp badIndexHyp badWitnessTail badWitnessFlags negativeWitness \
     mixedImp0 mixedImp1 mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \

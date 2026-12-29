@@ -1287,3 +1287,7 @@ One displaced child can give a fresh identifier to every application that contai
 ## 2026-12-29 - Defer arithmetic expansion only for closed operands
 
 Unfolding a primitive after a blocked reduction can replicate its recursive worker. Deferring every such expansion lost conversions on variables. `lowerKernelWhnfMode` checks the cached scope code and the head budget counter. Unknown scope still permits the ordinary body. The tests compare a product after a long recursion, mutate the product and keep two open arithmetic identities.
+
+## 2026-12-29 - Count both application nodes of a binary sum
+
+An expression with 20,000 nested additions has a path of at least 40,000 applications. A unary chain alone did not exercise it. Doubling the conversion budget as well overflowed the native stack in a speculative comparison. Only the scope walk gets a larger budget. `kInferSpine` checks siblings at a common depth and `kPrefix` shares the prefix budget with the argument. `discardLarge` covers a discarded 48,000-step term. A negative test replaces the innermost operand with its type. `erasedEq` exercises a transparent definition with a closed result after more than one lambda.

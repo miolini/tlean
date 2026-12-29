@@ -105,9 +105,26 @@ theorem streamDepthLayout :
     OFF_CTX_STAMP + CTX_CAP ≤ K_SCRATCH_BASE := by decide
 
 theorem streamDepthIndependent (terms binders : Nat)
-    (walk : terms ≤ 20004) (push : binders ≤ 4000) :
-    terms < streamTermDepth ∧ binders < CTX_CAP := by
+    (walk : terms ≤ 40004) (push : binders ≤ 4000) :
+    terms < streamScopeDepth ∧ binders < CTX_CAP := by
   exact ⟨Nat.lt_of_le_of_lt walk (by decide), Nat.lt_of_le_of_lt push (by decide)⟩
+
+theorem streamBinaryDepth (operands : Nat) (bound : operands ≤ 20000) :
+    2 * operands + 256 < streamScopeDepth ∧ operands + 256 < streamTermDepth := by
+  unfold streamScopeDepth streamTermDepth
+  omega
+
+theorem lowerSpineFuel (fuel count : Nat) (positive : 0 < count) (room : count < fuel) :
+    prefixFuel fuel count = fuel - count ∧ spineChildFuel fuel = fuel - 1 ∧
+    0 < prefixFuel fuel count ∧ prefixFuel fuel count ≤ spineChildFuel fuel ∧
+    spineChildFuel fuel < fuel := by
+  unfold prefixFuel spineChildFuel
+  omega
+
+theorem prefixDescent (fuel : Nat) (room : 0 < fuel) :
+    spineChildFuel fuel < fuel ∧ prefixFuel fuel 1 = spineChildFuel fuel := by
+  unfold prefixFuel spineChildFuel
+  omega
 
 theorem lowerStreamDepth (mask legacy : Nat) :
     (if mask > 0 then streamTermDepth else legacy) =
@@ -532,6 +549,11 @@ theorem preferBodyLowering (transparent lambda : Bool) (scope : Nat) :
     preferBodyConversion transparent lambda scope = true ↔
     transparent = true ∧ lambda = true ∧ scope = 1 := by
   simp [preferBodyConversion, and_assoc]
+
+theorem preferAlignedBodyLowering (transparent : Bool) (supplied available scope : Nat) :
+    preferAlignedBody transparent supplied available scope = true ↔
+      transparent = true ∧ supplied < available ∧ scope = 1 := by
+  simp [preferAlignedBody, preferBodyLowering]
 
 theorem preferProjectionLowering (transparent lambda : Bool) (body target idx : Nat) :
     preferProjection transparent lambda body target idx = true ↔
