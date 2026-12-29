@@ -101,7 +101,7 @@ When trying to unfold a definition at the head of an application, the checker me
 
 A recursor and a transparent wrapper can have the same head after one unfolding. If the wrapper body fits the 160-node traversal budget and exposes that recursor under its lambda prefix, conversion can substitute the universe arguments and contract up to 32 applications before reducing the major premise. It compares the full result, including the branches and any extra arguments.
 
-When only one application has a named head, conversion can contract a lambda prefix on the other side before unfolding the named function. This path checks two to 32 arguments, reapplies any remaining arguments in order and compares the entire result. The ordinary comparison remains available on a miss.
+When only one application has a named head, conversion can contract a lambda prefix on the other side before unfolding the named function. This path checks two to 32 arguments, reapplies any remaining arguments in order and compares the entire result. The ordinary comparison remains available on a miss. When both heads are unnamed and the function prefixes differ, the checker can also contract eligible lambda prefixes on both sides. It leaves other operands intact. At least one side must change, both results must be valid and the complete applications must still compare equal.
 
 When checking a dependent function type, the checker keeps the domain binder in scope while inferring the codomain and reducing its inferred type to a sort. It restores the previous context on success and failure.
 

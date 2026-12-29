@@ -3267,9 +3267,18 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           [ .ops [ .callI64 (R "multiBeta") "tlean_k_beta_spine_trial"
                                               [R "st", R "target", R "source", R "f1"] ] ]
                                           (R "multiBeta")
-                                          [ .ops [ .callI64 (R "branchResult") "tlean_k_branch_trial"
-                                              [R "st", R "older", R "e1", R "e2"] ] ]
-                                          (R "branchResult") ]
+                                          [ .ops
+                                              [ .cmpi64 (R "bothOpen") .eq (R "newer") (R "c0")
+                                              , .andi1 (R "openExport") (R "bothOpen") (R "exporting")
+                                              , .selectI64 (R "openSide") (R "ra_eq") (R "c0") (R "c1")
+                                              , .cmpi64 (R "varied") .eq (R "openSide") (R "c1")
+                                              , .andi1 (R "tryTwin") (R "openExport") (R "varied") ]
+                                          , .ifI64 (R "attempt") (R "tryTwin")
+                                              [ .ops [ .callI64 (R "twins") "tlean_k_twin_spine"
+                                                  [R "st", R "e1", R "e2", R "f1"] ] ] (R "twins")
+                                              [ .ops [ .callI64 (R "branchResult") "tlean_k_branch_trial"
+                                                  [R "st", R "older", R "e1", R "e2"] ] ] (R "branchResult") ]
+                                          (R "attempt") ]
                                       (R "branchMatch")
                                   , .ops
                                       (stLoadArr (R "fnTagLeft") OFF_E_TAG (R "ra1") 725 ++

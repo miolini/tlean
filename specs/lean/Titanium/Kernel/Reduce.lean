@@ -1096,6 +1096,21 @@ def spineBetaCompare (same : Expr → Expr → Bool)
   | some reduced => same reduced other
 
 
+/-- Unnamed heads can be a lambda and a projection. Compare their
+    complete applications before descending into prefixes whose
+    arguments can refer to different binders. -/
+def tryTwinSpine (stream samePrefix : Bool) (newer : Nat) : Bool :=
+  stream && newer == 0 && !samePrefix
+
+def twinOperand (input : Expr) (attempt : Option Expr) : Expr :=
+  match attempt with
+  | some result => result
+  | none => input
+
+def twinSpineCompare (same : Expr → Expr → Bool) (left right : Expr)
+    (a b : Option Expr) (changed valid : Bool) : Bool :=
+  changed && valid && same (twinOperand left a) (twinOperand right b)
+
 /-- A transparent wrapper can be compared to a recursor directly when
     its lambda prefix exposes the same recursor, before reducing the major. -/
 def recursorWrapper (kind recKind tag remaining provided expected size head target : Nat) : Bool :=

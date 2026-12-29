@@ -5965,6 +5965,30 @@ private def kBetaSpineTrial : MLIRFunc :=
       nbranch (nall [nis (nget OFF_E_TAG fn) 4,nlt (nc 1) size,nlt size (nc 33)])
         compare (nc 0)])
 
+/-- Preserve an operand that has no eligible lambda. The caller
+    requires progress and successful allocation before comparison. -/
+private def kTwinOperand : MLIRFunc :=
+  let app := nv "app"
+  let fn := nv "fn"
+  let size := nv "size"
+  nfunction "tlean_k_twin_operand" ["app"]
+    (nseq [nbind "fn" (kGatherHead app),nbind "size" (loopValue "find" 2),
+      nbranch (nall [nis (nget OFF_E_TAG fn) 4,nlt (nc 1) size,nlt size (nc 33)])
+        (ncall "tlean_k_spine_beta" [app,fn,size]) app])
+
+private def kTwinSpine : MLIRFunc :=
+  let x := nv "x"
+  let y := nv "y"
+  let lhs := nv "lhs"
+  let rhs := nv "rhs"
+  let changed := nnot (nand (neqv x lhs) (neqv y rhs))
+  let valid := nall [nlt (nc 0) x,nlt (nc 0) y,nnot (nread K_ERR)]
+  nfunction "tlean_k_twin_spine" ["lhs","rhs","fuel"]
+    (nseq [nbind "x" (ncall "tlean_k_twin_operand" [lhs]),
+      nbind "y" (ncall "tlean_k_twin_operand" [rhs]),
+      nbranch (nand changed valid)
+        (ncall "tlean_k_is_def_eq" [x,y,nv "fuel"]) (nc 0)])
+
 /-- Only open a small transparent definition whose unapplied body calls the
     other recursor directly. Keep every argument, including an open major. -/
 private def kWrapperTrial : MLIRFunc :=
@@ -6825,6 +6849,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , kTailRun
   , kSpineBeta
   , kBetaSpineTrial
+    , kTwinOperand
+    , kTwinSpine
   , kWrapperTrial
   , kSpineNext
   , kSpineDrive

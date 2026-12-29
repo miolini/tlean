@@ -1557,3 +1557,7 @@ The old trial spent up to 160 node visits on each remaining argument after an ea
 ## 2026-12-29 - Select the let comparison limit by declaration kind
 
 A larger comparison budget helps shared proof chains but spends extra work on unsuccessful trials in recursive definitions. The row kind already guides the start of a trial. Use it to select the cap as well. Check both boundaries, preserve the caller's smaller budget and check that changing a shared initializer still fails after substitution.
+
+## 2026-12-29 - Contract applied lambda prefixes before comparing functions
+
+Two unnamed application heads can have different arities. Comparing partial applications first can introduce a fresh binder in place of a supplied argument and expand unrelated definitions. When a lambda is exposed, replay the remaining arguments in order and compare the two complete results. The fixtures change the last argument on just one side and require rejection.

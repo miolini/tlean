@@ -3882,6 +3882,30 @@ theorem spineBetaCompareLowering (same : Expr → Expr → Bool)
     obtain ⟨body, serial, replay⟩ := spineBetaRestLowering _ _ _ _ h
     exact ⟨body, serial, by simpa [h, replay] using hit⟩
 
+theorem tryTwinSpineLowering (stream samePrefix : Bool) (newer : Nat) :
+    tryTwinSpine stream samePrefix newer = true ↔
+      stream = true ∧ newer = 0 ∧ samePrefix = false := by
+  simp [tryTwinSpine, and_assoc]
+
+theorem twinOperandLowering (input fn : Expr) (used extra : List Expr) :
+    let attempt := spineBetaRest fn used extra
+    twinOperand input attempt = input ∨
+      ∃ body, serialBeta fn used.reverse = some body ∧
+        twinOperand input attempt = mkAppList body extra := by
+  dsimp only
+  cases h : spineBetaRest fn used extra with
+  | none => exact Or.inl rfl
+  | some result =>
+    obtain ⟨body, serial, replay⟩ := spineBetaRestLowering _ _ _ _ h
+    exact Or.inr ⟨body, serial, replay⟩
+
+theorem twinSpineCompareLowering (same : Expr → Expr → Bool) (left right : Expr)
+    (a b : Option Expr) (changed valid : Bool) :
+    twinSpineCompare same left right a b changed valid = true ↔
+      changed = true ∧ valid = true ∧
+      same (twinOperand left a) (twinOperand right b) = true := by
+  simp [twinSpineCompare, and_assoc]
+
 theorem recursorWrapperLowering (kind recKind tag remaining provided expected size head target : Nat) :
     recursorWrapper kind recKind tag remaining provided expected size head target = true ↔
       kind = 2 ∧ recKind = 5 ∧ tag = 4 ∧ 0 < remaining ∧ provided = expected ∧
