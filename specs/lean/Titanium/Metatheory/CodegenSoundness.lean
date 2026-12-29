@@ -5426,6 +5426,23 @@ theorem letModeLayout :
     K_NAT_XOR_CID + 1 = K_LET_EAGER ∧ K_LET_EAGER + 1 = K_LET_TRIAL ∧
     K_LET_TRIAL < 64 := by decide
 
+theorem lowerCodomainScope (infer : List Expr → Expr → Except String Expr)
+    (expose : List Expr → Expr → Except String Level) (ctx : List Expr) (dom body ty : Expr)
+    (ok : infer (dom :: ctx) body = .ok ty) :
+    inferCodomain infer expose ctx dom body = (expose (dom :: ctx) ty, ctx) := by
+  simp [inferCodomain, ok]
+
+theorem restoreCodomainOnFailure (infer : List Expr → Expr → Except String Expr)
+    (expose : List Expr → Expr → Except String Level) (ctx : List Expr) (dom body : Expr)
+    (msg : String) (failed : infer (dom :: ctx) body = .error msg) :
+    inferCodomain infer expose ctx dom body = (.error msg, ctx) := by
+  simp [inferCodomain, failed]
+
+theorem codomainDepthLowering (ctx : List Expr) (dom : Expr)
+    (room : ctx.length < CTX_CAP) :
+    (dom :: ctx).length = ctx.length + 1 ∧ (dom :: ctx).length ≤ CTX_CAP ∧
+      (dom :: ctx).tail = ctx := ⟨rfl, room, rfl⟩
+
 theorem letHeadPlanLowering (stream : Bool) (depth : Nat) :
     letHeadPlan true stream depth = (1, 16) ∧
     letHeadPlan false stream depth = (if stream then 64 else 1, depth) := by

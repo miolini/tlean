@@ -594,6 +594,20 @@ theorem layerScoreOne :
     (fun x => x) (fun {_} _ _ a b => a + b) (fun {_} _ a => a)
     (fun {_} _ f => f 0) 1 (layerOne 2) = 4 := rfl
 
+def scopedSort (n : Nat) (h : n = n) : Type :=
+  Eq.rec (motive := fun (_ : Nat) _ => Type) Prop h
+
+def scopedForall (n : Nat) (p : ∀ h : n = n, scopedSort n h) : Prop :=
+  ∀ h : n = n, p h
+
+def scopedMapped (v : ∀ m : Nat, m = m)
+    (p : ∀ m : Nat, scopedSort m (v m)) : Prop :=
+  ∀ m : Nat, p m
+
+def scopedUnder (n : Nat) (v : ∀ m : Nat, m = m)
+    (p : ∀ m : Nat, scopedSort m (v m)) : Prop :=
+  ∀ k : Nat, p (k+n)
+
 mutual
   inductive LeftSteps (n : Nat) : Nat → Prop where
     | base : LeftSteps n n
@@ -1061,7 +1075,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal sharedDeep letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
-      pairCountOne wrapPair markedOne stepsCross layerScoreOne relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
+      pairCountOne wrapPair markedOne stepsCross layerScoreOne scopedForall scopedMapped scopedUnder relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev wideApply etaPair etaPairRev \
       indexClosed indexValue \
       opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
@@ -1771,6 +1785,18 @@ dump("missingLayerRule", x)
 rec["rules"].append(last)
 block["types"][0]["numIndices"] += 1
 dump("wrongLayerIndex", x)
+
+# The codomain must reduce to a sort with its own binder still live.
+for name in ("scopedForall", "scopedMapped", "scopedUnder"):
+    x = rows(name)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    ids = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+    nat = next(i for i,r in terms.items() if r.get("const", {}).get("name") == ids["Nat"])
+    value = next(r["def"]["value"] for r in x if r.get("def", {}).get("name") == ids["scopedSort"])
+    inner = terms[value]["lam"]["body"]
+    assert nat < inner
+    terms[inner]["lam"]["body"] = nat
+    dump("notSort_" + name, x)
 
 data = rows("LeftSteps")
 terms = {r["ie"]: r for r in data if "ie" in r}
@@ -3324,7 +3350,7 @@ for stage in "$@"; do
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev \
-      LayerA layerScoreOne LeftSteps stepsCross Links38 Relates relatesSelf Related38 wideApply \
+      scopedForall scopedMapped scopedUnder LayerA layerScoreOne LeftSteps stepsCross Links38 Relates relatesSelf Related38 wideApply \
       opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
       nestedProof nestedProofRev nestedData nestedDataRev \
       branchEmpty branchCons \
@@ -3393,6 +3419,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_fold_1_Relates wrong_fold_3_Relates wrong_fold_argument_Relates \
       wrong_fold_1_Related38 wrong_fold_3_Related38 wrong_fold_argument_Related38 \
       wrongLayerUniverse wrongLayerCall missingLayerRule wrongLayerIndex \
+      notSort_scopedForall notSort_scopedMapped notSort_scopedUnder \
       wrong_steps_order wrong_steps_parameter wrong_steps_reflexive \
       wrong_steps_hyp_LeftSteps wrong_steps_hyp_Links38 \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \

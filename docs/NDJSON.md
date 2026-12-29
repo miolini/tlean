@@ -99,6 +99,8 @@ A recursor and a transparent wrapper can have the same head after one unfolding.
 
 When only one application has a named head, conversion can contract a lambda prefix on the other side before unfolding the named function. This path checks two to 32 arguments, reapplies any remaining arguments in order and compares the entire result. The ordinary comparison remains available on a miss.
 
+When checking a dependent function type, the checker keeps the domain binder in scope while inferring the codomain and reducing its inferred type to a sort. It restores the previous context on success and failure.
+
 Lambda and dependent function comparisons check the domains in the current context. They compare the bodies under a shared binder only after the domains agree.
 
 For a shared transparent head with a final lambda on each side, conversion can reduce both complete applications for up to 32 steps before comparing their arguments. This can avoid evaluating an unused branch. The trial succeeds only if both reductions return the same nonzero expression ID with no kernel error. Otherwise the usual comparison still runs. A beta step requires an immediate lambda in function position. A lambda passed as an argument does not satisfy this condition.

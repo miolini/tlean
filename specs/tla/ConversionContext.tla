@@ -5,15 +5,15 @@ EXTENDS Naturals
 \* on each push. Popping restores the existing identity of the parent.
 \* UseDepth models the old behavior. Limit is a disabled key.
 CONSTANTS MaxDepth, MaxPushes, Limit, UseDepth
-VARIABLES depth, pushes, slots, saved, key, valid
-vars == <<depth, pushes, slots, saved, key, valid>>
+VARIABLES depth, pushes, slots, saved, key, valid, pending
+vars == <<depth, pushes, slots, saved, key, valid, pending>>
 Active == slots[depth] < Limit
 Tag == IF UseDepth THEN depth ELSE slots[depth]
 
 Init ==
   /\ depth = 0 /\ pushes = 0
   /\ slots = [i \in 0..MaxDepth |-> 0]
-  /\ key = 0 /\ saved = 0 /\ valid = FALSE
+  /\ key = 0 /\ saved = 0 /\ valid = FALSE /\ pending = 0
 
 Push ==
   /\ depth < MaxDepth /\ pushes < MaxPushes
@@ -29,10 +29,18 @@ Remember ==
   /\ Active /\ key' = Tag /\ saved' = slots[depth] /\ valid' = TRUE
   /\ UNCHANGED <<depth, pushes, slots>>
 
-Next == Push \/ Pop \/ Remember \/ UNCHANGED vars
+Codomain ==
+  /\ depth > 0 /\ pending' = slots[depth]
+  /\ UNCHANGED <<depth, pushes, slots, saved, key, valid>>
+Expose ==
+  /\ pending > 0 /\ pending' = 0
+  /\ UNCHANGED <<depth, pushes, slots, saved, key, valid>>
+Next == IF pending > 0 THEN Expose ELSE
+          Codomain \/ ((Push \/ Pop \/ Remember) /\ UNCHANGED pending) \/ UNCHANGED vars
 Bounds ==
   /\ depth \in 0..MaxDepth /\ pushes \in 0..MaxPushes
   /\ slots[0] = 0 /\ saved <= pushes /\ key < Limit
+  /\ (pending = 0 \/ (depth > 0 /\ slots[depth] = pending))
 Hit == valid /\ Active /\ Tag = key
 NoSiblingReuse == Hit => saved = slots[depth]
 NoWrap == slots[depth] >= Limit => ~Hit

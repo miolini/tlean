@@ -1517,3 +1517,7 @@ Always unfolding records built by the same function caused `sameProducer` to red
 ## 2026-12-29 - Separate the motive universe from the inductive parameters
 
 Mutually recursive data can have indexed motives that quantify over a result universe even when the data types have no universe parameters. Reconstruct each recursive call with that universe and check every equation. Only modern propositional relations can omit their equations in this rule. The model tests both kinds. The CLI tests include a function field and change the elimination universe, recursive target, index count and number of equations.
+
+## 2026-12-29 - Retain the binder while exposing the codomain sort
+
+Reduction can inspect the type of a neutral proof under a dependent binder. Restoring the parent context immediately after inference loses that binder. Keep it active through reduction, then restore the parent before inspecting the result. The model records the live binder during this step. The CLI tests substitute `Nat` for the expected sort so that checking the body alone cannot suffice.

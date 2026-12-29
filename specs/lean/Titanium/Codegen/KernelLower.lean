@@ -4076,8 +4076,8 @@ def lowerKernelInferType : MLIRFunc :=
                                            [ .addi64 (R "clen3p") (R "clen3") (R "c1") ] ++
                                            stStoreConst K_CTX_LEN (R "clen3p") 230 ++
                                            [ .callI64 (R "pbod") "tlean_k_infer_type" [R "st", R "b", R "f1"] ] ++
-                                           stStoreConst K_CTX_LEN (R "clen3") 240 ++
                                            [ .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f128_k"] ] ++
+                                           stStoreConst K_CTX_LEN (R "clen3") 240 ++
                                            stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 250 ++
                                            stLoadArr (R "u2") OFF_E_A (R "pbodw") 260 ++
                                            [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")

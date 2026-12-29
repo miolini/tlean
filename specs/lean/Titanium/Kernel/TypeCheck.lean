@@ -232,6 +232,18 @@ def letChainTrial (stream fallback ambient proof : Bool) (depth seen : Nat) : Bo
 def letNextEager (fallback trial : Bool) : Bool := fallback || trial
 
 
+/-- Inferring a dependent codomain and exposing the sort of its
+    type both take place under the new binder. The caller receives
+    its own context back even if either check fails. -/
+def inferCodomain (infer : List Expr → Expr → Except String Expr)
+    (expose : List Expr → Expr → Except String Level)
+    (ctx : List Expr) (dom body : Expr) : Except String Level × List Expr :=
+  let inner := dom :: ctx
+  let result := match infer inner body with
+    | .error msg => .error msg
+    | .ok ty => expose inner ty
+  (result, ctx)
+
 /-- Combined constructive bidirectional type inference and context-aware definitional equality
     (including structural recursion, neutral-head eta, and proof irrelevance). 0 axioms. -/
 def kernelStep (fuel : Nat) (env : Env) :
@@ -265,12 +277,9 @@ def kernelStep (fuel : Nat) (env : Env) :
           match ensureSort fuel' env domTy with
           | .error msg => .error msg
           | .ok u1 =>
-            match inferPrev (dom :: ctx) body with
+            match (inferCodomain inferPrev (fun _ => ensureSort fuel' env) ctx dom body).1 with
             | .error msg => .error msg
-            | .ok bodyTy =>
-              match ensureSort fuel' env bodyTy with
-              | .error msg => .error msg
-              | .ok u2 => .ok (.sort (Level.normalize (.imax u1 u2)))
+            | .ok u2 => .ok (.sort (Level.normalize (.imax u1 u2)))
       | .lam dom body =>
         match inferPrev ctx dom with
         | .error msg => .error msg
