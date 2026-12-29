@@ -1279,3 +1279,7 @@ A witness constructor stores evidence at an index. Only a checked constructor of
 ## 2026-12-29 - Check the major before traversing a recursive branch
 
 A neutral Boolean recursor can have a recursive minor premise that contains the entire remaining loop. Comparing that premise first expanded hundreds of calls even when the two major arguments already differed. Check both application arities before changing the order. `wrongMajor` and `wrongMinor` each change one comparison. `selectedMajor` checks that reduction can still ignore the unselected branch.
+
+## 2026-12-29 - Avoid rebuilding a shared subtree after a slot collision
+
+One displaced child can give a fresh identifier to every application that contains it. The rebuild table now packs the last two identifiers per slot. This changes candidate selection only. Neither candidate carries a type or proof verdict. Check each ID again before reading its fields. The evaluator tests include a stale first candidate with a valid second one, a changed payload, an undefined node and a stale fallback.

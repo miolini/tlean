@@ -331,6 +331,17 @@ def reduceNodeHit (id next cap : Nat) (defined : Bool)
   decide (0 < id) && decide (id < next) && decide (id < cap) && defined &&
     (tag == seenTag && a == seenA && b == seenB && c == seenC)
 
+/-- Two reduction candidates share a word. A collision inserts the
+    newest id in the low half. The old low half becomes the fallback.
+    The same live-node predicate protects both lookups. -/
+def rebuildCell (current previous : Nat) : Nat := previous * 4294967296 + current
+
+def rebuildChoice (eligible : Nat → Bool) (current previous : Nat) : Nat :=
+  if eligible current then current else if eligible previous then previous else 0
+
+def rebuildMask (limit : Nat) : Nat :=
+  if limit != 0 && Nat.blt limit 262143 then limit else 524287
+
 /-- A recursor spine consists of immutable cells. The same live-cell
     check used for universe arguments applies to expression IDs. -/
 def ruleSpine (get : Nat → Expr) (mem : Nat → Nat × Nat)

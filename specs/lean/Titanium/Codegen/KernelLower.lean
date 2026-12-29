@@ -484,6 +484,34 @@ def lowerKernelAllocE : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Each candidate is checked independently, including after a
+    rewind. Invalid indices are mapped to the unused zero slot before
+    loading fields. The match flag is the last temporary. -/
+private def rebuildMatch (id : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  [ .cmpi64 (r 0) .ugt id (R "zero")
+  , .cmpi64 (r 1) .ult id (R "end")
+  , .cmpi64 (r 2) .ult id (R "cap")
+  , .andi1 (r 3) (r 0) (r 1)
+  , .andi1 (r 4) (r 3) (r 2)
+  , .selectI64 (r 5) (r 4) id (R "zero") ] ++
+  stLoadArr (r 6) OFF_E_DEF (r 5) (n + 30) ++
+  stLoadArr (r 7) OFF_E_TAG (r 5) (n + 40) ++
+  stLoadArr (r 8) OFF_E_A (r 5) (n + 50) ++
+  stLoadArr (r 9) OFF_E_B (r 5) (n + 60) ++
+  stLoadArr (r 10) OFF_E_C (r 5) (n + 70) ++
+  [ .andi64 (r 11) (r 6) (R "one")
+  , .cmpi64 (r 12) .eq (r 11) (R "one")
+  , .cmpi64 (r 13) .eq (r 7) (R "tag")
+  , .cmpi64 (r 14) .eq (r 8) (R "a")
+  , .cmpi64 (r 15) .eq (r 9) (R "b")
+  , .cmpi64 (r 16) .eq (r 10) (R "c")
+  , .andi1 (r 17) (r 13) (r 14)
+  , .andi1 (r 18) (r 15) (r 16)
+  , .andi1 (r 19) (r 4) (r 12)
+  , .andi1 (r 20) (r 17) (r 18)
+  , .andi1 (r 21) (r 19) (r 20) ]
+
 /-- Reuse a live immutable expression only after comparing the complete node.
     A stale slot, collision or invalid id falls back to normal allocation. -/
 def lowerKernelRebuild : MLIRFunc :=
@@ -499,10 +527,11 @@ def lowerKernelRebuild : MLIRFunc :=
            , .constI64 (R "memo_base") K_EXPORT_MASK
            , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
            , .loadI64Ptr (R "memo_limit") (R "memo_addr")
-           , .constI64 (R "memo_zero") 0
-           , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
-           , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
-           , .selectI64 (R "mask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
+           , .constI64 (R "threshold") 262143
+           , .cmpi64 (R "stream") .ugt (R "memo_limit") (R "zero")
+           , .cmpi64 (R "small") .ult (R "memo_limit") (R "threshold")
+           , .andi1 (R "short") (R "stream") (R "small")
+           , .selectI64 (R "mask") (R "short") (R "memo_limit") (R "memo_full")
            , .constI64 (R "prime") 2654435761
            , .mulI64 (R "x") (R "a") (R "prime")
            , .xori64 (R "y") (R "x") (R "b")
@@ -510,35 +539,22 @@ def lowerKernelRebuild : MLIRFunc :=
            , .xori64 (R "w") (R "z") (R "c")
            , .xori64 (R "key") (R "w") (R "tag")
            , .andi64 (R "slot") (R "key") (R "mask") ] ++
-           stLoadArr (R "id") OFF_REBUILD (R "slot") 10 ++
+           stLoadArr (R "cell") OFF_REBUILD (R "slot") 10 ++
            stLoadConst (R "end") K_ENEXT 20 ++
-           [ .cmpi64 (R "positive") .ugt (R "id") (R "zero")
-           , .cmpi64 (R "prior") .ult (R "id") (R "end")
-           , .cmpi64 (R "inRange") .ult (R "id") (R "cap")
-           , .andi1 (R "live") (R "positive") (R "prior")
-           , .andi1 (R "valid") (R "live") (R "inRange")
-           , .selectI64 (R "safe") (R "valid") (R "id") (R "zero") ] ++
-           stLoadArr (R "defined") OFF_E_DEF (R "safe") 30 ++
-           stLoadArr (R "t0") OFF_E_TAG (R "safe") 40 ++
-           stLoadArr (R "a0") OFF_E_A (R "safe") 50 ++
-           stLoadArr (R "b0") OFF_E_B (R "safe") 60 ++
-           stLoadArr (R "c0") OFF_E_C (R "safe") 70 ++
-           [ .andi64 (R "liveBit") (R "defined") (R "one")
-           , .cmpi64 (R "set") .eq (R "liveBit") (R "one")
-           , .cmpi64 (R "t1") .eq (R "t0") (R "tag")
-           , .cmpi64 (R "a1") .eq (R "a0") (R "a")
-           , .cmpi64 (R "b1") .eq (R "b0") (R "b")
-           , .cmpi64 (R "c1") .eq (R "c0") (R "c")
-           , .andi1 (R "ta") (R "t1") (R "a1")
-           , .andi1 (R "bc") (R "b1") (R "c1")
-           , .andi1 (R "active") (R "valid") (R "set")
-           , .andi1 (R "same") (R "ta") (R "bc")
-           , .andi1 (R "hit") (R "active") (R "same") ])
-      , .ifI64 (R "result") (R "hit") [] (R "id")
-          [ .ops
-              ([ .callI64 (R "newId") "tlean_k_alloc_e" [R "st", R "tag", R "a", R "b", R "c"] ] ++
-               stStoreArr OFF_REBUILD (R "slot") (R "newId") 80) ]
-          (R "newId")
+           [ .constI64 (R "low") 4294967295, .constI64 (R "shift") 32
+           , .andi64 (R "current") (R "cell") (R "low") ] ++
+           rebuildMatch (R "current") 200)
+      , .ifI64 (R "result") (.tmp 221) [] (R "current")
+          [ .ops ([ .shrui64 (R "previous") (R "cell") (R "shift") ] ++
+                   rebuildMatch (R "previous") 300)
+          , .ifI64 (R "fallback") (.tmp 321) [] (R "previous")
+              [ .ops
+                  ([ .callI64 (R "newId") "tlean_k_alloc_e" [R "st", R "tag", R "a", R "b", R "c"]
+                   , .shli64 (R "older") (R "current") (R "shift")
+                   , .addi64 (R "pair") (R "older") (R "newId") ] ++
+                   stStoreArr OFF_REBUILD (R "slot") (R "pair") 80) ]
+              (R "newId") ]
+          (R "fallback")
       ]
   }
 

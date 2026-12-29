@@ -2121,6 +2121,37 @@ theorem ruleSpineLowering (get : Nat → Expr) (mem : Nat → Nat × Nat)
   rw [eq]
   rfl
 
+theorem rebuildCellLowering (current previous : Nat)
+    (hc : current < 4294967296) (hp : previous < 4294967296) :
+    rebuildCell current previous < 18446744073709551616 ∧
+    rebuildCell current previous % 4294967296 = current ∧
+    rebuildCell current previous / 4294967296 = previous := by
+  unfold rebuildCell
+  omega
+
+theorem rebuildChoiceLowering (ok : Nat → Bool) (cur prev : Nat)
+    (valid : rebuildChoice ok cur prev ≠ 0) :
+    (rebuildChoice ok cur prev = cur ∨ rebuildChoice ok cur prev = prev) ∧
+    ok (rebuildChoice ok cur prev) = true := by
+  unfold rebuildChoice at *
+  split
+  · exact ⟨Or.inl rfl, by assumption⟩
+  · split
+    · exact ⟨Or.inr rfl, by assumption⟩
+    · simp_all
+
+theorem rebuildMaskBound (limit : Nat) :
+    rebuildMask limit < 524288 := by
+  unfold rebuildMask
+  split
+  · rename_i h
+    simp [Nat.blt_eq] at h
+    omega
+  · decide
+
+theorem rebuildStorageBounds :
+    E_CAP < 4294967296 ∧ REBUILD_CAP = 524288 := by decide
+
 theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
     OFF_EI_RES + EI_CAP ≤ OFF_REBUILD + slot ∧ OFF_REBUILD + slot < OFF_EL_E := by
   exact ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD)
@@ -2132,6 +2163,15 @@ private def evalRebuild (next idx defined origTag origA origB origC : Int) : Int
       (OFF_E_TAG + 1, origTag), (OFF_E_A + 1, origA), (OFF_E_B + 1, origB), (OFF_E_C + 1, origC)])]
   let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
   (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 0, 0, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 2000000 in
+theorem rebuildFallbackHitAndMiss :
+    evalRebuild 2 4294967299 1 0 0 0 0 = 1 ∧
+    evalRebuild 2 4294967299 1 0 0 0 1 = 2 ∧
+    evalRebuild 2 4294967299 0 0 0 0 0 = 2 ∧
+    evalRebuild 2 8589934595 1 0 0 0 0 = 2 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 2000000 in
