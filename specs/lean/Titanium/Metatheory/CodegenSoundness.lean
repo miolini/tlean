@@ -5542,6 +5542,9 @@ theorem letHeadPlanLowering (stream : Bool) (depth : Nat) :
     letHeadPlan false stream depth = (if stream then 64 else 1, depth) := by
   simp only [letHeadPlan, letHeadDepth, Bool.false_eq_true, ↓reduceIte, and_self]
 
+theorem letTrialWindow : letTrialFuel 31 = 31 ∧ letTrialFuel 32 = 32 ∧
+    letTrialFuel 33 = 32 ∧ letHeadPlan true true 64 = (1, 16) := by decide
+
 theorem letTrialFuelLowering (remaining : Nat) :
     letTrialFuel remaining = min remaining letTrialDepth ∧
     letTrialFuel remaining ≤ remaining ∧ letTrialFuel remaining ≤ letTrialDepth := by

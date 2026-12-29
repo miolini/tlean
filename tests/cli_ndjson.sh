@@ -453,6 +453,47 @@ theorem branchCons :
     selectBranch [3] (fun x => Nat.succ x) (fun _ => 0) =
     selectBranch [3] (fun _ => 4) (fun _ => 1) := rfl
 
+theorem proofWindow (p q : Prop) (bad : q) (h : p) : p :=
+  let a := h
+  let b := (fun x _ : p => x) a a
+  let c := (fun x _ : p => x) b b
+  let d := (fun x _ : p => x) c c
+  let e := (fun x _ : p => x) d d
+  let f := (fun x _ : p => x) e e
+  let g := (fun x _ : p => x) f f
+  let k := (fun x _ : p => x) g g
+  (fun x _ : p => x) k ((fun _ : q => a) bad)
+
+theorem proofCascade (x : Nat)
+    (h : (if x = 1 then true else if x = 2 then true else if x = 3 then true else
+      if x = 4 then true else if x = 5 then true else if x = 6 then true else
+      if x = 7 then true else if x = 8 then true else if x = 9 then true else
+      if x = 10 then true else if x = 11 then true else if x = 12 then true else false) = false) : x ≠ 12 := by
+  have h1 : x ≠ 1 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h1] at h
+  have h2 : x ≠ 2 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h2] at h
+  have h3 : x ≠ 3 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h3] at h
+  have h4 : x ≠ 4 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h4] at h
+  have h5 : x ≠ 5 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h5] at h
+  have h6 : x ≠ 6 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h6] at h
+  have h7 : x ≠ 7 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h7] at h
+  have h8 : x ≠ 8 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h8] at h
+  have h9 : x ≠ 9 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h9] at h
+  have h10 : x ≠ 10 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h10] at h
+  have h11 : x ≠ 11 := fun e => by rw [ite_eq_left e] at h; cases h
+  rw [ite_eq_right h11] at h
+  have h12 : x ≠ 12 := fun e => by rw [ite_eq_left e] at h; cases h
+  exact h12
+
 theorem letWindow7 (x : Nat) : Nat.succ x = Nat.succ x :=
   let a1 := Nat.succ x
   let a2 := a1
@@ -1082,7 +1123,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
-      sharedPair sharedEq sharedLocal sharedDeep letWindow7 letWindow8 \
+      sharedPair sharedEq sharedLocal sharedDeep proofWindow proofCascade letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross layerScoreOne scopedForall scopedMapped scopedUnder relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev samePoint wideApply etaPair etaPairRev \
@@ -1727,6 +1768,35 @@ for case in ("branchEmpty", "branchCons"):
     assert terms[other]["lam"]["type"] == terms[selected["app"]["arg"]]["lam"]["type"]
     selected["app"]["arg"] = other
     dump("wrong_" + case, data)
+
+# The first binding has type p. Seven more share its proof.
+# At depth seven, index eight refers to the original proof of q.
+data = rows("proofWindow")
+terms = {r["ie"]: r for r in data if "ie" in r}
+lets = [r for r in data if "letE" in r]
+assert len(lets) == 8
+assert terms[lets[-1]["letE"]["value"]]["bvar"] == 0
+foreign = next(i for i, t in terms.items() if t.get("bvar") == 8)
+assert foreign < lets[0]["ie"] and foreign != lets[0]["letE"]["value"]
+lets[0]["letE"]["value"] = foreign
+dump("wrong_proofWindow", data)
+
+# Preserve the shared let spine and change x ≠ 12 to x ≠ x in its result.
+data = rows("proofCascade")
+terms = {r["ie"]: r for r in data if "ie" in r}
+root = terms[data[-1]["thm"]["value"]]
+for _ in range(2):
+    root = terms[root["lam"]["body"]]
+for _ in range(12):
+    root = terms[root["letE"]["body"]]
+assert root["bvar"] == 0
+ty = terms[data[-1]["thm"]["type"]]
+for _ in range(2):
+    ty = terms[ty["forallE"]["body"]]
+lhs = terms[ty["app"]["fn"]]["app"]["arg"]
+assert terms[lhs]["bvar"] == 1 and lhs != ty["app"]["arg"]
+ty["app"]["arg"] = lhs
+dump("wrong_proofCascade", data)
 
 # The last binding depends on the initializer across the scan boundary.
 for count in (7, 8):
@@ -3440,7 +3510,7 @@ for stage in "$@"; do
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
-      sharedPair sharedEq sharedLocal sharedDeep letWindow7 letWindow8 \
+      sharedPair sharedEq sharedLocal sharedDeep proofWindow proofCascade letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev samePoint \
@@ -3519,7 +3589,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \
       wrong_relation_rules wrong_modern_rules wrong_relation_elim wrong_modern_hyp \
       wrong_sharedBeta wrong_sharedBetaTail \
-      wrong_letWindow7 wrong_letWindow8 \
+      wrong_proofWindow wrong_proofCascade wrong_letWindow7 wrong_letWindow8 \
       wrong_sharedEq wrong_sharedLocal wrong_sharedDeep wrong_sharedPair wrong_sharedChain \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \

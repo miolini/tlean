@@ -196,7 +196,7 @@ def letBodyType (infer : Bool → List Expr → Expr → Option Expr)
 
 /-- A generalization is optional. Bound only recursive conversion steps
 under an abstract let. Structural inference retains its full depth. -/
-def letTrialDepth : Nat := 8
+def letTrialDepth : Nat := 32
 
 def letTrialFuel (remaining : Nat) : Nat :=
   if Nat.blt remaining letTrialDepth then remaining else letTrialDepth
