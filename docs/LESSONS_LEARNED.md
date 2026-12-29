@@ -1437,3 +1437,7 @@ Two exported projections had 17 and 18 parameters. The receiver scan stopped at 
 ## 2026-12-29 - Blocked structure elimination during a shallow reduction
 
 `ConLeche.Frontend.Olean.Emit.block_spec` eliminated the pair produced by a fold. A shallow attempt ran out of depth while inferring the pair type. The surrounding reduction cached a stuck recursor without a depth tag. Treat missing structure type evidence as an incomplete reduction. `missingMajorIncomplete` covers the saturated counter case too. Retain the original type and owner checks on each retry.
+
+## 2026-12-29 - A shared transport can hide a mismatch between intermediate types
+
+`MeasureTheory.measurePreserving_piUnique` compared a proof under `Eq.ndrec` with the previous transport. Comparing intermediate arguments first took the allocation count past 200 million expressions before the checker rejected the theorem. Try proof irrelevance on the complete terms first when one occurs as the third argument from the end of the other. Require both proposition sorts and conversion of their types. The same syntactic shape with natural-number results must still distinguish different values.

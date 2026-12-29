@@ -4872,7 +4872,17 @@ private def kApplicationTrial : MLIRFunc :=
   let inspect := nseq
     [ nbind "owner" (nget OFF_CTOR_OWNER id)
     , nbranch (nrange owner 1 C_CAP) (nis (nget OFF_C_ISPROP owner) 1) (nc 0) ]
-  let candidate := nbranch (nand (neqv id (nv "other")) (nis (nget OFF_C_DEF id) 4)) inspect (nc 0)
+  let carries := fun (term : NX) (other : NX) =>
+    let middle := nget OFF_E_A term
+    let inner := nget OFF_E_A middle
+    let app := fun (e : NX) => nis (nget OFF_E_TAG e) 3
+    nbranch (app term)
+      (nbranch (app middle)
+        (nbranch (app inner) (neqv (nget OFF_E_B inner) other) (nc 0)) (nc 0)) (nc 0)
+  let transport := nbranch (nis (nget OFF_C_DEF id) 2)
+    (nbranch (carries x y) (nc 1) (carries y x)) (nc 0)
+  let candidate := nbranch (neqv id (nv "other"))
+    (nbranch (nis (nget OFF_C_DEF id) 4) inspect transport) (nc 0)
   let proof := nbranch candidate (ncall "tlean_k_proof_pair" [x,y,nv "fuel"]) (nc 0)
   nfunction "tlean_k_application_trial" ["ctor","other","x","y","fuel"]
     (nbranch proof (nc 1) (ncall "tlean_k_offset_pair" [x,y]))

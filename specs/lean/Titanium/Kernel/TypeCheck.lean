@@ -157,6 +157,15 @@ def useInductiveView (stream group : Bool) (original : Expr) : Bool :=
 def proofConstructorCandidate (sameHead validOwner : Bool) (kind prop : Nat) : Bool :=
   sameHead && kind == 4 && validOwner && prop == 1
 
+/-- A transport nests the previous witness before its destination
+    and equality proof. Recognize the shape only to try the checked
+    proof rule earlier. The same shape can also carry data. -/
+def nestedTransport (outer middle inner argument other : Nat) : Bool :=
+  outer == 3 && middle == 3 && inner == 3 && argument == other
+
+def proofTransportCandidate (sameHead : Bool) (kind : Nat) (left right : Bool) : Bool :=
+  sameHead && kind == 2 && (left || right)
+
 def applicationTrial (candidate proof offsets : Bool) : Bool :=
   (candidate && proof) || offsets
 

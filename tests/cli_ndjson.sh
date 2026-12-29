@@ -451,6 +451,24 @@ theorem foldedProjection (rows : List Nat) (x : Nat) :
     (unpackResult rows x).1 = (choosePair rows x).1 := rfl
 
 theorem structElim (p : Nat × Bool) : Prod.rec (fun x _ => x) p = p.1 := rfl
+theorem nestedProof (P : Nat → Prop) (n : Nat) (h : P n) (e : n = n)
+    (f : P n → Nat) :
+    f (Eq.ndrec (motive := P) (Eq.ndrec (motive := P) h e) e) =
+    f (Eq.ndrec (motive := P) h e) := rfl
+
+theorem nestedProofRev (P : Nat → Prop) (n : Nat) (h : P n) (e : n = n)
+    (f : P n → Nat) :
+    f (Eq.ndrec (motive := P) h e) =
+    f (Eq.ndrec (motive := P) (Eq.ndrec (motive := P) h e) e) := rfl
+
+def moveData (a _b c : Nat) := Nat.add a c
+
+theorem nestedData (n m : Nat) :
+    moveData (moveData n m n) m 0 = moveData n m n := rfl
+
+theorem nestedDataRev (n m : Nat) :
+    moveData n m n = moveData (moveData n m n) m 0 := rfl
+
 theorem witnessProof (p : Nat → Prop) (x y : Nat) (hx : p x) (hy : p y)
     (f : (∃ n, p n) → Nat) : f ⟨x, hx⟩ = f ⟨y, hy⟩ := rfl
 
@@ -782,6 +800,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev wideApply \
+      nestedProof nestedProofRev nestedData nestedDataRev \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -1102,6 +1121,22 @@ dump("dataOnly", [r for r in x if r.get("thm") != eqs[0]])
 
 # Changing the witness of an existential is allowed only with a proof
 # of the corresponding predicate. Replace hy with hx without changing y.
+for name in ("nestedData", "nestedDataRev"):
+    data = rows(name)
+    terms = {r["ie"]: r for r in data if "ie" in r}
+    target = terms[data[-1]["thm"]["type"]]
+    for _ in range(2):
+        target = terms[target["forallE"]["body"]]
+    lhs = terms[terms[target["app"]["fn"]]["app"]["arg"]]
+    rhs = terms[target["app"]["arg"]]
+    outer, inner = (lhs, rhs) if name == "nestedData" else (rhs, lhs)
+    first = terms[terms[outer["app"]["fn"]]["app"]["fn"]]
+    assert first["app"]["arg"] == inner["ie"]
+    nonzero = inner["app"]["arg"]
+    assert terms[nonzero]["bvar"] == 1 and nonzero < outer["ie"]
+    outer["app"]["arg"] = nonzero
+    dump("wrong_" + name, data)
+
 data = rows("witnessProof")
 terms = {r["ie"]: r for r in data if "ie" in r}
 goal = terms[data[-1]["thm"]["type"]]
@@ -2694,6 +2729,7 @@ for stage in "$@"; do
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev \
       LeftSteps stepsCross Links38 Relates relatesSelf Related38 wideApply \
+      nestedProof nestedProofRev nestedData nestedDataRev \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -2766,7 +2802,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \
       ignored_field constant_major wrong_rec_name \
-      wrong_witness_proof wrong_witness_data \
+      wrong_witness_proof wrong_witness_data wrong_nestedData wrong_nestedDataRev \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \

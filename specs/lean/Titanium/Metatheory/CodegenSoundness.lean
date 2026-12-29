@@ -5044,6 +5044,24 @@ theorem proofConstructorCandidateLowering (same valid : Bool) (kind prop : Nat) 
       same = true ∧ kind = 4 ∧ valid = true ∧ prop = 1 := by
   simp [proofConstructorCandidate, and_assoc]
 
+theorem nestedTransportLowering (outer middle inner argument other : Nat) :
+    nestedTransport outer middle inner argument other = true ↔
+      outer = 3 ∧ middle = 3 ∧ inner = 3 ∧ argument = other := by
+  simp [nestedTransport, and_assoc]
+
+theorem proofTransportCandidateLowering (sameHead : Bool) (kind : Nat) (left right : Bool) :
+    proofTransportCandidate sameHead kind left right = true ↔
+      sameHead = true ∧ kind = 2 ∧ (left = true ∨ right = true) := by
+  simp [proofTransportCandidate, and_assoc]
+
+theorem transportTrialRequiresEvidence (ctor same left right offsets : Bool) (kind : Nat) :
+    applicationTrial (ctor || proofTransportCandidate same kind left right) false offsets =
+      offsets := by simp [applicationTrial]
+
+theorem transportTrialSymmetric (same left right : Bool) (kind : Nat) :
+    proofTransportCandidate same kind left right = proofTransportCandidate same kind right left := by
+  simp [proofTransportCandidate, Bool.or_comm]
+
 theorem applicationTrialLowering (candidate proof offsets : Bool) :
     applicationTrial candidate proof offsets = (if candidate && proof then true else offsets) := by
   cases candidate <;> cases proof <;> rfl
