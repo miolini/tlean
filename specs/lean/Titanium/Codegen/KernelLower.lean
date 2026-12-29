@@ -130,10 +130,10 @@ def OFF_DEQ_RES : Nat := 664886432
 def SU_CAP : Nat := 262144
 def SU_MASK : Nat := 262143
 def OFF_SU_E : Nat := 668000000
-def OFF_SU_UP : Nat := 668262144
-def OFF_SU_LV : Nat := 668524288
-def OFF_SU_GEN : Nat := 668786432
-def OFF_SU_RES : Nat := 669048576
+def OFF_SU_UP : Nat := OFF_SU_E + 1
+def OFF_SU_LV : Nat := OFF_SU_E + 2
+def OFF_SU_GEN : Nat := OFF_SU_E + 3
+def OFF_SU_RES : Nat := OFF_SU_E + 4
 
 def EI_CAP : Nat := 262144
 def EI_MASK : Nat := 262143
@@ -152,34 +152,34 @@ def transformSlot (base fuel capacity : Nat) : Nat :=
   transformXor 64 base (fuel * TRANSFORM_FUEL_MIX) % capacity
 
 def OFF_EI_E : Nat := 670000000
-def OFF_EI_VAL : Nat := 670262144
-def OFF_EI_IDX : Nat := 670524288
-def OFF_EI_GEN : Nat := 670786432
-def OFF_EI_RES : Nat := 671048576
+def OFF_EI_VAL : Nat := OFF_EI_E + 1
+def OFF_EI_IDX : Nat := OFF_EI_E + 2
+def OFF_EI_GEN : Nat := OFF_EI_E + 3
+def OFF_EI_RES : Nat := OFF_EI_E + 4
 
 def OFF_REBUILD : Nat := 495000000
 def REBUILD_CAP : Nat := 4194304
-def OFF_LEVEL_CELL : Nat := OFF_EI_RES + EI_CAP
+def OFF_LEVEL_CELL : Nat := OFF_EI_E + EI_CAP * transformWords
 def LEVEL_CELL_CAP : Nat := 131072
 def EL_CAP : Nat := 262144
 def EL_MASK : Nat := 262143
 def OFF_EL_E : Nat := 672000000
-def OFF_EL_CUT : Nat := 672262144
-def OFF_EL_DEL : Nat := 672524288
-def OFF_EL_GEN : Nat := 672786432
-def OFF_EL_RES : Nat := 673048576
+def OFF_EL_CUT : Nat := OFF_EL_E + 1
+def OFF_EL_DEL : Nat := OFF_EL_E + 2
+def OFF_EL_GEN : Nat := OFF_EL_E + 3
+def OFF_EL_RES : Nat := OFF_EL_E + 4
 
 def WH_CAP : Nat := 262144
 def WH_MASK : Nat := 262143
 def OFF_WH_E : Nat := 674000000
-def OFF_WH_GEN : Nat := 674262144
-def OFF_WH_RES : Nat := 674524288
+def OFF_WH_GEN : Nat := OFF_WH_E + 1
+def OFF_WH_RES : Nat := OFF_WH_E + 2
 
 def IF_CAP : Nat := 262144
 def IF_MASK : Nat := 262143
 def OFF_IF_E : Nat := 675000000
-def OFF_IF_GEN : Nat := 675262144
-def OFF_IF_RES : Nat := 675524288
+def OFF_IF_GEN : Nat := OFF_IF_E + 1
+def OFF_IF_RES : Nat := OFF_IF_E + 2
 
 def ZK_CAP : Nat := 262144
 def ZK_MASK : Nat := 262143
@@ -1294,11 +1294,13 @@ def lowerKernelELift : MLIRFunc :=
                , .andi64 (R "lslot") (R "lx3") (R "lmask")
                ] ++
                stLoadConst (R "el_gen") K_SU_GEN 200 ++
-               stLoadArr (R "lce") OFF_EL_E (R "lslot") 210 ++
-               stLoadArr (R "lcc") OFF_EL_CUT (R "lslot") 220 ++
-               stLoadArr (R "lcd") OFF_EL_DEL (R "lslot") 230 ++
-               stLoadArr (R "lcgn") OFF_EL_GEN (R "lslot") 240 ++
-               stLoadArr (R "lcrs") OFF_EL_RES (R "lslot") 250 ++
+               [ .constI64 (R "memoRowWidth") transformWords
+               , .mulI64 (R "memoRowIndex") (R "lslot") (R "memoRowWidth") ] ++
+               stLoadArr (R "lce") OFF_EL_E (R "memoRowIndex") 210 ++
+               stLoadArr (R "lcc") OFF_EL_CUT (R "memoRowIndex") 220 ++
+               stLoadArr (R "lcd") OFF_EL_DEL (R "memoRowIndex") 230 ++
+               stLoadArr (R "lcgn") OFF_EL_GEN (R "memoRowIndex") 240 ++
+               stLoadArr (R "lcrs") OFF_EL_RES (R "memoRowIndex") 250 ++
                [ .cmpi64 (R "lg_nz") .ugt (R "el_gen") (R "c0")
                , .cmpi64 (R "lh_g") .eq (R "lcgn") (R "el_gen")
                , .cmpi64 (R "lh_e") .eq (R "lce") (R "e")
@@ -1418,11 +1420,11 @@ def lowerKernelELift : MLIRFunc :=
                ])
           , .ifI64 (R "lcache_miss") (R "ldo_st")
               [ .ops
-                  (stStoreArr OFF_EL_E (R "lslot") (R "e") 270 ++
-                   stStoreArr OFF_EL_CUT (R "lslot") (R "cutKey") 280 ++
-                   stStoreArr OFF_EL_DEL (R "lslot") (R "delta") 290 ++
-                   stStoreArr OFF_EL_GEN (R "lslot") (R "el_gen") 300 ++
-                   stStoreArr OFF_EL_RES (R "lslot") (R "r_bv") 310)
+                  (stStoreArr OFF_EL_E (R "memoRowIndex") (R "e") 270 ++
+                   stStoreArr OFF_EL_CUT (R "memoRowIndex") (R "cutKey") 280 ++
+                   stStoreArr OFF_EL_DEL (R "memoRowIndex") (R "delta") 290 ++
+                   stStoreArr OFF_EL_GEN (R "memoRowIndex") (R "el_gen") 300 ++
+                   stStoreArr OFF_EL_RES (R "memoRowIndex") (R "r_bv") 310)
               ]
               (R "r_bv")
               []
@@ -1517,11 +1519,13 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
                , .andi64 (R "islot") (R "ix3") (R "imask")
                ] ++
                stLoadConst (R "ei_gen") K_SU_GEN 200 ++
-               stLoadArr (R "ice") OFF_EI_E (R "islot") 210 ++
-               stLoadArr (R "icv") OFF_EI_VAL (R "islot") 220 ++
-               stLoadArr (R "ici") OFF_EI_IDX (R "islot") 230 ++
-               stLoadArr (R "icgn") OFF_EI_GEN (R "islot") 240 ++
-               stLoadArr (R "icrs") OFF_EI_RES (R "islot") 250 ++
+               [ .constI64 (R "memoRowWidth") transformWords
+               , .mulI64 (R "memoRowIndex") (R "islot") (R "memoRowWidth") ] ++
+               stLoadArr (R "ice") OFF_EI_E (R "memoRowIndex") 210 ++
+               stLoadArr (R "icv") OFF_EI_VAL (R "memoRowIndex") 220 ++
+               stLoadArr (R "ici") OFF_EI_IDX (R "memoRowIndex") 230 ++
+               stLoadArr (R "icgn") OFF_EI_GEN (R "memoRowIndex") 240 ++
+               stLoadArr (R "icrs") OFF_EI_RES (R "memoRowIndex") 250 ++
                [ .cmpi64 (R "ig_nz") .ugt (R "ei_gen") (R "c0")
                , .cmpi64 (R "ih_g") .eq (R "icgn") (R "ei_gen")
                , .cmpi64 (R "ih_e") .eq (R "ice") (R "e")
@@ -1631,11 +1635,11 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
                ])
           , .ifI64 (R "icache_miss") (R "ido_st")
               [ .ops
-                  (stStoreArr OFF_EI_E (R "islot") (R "e") 270 ++
-                   stStoreArr OFF_EI_VAL (R "islot") key 280 ++
-                   stStoreArr OFF_EI_IDX (R "islot") (R "idxKey") 290 ++
-                   stStoreArr OFF_EI_GEN (R "islot") (R "ei_gen") 300 ++
-                   stStoreArr OFF_EI_RES (R "islot") (R "r_bv") 310)
+                  (stStoreArr OFF_EI_E (R "memoRowIndex") (R "e") 270 ++
+                   stStoreArr OFF_EI_VAL (R "memoRowIndex") key 280 ++
+                   stStoreArr OFF_EI_IDX (R "memoRowIndex") (R "idxKey") 290 ++
+                   stStoreArr OFF_EI_GEN (R "memoRowIndex") (R "ei_gen") 300 ++
+                   stStoreArr OFF_EI_RES (R "memoRowIndex") (R "r_bv") 310)
               ]
               (R "r_bv")
               []
@@ -1702,11 +1706,13 @@ def lowerKernelESubstU : MLIRFunc :=
                , .andi64 (R "sslot") (R "sx2") (R "smask")
                ] ++
                stLoadConst (R "su_gen") K_SU_GEN 200 ++
-               stLoadArr (R "sce") OFF_SU_E (R "sslot") 210 ++
-               stLoadArr (R "scup") OFF_SU_UP (R "sslot") 220 ++
-               stLoadArr (R "sclv") OFF_SU_LV (R "sslot") 230 ++
-               stLoadArr (R "scgn") OFF_SU_GEN (R "sslot") 240 ++
-               stLoadArr (R "scrs") OFF_SU_RES (R "sslot") 250 ++
+               [ .constI64 (R "memoRowWidth") transformWords
+               , .mulI64 (R "memoRowIndex") (R "sslot") (R "memoRowWidth") ] ++
+               stLoadArr (R "sce") OFF_SU_E (R "memoRowIndex") 210 ++
+               stLoadArr (R "scup") OFF_SU_UP (R "memoRowIndex") 220 ++
+               stLoadArr (R "sclv") OFF_SU_LV (R "memoRowIndex") 230 ++
+               stLoadArr (R "scgn") OFF_SU_GEN (R "memoRowIndex") 240 ++
+               stLoadArr (R "scrs") OFF_SU_RES (R "memoRowIndex") 250 ++
                [ .cmpi64 (R "sg_nz") .ugt (R "su_gen") (R "c0")
                , .cmpi64 (R "sh_g") .eq (R "scgn") (R "su_gen")
                , .cmpi64 (R "sh_e") .eq (R "sce") (R "e")
@@ -1869,11 +1875,11 @@ def lowerKernelESubstU : MLIRFunc :=
                    ])
               , .ifI64 (R "rcache_miss") (R "do_st")
                   [ .ops
-                      (stStoreArr OFF_SU_E (R "sslot") (R "e") 270 ++
-                       stStoreArr OFF_SU_UP (R "sslot") (R "uparams") 280 ++
-                       stStoreArr OFF_SU_LV (R "sslot") (R "lvls") 290 ++
-                       stStoreArr OFF_SU_GEN (R "sslot") (R "su_gen") 300 ++
-                       stStoreArr OFF_SU_RES (R "sslot") (R "r_sort") 310)
+                      (stStoreArr OFF_SU_E (R "memoRowIndex") (R "e") 270 ++
+                       stStoreArr OFF_SU_UP (R "memoRowIndex") (R "uparams") 280 ++
+                       stStoreArr OFF_SU_LV (R "memoRowIndex") (R "lvls") 290 ++
+                       stStoreArr OFF_SU_GEN (R "memoRowIndex") (R "su_gen") 300 ++
+                       stStoreArr OFF_SU_RES (R "memoRowIndex") (R "r_sort") 310)
                   ]
                   (R "r_sort")
                   []
@@ -1942,9 +1948,11 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                ] ++
                stLoadConst (R "whStart") K_WH_TRIPS 9020 ++
                stLoadConst (R "wh_gen") K_SU_GEN 1050 ++
-               stLoadArr (R "wce") OFF_WH_E (R "wslot") 1060 ++
-               stLoadArr (R "wcgn") OFF_WH_GEN (R "wslot") 1070 ++
-               stLoadArr (R "wTagged") OFF_WH_RES (R "wslot") 1080 ++
+               [ .constI64 (R "memoRowWidth") resultWords
+               , .mulI64 (R "memoRowIndex") (R "wslot") (R "memoRowWidth") ] ++
+               stLoadArr (R "wce") OFF_WH_E (R "memoRowIndex") 1060 ++
+               stLoadArr (R "wcgn") OFF_WH_GEN (R "memoRowIndex") 1070 ++
+               stLoadArr (R "wTagged") OFF_WH_RES (R "memoRowIndex") 1080 ++
                [ .cmpi64 (R "wg_nz") .ugt (R "wh_gen") (R "c0")
                , .cmpi64 (R "wh_g") .eq (R "wcgn") (R "wh_gen")
                , .cmpi64 (R "wh_e") .eq (R "wce") (R "e")
@@ -2582,9 +2590,9 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
            ])
       , .ifI64 (R "wcache_miss") (R "wdo_st")
           [ .ops
-              (stStoreArr OFF_WH_E (R "wslot") (R "e") 1100 ++
-               stStoreArr OFF_WH_GEN (R "wslot") (R "wh_gen") 1110 ++
-               stStoreArr OFF_WH_RES (R "wslot") (R "packedHead") 1120)
+              (stStoreArr OFF_WH_E (R "memoRowIndex") (R "e") 1100 ++
+               stStoreArr OFF_WH_GEN (R "memoRowIndex") (R "wh_gen") 1110 ++
+               stStoreArr OFF_WH_RES (R "memoRowIndex") (R "packedHead") 1120)
           ]
           (R "r_let")
           []
@@ -4246,9 +4254,11 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                    , .andi64 (R "if_slot") (R "if_m1") (R "if_mask")
                    ] ++
                    stLoadConst (R "if_gen") K_SU_GEN 500 ++
-                   stLoadArr (R "if_ce") OFF_IF_E (R "if_slot") 510 ++
-                   stLoadArr (R "if_cgn") OFF_IF_GEN (R "if_slot") 520 ++
-                   stLoadArr (R "if_crs") OFF_IF_RES (R "if_slot") 530 ++
+                   [ .constI64 (R "memoRowWidth") resultWords
+                   , .mulI64 (R "memoRowIndex") (R "if_slot") (R "memoRowWidth") ] ++
+                   stLoadArr (R "if_ce") OFF_IF_E (R "memoRowIndex") 510 ++
+                   stLoadArr (R "if_cgn") OFF_IF_GEN (R "memoRowIndex") 520 ++
+                   stLoadArr (R "if_crs") OFF_IF_RES (R "memoRowIndex") 530 ++
                    [ .cmpi64 (R "if_gnz") .ugt (R "if_gen") (R "c0")
                    , .cmpi64 (R "if_hg") .eq (R "if_cgn") (R "if_gen")
                    , .mulI64 (R "if_epoch") (R "epoch") (R "radix")
@@ -4582,9 +4592,9 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                        ])
                   , .ifI64 (R "ifcache_miss") (R "if_do_st")
                       [ .ops
-                          (stStoreArr OFF_IF_E (R "if_slot") (R "if_key") 550 ++
-                           stStoreArr OFF_IF_GEN (R "if_slot") (R "if_gen") 560 ++
-                           stStoreArr OFF_IF_RES (R "if_slot") (R "r_bv") 570)
+                          (stStoreArr OFF_IF_E (R "memoRowIndex") (R "if_key") 550 ++
+                           stStoreArr OFF_IF_GEN (R "memoRowIndex") (R "if_gen") 560 ++
+                           stStoreArr OFF_IF_RES (R "memoRowIndex") (R "r_bv") 570)
                       ]
                       (R "r_bv")
                       []

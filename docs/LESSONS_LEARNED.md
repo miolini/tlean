@@ -1319,3 +1319,7 @@ A run table can spend one slot per limb on irregular values. Store dense values 
 ## 2026-12-29 - Restrict iterative reduction to recursors with trailing arguments
 
 Evaluating a returned function one argument at a time used stack depth on each recursive call. A loop over every closed recursor also forced nested computations on the previous `blockedReduction` test. Require at least one argument after the major premise on entry. `spineDriveSkipMajor` checks this boundary. The swapped-argument cases distinguish replay order and `spineNested` exercises a 2,400-step computation under multiplication.
+
+## 2026-12-29 - Check both field offsets and row strides
+
+Five independent arrays made a substitution lookup read up to five cache lines. A row keeps the fields together. The slot calculation must be identical for the read and write paths. `memoRowDisjoint` proves uniqueness for fields within a row, and the lowered probes seed the new physical addresses. `MemoRows` catches a one-word overlap between adjacent rows.

@@ -2314,11 +2314,11 @@ private def probeFuelKey (lift : Bool) (stored fuel : Int) : Int :=
   let slot := if lift then transformSlot (2654435761 ^^^ 65537) fuel.toNat EL_CAP
     else transformSlot (2654435761 ^^^ (2 * 40503)) fuel.toNat EI_CAP
   let entries := if lift then
-    [(OFF_EL_E + slot, 1), (OFF_EL_CUT + slot, stored), (OFF_EL_DEL + slot, 1),
-     (OFF_EL_GEN + slot, 1), (OFF_EL_RES + slot, 3)]
+    [(OFF_EL_E + slot * transformWords, 1), (OFF_EL_CUT + slot * transformWords, stored), (OFF_EL_DEL + slot * transformWords, 1),
+     (OFF_EL_GEN + slot * transformWords, 1), (OFF_EL_RES + slot * transformWords, 3)]
     else
-    [(OFF_EI_E + slot, 1), (OFF_EI_IDX + slot, stored), (OFF_EI_VAL + slot, 2),
-     (OFF_EI_GEN + slot, 1), (OFF_EI_RES + slot, 3)]
+    [(OFF_EI_E + slot * transformWords, 1), (OFF_EI_IDX + slot * transformWords, stored), (OFF_EI_VAL + slot * transformWords, 2),
+     (OFF_EI_GEN + slot * transformWords, 1), (OFF_EI_RES + slot * transformWords, 3)]
   let mem := [(Reg.named "__heap", [(K_SU_GEN, 1), (OFF_E_TAG + 1, 1)] ++ entries)]
   let fn := if lift then lowerKernelELift else lowerKernelEInst
   let args := if lift then [0, 1, 0, 1, fuel] else [0, 1, 2, 0, fuel]
@@ -2390,8 +2390,50 @@ theorem rolledBackLevelCell (id limit cap v t a b : Nat) (stale : limit ≤ id) 
   unfold levelCellHit
   rw [h, Bool.and_false, Bool.false_and, Bool.false_and]
 
+/-- The generated lookup adds a scaled slot to the first row's field
+    address. Distinct row and field pairs have distinct addresses. -/
+theorem memoRowLowering (base width slot field : Nat) :
+    (base + field) + slot * width = memoRow base width slot field := by
+  unfold memoRow
+  omega
+
+theorem memoRowBounds (base width count slot field : Nat)
+    (hs : slot < count) (hf : field < width) :
+    base ≤ memoRow base width slot field ∧
+    memoRow base width slot field < base + count * width := by
+  have h := Nat.mul_le_mul_right width hs
+  rw [Nat.succ_mul] at h
+  unfold memoRow
+  omega
+
+theorem memoRowDisjoint (base width i j a b : Nat)
+    (ha : a < width) (hb : b < width)
+    (same : memoRow base width i a = memoRow base width j b) :
+    i = j ∧ a = b := by
+  have sameSlot : i = j := by
+    rcases Nat.lt_trichotomy i j with h | h | h
+    · have bound := (memoRowBounds base width j i a h ha).2
+      unfold memoRow at *
+      omega
+    · exact h
+    · have bound := (memoRowBounds base width i j b h hb).2
+      unfold memoRow at *
+      omega
+  subst j
+  unfold memoRow at same
+  omega
+
+theorem memoRowWord (base width count slot field : Nat)
+    (bound : base + count * width < 2^64) (hs : slot < count) (hf : field < width) :
+    (base + field + (slot * width) % 2^64) % 2^64 = memoRow base width slot field := by
+  have h := (memoRowBounds base width count slot field hs hf).2
+  unfold memoRow at h ⊢
+  rw [Nat.mod_eq_of_lt (show slot * width < 2^64 by omega)]
+  rw [Nat.mod_eq_of_lt (by omega)]
+  omega
+
 theorem levelCellBounds (s : Nat) (h : s < LEVEL_CELL_CAP) :
-    OFF_EI_RES + EI_CAP ≤ OFF_LEVEL_CELL + s ∧
+    OFF_EI_E + EI_CAP * transformWords ≤ OFF_LEVEL_CELL + s ∧
     OFF_LEVEL_CELL + s < OFF_EL_E ∧ OFF_EL_E < K_HEAP_WORDS :=
   ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_LEVEL_CELL) (by decide),
     by decide⟩
@@ -3710,7 +3752,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 44 ∧
+    selfHostSpecPaths.length = 45 ∧
+    selfHostSpecPaths[38]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 77, 101, 109, 111, 82, 111, 119, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[37]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 83, 112, 105, 110, 101, 82, 101, 112, 108, 97, 121, 46, 116, 108, 97] ∧
     selfHostSpecPaths[36]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 80, 97, 99, 107, 101, 100, 77, 97, 103, 110, 105, 116, 117, 100, 101, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[35]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 105, 116, 119, 105, 115, 101, 71, 97, 116, 101, 46, 116, 108, 97] ∧
@@ -4355,37 +4398,37 @@ theorem heap_tok_str_within_cap :
     OFF_S_TOK_SLEN + S_TOK_CAP <= OFF_S_STR_BUF ∧
     OFF_S_STR_BUF + S_STR_CAP <= K_HEAP_WORDS := by decide
 
-/-- `eSubstU` cache arrays are pairwise disjoint after `OFF_S_STR_BUF` and fit within `K_HEAP_WORDS`. -/
+/-- `eSubstU` row fields are distinct after `OFF_S_STR_BUF` and fit within `K_HEAP_WORDS`. -/
 theorem heap_su_cache_within_cap :
     OFF_S_STR_BUF + S_STR_CAP <= OFF_SU_E ∧
-    OFF_SU_E + SU_CAP <= OFF_SU_UP ∧
-    OFF_SU_UP + SU_CAP <= OFF_SU_LV ∧
-    OFF_SU_LV + SU_CAP <= OFF_SU_GEN ∧
-    OFF_SU_GEN + SU_CAP <= OFF_SU_RES ∧
-    OFF_SU_RES + SU_CAP <= K_HEAP_WORDS := by decide
+    OFF_SU_E + 1 <= OFF_SU_UP ∧
+    OFF_SU_UP + 1 <= OFF_SU_LV ∧
+    OFF_SU_LV + 1 <= OFF_SU_GEN ∧
+    OFF_SU_GEN + 1 <= OFF_SU_RES ∧
+    OFF_SU_E + SU_CAP * transformWords <= K_HEAP_WORDS := by decide
 
-/-- `eInst`, `eLift`, and `whnf` cache arrays are pairwise disjoint after `OFF_SU_RES` and fit within `K_HEAP_WORDS`. -/
+/-- The five cache tables and their row fields are disjoint and fit within `K_HEAP_WORDS`. -/
 theorem heap_ei_el_wh_caches_within_cap :
-    OFF_SU_RES + SU_CAP <= OFF_EI_E ∧
-    OFF_EI_E + EI_CAP <= OFF_EI_VAL ∧
-    OFF_EI_VAL + EI_CAP <= OFF_EI_IDX ∧
-    OFF_EI_IDX + EI_CAP <= OFF_EI_GEN ∧
-    OFF_EI_GEN + EI_CAP <= OFF_EI_RES ∧
-    OFF_EI_RES + EI_CAP <= OFF_LEVEL_CELL ∧
+    OFF_SU_E + SU_CAP * transformWords <= OFF_EI_E ∧
+    OFF_EI_E + 1 <= OFF_EI_VAL ∧
+    OFF_EI_VAL + 1 <= OFF_EI_IDX ∧
+    OFF_EI_IDX + 1 <= OFF_EI_GEN ∧
+    OFF_EI_GEN + 1 <= OFF_EI_RES ∧
+    OFF_EI_E + EI_CAP * transformWords <= OFF_LEVEL_CELL ∧
     OFF_LEVEL_CELL + LEVEL_CELL_CAP <= OFF_EL_E ∧
     OFF_EXP_E_MAP + EXP_CAP <= OFF_REBUILD ∧
     OFF_REBUILD + REBUILD_CAP <= OFF_P_VAL ∧
-    OFF_EL_E + EL_CAP <= OFF_EL_CUT ∧
-    OFF_EL_CUT + EL_CAP <= OFF_EL_DEL ∧
-    OFF_EL_DEL + EL_CAP <= OFF_EL_GEN ∧
-    OFF_EL_GEN + EL_CAP <= OFF_EL_RES ∧
-    OFF_EL_RES + EL_CAP <= OFF_WH_E ∧
-    OFF_WH_E + WH_CAP <= OFF_WH_GEN ∧
-    OFF_WH_GEN + WH_CAP <= OFF_WH_RES ∧
-    OFF_WH_RES + WH_CAP <= OFF_IF_E ∧
-    OFF_IF_E + IF_CAP <= OFF_IF_GEN ∧
-    OFF_IF_GEN + IF_CAP <= OFF_IF_RES ∧
-    OFF_IF_RES + IF_CAP <= OFF_ZK_E ∧
+    OFF_EL_E + 1 <= OFF_EL_CUT ∧
+    OFF_EL_CUT + 1 <= OFF_EL_DEL ∧
+    OFF_EL_DEL + 1 <= OFF_EL_GEN ∧
+    OFF_EL_GEN + 1 <= OFF_EL_RES ∧
+    OFF_EL_E + EL_CAP * transformWords <= OFF_WH_E ∧
+    OFF_WH_E + 1 <= OFF_WH_GEN ∧
+    OFF_WH_GEN + 1 <= OFF_WH_RES ∧
+    OFF_WH_E + WH_CAP * resultWords <= OFF_IF_E ∧
+    OFF_IF_E + 1 <= OFF_IF_GEN ∧
+    OFF_IF_GEN + 1 <= OFF_IF_RES ∧
+    OFF_IF_E + IF_CAP * resultWords <= OFF_ZK_E ∧
     OFF_ZK_E + ZK_CAP <= OFF_ZK_NL ∧
     OFF_ZK_NL + ZK_CAP <= OFF_ZK_GEN ∧
     OFF_ZK_GEN + ZK_CAP <= OFF_ZK_RES ∧

@@ -265,4 +265,12 @@ def typeMemoRead (generation limit word : Nat) : Option Nat :=
   if generation < typeMemoBase ∧ word / typeMemoBase = generation ∧ 0 < id ∧ id < limit
   then some id else none
 
+/-- Each transformation cache owns consecutive rows. A field address
+    is the sum of its offset in row zero and the scaled slot number. -/
+def memoRow (base width slot field : Nat) : Nat :=
+  base + slot * width + field
+
+def transformWords : Nat := 5
+def resultWords : Nat := 3
+
 end Titanium.Kernel

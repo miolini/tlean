@@ -186,6 +186,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/MemoRows.cfg specs/tla/MemoRows.tla \
+  specs/tla/MemoRows_Mutant.cfg specs/tla/MemoRows.tla
+if "$IRONTLA" -config specs/tla/MemoRows_Mutant.cfg specs/tla/MemoRows.tla >generated/memo_rows_mutant.log 2>&1 ||
+   ! grep -q 'Invariant OwnRow is violated' generated/memo_rows_mutant.log; then
+  echo "ERROR: Truncated cache stride must violate OwnRow" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/SpineReplay.cfg specs/tla/SpineReplay.tla \
   specs/tla/SpineReplay_Mutant.cfg specs/tla/SpineReplay.tla
 if "$IRONTLA" -config specs/tla/SpineReplay_Mutant.cfg specs/tla/SpineReplay.tla >generated/spine_replay_mutant.log 2>&1 ||
