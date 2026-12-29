@@ -323,6 +323,16 @@ theorem projectedLocalRev (f : Nat → Nat) (x y : Nat) :
     evaluator.run (fixedAt (x * x * x + x * x * y + x * y * y + y * y * y) f x) y =
     evaluator.run f x := rfl
 
+def asFunction (f : Nat → Nat) (z : Nat) : Nat := f z
+
+theorem projectedMixed (f : Nat → Nat) (x y : Nat) :
+    evaluator.run (asFunction f) x =
+    evaluator.run (fixedAt (x * x * x + x * x * y + x * y * y + y * y * y) (asFunction f) x) y := rfl
+
+theorem projectedMixedRev (f : Nat → Nat) (x y : Nat) :
+    evaluator.run (fixedAt (x * x * x + x * x * y + x * y * y + y * y * y) (asFunction f) x) y =
+    evaluator.run (asFunction f) x := rfl
+
 abbrev FramePair (A : Type u) := (Nat → A) → (Nat → A) → Prop
 
 inductive Relates (A : Type u) (p : A → Prop) : FramePair A where
@@ -747,6 +757,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
+      projectedMixed projectedMixedRev \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -1312,7 +1323,7 @@ dump("wrong_modern_hyp", data)
 
 # Equal outputs at these two inputs do not imply equality at every input.
 # In either orientation change only the point of the bound function.
-for name in ("projectedLocal", "projectedLocalRev"):
+for name in ("projectedLocal", "projectedLocalRev", "projectedMixed", "projectedMixedRev"):
     data = rows(name)
     terms = {r["ie"]: r for r in data if "ie" in r}
     goal = terms[data[-1]["thm"]["type"]]
@@ -1320,7 +1331,7 @@ for name in ("projectedLocal", "projectedLocalRev"):
         goal = terms[goal["forallE"]["body"]]
     lhs = terms[terms[goal["app"]["fn"]]["app"]["arg"]]
     rhs = terms[goal["app"]["arg"]]
-    direct, fixed = (lhs, rhs) if name == "projectedLocal" else (rhs, lhs)
+    direct, fixed = (lhs, rhs) if name in ("projectedLocal", "projectedMixed") else (rhs, lhs)
     assert terms[direct["app"]["arg"]]["bvar"] == 1
     assert terms[fixed["app"]["arg"]]["bvar"] == 0
     assert fixed["app"]["arg"] < direct["ie"]
@@ -2634,6 +2645,7 @@ for stage in "$@"; do
       sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
+      projectedMixed projectedMixedRev \
       LeftSteps stepsCross Links38 Relates relatesSelf Related38 \
       branchEmpty branchCons \
       lambdaDomainEq \
@@ -2694,6 +2706,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_branchEmpty wrong_branchCons \
       wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair wrong_projectedCall wrong_projectedLarge \
       wrong_projectedLocal wrong_projectedLocalRev \
+      wrong_projectedMixed wrong_projectedMixedRev \
       wrong_fold_1_Relates wrong_fold_3_Relates wrong_fold_argument_Relates \
       wrong_fold_1_Related38 wrong_fold_3_Related38 wrong_fold_argument_Related38 \
       wrong_steps_order wrong_steps_parameter wrong_steps_reflexive \

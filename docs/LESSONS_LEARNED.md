@@ -1423,3 +1423,9 @@ A composition may first convert its input and then apply a bound function. Compa
 ## 2026-12-29 - Inductive indices hidden by abbreviations
 
 A relation with result `FramePair A` can have two more indices than the visible binders suggest. Check the original type, expose its outer binders, infer the expanded type and compare it with the original. Require the full arity after reduction. `Relates` and `Related38` test both export formats with matching changes to the index count on the family and recursor, plus an invalid argument to the abbreviation.
+
+## 2026-12-29 - A projection may compare unrelated functions at equal points
+
+In `MvPolynomial.rename_comp_expand` one argument to a function projection has 11 nodes and the other has 261. Comparing the underlying maps before their values spent minutes unfolding definitions. Require distinct transparent heads for this mixed case and retain ordinary conversion of the full terms. The two point substitutions in `tests/cli_ndjson.sh` must fail.
+
+Different heads alone caused an unrelated field-theory export to exceed 93 seconds. Restrict the change to the case where one argument is the penultimate operand of the other. Both operand orders retain the full conversion check.

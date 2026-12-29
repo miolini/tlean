@@ -4125,8 +4125,20 @@ private def kProjectedPrefix : MLIRFunc :=
   let y := nv "y"
   let large := fun (e : NX) => nnot (ncall "tlean_k_delta_budget" [e,nc 160])
   let localVar := fun (e : NX) => nis (nget OFF_E_TAG e) 0
+  let defs := nseq
+    [ nbind "headX" (gGetHead x),nbind "headY" (gGetHead y)
+    , nall [nnot (neqv (nv "headX") (nv "headY")),
+        nlt (nc 0) (nv "headX"),nlt (nc 0) (nv "headY"),
+        nis (nget OFF_C_DEF (nv "headX")) 2,nis (nget OFF_C_DEF (nv "headY")) 2,
+        nlt (nc 0) (nget OFF_C_VAL (nv "headX")),nlt (nc 0) (nget OFF_C_VAL (nv "headY"))] ]
+  let includesArg := fun (term : NX) (arg : NX) =>
+    let prior := nget OFF_E_A term
+    nbranch (app prior) (neqv (nget OFF_E_B prior) arg) (nc 0)
+  let related := nbranch (nor (includesArg x y) (includesArg y x)) defs (nc 0)
+  let pair := nbranch (large x) (nbranch (large y) (nc 1) related)
+    (nbranch related (large y) (nc 0))
   let choices := nbranch (app x)
-    (nbranch (app y) (nbranch (large x) (large y) (nc 0))
+    (nbranch (app y) pair
       (nbranch (localVar y) (large x) (nc 0)))
     (nbranch (nand (localVar x) (app y)) (large y) (nc 0))
   let heavy := nseq

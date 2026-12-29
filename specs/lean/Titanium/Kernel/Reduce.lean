@@ -852,6 +852,19 @@ def largeProjectionInputs (different : Bool) (left right leftFuel rightFuel : Na
   let x := left == 3 && leftFuel == 0
   let y := right == 3 && rightFuel == 0
   different && ((x && y) || (x && right == 0) || (left == 0 && y))
+/-- When just one argument to a projection is large, try the applied
+    terms first if one function occurs as the penultimate argument
+    of the other. Both heads must be distinct transparent definitions. -/
+def distinctProjectionDefs (a b kindA kindB valueA valueB : Nat) : Bool :=
+  !(a == b) && Nat.blt 0 a && Nat.blt 0 b &&
+    kindA == 2 && kindB == 2 && Nat.blt 0 valueA && Nat.blt 0 valueB
+
+def projectionUses (parentTag penultimate other : Nat) : Bool :=
+  parentTag == 3 && penultimate == other
+
+def projectionPair (dif : Bool) (x y : Nat) (defs : Bool) : Bool :=
+  dif && ((x == 0 && y == 0) || ((x == 0 || y == 0) && defs))
+
 def projectedPrefixTrial (prefer congruent : Bool) : Bool :=
   !prefer && congruent
 

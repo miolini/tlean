@@ -1088,6 +1088,34 @@ theorem smallProjectionKeepsPrefix (prefer congruent : Bool) (r lf rf : Nat) (po
 theorem projectionTwoLocals (different : Bool) (lf rf : Nat) :
     largeProjectionInputs different 0 0 lf rf = false := by
   simp [largeProjectionInputs]
+theorem distinctProjectionDefsLowering (a b ka kb va vb : Nat) :
+    distinctProjectionDefs a b ka kb va vb = true ↔
+      a ≠ b ∧ 0 < a ∧ 0 < b ∧ ka = 2 ∧ kb = 2 ∧ 0 < va ∧ 0 < vb := by
+  simp [distinctProjectionDefs, Nat.blt_eq, and_assoc]
+
+theorem projectionUsesLowering (parentTag penultimate other : Nat) :
+    projectionUses parentTag penultimate other = true ↔
+      parentTag = 3 ∧ penultimate = other := by
+  simp [projectionUses]
+
+theorem projectionPairUnrelated (dif : Bool) (x y : Nat) :
+    projectionPair dif x y false = largeProjectionInputs dif 3 3 x y := by
+  simp [projectionPair, largeProjectionInputs]
+
+theorem projectionPairLowering (dif defs : Bool) (x y : Nat) :
+    projectionPair dif x y defs =
+      (dif && if x == 0 then y == 0 || defs else y == 0 && defs) := by
+  cases hx : (x == 0) <;> simp [projectionPair, hx]
+
+theorem projectionPairSharedHead (a ka kb va vb x y : Nat) (dif : Bool) :
+    projectionPair dif x y (distinctProjectionDefs a a ka kb va vb) =
+      largeProjectionInputs dif 3 3 x y := by
+  simp [projectionPair, distinctProjectionDefs, largeProjectionInputs]
+
+theorem projectionPairSmall (x y : Nat) (hx : 0 < x) (hy : 0 < y) (dif defs : Bool) :
+    projectionPair dif x y defs = false := by
+  simp [projectionPair, Nat.ne_of_gt hx, Nat.ne_of_gt hy]
+
 theorem projectedPrefixLowering (prefer congruent normalized : Bool) :
     (projectedPrefixTrial prefer congruent || normalized) =
       chooseArgumentCheck prefer congruent normalized := rfl
