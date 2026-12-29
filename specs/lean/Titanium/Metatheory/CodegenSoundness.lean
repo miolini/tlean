@@ -68,6 +68,21 @@ theorem compactReadExtent (fixed fields : Nat) (p : fixed ≤ 100) (q : fields �
   unfold Titanium.Frontend.ndLineBound
   omega
 
+theorem lowerContractMask (mask frontier : Nat) :
+    (if 0 < mask ∧ mask < Titanium.Frontend.ndMemoLarge-1 ∧
+        ¬frontier < Titanium.Frontend.ndContractThreshold
+     then Titanium.Frontend.ndMemoLarge-1 else mask) =
+      Titanium.Frontend.ndContractMask mask frontier := by
+  simp [Titanium.Frontend.ndContractMask, Nat.blt_eq, Nat.ble_eq, and_assoc]
+
+theorem contractMaskPreservesMode (mask frontier : Nat)
+    (h : mask < Titanium.Frontend.ndMemoLarge) :
+    let grown := Titanium.Frontend.ndContractMask mask frontier
+    mask ≤ grown ∧ grown < Titanium.Frontend.ndMemoLarge ∧ (grown = 0 ↔ mask = 0) := by
+  unfold Titanium.Frontend.ndContractMask
+  simp only [Bool.and_eq_true, Nat.blt_eq, Nat.ble_eq, Titanium.Frontend.ndMemoLarge] at *
+  split <;> omega
+
 theorem exportCacheSelection (request stored : Nat) (size : Nat) (h : 0 < size)
     (hit : (stored == request) = true) :
     stored = request ∧ request % size < size :=
@@ -386,6 +401,23 @@ theorem seekThroughBindingLowering (tag a b : Nat) (checked : Bool) :
     seekThroughBinding tag a b checked = true ↔
       (tag = 9 ∨ tag = 6) ∧ b ≠ 0 ∧ a = b ∧ checked = true := by
   simp [seekThroughBinding, alignedConversion, and_assoc]
+
+theorem offsetConflictLowering (registered shared leftWord rightWord : Bool) (a b : Nat) :
+    offsetConflict registered shared leftWord rightWord a b = true ↔
+    registered = true ∧ shared = true ∧ leftWord = true ∧ rightWord = true ∧ a ≠ b := by
+  simp [offsetConflict, and_assoc]
+
+theorem offsetConflictRejects (x a b : Nat)
+    (conflict : offsetConflict true true true true a b = true) :
+    x + a ≠ x + b := by
+  simp [offsetConflict] at conflict
+  omega
+
+theorem lowerHeadVerdict (conflict equal : Bool) :
+    let answer := headVerdict conflict equal
+    (answer = 1 ↔ conflict = false ∧ equal = true) ∧
+    (answer = 2 ↔ conflict = true) ∧ (answer = 0 ↔ conflict = false ∧ equal = false) := by
+  cases conflict <;> cases equal <;> decide
 
 theorem offsetPairLowering (a b c : Nat) (y : b < 2^64) :
     offsetPair a b c = true ↔

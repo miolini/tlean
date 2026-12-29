@@ -60,6 +60,17 @@ def offsetPair (inner outer target : Nat) : Bool :=
   | some n => n == target
   | none => false
 
+/-- A failed alignment is inconclusive. A conflict requires two
+    applications of the registered addition with a shared left argument
+    and distinct, fully reduced natural offsets. -/
+def offsetConflict (registered shared leftWord rightWord : Bool) (a b : Nat) : Bool :=
+  registered && shared && leftWord && rightWord && a != b
+
+/-- The comparison can either proceed normally, succeed, or reject a
+    witnessed offset conflict. Only the second case accepts a term. -/
+def headVerdict (conflict equal : Bool) : Nat :=
+  if conflict then 2 else if equal then 1 else 0
+
 /-- With a symbolic left operand, reduce addition by the literal one
     to successor. The closed arithmetic path retains its overflow guard. -/
 def symbolicAddOne (adding leftLiteral rightLiteral : Bool) (right succId : Nat) : Bool :=

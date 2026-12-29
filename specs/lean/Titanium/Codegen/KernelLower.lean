@@ -3228,12 +3228,15 @@ def lowerKernelIsDefEq : MLIRFunc :=
                   , .cmpi64 (R "litLeft") .eq (R "rt1") (R "c8")
                   , .andi1 (R "litPair") (R "rteq") (R "litLeft")
                   , .andi1 (R "exactLit") (R "litPair") (R "litStream")
-                  , .ori1 (R "decided") (R "fast_ok") (R "exactLit") ]
+                  , .cmpi64 (R "apart") .eq (R "fast_hit") (R "c2")
+                  , .selectI64 (R "directResult") (R "fast_ok") (R "c1") (R "c0")
+                  , .ori1 (R "knownAnswer") (R "fast_ok") (R "apart")
+                  , .ori1 (R "decided") (R "knownAnswer") (R "exactLit") ]
               , .ifI64 (R "r_fast") (R "decided")
                   [ .ifI64 (R "literal") (R "exactLit")
                       [ .ops [ .callI64 (R "compared") "tlean_k_literal_eq"
                           [R "st", R "rb1", R "rb2", R "rc1", R "rc2"] ] ]
-                      (R "compared") [] (R "c1") ]
+                      (R "compared") [] (R "directResult") ]
                   (R "literal")
                   [ .ops
                       [ .constI64 (R "streamBudget") 2048

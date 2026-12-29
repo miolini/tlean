@@ -326,6 +326,11 @@ theorem foldedPrimitive : foldBranches 9 0 + 0 = Nat.add (foldBranches 9 0) 0 :=
   let n := foldBranches 9 0
   exact (show n + 0 = Nat.add n 0 from rfl)
 theorem openPrimitive (x y : Nat) : x + y = Nat.add x y := rfl
+def offsetAnchor : Nat := 19
+theorem heldAddOffset : [offsetAnchor, 12345].sum = offsetAnchor + (12344 + 1) := rfl
+def zeroAnchor : Nat := 0
+def zeroTimes (a b : Nat) : Nat := a * b
+theorem heldMulOffset : zeroTimes zeroAnchor 3 = zeroAnchor * 7 := rfl
 theorem foldOffsets (x : Nat) : (x + 2) + 3 = x + 5 := rfl
 theorem unfoldOffsets (x : Nat) : x + 5 = (x + 2) + 3 := rfl
 theorem foldListOffset (x : Nat) : [2, x + 1, 1].sum = 2 + (x + (2 + 0)) := rfl
@@ -385,7 +390,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion projectionFirst projectionCost sameProducer \
-      foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
+      heldAddOffset heldMulOffset foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1117,6 +1122,9 @@ for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")
     dump("changed_" + op, x)
 
 # Offset addition cannot wrap. Mutate just the word literals.
+x = rows("heldAddOffset")
+next(r for r in x if r.get("natVal") == "12344")["natVal"] = "12343"
+dump("wrongAnchor", x)
 for case in ("foldOffsets", "unfoldOffsets", "rawOffsets"):
     x = rows(case)
     value = next(r for r in x if r.get("natVal") == "5")
@@ -1628,7 +1636,7 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion projectionFirst projectionCost sameProducer \
-      foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
+      heldAddOffset heldMulOffset foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1665,7 +1673,7 @@ for stage in "$@"; do
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
       wrong_uint8Complement wrong_uint64Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
-      wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
+      wrongAnchor wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
       wrong_chosenPair wrong_scratchUse wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
       wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \

@@ -41,6 +41,15 @@ def ndMemoCapacity (expressions : Nat) : Nat :=
   if Nat.blt expressions 4096 then ndMemoSmall else
     if Nat.blt expressions 65536 then ndMemoMedium else ndMemoLarge
 
+/-- A single declaration can generate far more expressions than the
+    stream contains. Let a multi-argument contraction use the existing
+    large table once the arena reaches the same threshold. The next
+    record boundary chooses the usual input-based capacity. -/
+def ndContractThreshold : Nat := 65536
+def ndContractMask (mask frontier : Nat) : Nat :=
+  if Nat.blt 0 mask && Nat.blt mask (ndMemoLarge-1) && Nat.ble ndContractThreshold frontier
+  then ndMemoLarge-1 else mask
+
 /-- A signature comparison may re-use a positive result from the same
     expression arena generation at exactly the recorded depth. -/
 def ndExactCapacity : Nat := 32768

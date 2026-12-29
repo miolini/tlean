@@ -2223,6 +2223,37 @@ private def kStructMajor : MLIRFunc :=
             (ncall "tlean_k_proof_major" [nminus owner C_CAP,np,args,major,nminus fuel 1])) major)])
 
 
+/-- A meeting point can expose addition via a type class projection.
+    Keep the common term folded. Require exact monomorphic primitive
+    applications after exposure, then compare only the two offsets. -/
+private def kOffsetApart : MLIRFunc :=
+  let lhs := nv "lhs"
+  let rhs := nv "rhs"
+  let add := nv "add"
+  let fn := fun (e : NX) => nget OFF_E_A e
+  let arg := fun (e : NX) => nget OFF_E_B e
+  let base := fun (e : NX) => arg (fn e)
+  let tag := fun (e : NX) (t : Nat) => nis (nget OFF_E_TAG e) t
+  let binary := fun (e : NX) => nbranch (tag e 3) (tag (fn e) 3) (nc 0)
+  let valid := fun (e : NX) => nbranch (binary e) (kIsMono (fn (fn e)) add) (nc 0)
+  let x := nv "x"
+  let y := nv "y"
+  let a := nv "a"
+  let b := nv "b"
+  let offsets := nseq
+    [ nbind "a" (ncall "tlean_k_whnf" [arg x,nc 256])
+    , nbranch (tag a 7) (nseq [nbind "b" (ncall "tlean_k_whnf" [arg y,nc 256]),
+        nall [tag b 7,nnot (neqv (fn a) (fn b)),nnot (nread K_ERR)]]) (nc 0) ]
+  let compare := nseq
+    [ nbind "x" (ncall "tlean_k_seek" [lhs,nc 96,add])
+    , nbranch (valid x) (nseq [nbind "y" (ncall "tlean_k_seek" [rhs,nc 96,add]),
+        nbranch (valid y) (nbranch (neqv (base x) (base y)) offsets (nc 0)) (nc 0)]) (nc 0) ]
+  nfunction "tlean_k_offset_apart" ["lhs","rhs"]
+    (nseq [nbind "add" (nread K_NAT_ADD_CID),
+      nbranch (nall [nlt (nc 0) add,binary lhs,binary rhs])
+        (nbranch (nall [neqv (base lhs) (base rhs),tag (base lhs) 2,
+          nnot (neqv (arg lhs) (arg rhs))]) compare (nc 0)) (nc 0)])
+
 /-- Try a targeted reduction of one complete application. Only a
     successful recursive conversion can close the original comparison. -/
 private def kMeet : MLIRFunc :=
@@ -2234,15 +2265,18 @@ private def kMeet : MLIRFunc :=
   let trial := fun (out : String) (x : NX) (y : NX) (goal : NX) => nseq
     [ nbind out (ncall "tlean_k_seek" [x,nc 96,goal])
     , nbranch (neqv (ncall "tlean_k_app_head" [nv out]) goal)
-        (ncall "tlean_k_is_def_eq" [nv out,y,fuel]) (nc 0) ]
+        (nbranch (ncall "tlean_k_offset_apart" [nv out,y]) (nc 2)
+          (ncall "tlean_k_is_def_eq" [nv out,y,fuel])) (nc 0) ]
   let primitive := nany [neqv newer (nread K_NAT_ADD_CID),neqv newer (nread K_NAT_MUL_CID),
     neqv newer (nread K_NAT_SUB_CID),neqv newer (nread K_NAT_DIV_CID),
     neqv newer (nread K_NAT_MOD_CID),neqv newer (nread K_NAT_POW_CID),
     neqv newer (nread K_NAT_BEQ_CID),neqv newer (nread K_NAT_BLE_CID),
     neqv newer (nread K_NAT_SHL_CID),neqv newer (nread K_NAT_SHR_CID)]
   let run := nbranch primitive
-    (nbranch (trial "back" t s newer) (nc 1) (trial "forward" s t older))
-    (nbranch (trial "left" s t older) (nc 1) (trial "right" t s newer))
+    (nseq [nbind "backResult" (trial "back" t s newer),
+      nbranch (nv "backResult") (nv "backResult") (trial "forward" s t older)])
+    (nseq [nbind "leftResult" (trial "left" s t older),
+      nbranch (nv "leftResult") (nv "leftResult") (trial "right" t s newer)])
   let branch := fun (res : String) (x : NX) (y : NX) (goal : NX) => nseq
     [ nbind res (ncall "tlean_k_seek_rec" [x,nc 96,nc C_CAP])
     , nbranch (nis (nget OFF_E_TAG (nv res)) 2)
@@ -3655,8 +3689,13 @@ private def kContract : MLIRFunc :=
     [ nseq [nbind "lam" (nis (nget OFF_E_TAG arg) 4),
         nand (nv "lam") (nlt (nc 1) rem)]
     , nbranch (nv "lam") (nget OFF_E_B arg) (nc 0),nminus rem 1 ] 1
+  let mask := nread K_EXPORT_MASK
+  let full := nc (ndMemoLarge - 1)
+  let expand := nall [nlt (nc 0) mask,nlt mask full,
+    nnot (nlt (nread K_ENEXT) (nc ndContractThreshold))]
   let contract := nseq
-    [ nbind "fn" (evalHead head (nsub fuel size))
+    [ nbranch expand (nset K_EXPORT_MASK full) (nc 0)
+    , nbind "fn" (evalHead head (nsub fuel size))
     , nbind "body" peel
     , nbranch body (evalHead (kDischarge body app size) (nminus fuel 1)) (nc 0) ]
   let id := nv "id"
@@ -3980,6 +4019,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kMissingEta
   , kHeadNode
   , kStructMajor
+  , kOffsetApart
   , kMeet
   , kFrozen
   , kPreferBody

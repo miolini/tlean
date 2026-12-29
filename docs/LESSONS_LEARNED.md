@@ -1263,3 +1263,7 @@ The first predicate implementation checked the flag of each member separately. A
 ## 2026-12-29 - Check every member before granting nested positivity
 
 Being an inductive family with one parameter says nothing about variance. `Contra` stores a function whose domain uses its parameter. The unary checker requires either the parameter itself or a peer applied to the same variable. `negativeContainer` substitutes `Contra` into a nested argument. `wrongStem` changes the expected result of an actual nested reduction. The axiom audit also requires constructive tests for variable indices and heads. The derived expression equality instance introduces `Classical.choice`.
+
+## 2026-12-29 - Distinguish a comparison miss from a demonstrated conflict
+
+Small input files can allocate millions of intermediate terms. At a multi-argument contraction the arena frontier can trigger the full table size. All cache keys, fuel and generation checks stay intact. This change exposed repeated reductions of a shared base after comparing unequal natural offsets. `wrongAnchor` exercises the conflict path. `heldMulOffset` checks that distinct arguments to multiplication by zero can still give equal results.
