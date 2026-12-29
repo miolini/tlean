@@ -393,6 +393,24 @@ theorem twoSteps : Nat.succ (Nat.succ Nat.zero) = 2 := rfl
 theorem twoStepsSymm : 2 = Nat.succ (Nat.succ Nat.zero) := rfl
 theorem zeroStep : Nat.zero = 0 := rfl
 theorem manySteps : Nat.succ (Nat.succ 1234567) = 1234569 := rfl
+def selectEntry : List Nat → Nat → Nat
+  | [], _ => 919
+  | x :: _, 0 => x
+  | _ :: xs, n + 1 => selectEntry xs n
+def selectChanged : List Nat → Nat → Nat
+  | [], _ => 341
+  | x :: _, 0 => x
+  | _ :: xs, n + 1 => selectChanged xs (n / 2)
+def selectAdded : List Nat → Nat → Nat
+  | [], _ => 9
+  | x :: _, 0 => x
+  | _ :: xs, n + 1 => Nat.add 3 (selectAdded xs n)
+def entries : List Nat := [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 27, 1, 2, 3]
+theorem entryEnd : selectEntry entries 15 = 27 := rfl
+theorem entryShort : selectEntry entries 22 = 919 := rfl
+theorem entryChanged : selectChanged entries 15 = 8 := rfl
+theorem entryAdded : selectAdded entries 15 = 72 := rfl
+theorem entryOpen (i : Nat) : selectEntry [1,2,3,4,i,6,7,8,i,10,i,12,i,14,15,16] 12 = i := rfl
 theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
 theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
 theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
@@ -430,7 +448,8 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       heldAddOffset heldMulOffset openBranches selectedMajor foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
-      shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
+      entryEnd entryShort entryChanged entryAdded entryOpen \
+shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -1261,6 +1280,7 @@ dump("illTypedDropped", x)
 for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("oneLargePow", 0), ("zeroLargePow", 1),
                       ("nextAtTwo", 8), ("twoSteps", 1), ("twoStepsSymm", 3), ("zeroStep", 1), ("manySteps", 1234568),
+                      ("entryEnd", 8), ("entryShort", 1), ("entryChanged", 27), ("entryAdded", 27),
                       ("shiftedWord", 37), ("unshiftedWord", 8),
                       ("shiftedWide", 0), ("unshiftedWide", 4),
                       ("emptyShift", 2), ("hugeShift", 1),
@@ -1754,7 +1774,8 @@ for stage in "$@"; do
       heldAddOffset heldMulOffset openBranches selectedMajor foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
-      shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
+      entryEnd entryShort entryChanged entryAdded entryOpen \
+shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
       intDivMod finReverse natMulLt uint8Complement uint64Complement decodeFour intWidth sortRun linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
@@ -1791,7 +1812,8 @@ for stage in "$@"; do
       wrongMajor wrongMinor wrongAnchor wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
       wrong_chosenPair wrong_scratchUse wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
-      wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
+      wrong_entryEnd wrong_entryShort wrong_entryChanged wrong_entryAdded \
+wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       wrong_emptyShift wrong_hugeShift \
       wrong_residueLarge wrong_residueOdd wrong_residueWrap wrong_residueUnit wrong_residueZero \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \

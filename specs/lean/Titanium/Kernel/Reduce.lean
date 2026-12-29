@@ -348,6 +348,44 @@ def rebuildMask (limit : Nat) : Nat :=
 def rebuildWindow (limit frontier : Nat) : Nat :=
   if Nat.blt 262142 limit && Nat.blt 131071 frontier then 4194303 else rebuildMask limit
 
+/-- A projection applied to a worker at a cell and a natural index. -/
+def projectedAt (name field : Nat) (worker cell index : Expr) : Expr :=
+  .app (.proj name field (.app worker cell)) index
+
+/-- Abstract the head, tail and index over a closed worker and constructor.
+    The reduction must return the very same worker applied to the tail
+    and the predecessor. No declaration name determines the result. -/
+def projectedTrial (name field succ : Nat) (worker constructor : Expr) : Expr :=
+  projectedAt name field worker (.app (.app constructor (.bvar 2)) (.bvar 1))
+    (.app (.const succ []) (.bvar 0))
+
+def projectedTail (name field : Nat) (worker : Expr) : Expr :=
+  projectedAt name field worker (.bvar 1) (.bvar 0)
+
+/-- Probe only long runs of the very same registered constructor. -/
+def projectedCandidate (kind index left : Nat) : Bool :=
+  kind == 4 && Nat.blt 7 (index - left)
+
+def tailShape (sameName sameField sameWorker : Bool) (head tail index : Nat) : Bool :=
+  sameName && sameField && sameWorker && head == 9 && tail == 1 && index == 0
+
+/-- A list of exposed heads can be consumed only when the corresponding
+    worker equation has been checked and the literal index is positive. -/
+def projectedRun (constructor : Expr) : List Expr → Expr → Expr
+  | [], tail => tail
+  | h :: rest, tail => .app (.app constructor h) (projectedRun constructor rest tail)
+
+def projectedLaw (related : Expr → Expr → Prop) (name field : Nat)
+    (worker constructor : Expr) : Prop :=
+  ∀ x tail i, related
+    (projectedAt name field worker (.app (.app constructor x) tail) (.lit (.natVal (i + 1))))
+    (projectedAt name field worker tail (.lit (.natVal i)))
+
+/-- Continue the residual application in the caller's reduction mode. -/
+def projectedContinue (ordinary : Expr → Expr) (seek : Expr → Nat → Expr)
+    (held : Nat) (residual : Expr) : Expr :=
+  if held == 0 then ordinary residual else seek residual held
+
 /-- A recursor spine consists of immutable cells. The same live-cell
     check used for universe arguments applies to expression IDs. -/
 def ruleSpine (get : Nat → Expr) (mem : Nat → Nat × Nat)

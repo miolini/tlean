@@ -1295,3 +1295,7 @@ An expression with 20,000 nested additions has a path of at least 40,000 applica
 ## 2026-12-29 - Account for intermediate expressions in the rebuild cache
 
 A small input can generate millions of nodes during reduction. Collisions in the input-sized table caused repeated allocations and more work for later comparisons. The table grows inside an unused range of the virtual heap. `rebuildExpandedHitAndMiss` runs the typed operations against a high slot just above and below the frontier threshold and changes one payload word.
+
+## 2026-12-29 - Check the recurrence before advancing a projected worker
+
+Reducing each step of a structural lookup independently repeated the traversal during targeted head reduction. A symbolic trial is valid only for the same closed worker, projection, constructor prefix, tail and predecessor. A list update can look like a cell before head reduction. Scanning for a run of eight registered constructor applications first avoids testing that shape. `entryChanged` halves its predecessor and `entryAdded` changes the result. Mutations reject the answers that would have followed from treating those functions as ordinary lookups.

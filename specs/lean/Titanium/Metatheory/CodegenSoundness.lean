@@ -6188,6 +6188,61 @@ theorem orderMemberFallback (resolve : Expr → Expr) (same : Expr → Expr → 
 theorem applyMembershipOrder {α : Sort u} {S T : α → Prop}
     (le : ∀ ⦃x : α⦄, S x → T x) (x : α) (mem : S x) : T x := @le x mem
 
+theorem projectedCandidateLowering (kind index left : Nat) :
+    projectedCandidate kind index left = true ↔ kind = 4 ∧ left + 8 ≤ index := by
+  simp [projectedCandidate, Nat.blt_eq]
+  omega
+
+theorem projectedRunStep (count removed initial : Nat)
+    (positive : 0 < count) (state : removed + count = initial) :
+    (removed + 1) + (count - 1) = initial ∧ count - 1 < count ∧ count - 1 ≤ initial := by
+  omega
+
+theorem tailShapeLowering (n f w : Bool) (k t i : Nat) :
+    tailShape n f w k t i = true ↔
+      n = true ∧ f = true ∧ w = true ∧ k = 9 ∧ t = 1 ∧ i = 0 := by
+  simp [tailShape, and_assoc]
+
+theorem projectedTrialLowering (name field succ : Nat) (worker ctor : Expr)
+    (rel : Expr → Expr → Prop) (trans : ∀ a b c, rel a b → rel b c → rel a c)
+    (stable : ∀ a b args, rel a b →
+      rel (Expr.instantiateMany args 0 a) (Expr.instantiateMany args 0 b))
+    (closed : ∀ args, Expr.instantiateMany args 0 worker = worker)
+    (fixed : ∀ args, Expr.instantiateMany args 0 ctor = ctor)
+    (successor : ∀ node i,
+      rel (projectedAt name field worker node (.lit (.natVal (i + 1))))
+        (projectedAt name field worker node (.app (.const succ []) (.lit (.natVal i)))))
+    (trial : rel (projectedTrial name field succ worker ctor) (projectedTail name field worker)) :
+    projectedLaw rel name field worker ctor := by
+  intro x xs i
+  have h := stable _ _ [.lit (.natVal i), xs, x] trial
+  simp [projectedTrial, projectedTail, projectedAt, Expr.instantiateMany, closed, fixed,
+    Expr.lookupArgument, Expr.spineAt, lift_zero] at h
+  exact trans _ _ _ (successor _ _) h
+
+theorem projectedRunLowering (rel : Expr → Expr → Prop) (name field : Nat)
+    (worker ctor tail : Expr) (index : Nat) (heads : List Expr)
+    (refl : ∀ x, rel x x) (trans : ∀ a b c, rel a b → rel b c → rel a c)
+    (checked : projectedLaw rel name field worker ctor) :
+    rel (projectedAt name field worker (projectedRun ctor heads tail)
+      (.lit (.natVal (index + heads.length))))
+      (projectedAt name field worker tail (.lit (.natVal index))) := by
+  induction heads with
+  | nil => exact refl _
+  | cons h rest ih =>
+    change rel (projectedAt name field worker (.app (.app ctor h) (projectedRun ctor rest tail))
+      (.lit (.natVal ((index + rest.length) + 1)))) _
+    exact trans _ _ _ (checked _ _ _) ih
+
+theorem projectedContinueLowering (rel : Expr → Expr → Prop)
+    (ordinary : Expr → Expr) (seek : Expr → Nat → Expr) (held : Nat) (e : Expr)
+    (normal : ∀ x, rel x (ordinary x)) (target : ∀ x h, rel x (seek x h)) :
+    rel e (projectedContinue ordinary seek held e) := by
+  unfold projectedContinue
+  split
+  · exact normal _
+  · exact target _ _
+
 theorem lowerCompareMajorFirst (s : Bool) (k p m n i l r : Nat) :
     compareMajorFirst s k p m n i l r = true ↔
     s = true ∧ k = 5 ∧ l = p + m + n + i ∧ r = p + m + n + i := by

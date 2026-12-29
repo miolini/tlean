@@ -3946,6 +3946,82 @@ private def kRecoverSpine : MLIRFunc :=
       nbranch (nand (nlt (nc 0) (nv "result")) (nnot (nread K_ERR)))
         (kDischarge (nv "result") app (loopValue "recover" 2)) (nc 0)])
 
+/-- Match a symbolic reduction with fresh head, tail and predecessor.
+    The worker, projection and constructor prefix are all fixed.
+    Comparing IDs only makes this test more conservative. -/
+private def kTailTrial : MLIRFunc :=
+  let tag := fun (e : NX) (t : Nat) => nis (nget OFF_E_TAG e) t
+  let fn := fun (e : NX) => nget OFF_E_A e
+  let arg := fun (e : NX) => nget OFF_E_B e
+  let worker := nv "worker"
+  let ctor := nv "ctor"
+  let proj := nv "proj"
+  let closed := fun (e : NX) => nis (ndiv (nget OFF_E_DEF e) (nc 4)) 1
+  let variableAt := fun (e : NX) (i : Nat) => nand (tag e 0) (nis (fn e) i)
+  let trial := kApp (ncall "tlean_k_rebuild"
+    [nc 9,fn proj,arg proj,kApp worker (kApp2 ctor (kBvar 2) (kBvar 1))])
+    (kApp (kConst (nread K_NAT_SUCC_CID)) (kBvar 0))
+  let out := nv "out"
+  let p := nv "p"
+  let u := nv "u"
+  let residual := nseq
+    [ nbind "u" (nget OFF_E_C p)
+    , nbranch (tag u 3) (nand (neqv (fn u) worker) (variableAt (arg u) 1)) (nc 0) ]
+  let check := nseq
+    [ nbind "p" (fn out)
+    , nbranch (nall [tag p 9,neqv (fn p) (fn proj),neqv (arg p) (arg proj),
+        variableAt (arg out) 0]) residual (nc 0) ]
+  let verify := nseq
+    [ nbind "before" (nread K_WH_TRIPS)
+    , nbind "out" (ncall "tlean_k_whnf" [trial,nc 96])
+    , nbranch (nall [nok,neqv (nv "before") (nread K_WH_TRIPS),tag out 3]) check (nc 0) ]
+  nfunction "tlean_k_tail_trial" ["proj","worker","ctor"]
+    (nbranch (nall [closed worker,closed ctor,nlt (nc 0) (nread K_NAT_SUCC_CID)])
+      verify (nc 0))
+
+/-- After a successful open trial, peel one matching cell per unit of
+    index. Stop at the first different prefix. The remaining application
+    still has to reduce by the ordinary kernel rules. -/
+private def kTailRun : MLIRFunc :=
+  let tag := fun (e : NX) (t : Nat) => nis (nget OFF_E_TAG e) t
+  let fn := fun (e : NX) => nget OFF_E_A e
+  let arg := fun (e : NX) => nget OFF_E_B e
+  let proj := nv "proj"
+  let index := nv "index"
+  let root := nv "root"
+  let first := nv "first"
+  let worker := nv "worker"
+  let ctor := nv "ctor"
+  let cell := nv "cell"
+  let rest := nv "rest"
+  let count := nv "count"
+  let shape := fun (e : NX) => nbranch (tag e 3) (tag (fn e) 3) (nc 0)
+  let advance := nseq
+    [ nbind "rest" (arg cell)
+    , nbranch (nand (nlt (nc 1) count) (shape rest)) (neqv (fn (fn rest)) ctor) (nc 0) ]
+  let walk := nloop "consume" ["go","cell","count"] [nc 1,first,fn index]
+    [advance,rest,nminus count 1] 1
+  let finish := nseq
+    [ nbind "target" (kApp worker (nv "last"))
+    , nbind "projection" (ncall "tlean_k_rebuild" [nc 9,fn proj,arg proj,nv "target"])
+    , nbind "folded" (kApp (nv "projection") (kWord (loopValue "consume" 2)))
+    , nbranch (nv "held")
+        (ncall "tlean_k_seek" [nv "folded",nminus (nv "fuel") 1,nv "held"])
+        (ncall "tlean_k_whnf" [nv "folded",nminus (nv "fuel") 1]) ]
+  let check := nseq
+    [ nbind "last" walk
+    , nbranch (nlt (nc 7) (nsub (fn index) (loopValue "consume" 2)))
+        (nbranch (ncall "tlean_k_tail_trial" [proj,worker,ctor]) finish (nc 0)) (nc 0) ]
+  let trial := nseq
+    [ nbind "worker" (fn root),nbind "ctor" (fn (fn first))
+    , nbind "cid" (ncall "tlean_k_app_head" [ctor])
+    , nbranch (nrange (nv "cid") 1 C_CAP)
+        (nbranch (nis (nget OFF_C_DEF (nv "cid")) 4) check (nc 0)) (nc 0) ]
+  let inspect := nseq [nbind "first" (arg root),nbranch (shape first) trial (nc 0)]
+  nfunction "tlean_k_tail_run" ["proj","index","fuel","held"]
+    (nseq [nbind "root" (nget OFF_E_C proj),
+      nbranch (nall [tag root 3,tag index 7,nlt (nc 7) (fn index)]) inspect (nc 0)])
+
 /-- A variable or a registered non-computing data head is already
     neutral. For a lambda telescope, discharge all arguments in one
     traversal. Zero delegates to ordinary weak-head reduction. -/
@@ -3992,7 +4068,10 @@ private def kContract : MLIRFunc :=
       nbind "mode" (nbranch (nis (nv "tag") 0) (nc 2)
         (nbranch (nand (nis (nv "tag") 2) (nlt id (nc C_CAP))) constant
           (nand enough (nis (nv "tag") 4)))),
-      nbranch (nis (nv "mode") 2) app (nbranch (nv "mode") contract (nc 0))])
+      nbranch (nall [nis (nv "tag") 9,nis size 1,
+          nnot (nread K_CTX_LEN),nlt (nc 128) fuel])
+        (ncall "tlean_k_tail_run" [head,nget OFF_E_B app,fuel,held])
+        (nbranch (nis (nv "mode") 2) app (nbranch (nv "mode") contract (nc 0)))])
 
 /-- Successor of a maximum is a maximum of successors. On fuel
     exhaustion the undistributed successor has the same valuation. -/
@@ -4363,6 +4442,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , kSpineVariable
   , kInferSpine
   , kRecoverSpine
+  , kTailTrial
+  , kTailRun
   , kContract
   , kPushSucc
   , kPackSort
