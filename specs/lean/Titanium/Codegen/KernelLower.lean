@@ -2524,13 +2524,19 @@ def lowerKernelTryStructEta : MLIRFunc :=
                , .selectI64 (R "sscid") (R "r_ok") (R "scid") (R "c0")
                ] ++
                stLoadArr (R "is_st") OFF_C_STRUCT (R "sscid") 120 ++
+               stLoadArr (R "eta_ctor") OFF_C_CTORS (R "sscid") 7800 ++
+               stLoadConst (R "eta_stream") K_EXPORT_MASK 7810 ++
                stLoadArr (R "is_prp") OFF_C_ISPROP (R "sscid") 130 ++
                stLoadArr (R "np") OFF_C_IND_NP (R "sscid") 140 ++
                stLoadArr (R "sfp") OFF_C_SFIELDS (R "sscid") 150 ++
                stLoadArr (R "os_tg") OFF_E_TAG (R "otherSide") 225 ++
                [ .callI64 (R "nf") "tlean_k_pool_len" [R "st", R "sfp"]
                , .addi64 (R "tot") (R "np") (R "nf")
-               , .cmpi64 (R "st1") .eq (R "is_st") (R "c1")
+               , .cmpi64 (R "proj_st") .eq (R "is_st") (R "c1")
+               , .cmpi64 (R "eta_legacy") .eq (R "eta_stream") (R "c0")
+               , .cmpi64 (R "eta_cert") .eq (R "eta_ctor") (R "sccid")
+               , .ori1 (R "eta_allowed") (R "eta_legacy") (R "eta_cert")
+               , .andi1 (R "st1") (R "proj_st") (R "eta_allowed")
                , .cmpi64 (R "prp0") .eq (R "is_prp") (R "c0")
                , .cmpi64 (R "c_tot") .eq (R "nargs") (R "tot")
                , .cmpi64 (R "os_srt") .eq (R "os_tg") (R "c1")

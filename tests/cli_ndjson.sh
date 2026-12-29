@@ -56,6 +56,7 @@ inductive ColorTag where
   | blue
 theorem emptyNeutral (x y : PUnit.{u}) : x = y := rfl
 theorem markerEta (α : Type) (x y : Marker α) : x = y := rfl
+theorem fieldEta (x : DataField) : DataField.mk x.payload = x := rfl
 theorem dataFieldEq (x _y : DataField) : x = x := rfl
 theorem colorEq (x _y : ColorTag) : x = x := rfl
 theorem unicodeRefl : "αλ😀" = "αλ😀" := rfl
@@ -171,7 +172,7 @@ LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
-      emptyNeutral markerEta dataFieldEq colorEq \
+      emptyNeutral markerEta dataFieldEq colorEq fieldEta \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -829,8 +830,42 @@ for row in x:
 dump("old_header", x)
 x[0]["meta"]["format"]["version"] = "3.2.0"
 dump("modern", x)
+# Keep the payload and recursor unchanged while varying capability bits.
+# An enum cannot have projections, eta, K, or impredicativity.
+enum = next(r["inductive"] for r in x if "inductive" in r and len(r["inductive"]["ctors"]) == 2)
+t = enum["types"][0]
+for flag in ("hasProjections", "hasEta", "isImpredicative"):
+    t[flag] = True
+    dump("bad_" + flag, x)
+    t[flag] = False
+t["isK"] = enum["recs"][0]["k"] = True
+dump("bad_enum_k", x)
+t["isK"] = enum["recs"][0]["k"] = False
+eq = next(r["inductive"] for r in x if "inductive" in r and r["inductive"]["recs"][0]["k"])
+eq["types"][0]["isK"] = eq["recs"][0]["k"] = False
+dump("large_without_k", x)
+eq["types"][0]["isK"] = eq["recs"][0]["k"] = True
 block["types"][0]["isK"] = not block["recs"][0]["k"]
 dump("bad_k", x)
+x = rows("fieldEta")
+x[0]["meta"]["format"]["version"] = "3.2.0"
+data_id = next(r["in"] for r in x if r.get("str") == {"pre": 0, "str": "DataField"})
+for row in x:
+    if "inductive" in row:
+        g = row["inductive"]
+        t = g["types"][0]
+        t.pop("isReflexive")
+        record = t["name"] == data_id
+        t.update(hasEta=record, hasLargeElim=True, hasProjections=record,
+                 isImpredicative=False, isK=g["recs"][0]["k"])
+        if record:
+            data_type = t
+assert any("proj" in r for r in x)
+dump("field_eta_enabled", x)
+data_type["hasEta"] = False
+dump("field_eta_disabled", x)
+data_type["hasProjections"] = False
+dump("field_proj_disabled", x)
 dump("header_only", p[:1])
 dump("no_decl", p[:-1])
 dump("no_header", p[1:])
@@ -896,7 +931,7 @@ for stage in "$@"; do
       Tree Grove GroveA treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
-      emptyNeutral markerEta dataFieldEq colorEq \
+      emptyNeutral markerEta dataFieldEq colorEq fieldEta \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -908,11 +943,13 @@ for stage in "$@"; do
       intDivMod finReverse natMulLt punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern field_eta_enabled Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in ignored_field constant_major wrong_rec_name \
+  for name in bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
+      large_without_k field_eta_disabled field_proj_disabled \
+      ignored_field constant_major wrong_rec_name \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \

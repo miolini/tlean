@@ -5627,6 +5627,14 @@ theorem wholeApplicationEvidence (a b : Nat) (delta prefixes normalized : Bool)
   unfold wholeApplicationResult at h
   cases delta <;> cases prefixes <;> cases normalized <;> simp_all
 
+theorem streamEtaLowering (st cert : Bool) :
+    effectiveEta true st cert = true ↔ st = true ∧ cert = true := by
+  simp [effectiveEta]
+
+theorem levelOfMotiveLowering (l : Bool) (u : Level) :
+    expectedMotiveSort l u = (if l then Expr.sort u else Expr.sort .zero) := by
+  cases l <;> rfl
+
 theorem ruleDomainLowering (n j i : Nat) :
     ruleDomain (.bvar i) j n = .bvar (if i < j then i else i + (n+1)) := by
   simp only [ruleDomain, Expr.lift]

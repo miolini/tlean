@@ -174,4 +174,27 @@ def validRuleSpine (ordinal minors fields minor : Nat)
 def ruleDomain (domain : Expr) (earlier minors : Nat) : Expr :=
   Expr.lift (minors + 1) earlier domain
 
+/-- The possible equality eliminator has a single fieldless constructor
+    and a result universe which is identically zero. -/
+def eligibleK (prop : Bool) (ctors fields : Nat) : Bool :=
+  prop && ctors == 1 && fields == 0
+
+def eligibleProjections (imp : Bool) (ctors indices : Nat) : Bool :=
+  !imp && ctors == 1 && indices == 0
+
+def eligibleLarge (imp positive eta k : Bool) (ctors : Nat) : Bool :=
+  !imp && (positive || ctors == 0 || (ctors == 1 && (eta || k)))
+
+def featuresOK (prop positive imp k proj eta large recursive : Bool)
+    (ctors fields indices : Nat) : Bool :=
+  (!imp || prop) && (!k || eligibleK prop ctors fields) &&
+    (!proj || eligibleProjections imp ctors indices) &&
+    (!eta || (proj && !recursive)) && (!large || eligibleLarge imp positive eta k ctors)
+
+def effectiveEta (stream structureFlag certified : Bool) : Bool :=
+  structureFlag && (!stream || certified)
+
+def expectedMotiveSort (large : Bool) (u : Level) : Expr :=
+  .sort (if large then u else .zero)
+
 end Titanium.Kernel

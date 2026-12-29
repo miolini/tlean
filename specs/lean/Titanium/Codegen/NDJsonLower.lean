@@ -918,6 +918,7 @@ private def ndReadRec : MLIRFunc :=
           neqv (ncount x "numIndices") (ncount t "numIndices")])
       , ncontext x, nscoped (nty x)
       , nrequire (neqv (nspine (nty x) 5) (ninc (nadd shared (ncount x "numIndices"))))
+      , nbranch nok (ncall "tlean_nd_features" [t,nv "list",x]) (nc 0)
       , nbegin [ndecl x,nty x,ncount x "numParams",ncount x "numIndices",
           ncount x "numMotives",ncount x "numMinors",nval rules]
       , neach "ruleLoop" rules one, nparams x, ncommit 18595 0
@@ -1926,8 +1927,8 @@ private def ndRegisterStructure : MLIRFunc :=
   nfunction "tlean_nd_structure" ["ind","ids","recId"]
     (nseq [nbind "owner" (ndecl t),
       nbranch (nall [nshape ids 4 1,nis (ncount t "numIndices") 0,ntag (nfield t "isRec") 5,
-          nnot (nget OFF_C_ISPROP owner),nis (nget OFF_C_STRUCT owner) 1,
-          nor (nnot (nread ndModern)) (ntag (nfield t "hasEta") 6)])
+          nis (nget OFF_C_STRUCT owner) 1,
+          nbranch (nread ndModern) (ntag (nfield t "hasEta") 6) (nnot (nget OFF_C_ISPROP owner))])
         enable (nc 0)])
 
 /-- Use the constructor registered for a checked, non-recursive, unindexed
@@ -2238,6 +2239,58 @@ private def ndGroupTail : MLIRFunc :=
 private def gTail (expr n : NX) : NX :=
   ncall "tlean_nd_group_tail" [expr,nc 5,n]
 
+
+/-- In 3.2 a positive feature bit is a request. Validate each request
+    against the result sort and the actual constructors. -/
+private def ndFeatures : MLIRFunc :=
+  let t := nv "ind"
+  let r := nv "recInfo"
+  let ids := nv "ids"
+  let owner := ndecl t
+  let ni := nv "ni"
+  let np := nv "np"
+  let levels := nfield r "levelParams"
+  let one := nv "one"
+  let prop := nv "prop"
+  let imp := nv "imp"
+  let k := nv "k"
+  let eta := nv "eta"
+  let proj := nv "proj"
+  let large := nv "large"
+  let level := nv "level"
+  let requested := nseq
+    [ nbind "imp" (ntag (nfield t "isImpredicative") 6)
+    , nbind "eta" (ntag (nfield t "hasEta") 6)
+    , nbind "proj" (ntag (nfield t "hasProjections") 6)
+    , nrequire (nor (nnot imp) prop)
+    , nrequire (nor (nnot proj) (nall [one,nnot imp,nnot ni]))
+    , nrequire (nor (nnot eta) (nand proj (ntag (nfield t "isRec") 5)))
+    , nrequire (nor (nnot large)
+        (nand (nnot imp) (nor (nv "positive") (nor (nnot (nval ids)) (nand one (nor eta k))))))
+    , nbranch (nnot proj) (nput OFF_C_STRUCT owner (nc 0)) (nc 0) ]
+  let old := nseq
+    [ nrequire (nor (nnot large) (nor (nv "positive") (nlt (nval ids) (nc 2))))
+    , nbranch ni (nput OFF_C_STRUCT owner (nc 0)) (nc 0) ]
+  nfunction "tlean_nd_features" ["ind","ids","recInfo"]
+    (nseq
+      [ nbind "np" (ncount t "numParams"),nbind "ni" (ncount t "numIndices")
+      , nbind "one" (nshape ids 4 1)
+      , nbind "level" (gChild (gTail (gType t) (nadd np ni)) 1 0)
+      , nbind "prop" (ncall "tlean_k_u_is_zero" [level,nc 256])
+      , nbind "positive" (ncall "tlean_k_u_bounded_by" [kOne,
+          ncall "tlean_k_u_norm" [level,nc 256],nc 256])
+      , nbind "k" (ntag (nfield r "k") 6)
+      , nrequire (nor (nnot k) (nbranch (nand one prop)
+          (nnot (nget ndCtorFields (nname (ninc ids)))) (nc 0)))
+      , nset gLevels (nfield t "levelParams")
+      , nbind "large" (nbranch (nread ndModern) (ntag (nfield t "hasLargeElim") 6)
+          (neqv (nval levels) (ninc (nval (nread gLevels)))))
+      , nrequire (ncall "tlean_nd_group_levels" [levels,large])
+      , nbranch (nread ndModern) requested old
+      , nbind "motive" (gChild (gTail (gType r) np) 5 0)
+      , nrequire (gSame (gTail (nv "motive") (ninc ni))
+          (nbranch large (kSort (kParam levels 1)) kProp))
+      , nrequire (nnot (nread K_ERR)) ])
 
 private def ndGroupHeader : MLIRFunc :=
   let t := nv "ind"
@@ -3127,6 +3180,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndDeclarationGroup
   , ndGroupNames
   , ndGroupLevels
+  , ndFeatures
   , ndGroupTail
   , ndGroupHeader
   , ndGroupForward

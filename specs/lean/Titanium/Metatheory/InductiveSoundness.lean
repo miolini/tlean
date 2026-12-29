@@ -276,4 +276,29 @@ theorem ruleDomainKeepsEarlier (i cutoff minors : Nat) (h : i < cutoff) :
     ruleDomain (.bvar i) cutoff minors = .bvar i := by
   simp [ruleDomain, Expr.lift, h]
 
+theorem featuresK (p d i j e l r : Bool) (n f a : Nat)
+    (h : featuresOK p d i true j e l r n f a = true) :
+    p = true ∧ n = 1 ∧ f = 0 := by
+  simp [featuresOK, eligibleK] at h
+  exact ⟨h.1.1.1.2.1.1, h.1.1.1.2.1.2, h.1.1.1.2.2⟩
+
+theorem featuresEta (p d i k j l r : Bool) (n f a : Nat)
+    (h : featuresOK p d i k j true l r n f a = true) :
+    j = true ∧ r = false ∧ i = false ∧ n = 1 ∧ a = 0 := by
+  simp [featuresOK, eligibleProjections] at h
+  have hp := h.1.1.2.resolve_left (by simp [h.1.2.1])
+  exact ⟨h.1.2.1, h.1.2.2, hp.1.1, hp.1.2, hp.2⟩
+
+theorem featuresLarge (p i k j e r : Bool) (n f a : Nat)
+    (h : featuresOK p false i k j e true r n f a = true) :
+    i = false ∧ (n = 0 ∨ (n = 1 ∧ (e = true ∨ k = true))) := by
+  simp [featuresOK, eligibleLarge] at h
+  exact h.2
+
+theorem impredicativeInProp (p d k j e l r : Bool) (n f a : Nat)
+    (h : featuresOK p d true k j e l r n f a = true) :
+    p = true ∧ l = false ∧ j = false := by
+  simp [featuresOK, eligibleProjections, eligibleLarge] at h
+  exact ⟨h.1.1.1.1, h.2, h.1.1.2⟩
+
 end Titanium.Metatheory

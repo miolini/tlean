@@ -1131,3 +1131,7 @@ Conversion of differently headed partial functions can produce large nested case
 ## 2026-12-29 - Check the arguments of a recursor equation
 
 Arity and scope alone cannot distinguish a constructor field from a constant in the same position. Match the minor and every field, then validate the major, parameters, indices and local arguments for each recursive call. Compare field domains at the correct binder depth and allow reduction of wrappers such as `optParam`. The mutation tests replace a field and a recursive major with zero. The positive `Lean.Syntax.getHeadInfo?` export exercises a constructor with a default field.
+
+## 2026-12-29 - Treat export capabilities as claims
+
+A single constructor alone does not authorize eta. In format 3.2 the producer may provide projections and disable eta. Check the flags against the declaration and retain the constructor for eta only after validating all field dependencies. The differential suite holds the record term fixed and turns off eta and projections independently.
