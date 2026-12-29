@@ -12,6 +12,20 @@ cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
 cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
 
+cat > Context.lean <<'LEAN'
+theorem proofInScope (h k : True) : h = k := rfl
+theorem dataInScope (a _b : Nat) : a = a := rfl
+theorem dataSecond (_a b : Nat) : b = b := rfl
+LEAN
+lean -DwarningAsError=true -o Context.olean Context.lean
+leanexport Context -- proofInScope dataInScope dataSecond > threeScopes.ndjson
+printf 'theorem badSiblings (x y : Nat) : x = y := rfl\n' > Siblings.lean
+if lean -DwarningAsError=true Siblings.lean > siblings.log 2>&1; then
+  echo "Official Lean accepted unrelated natural numbers" >&2
+  exit 1
+fi
+grep -qi 'error:' siblings.log
+
 cat > Elementary.lean <<'LEAN'
 universe u v w
 inductive Tree (α : Type u) where
@@ -284,6 +298,23 @@ x = rows("groveSum")
 answer = next(r for r in x if r.get("natVal") == "5")
 answer["natVal"] = "6"
 dump("wrong_nested_value", x)
+
+# A proof-irrelevance result cannot cross into a different context
+# with the same depth and the same pair of variable indices.
+x = rows("threeScopes")
+t = {r["ie"]: r for r in x if "ie" in r}
+eqs = [r["thm"] for r in x if "thm" in r]
+assert len(eqs) == 3
+def right(d):
+    ty = d["type"]
+    while "forallE" in t[ty]:
+        ty = t[ty]["forallE"]["body"]
+    return t[ty]["app"]
+assert t[right(eqs[1])["arg"]]["bvar"] == 1
+assert t[right(eqs[0])["arg"]]["bvar"] == 0
+right(eqs[1])["arg"] = right(eqs[0])["arg"]
+dump("mixedScopes", x, separators=(",", ":"))
+dump("dataOnly", [r for r in x if r.get("thm") != eqs[0]])
 
 # The ignored argument must still be checked against its dependent
 # domain. Keep the returned value and equality proof unchanged.
@@ -636,7 +667,7 @@ for stage in "$@"; do
   checker="$repo/build/$stage"
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
-  for name in spaced_two compact_two reordered_two escaped_two \
+  for name in threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -652,7 +683,7 @@ for stage in "$@"; do
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in app_digit app_suffix app_end app_empty const_long const_null binder_missing \
+  for name in mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \

@@ -375,6 +375,24 @@ def checkSpineArgument (fuel : Nat) (env : Env) (ctx previous : List Expr)
 
 def spineMemoKey (root count : Nat) : Nat := count * 268435473 + root
 
+/-- A fresh slot stamp distinguishes sibling contexts of equal depth.
+    The disabled value is permanent once the counter saturates. -/
+def binderAdvance (next : Nat) : Nat := typeMemoAdvance next
+
+def binderKey (depth top : Nat) : Nat :=
+  if depth == 0 then 0 else top
+
+def binderUsable (depth top : Nat) : Bool :=
+  depth == 0 || (Nat.blt 0 top && Nat.blt top typeMemoBase)
+
+def conversionKey (generation depth top : Nat) : Nat :=
+  generation * typeMemoBase + binderKey depth top
+
+/-- Only the immutable stream uses the context tag as a type stamp.
+    Its root has epoch zero. Released arenas retain the epoch protocol. -/
+def streamTypeKey (root closed : Bool) (top : Nat) : Nat :=
+  if root || closed then 0 else top
+
 /-- Empty-context definitional equality alias (0 axioms). -/
 def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
   isDefEqCtx fuel env [] e1 e2

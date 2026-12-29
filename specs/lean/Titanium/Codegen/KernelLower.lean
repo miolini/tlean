@@ -47,6 +47,7 @@ def K_EQ_REFL_CID : Nat := 31
 def K_EXPORT_MASK : Nat := 32
 def K_QUOT_IND_CID : Nat := 33
 def K_GROUP : Nat := 34
+def K_BINDER_NEXT : Nat := 35
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -97,6 +98,7 @@ def OFF_P_NEXT : Nat := 567108864
 
 def CTX_CAP : Nat := 1024
 def OFF_CTX_TY : Nat := 77594880
+def OFF_CTX_STAMP : Nat := 77662000
 
 def WORK_CAP : Nat := 16384
 def OFF_WORK_A : Nat := 77595904
@@ -205,6 +207,38 @@ private def stStoreArr (baseOff : Nat) (idx val : Reg) (tid : Nat) : List MLIROp
   , .gepI64 (.tmp (tid + 2)) (R "st") (.tmp (tid + 1))
   , .storeI64Ptr val (.tmp (tid + 2))
   ]
+
+/-- Every installed binder gets a fresh stamp. Replacing a sibling at
+    the same depth cannot expose an earlier memo. At saturation all
+    subsequent open contexts use the uncached path. -/
+private def pushKernelBinder (slot ty : Reg) (tid : Nat) : List MLIROp :=
+  let n := 9000 + tid * 5
+  let r (i : Nat) := Reg.tmp (n + i)
+  stStoreArr OFF_CTX_TY slot ty tid ++
+  stLoadConst (r 0) K_BINDER_NEXT (n+1) ++
+  [ .constI64 (r 4) typeMemoBase, .constI64 (r 5) 1
+  , .cmpi64 (r 6) .ult (r 0) (r 4), .addi64 (r 7) (r 0) (r 5)
+  , .selectI64 (r 8) (r 6) (r 7) (r 4) ] ++
+  stStoreConst K_BINDER_NEXT (r 8) (n+9) ++
+  stStoreArr OFF_CTX_STAMP slot (r 8) (n+12)
+
+/-- Root comparisons use stamp zero. Only the stream has a complete
+    stack of checked binder stamps. Other entry points recompute open
+    comparisons. No overflow or out-of-range key can authorize reuse. -/
+private def readBinderStamp (depth stamp usable : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  [ .constI64 (r 0) 0, .constI64 (r 1) 1, .constI64 (r 2) CTX_CAP
+  , .subi64 (r 3) depth (r 1)
+  , .cmpi64 (r 4) .ult (r 3) (r 2)
+  , .selectI64 (r 5) (r 4) (r 3) (r 0) ] ++
+  stLoadArr (r 6) OFF_CTX_STAMP (r 5) (n+7) ++
+  stLoadConst (r 11) K_EXPORT_MASK (n+12) ++
+  [ .constI64 (r 16) typeMemoBase
+  , .cmpi64 (r 17) .eq depth (r 0), .cmpi64 (r 18) .ugt (r 6) (r 0)
+  , .cmpi64 (r 19) .ult (r 6) (r 16), .cmpi64 (r 20) .ugt (r 11) (r 0)
+  , .andi1 (r 21) (r 4) (r 20), .andi1 (r 22) (r 18) (r 19)
+  , .andi1 (r 23) (r 21) (r 22), .ori1 usable (r 17) (r 23)
+  , .selectI64 stamp (r 17) (r 0) (r 6) ]
 
 /-- Initialize fresh kernel state header (`unext=1`, `enext=1`, `pnext=1`, `cnext=1`, `u_def[0]=1`). -/
 def lowerKernelInit : MLIRFunc :=
@@ -2827,8 +2861,17 @@ def lowerKernelIsDefEq : MLIRFunc :=
               (R "c0")
               [ .ops
                   (stLoadConst (R "d_ntc") K_NO_TY_CACHE 610 ++
-                   stLoadConst (R "d_clen") K_CTX_LEN 620 ++
-                   [ .constI64 (R "dh1") 2654435761
+                   stLoadConst (R "d_depth") K_CTX_LEN 620 ++
+                   stLoadConst (R "d_gen") K_SU_GEN 8200 ++
+                   readBinderStamp (R "d_depth") (R "d_scope") (R "d_valid") 8210 ++
+                   [ .constI64 (R "d_radix") typeMemoBase
+                   , .cmpi64 (R "d_young") .ult (R "d_gen") (R "d_radix")
+                   , .cmpi64 (R "d_tagged") .ugt (R "d_gen") (R "c0")
+                   , .andi1 (R "d_live") (R "d_young") (R "d_tagged")
+                   , .andi1 (R "d_usable") (R "d_live") (R "d_valid")
+                   , .mulI64 (R "d_high") (R "d_gen") (R "d_radix")
+                   , .addi64 (R "d_clen") (R "d_high") (R "d_scope")
+                   , .constI64 (R "dh1") 2654435761
                    , .constI64 (R "dh2") 40503
                    , .constI64 (R "memo_full") DEQ_MASK
                    , .constI64 (R "memo_base") K_EXPORT_MASK
@@ -2842,7 +2885,8 @@ def lowerKernelIsDefEq : MLIRFunc :=
                    , .mulI64 (R "dm2") (R "e2") (R "dh2")
                    , .xori64 (R "dmx") (R "dm1") (R "dm2")
                    , .andi64 (R "dslot") (R "dmx") (R "dmask")
-                   , .cmpi64 (R "d_c0") .eq (R "d_ntc") (R "c0")
+                   , .cmpi64 (R "d_enable") .eq (R "d_ntc") (R "c0")
+                   , .andi1 (R "d_c0") (R "d_enable") (R "d_usable")
                    ] ++
                    stLoadArr (R "dce1") OFF_DEQ_E1 (R "dslot") 630 ++
                    stLoadArr (R "dce2") OFF_DEQ_E2 (R "dslot") 640 ++
@@ -3122,7 +3166,7 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                                [ .cmpi64 (R "cok_lm") .ult (R "clen") (R "ctxcap") ])
                                           , .ifI64 (R "r_lm2") (R "cok_lm")
                                               [ .ops
-                                                  (stStoreArr OFF_CTX_TY (R "clen") (R "a1") 140 ++
+                                                  (pushKernelBinder (R "clen") (R "a1") 140 ++
                                                    [ .addi64 (R "clen1") (R "clen") (R "c1") ] ++
                                                    stStoreConst K_CTX_LEN (R "clen1") 150 ++
                                                    [ .callI64 (R "eb") "tlean_k_is_def_eq" [R "st", R "b1", R "b2", R "f1"] ] ++
@@ -3145,7 +3189,7 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                                        [ .cmpi64 (R "cok2") .ult (R "clen2") (R "ctxcap2") ])
                                                   , .ifI64 (R "r_pi3") (R "cok2")
                                                       [ .ops
-                                                          (stStoreArr OFF_CTX_TY (R "clen2") (R "a1") 180 ++
+                                                          (pushKernelBinder (R "clen2") (R "a1") 180 ++
                                                            [ .addi64 (R "clen2p") (R "clen2") (R "c1") ] ++
                                                            stStoreConst K_CTX_LEN (R "clen2p") 190 ++
                                                            [ .callI64 (R "ec") "tlean_k_is_def_eq" [R "st", R "b1", R "b2", R "f1"] ] ++
@@ -3211,7 +3255,7 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                    , .callI64 (R "bv0") "tlean_k_alloc_e" [R "st", R "c0", R "c0", R "c0", R "c0"]
                                    , .callI64 (R "oth_app") "tlean_k_alloc_e" [R "st", R "c3", R "oth_l", R "bv0", R "c0"]
                                    ] ++
-                                   stStoreArr OFF_CTX_TY (R "clen3") (R "lam_dom") 220 ++
+                                   pushKernelBinder (R "clen3") (R "lam_dom") 220 ++
                                    [ .addi64 (R "clen3p") (R "clen3") (R "c1") ] ++
                                    stStoreConst K_CTX_LEN (R "clen3p") 230 ++
                                    [ .callI64 (R "eta_eq") "tlean_k_is_def_eq" [R "st", R "lam_bod", R "oth_app", R "f1"] ] ++
@@ -3412,15 +3456,29 @@ def lowerKernelIsDefEq : MLIRFunc :=
 def readTypeMemo : List MLIROp :=
   stLoadConst (R "m_ctx") K_CTX_LEN 2 ++
   stLoadConst (R "m_ntc") K_NO_TY_CACHE 470 ++
-  stLoadConst (R "epoch") K_TYPE_EPOCH 1250 ++
+  stLoadConst (R "savedEpoch") K_TYPE_EPOCH 1250 ++
   stLoadConst (R "typeLimit") K_ENEXT 1260 ++
+  stLoadConst (R "typeStream") K_EXPORT_MASK 8300 ++
+  readBinderStamp (R "m_ctx") (R "currentBinder") (R "ctxUsable") 8310 ++
   [ .constI64 (R "radix") typeMemoBase
+  , .constI64 (R "scopeOne") 1
+  , .cmpi64 (R "plainStream") .ugt (R "typeStream") (R "c0")
+  , .cmpi64 (R "unreleased") .eq (R "savedEpoch") (R "c0")
+  , .andi1 (R "streamEpoch") (R "plainStream") (R "unreleased")
+  , .cmpi64 (R "exprInCap") .ult (R "e") (R "ecap")
+  , .selectI64 (R "safeExpr") (R "exprInCap") (R "e") (R "c0") ] ++
+  readScopeCode (R "safeExpr") (R "scopeAtExpr") 8340 ++
+  [ .cmpi64 (R "closedTerm") .eq (R "scopeAtExpr") (R "scopeOne")
+  , .selectI64 (R "expressionStamp") (R "closedTerm") (R "c0") (R "currentBinder")
+  , .selectI64 (R "epoch") (R "streamEpoch") (R "expressionStamp") (R "savedEpoch")
   , .cmpi64 (R "active") .ult (R "epoch") (R "radix")
   , .cmpi64 (R "m_c0") .eq (R "m_ctx") (R "c0")
   , .cmpi64 (R "m_ntc0") .eq (R "m_ntc") (R "c0")
   , .cmpi64 (R "m_eb") .ult (R "e") (R "ecap")
   , .cmpi64 (R "m_live") .ult (R "e") (R "typeLimit")
-  , .andi1 (R "localOk") (R "m_c0") (R "m_ntc0")
+  , .andi1 (R "tagged") (R "streamEpoch") (R "ctxUsable")
+  , .ori1 (R "memoScope") (R "m_c0") (R "tagged")
+  , .andi1 (R "localOk") (R "memoScope") (R "m_ntc0")
   , .andi1 (R "withinArena") (R "m_eb") (R "m_live")
   , .andi1 (R "can_memo0") (R "localOk") (R "withinArena")
   , .andi1 (R "can_memo") (R "can_memo0") (R "active")
@@ -3621,7 +3679,7 @@ def lowerKernelInferType : MLIRFunc :=
                                    ])
                               , .ifI64 (R "r_lam2") (R "lok")
                                   [ .ops
-                                      (stStoreArr OFF_CTX_TY (R "clen2") (R "a") 160 ++
+                                      (pushKernelBinder (R "clen2") (R "a") 160 ++
                                        [ .addi64 (R "clen2p") (R "clen2") (R "c1") ] ++
                                        stStoreConst K_CTX_LEN (R "clen2p") 170 ++
                                        [ .callI64 (R "tbod") "tlean_k_infer_type" [R "st", R "b", R "f1"] ] ++
@@ -3655,7 +3713,7 @@ def lowerKernelInferType : MLIRFunc :=
                                        ])
                                   , .ifI64 (R "r_pi2") (R "pok")
                                       [ .ops
-                                          (stStoreArr OFF_CTX_TY (R "clen3") (R "a") 220 ++
+                                          (pushKernelBinder (R "clen3") (R "a") 220 ++
                                            [ .addi64 (R "clen3p") (R "clen3") (R "c1") ] ++
                                            stStoreConst K_CTX_LEN (R "clen3p") 230 ++
                                            [ .callI64 (R "pbod") "tlean_k_infer_type" [R "st", R "b", R "f1"] ] ++
@@ -4045,7 +4103,7 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                        ])
                                   , .ifI64 (R "r_lam2") (R "cok2")
                                       [ .ops
-                                          (stStoreArr OFF_CTX_TY (R "clen2") (R "a") 160 ++
+                                          (pushKernelBinder (R "clen2") (R "a") 160 ++
                                            [ .addi64 (R "clen2p") (R "clen2") (R "c1") ] ++
                                            stStoreConst K_CTX_LEN (R "clen2p") 170 ++
                                            [ .callI64 (R "tbod") "tlean_k_infer_type_fast" [R "st", R "b", R "f1"] ] ++
@@ -4079,7 +4137,7 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                            ])
                                       , .ifI64 (R "r_pi2") (R "pok")
                                           [ .ops
-                                              (stStoreArr OFF_CTX_TY (R "clen3") (R "a") 220 ++
+                                              (pushKernelBinder (R "clen3") (R "a") 220 ++
                                                [ .addi64 (R "clen3p") (R "clen3") (R "c1") ] ++
                                                stStoreConst K_CTX_LEN (R "clen3p") 230 ++
                                                [ .callI64 (R "pbod") "tlean_k_infer_type_fast" [R "st", R "b", R "f1"] ] ++

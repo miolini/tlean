@@ -1085,3 +1085,7 @@ Speculative parsing cannot consume part of a line and then silently accept the r
 ## 2026-12-29 - Check arguments before discarding a telescope
 
 Instantiating a long codomain after each argument copies parts of the expression repeatedly. Batch at most 32 arguments in a traversal and check every argument against its instantiated domain. The tests put an ignored argument in the wrong type and change a variable across the 32-argument split. The first lookup used a library operation whose dependencies exceeded the kernel allowlist. A structurally recursive lookup now has a separate proof of agreement with the library.
+
+## 2026-12-29 - Equal binder depth does not identify a context
+
+The export checker reused equality of two proofs of True when it later compared two unrelated natural variables at depth two. The two comparisons shared the same expression IDs. Removing the earlier theorem made the bad export fail. Store the arena generation and the identity of the last pushed binder. Restore the parent stamp when popping and disable new open-context hits at saturation. The regression checks the altered theorem with and without the earlier equality. The `UseDepth` mutant must fail `NoSiblingReuse`.

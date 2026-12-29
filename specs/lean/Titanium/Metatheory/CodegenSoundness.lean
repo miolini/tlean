@@ -1552,6 +1552,42 @@ theorem levelCellHitAndMiss :
     evalLevelCons 2 0 0 0 = 2 := by
   exact ⟨rfl, rfl, rfl, rfl, rfl⟩
 
+theorem binderTokenFresh (token : Nat) (h : token < typeMemoBase) :
+    token < binderAdvance token ∧ binderAdvance token ≤ typeMemoBase := by
+  simp [binderAdvance, typeMemoAdvance, h]
+  omega
+
+theorem binderTokenSaturates (depth : Nat) :
+    binderAdvance typeMemoBase = typeMemoBase ∧ binderUsable (depth+1) typeMemoBase = false := by
+  simp [binderAdvance, typeMemoAdvance, binderUsable, typeMemoBase]
+  decide
+
+theorem sameConversionContext (x y d e i j : Nat) (a : binderUsable d i = true)
+    (b : binderUsable e j = true) (hit : conversionKey x d i = conversionKey y e j) :
+    x = y ∧ binderKey d i = binderKey e j := by
+  unfold conversionKey at hit
+  have low {n k : Nat} (h : binderUsable n k = true) : binderKey n k < typeMemoBase := by
+    simp [binderUsable, Nat.blt_eq, binderKey] at *
+    split <;> simp [typeMemoBase] at * <;> omega
+  have l := low a
+  have r := low b
+  unfold typeMemoBase at *
+  omega
+
+theorem conversionKeyBound (g d t : Nat) (generation : g < typeMemoBase)
+    (h : binderUsable d t = true) : conversionKey g d t < 2^64 := by
+  simp [binderUsable, Nat.blt_eq, conversionKey, binderKey, typeMemoBase] at *
+  split <;> omega
+
+theorem streamOpenStamp (a b : Nat) (diff : a ≠ b) :
+    streamTypeKey false false a ≠ streamTypeKey false false b := diff
+
+theorem streamClosedStamp (a : Nat) :
+    streamTypeKey false true a = streamTypeKey true false 0 := rfl
+
+theorem binderTableBounds : OFF_WORK_D + WORK_CAP ≤ OFF_CTX_STAMP ∧
+    OFF_CTX_STAMP + CTX_CAP ≤ K_SCRATCH_BASE := by decide
+
 theorem typeMemoGeneration (epoch id : Nat) (hi : id < typeMemoBase) :
     typeMemoEncode epoch id / typeMemoBase = epoch := by
   unfold typeMemoEncode

@@ -186,6 +186,17 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/ConversionContext.cfg specs/tla/ConversionContext.tla \
+  specs/tla/ConversionContext_Mutant.cfg specs/tla/ConversionContext.tla
+
+mkdir -p generated
+if "$IRONTLA" -config specs/tla/ConversionContext_Mutant.cfg specs/tla/ConversionContext.tla >generated/binder_mutant.log 2>&1 ||
+   ! grep -q 'Invariant NoSiblingReuse is violated' generated/binder_mutant.log; then
+  echo "ERROR: equal depth in sibling contexts must violate NoSiblingReuse" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/TypeMemoLifetime.cfg specs/tla/TypeMemoLifetime.tla \
   specs/tla/TypeMemoLifetime_Mutant.cfg specs/tla/TypeMemoLifetime.tla
 
