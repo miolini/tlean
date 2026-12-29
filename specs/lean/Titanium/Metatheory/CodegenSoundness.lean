@@ -100,6 +100,32 @@ theorem summandSuccessor (u v : Level) :
     cases u <;> simp [Level.covers, Level.isZero]
   simp [Level.covers, Level.isZero, h]
 
+
+theorem opaqueHeadUnchanged (env : Env) (name fuel : Nat) (levels : List Level)
+    (decl : Decl) (lookup : env.find name = some decl) (opaqueBody : decl.value = none) :
+    whnf (fuel + 1) env (.const name levels) = .const name levels := by
+  simp [whnf, lookup, opaqueBody]
+
+theorem keepOrdinaryDelta (c : Nat) (transparent : Bool) :
+    unfoldUnlessTarget 0 c transparent = transparent := by
+  simp [unfoldUnlessTarget]
+
+theorem holdConversionHead (target : Nat) (live : target ≠ 0) :
+    unfoldUnlessTarget target target true = false := by
+  simp [unfoldUnlessTarget, live]
+
+theorem noTargetMemo (target fuel generation : Nat) (live : target ≠ 0) :
+    keepWholeWHNF target fuel generation = false := by
+  simp [keepWholeWHNF, live]
+
+theorem alignmentRequiresConversion (a b : Nat) (ok : Bool)
+    (accepted : alignedConversion a b ok = true) :
+    b ≠ 0 ∧ a = b ∧ ok = true := by
+  simpa [alignedConversion, and_assoc] using accepted
+
+theorem alignedApplicationEquality {A : Sort u} (x y z : A)
+    (reduce : x = y) (checked : y = z) : x = z := Eq.trans reduce checked
+
 theorem primitiveRequiresAll (a b c d e : Bool)
     (accepted : Titanium.Frontend.ndAuthorizePrimitive a b c d e = true) :
     a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true := by

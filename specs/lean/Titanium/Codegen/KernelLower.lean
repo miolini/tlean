@@ -1770,9 +1770,15 @@ def lowerKernelESubstU : MLIRFunc :=
   }
 
 /-- Weak-head normal form (`beta`, `zeta`, `delta`, `.proj`, `Quot.lift`/`Quot.mk`, `Nat` literals). -/
-def lowerKernelWhnf : MLIRFunc :=
-  { name := "tlean_k_whnf"
-    params := [(R "st", .ptr), (R "e", .i64), (R "fuel", .i64)]
+private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
+  let self := if seek then "tlean_k_seek" else "tlean_k_whnf"
+  let iota := if seek then "tlean_k_seek_rec" else "tlean_k_reduce_rec"
+  let extra := if seek then [R "held"] else []
+  let params := if seek then [(R "held", MLIRType.i64)] else []
+  let cache := if seek then R "c0" else R "c1"
+  let held := if seek then R "held" else R "c0"
+  { name := self
+    params := [(R "st", .ptr), (R "e", .i64), (R "fuel", .i64)] ++ params
     retTy := .i64
     ops := []
     stmts :=
@@ -1798,7 +1804,7 @@ def lowerKernelWhnf : MLIRFunc :=
           (R "e")
           [ .ops
               ([ .cmpi64 (R "wf_lt32") .ult (R "fuel") (R "f32")
-               , .selectI64 (R "w_can_ci") (R "wf_lt32") (R "c0") (R "c1")
+               , .selectI64 (R "w_can_ci") (R "wf_lt32") (R "c0") cache
                , .cmpi64 (R "w_can_c") .eq (R "w_can_ci") (R "c1")
                , .constI64 (R "wh1") 2654435761
                , .constI64 (R "memo_full") WH_MASK
@@ -1843,7 +1849,7 @@ def lowerKernelWhnf : MLIRFunc :=
           , .ifI64 (R "r_let") (R "is_let")
               [ .ops
                   [ .callI64 (R "zbody") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "f512"]
-                  , .callI64 (R "zres") "tlean_k_whnf" [R "st", R "zbody", R "f1"]
+                  , .callI64 (R "zres") self ([R "st", R "zbody", R "f1"] ++ extra)
                   ]
               ]
               (R "zres")
@@ -1866,7 +1872,9 @@ def lowerKernelWhnf : MLIRFunc :=
                            stLoadConst (R "np_export") K_EXPORT_MASK 7420 ++
                            stLoadConst (R "np_add_cid") K_NAT_ADD_CID 7423 ++
                            stLoadConst (R "np_mul_cid") K_NAT_MUL_CID 7426 ++
-                           [ .cmpi64 (R "is_defn") .eq (R "cd") (R "c2")
+                           [ .cmpi64 (R "defKind") .eq (R "cd") (R "c2")
+                           , .cmpi64 (R "defBody") .ugt (R "cval") (R "c0")
+                           , .andi1 (R "is_defn") (R "defKind") (R "defBody")
                            , .cmpi64 (R "np_anz") .ugt (R "a") (R "c0")
                            , .cmpi64 (R "np_m0") .eq (R "a") (R "np_sub_cid")
                            , .cmpi64 (R "np_m1") .eq (R "a") (R "np_div_cid")
@@ -1888,13 +1896,18 @@ def lowerKernelWhnf : MLIRFunc :=
                            , .andi1 (R "is_np") (R "np_anz") (R "np_any")
                            , .selectI64 (R "is_np_i") (R "is_np") (R "c1") (R "c0")
                            , .cmpi64 (R "not_np") .eq (R "is_np_i") (R "c0")
-                           , .andi1 (R "do_unfold_c") (R "is_defn") (R "not_np")
+                           , .cmpi64 (R "matchesHeld") .eq (R "a") held
+                           , .andi1 (R "holdHere") (R "np_anz") (R "matchesHeld")
+                           , .selectI64 (R "sameHeld") (R "holdHere") (R "c1") (R "c0")
+                           , .cmpi64 (R "pastHeld") .eq (R "sameHeld") (R "c0")
+                           , .andi1 (R "use_def") (R "is_defn") (R "pastHeld")
+                           , .andi1 (R "do_unfold_c") (R "use_def") (R "not_np")
                            ])
                       , .ifI64 (R "r_def") (R "do_unfold_c")
                           [ .ops
                               [ .constI64 (R "f64_su") 512
                               , .callI64 (R "dsub") "tlean_k_e_subst_u" [R "st", R "cval", R "cup", R "b", R "f64_su"]
-                              , .callI64 (R "dres") "tlean_k_whnf" [R "st", R "dsub", R "f1"]
+                              , .callI64 (R "dres") self ([R "st", R "dsub", R "f1"] ++ extra)
                               ]
                           ]
                           (R "dres")
@@ -1908,7 +1921,7 @@ def lowerKernelWhnf : MLIRFunc :=
                   (R "r_cin_wc")
                   [ .ifI64 (R "r_app") (R "is_app")
                       [ .ops
-                          ([ .callI64 (R "fnw") "tlean_k_whnf" [R "st", R "a", R "f1"] ] ++
+                          ([ .callI64 (R "fnw") self ([R "st", R "a", R "f1"] ++ extra) ] ++
                            stLoadArr (R "fntg") OFF_E_TAG (R "fnw") 80 ++
                            stLoadArr (R "fna") OFF_E_A (R "fnw") 90 ++
                            stLoadArr (R "fnb") OFF_E_B (R "fnw") 100 ++
@@ -1918,7 +1931,7 @@ def lowerKernelWhnf : MLIRFunc :=
                       , .ifI64 (R "r_beta") (R "fn_is_lam")
                           [ .ops
                               [ .callI64 (R "bbody") "tlean_k_e_inst" [R "st", R "fnb", R "b", R "c0", R "f512"]
-                              , .callI64 (R "bres") "tlean_k_whnf" [R "st", R "bbody", R "f1"]
+                              , .callI64 (R "bres") self ([R "st", R "bbody", R "f1"] ++ extra)
                               ]
                           ]
                           (R "bres")
@@ -1964,7 +1977,7 @@ def lowerKernelWhnf : MLIRFunc :=
                                    ]
                                    (R "r_ns2")
                                    [ .ops
-                                       [ .callI64 (R "crec") "tlean_k_reduce_rec" [R "st", R "e", R "f1"]
+                                       [ .callI64 (R "crec") iota ([R "st", R "e", R "f1"] ++ extra)
                                        , .cmpi64 (R "crec_hit") .ugt (R "crec") (R "c0")
                                        ]
                                    , .ifI64 (R "cno_res") (R "crec_hit")
@@ -2052,7 +2065,7 @@ def lowerKernelWhnf : MLIRFunc :=
                                   , .ifI64 (R "r_qred") (R "is_qmk")
                                       [ .ops
                                           [ .callI64 (R "qapp") "tlean_k_alloc_e" [R "st", R "c3", R "quot_minor", R "m_b", R "c0"]
-                                          , .callI64 (R "qres") "tlean_k_whnf" [R "st", R "qapp", R "f1"]
+                                          , .callI64 (R "qres") self ([R "st", R "qapp", R "f1"] ++ extra)
                                           ]
                                       ]
                                       (R "qres")
@@ -2113,14 +2126,16 @@ def lowerKernelWhnf : MLIRFunc :=
                                                stLoadArr (R "nb_val") OFF_C_VAL (R "safe_nba") 7370 ++
                                                stLoadArr (R "nb_up") OFF_C_UPARAMS (R "safe_nba") 7380 ++
                                                [ .cmpi64 (R "nb_d2") .eq (R "nb_def") (R "c2")
-                                               , .andi1 (R "nb_can_unf") (R "nb_in") (R "nb_d2")
+                                               , .cmpi64 (R "nb_has_val") .ugt (R "nb_val") (R "c0")
+                                               , .andi1 (R "nb_body") (R "nb_d2") (R "nb_has_val")
+                                               , .andi1 (R "nb_can_unf") (R "nb_in") (R "nb_body")
                                                ])
                                           , .ifI64 (R "nb_unf_res") (R "nb_can_unf")
                                               [ .ops
                                                   [ .callI64 (R "nb_sub") "tlean_k_e_subst_u" [R "st", R "nb_val", R "nb_up", R "fna_b", R "f512"]
                                                   , .callI64 (R "nb_ap1") "tlean_k_alloc_e" [R "st", R "c3", R "nb_sub", R "fnb", R "c0"]
                                                   , .callI64 (R "nb_ap2") "tlean_k_alloc_e" [R "st", R "c3", R "nb_ap1", R "b", R "c0"]
-                                                  , .callI64 (R "nb_w") "tlean_k_whnf" [R "st", R "nb_ap2", R "f1"]
+                                                  , .callI64 (R "nb_w") self ([R "st", R "nb_ap2", R "f1"] ++ extra)
                                                   ]
                                               ] (R "nb_w")
                                               [] (R "e_nb")
@@ -2237,10 +2252,10 @@ def lowerKernelWhnf : MLIRFunc :=
                                                 , .andi1 (R "is_bt") (R "bc_is_c") (R "bc_eq_t")
                                                 ])
                                            , .ifI64 (R "r_bf") (R "is_bf")
-                                               [ .ops [ .callI64 (R "bf_res") "tlean_k_whnf" [R "st", R "fna_b", R "f1"] ] ]
+                                               [ .ops [ .callI64 (R "bf_res") self ([R "st", R "fna_b", R "f1"] ++ extra) ] ]
                                                (R "bf_res")
                                                [ .ifI64 (R "r_bt") (R "is_bt")
-                                                   [ .ops [ .callI64 (R "bt_res") "tlean_k_whnf" [R "st", R "fnb", R "f1"] ] ]
+                                                   [ .ops [ .callI64 (R "bt_res") self ([R "st", R "fnb", R "f1"] ++ extra) ] ]
                                                    (R "bt_res")
                                                    [ .ifI64 (R "br_no") (R "fn_same") [] (R "e")
                                                        [ .ops [ .callI64 (R "br_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
@@ -2251,7 +2266,7 @@ def lowerKernelWhnf : MLIRFunc :=
                                            ]
                                            (R "r_bf")
                                            [ .ops
-                                               [ .callI64 (R "rec_try") "tlean_k_reduce_rec" [R "st", R "e", R "f1"]
+                                               [ .callI64 (R "rec_try") iota ([R "st", R "e", R "f1"] ++ extra)
                                                , .cmpi64 (R "rec_hit") .ugt (R "rec_try") (R "c0")
                                                ]
                                            , .ifI64 (R "ano_no") (R "rec_hit")
@@ -2323,7 +2338,7 @@ def lowerKernelWhnf : MLIRFunc :=
                                , .subi64 (R "rev_idx") (R "rev_idx1") (R "target_idx")
                                ] ++
                                stLoadArr (R "fval") OFF_WORK_A (R "rev_idx") 440 ++
-                               [ .callI64 (R "pres") "tlean_k_whnf" [R "st", R "fval", R "f1"] ])
+                               [ .callI64 (R "pres") self ([R "st", R "fval", R "f1"] ++ extra) ])
                           ]
                           (R "pres")
                           []
@@ -2361,6 +2376,10 @@ def lowerKernelWhnf : MLIRFunc :=
     ]
     retVal := R "res"
   }
+
+def lowerKernelWhnf : MLIRFunc := lowerKernelWhnfMode false
+
+def lowerKernelSeek : MLIRFunc := lowerKernelWhnfMode true
 
 /-- Try structure eta: `ctorSide =?= otherSide` when `ctorSide` is a full
     constructor application of a non-Prop 1-constructor structure `S`
@@ -2721,7 +2740,9 @@ def lowerKernelDeltaApp : MLIRFunc :=
                   (stLoadArr (R "kind") OFF_C_DEF (R "a") 60 ++
                    stLoadArr (R "value") OFF_C_VAL (R "a") 70 ++
                    stLoadArr (R "params") OFF_C_UPARAMS (R "a") 80 ++
-                   [ .cmpi64 (R "transparent") .eq (R "kind") (R "two")
+                   [ .cmpi64 (R "defKind") .eq (R "kind") (R "two")
+                   , .cmpi64 (R "defBody") .ugt (R "value") (R "zero")
+                   , .andi1 (R "transparent") (R "defKind") (R "defBody")
                    , .callI64 (R "arity") "tlean_k_pool_len" [R "st", R "params"]
                    , .callI64 (R "provided") "tlean_k_pool_len" [R "st", R "b"]
                    , .cmpi64 (R "sameArity") .eq (R "provided") (R "arity")
@@ -2898,7 +2919,12 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           , .cmpi64 (R "aligned") .eq (R "newHead") (R "older") ]
                                       , .ifI64 (R "retry") (R "aligned")
                                           [ .ops [ .callI64 (R "eqOpened") "tlean_k_is_def_eq" [R "st", R "opened", R "target", R "f1"] ] ]
-                                          (R "eqOpened") [] (R "c0")
+                                          (R "eqOpened")
+                                          [ .ifI64 (R "tryMeet") (R "memo_fixed") [] (R "c0")
+                                              [ .ops [ .callI64 (R "meet") "tlean_k_meet"
+                                                  [R "st", R "source", R "target", R "newer", R "older", R "f1"] ] ]
+                                              (R "meet") ]
+                                          (R "tryMeet")
                                       ] (R "retry") [] (R "c0")
                                   , .ops
                                       (stLoadArr (R "fnTagLeft") OFF_E_TAG (R "ra1") 725 ++
@@ -2909,7 +2935,12 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                        , .ori1 (R "hasBeta") (R "betaLeft") (R "betaRight")
                                        , .ori1 (R "deferPair") (R "doneDelta") (R "hasBeta") ])
                                   , .ifI64 (R "congruent") (R "deferPair")
-                                      [] (R "converted")
+                                      [ .ifI64 (R "tryBeta") (R "memo_fixed") [] (R "converted")
+                                          [ .ifI64 (R "direct") (R "doneDelta") [] (R "converted")
+                                              [ .ops [ .callI64 (R "pair") "tlean_k_beta_pair" [R "st", R "e1", R "e2", R "f1"] ] ]
+                                              (R "pair") ]
+                                          (R "direct") ]
+                                      (R "tryBeta")
                                       [ .ops
                                       [ .callI64 (R "fe_f") "tlean_k_is_def_eq" [R "st", R "ra1", R "ra2", R "f1"]
                                       , .cmpi64 (R "fe_f1") .eq (R "fe_f") (R "c1")
@@ -4623,9 +4654,13 @@ def lowerKernelReflMajor : MLIRFunc :=
   }
 
 /-- General iota reduction for registered `#REC` recursors. Returns reduced expr ID or `0`. -/
-def lowerKernelReduceRec : MLIRFunc :=
-  { name := "tlean_k_reduce_rec"
-    params := [(R "st", .ptr), (R "e", .i64), (R "fuel", .i64)]
+private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
+  let self := if seek then "tlean_k_seek_rec" else "tlean_k_reduce_rec"
+  let reduce := if seek then "tlean_k_seek" else "tlean_k_whnf"
+  let extra := if seek then [R "held"] else []
+  let params := if seek then [(R "held", MLIRType.i64)] else []
+  { name := self
+    params := [(R "st", .ptr), (R "e", .i64), (R "fuel", .i64)] ++ params
     retTy := .i64
     ops := []
     stmts :=
@@ -4844,7 +4879,7 @@ def lowerKernelReduceRec : MLIRFunc :=
                            stLoadArr (R "bp3n") OFF_P_NEXT (R "bp3") 315 ++
                            [ .callI64 (R "nacc3") "tlean_k_alloc_e" [R "st", R "c3", R "bacc3", R "arg3", R "c0"] ])
                           [R "bp3n", R "nacc3"]
-                      , .ops [ .callI64 (R "wres") "tlean_k_whnf" [R "st", (.proj "ap3" 1), R "fuel"] ]
+                      , .ops [ .callI64 (R "wres") reduce ([R "st", (.proj "ap3" 1), R "fuel"] ++ extra) ]
                       ] (R "wres") [] (R "c0")
                   ] (R "r_hit") [] (R "c0")
               ] (R "r_ct") [] (R "c0")
@@ -4856,6 +4891,10 @@ def lowerKernelReduceRec : MLIRFunc :=
       ]
     retVal := R "res"
   }
+
+def lowerKernelReduceRec : MLIRFunc := lowerKernelReduceRecMode false
+
+def lowerKernelSeekRec : MLIRFunc := lowerKernelReduceRecMode true
 
 /-- `@tlean_k_reduce_nat(%st, %e, %fuel) -> i64` (`0` if not a binary Nat literal op) -/
 def lowerKernelReduceNat : MLIRFunc :=
@@ -5071,6 +5110,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelESubstU
   , lowerKernelReduceNat
   , lowerKernelWhnf
+  , lowerKernelSeek
   , lowerKernelTryStructEta
   , lowerKernelDeltaBudget, lowerKernelAppHead, lowerKernelDeltaApp
   , lowerKernelIsDefEq
@@ -5082,6 +5122,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelRegRec
   , lowerKernelReflMajor
   , lowerKernelReduceRec
+  , lowerKernelSeekRec
   ]
 
 end Titanium.Codegen

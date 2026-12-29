@@ -1055,3 +1055,9 @@ A recursor can eliminate a neutral structure using projections. Restrict this ex
 ## 2026-12-29 - Prove positivity inside a maximum
 
 A level with a maximum at the root can still be positive for every assignment. Checking for an outer successor missed the dependent type in `DecidableRel`. Reuse the bound checker to find a lower bound of one. The universe regression suite keeps a negative control with a strictly larger domain.
+
+## 2026-12-29 - Preserve opaque heads during conversion
+
+The export environment retained the definition tag when it cleared the body of a theorem or opaque value. Delta reduction read expression zero as a body. This lost the type of an opaque proof and identified two distinct opaque constants. Require a present value on every delta path. The regression changes one argument of `Eq.refl` from one opaque natural number to another and requires rejection by both stages.
+
+Reducing a conditional before expanding the recursive function on the other side can reveal a common head. Keep the target local to the reduction call and compare every argument afterward. An aligned head alone cannot establish conversion.

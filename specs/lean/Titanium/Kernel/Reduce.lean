@@ -312,4 +312,17 @@ def immediateBeta (fn : Expr) : Bool :=
 def tryApplicationCongruence (f g : Expr) (converted congruent : Bool) : Bool :=
   if converted || immediateBeta f || immediateBeta g then converted else congruent
 
+
+/-- A targeted weak head reduction may leave one transparent constant
+    folded. The target travels with the call, never with the environment.
+    Its result must pass conversion on the full application. -/
+def unfoldUnlessTarget (target current : Nat) (transparent : Bool) : Bool :=
+  transparent && !(target != 0 && current == target)
+
+def keepWholeWHNF (target fuel generation : Nat) : Bool :=
+  target == 0 && !(fuel < 32) && generation != 0
+
+def alignedConversion (head target : Nat) (converts : Bool) : Bool :=
+  target != 0 && head == target && converts
+
 end Titanium.Kernel

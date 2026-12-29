@@ -1708,6 +1708,35 @@ private def kStructMajor : MLIRFunc :=
     (nseq [nbind "owner" (nget OFF_C_CTORS (nv "rid")),
       nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major]) known major])
 
+
+/-- Try a targeted reduction of one complete application. Only a
+    successful recursive conversion can close the original comparison. -/
+private def kMeet : MLIRFunc :=
+  let s := nv "source"
+  let t := nv "target"
+  let older := nv "older"
+  let newer := nv "newer"
+  let fuel := nv "fuel"
+  let trial := fun (out : String) (x : NX) (y : NX) (goal : NX) => nseq
+    [ nbind out (ncall "tlean_k_seek" [x,nc 96,goal])
+    , nbranch (neqv (ncall "tlean_k_app_head" [nv out]) goal)
+        (ncall "tlean_k_is_def_eq" [nv out,y,fuel]) (nc 0) ]
+  let run := nbranch (trial "left" t s newer) (nc 1) (trial "right" s t older)
+  nfunction "tlean_k_meet" ["source","target","newer","older","fuel"]
+    (nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF newer) 2,
+      nis (nget OFF_C_DEF older) 2,nlt (nc 0) (nget OFF_C_VAL newer),
+      nlt (nc 0) (nget OFF_C_VAL older)]) run (nc 0))
+
+/-- Contract an immediate lambda before unfolding an unrelated head. -/
+private def kBetaPair : MLIRFunc :=
+  let left := nis (nget OFF_E_TAG (nget OFF_E_A (nv "e1"))) 4
+  let action := fun (x : NX) (y : NX) =>
+    ncall "tlean_k_is_def_eq"
+      [ncall "tlean_k_e_inst" [nget OFF_E_B (nget OFF_E_A x),nget OFF_E_B x,nc 0,nc 512],
+       y,nv "fuel"]
+  nfunction "tlean_k_beta_pair" ["e1","e2","fuel"]
+    (nbranch left (action (nv "e1") (nv "e2")) (action (nv "e2") (nv "e1")))
+
 def ndJsonFuncs : List MLIRFunc :=
   [ ndSparsePages
   , ndLookup
@@ -1769,6 +1798,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndNoSelf
   , ndRegisterStructure
   , kHeadNode
-  , kStructMajor ]
+  , kStructMajor
+  , kMeet
+  , kBetaPair ]
 
 end Titanium.Codegen

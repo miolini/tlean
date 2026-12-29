@@ -26,7 +26,7 @@ The reader recognizes format versions `3.0.0`, `3.1.0` and `3.2.0`. The older ve
 | Names | Hierarchical string and numeric components, UTF-8 and JSON escapes. |
 | Universes | Zero, parameters, successors, maxima and impredicative maxima. |
 | Expressions | Bound variables, sorts, constants, applications, lambdas, dependent function types, lets, projections, natural number literals and metadata wrappers. Metadata shares the earlier term. |
-| Declarations | Individual safe definitions, theorems and opaque declarations with bodies. The reader checks theorem types are propositions. Theorems and opaque declarations stay opaque to later reduction. |
+| Declarations | Individual safe definitions, theorems and opaque declarations with bodies. The reader checks theorem types are propositions. Theorems and opaque declarations stay opaque to later reduction. A missing body leaves the original constant in place. |
 | Inductives | One type, its constructors and one recursor per block, with zero nested types. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. |
 | Logical primitives | `propext`, `Classical.choice` and `Quot.sound` require their exact names, types and dependencies. |
 | Quotients | `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` use the corresponding export kinds and checked signatures. |
@@ -46,6 +46,8 @@ Other axioms, mutual or nested inductive blocks, unsafe declarations, string lit
 * The kernel reserves roughly 16 GiB of virtual address space. Its direct-mapped caches start with 2,048 slots per table and grow after 4,096 and 65,536 expression records, up to the capacity of each table. Every lookup checks the stored key. On Linux the reader requests base pages on the aligned interior of the sparse allocation using [MADV_NOHUGEPAGE](https://man7.org/linux/man-pages/man2/madvise.2.html). The OS can ignore the hint without affecting checking.
 
 The reader passes declarations to the existing native export checker. It validates parameter scope, declaration shapes and reference bounds. It registers the primitive natural number and equality constructors only after checking the inductive block and matching its signature. It enables the closed numeric reductions for `Nat.add`, `Nat.mul`, `Nat.pow`, `Nat.beq` and `Nat.ble` after checking their signatures and their defining equations on fresh variables. A different definition with the same name retains its ordinary reduction rules. Equality conversion can regroup universe maxima when the checker establishes a bound in both directions. It also cancels a successor on each side of a bound inside a maximum and reduces `imax 1 u` to `u`. A proven lower bound of one on `v` allows `imax u v` to reduce to `max u v`, including when `v` is a maximum.
+
+When two applications have different transparent heads, the checker can reduce one while keeping the other head folded. The same kernel conversion procedure compares the complete resulting applications, including proof arguments. This targeted reduction keeps its target in a call parameter and leaves the ordinary weak head cache unchanged for that call.
 
 [PROVED: Lean 4] The indexing, stream, signature, universe and positivity lemmas are listed in the [traceability matrix](TRACEABILITY.md). These lemmas do not prove equivalence of the entire reader with the official exporter. The independent Stage 0 `tlean-emit --check-export-spec` command remains a reference for legacy text only.
 

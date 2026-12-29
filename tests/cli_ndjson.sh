@@ -12,6 +12,11 @@ cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
+opaque alphaSeal : Nat := 1
+opaque betaSeal : Nat := 2
+theorem distinctSeals (_p : betaSeal = betaSeal) : alphaSeal = alphaSeal := Eq.refl alphaSeal
+theorem proofParameter (P : Prop) (h k : P) (f : P → Nat) : f h = f k := rfl
+theorem betaParameter (P : Prop) (h k : P) (f : P → Nat) : f h = (fun x => f x) k := rfl
 theorem quotientApp {A : Sort u} {B : Sort v} (r : A → A → Prop)
     (f : A → B) (respect : ∀ a b, r a b → f a = f b) (a : A) :
     Quot.lift f respect (Quot.mk r a) = f a := rfl
@@ -60,6 +65,7 @@ theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
+      distinctSeals proofParameter betaParameter \
     impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
@@ -72,7 +78,7 @@ for n in List.below Fin.noConfusion BitVec.noConfusion DecidableRel; do
   grep -q '"def"' "$n.ndjson"
   grep -Fq "\"str\":\"${n##*.}\"" "$n.ndjson"
 done
-for n in BitVec.decEq._proof_1 Classical.choice Quot.sound; do
+for n in BitVec.decEq._proof_1 Classical.choice Quot.sound Nat.modCore_lt; do
   leanexport Init.Prelude -- "$n" > "$n.ndjson"
 done
 leanexport Init -- propext > propext.ndjson
@@ -94,6 +100,16 @@ if lean -DwarningAsError=true Wrong.lean > wrong.log 2>&1; then
   exit 1
 fi
 grep -qi 'type mismatch' wrong.log
+cat > WrongSeal.lean <<'LEAN'
+opaque alphaSeal : Nat := 1
+opaque betaSeal : Nat := 2
+theorem switched : alphaSeal = alphaSeal := Eq.refl betaSeal
+LEAN
+if lean -DwarningAsError=true WrongSeal.lean > wrong_seal.log 2>&1; then
+  echo "Lean unexpectedly accepted distinct opaque terms" >&2
+  exit 1
+fi
+grep -qi 'type mismatch' wrong_seal.log
 printf 'theorem falseSum : 1 + 1 = 3 := rfl\n' > WrongSum.lean
 if lean -DwarningAsError=true WrongSum.lean > wrong_sum.log 2>&1; then
   echo "Official Lean accepted a wrong sum" >&2
@@ -146,6 +162,15 @@ for kind in ("type", "ctor", "lift", "ind"):
     q["kind"] = kind
     q["type"] = 0
     dump("mistyped_" + kind, x)
+
+x = rows("distinctSeals")
+terms = {row["ie"]: row for row in x if "ie" in row}
+domain = terms[x[-1]["thm"]["type"]]["forallE"]["type"]
+other = terms[domain]["app"]["arg"]
+body = terms[x[-1]["thm"]["value"]]["lam"]["body"]
+assert other != terms[body]["app"]["arg"]
+terms[body]["app"]["arg"] = other
+dump("distinct_opaque", x)
 
 x = rows("impredDomain")
 one = next(row["il"] for row in x if row.get("succ") == 0)
@@ -391,10 +416,11 @@ for stage in "$@"; do
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
   for name in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
+      distinctSeals proofParameter betaParameter \
       impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
+      Nat.modCore_lt renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
@@ -406,7 +432,7 @@ for stage in "$@"; do
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \
       mistyped_Classical.choice mistyped_propext mistyped_Quot.sound mistyped_Missing \
-      repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
+      distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
       wrong_equality missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
