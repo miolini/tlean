@@ -1873,6 +1873,38 @@ theorem divisionGuard (T : Bool → Sort u) (branch : (b : Bool) → T b → Nat
   · exact no h
   · exact yes h
 
+theorem decimalDifferenceSound (x y b : Nat) (hx : x < 10) (hy : y < 10) (hb : b ≤ 1) :
+    let step := decimalDifference x y b
+    step.1 < 10 ∧ step.2 ≤ 1 ∧ x + 10 * step.2 = step.1 + y + b := by
+  simp only [decimalDifference]
+  split <;> omega
+
+theorem decimalDivisionSound (r d den : Nat) (hr : r < den) (hd : d < 10) :
+    let step := decimalDivision r d den
+    step.1 < 10 ∧ step.2 < den ∧ step.2 + den * step.1 = decimalAppend r d := by
+  have pos : 0 < den := by omega
+  have lt : decimalAppend r d < 10 * den := by unfold decimalAppend; omega
+  exact ⟨(Nat.div_lt_iff_lt_mul pos).mpr lt, Nat.mod_lt _ pos, Nat.mod_add_div _ _⟩
+
+theorem decimalDivisionAccumulate (a q r d den : Nat)
+    (col : a = r + den * q) :
+    let step := decimalDivision r d den
+    decimalAppend a d = step.2 + den * decimalAppend q step.1 := by
+  simp only [decimalDivision, decimalAppend, col, Nat.add_mul, Nat.mul_add, Nat.mul_assoc]
+  have h := Nat.mod_add_div (r * 10 + d) den
+  omega
+
+theorem decimalSubtractionCount (a den count rest : Nat) (hd : 0 < den)
+    (h : a = rest + den * count) (hr : rest < den) :
+    count = a / den ∧ rest = a % den := by
+  subst a
+  rw [Nat.add_mul_div_left _ _ hd, Nat.add_mul_mod_self_left, Nat.div_eq_of_lt hr,
+    Nat.zero_add, Nat.mod_eq_of_lt hr]
+  exact ⟨rfl, rfl⟩
+
+theorem decimalRemainderRoom :
+    kDigitsD + Titanium.Frontend.ndDecimalDigits + 1 < gRec := by decide
+
 theorem lambdaTailExtend (n : Nat) (fn body : Expr)
     (ok : lambdaTail (n+1) fn = some body) :
     ∃ t, lambdaTail n fn = some (.lam t body) := by

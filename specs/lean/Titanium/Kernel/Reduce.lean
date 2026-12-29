@@ -405,4 +405,16 @@ def remainderEquations (op core : Nat → Nat → Nat) : Prop :=
   (∀ y, op 0 y = 0) ∧
   (∀ x y, op (x+1) y = if y ≤ x+1 then core (x+1) y else x+1)
 
+/-- One column of little-endian subtraction with an incoming borrow.
+    The caller handles a negative whole-result as truncated subtraction. -/
+def decimalDifference (x y borrow : Nat) : Nat × Nat :=
+  let amount := 10 + x - y - borrow
+  (amount % 10, if amount < 10 then 1 else 0)
+
+/-- Append the next most significant digit to the remainder and
+    remove whole divisors. At most nine subtractions are needed. -/
+def decimalDivision (remainder digit divisor : Nat) : Nat × Nat :=
+  let column := decimalAppend remainder digit
+  (column / divisor, column % divisor)
+
 end Titanium.Kernel

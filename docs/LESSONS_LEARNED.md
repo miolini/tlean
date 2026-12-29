@@ -1105,3 +1105,7 @@ The first version passed the export tests and failed `level_spines.lean`. Source
 Division and remainder use a helper with an explicit counter. Matching the outer definition cannot establish the helper's behavior. Check each recursive branch in a fresh context, type-check the recursive call with its evidence, then verify the outer arguments. Mutations now change a worker body and the public definition independently. Both changes leave ordinary type-correct definitions, and both invalidate the expected arithmetic results.
 
 The self-host evaluator resolved a new private helper to the name of an existing source elaborator helper. This changed the Stage 2 output. Use distinct helper names across the lowering modules and retain the byte comparison of all three stages.
+
+## 2026-12-29 - Check wide results independently
+
+A 64-bit platform size can be represented in Lean by the natural number 2^64. This exceeds the largest word even though many quotients and remainders fit. Test both sides of the word boundary, including truncation and zero divisors. A shared result literal can be the dividend itself. Give the altered result a separate expression index to avoid changing both the proposition and its witness.

@@ -61,6 +61,14 @@ theorem divSmall : 4 / 9 = 0 := rfl
 theorem remSmall : 4 % 9 = 4 := rfl
 theorem zeroMod (k : Nat) : 0 % k = 0 := rfl
 theorem modOpen (x : Nat) : 3 % (x + 4) = 3 := rfl
+theorem bigDiv : 18446744073709551616 / 256 = 72057594037927936 := rfl
+theorem bigMod : 18446744073709551616 % 256 = 0 := rfl
+theorem wideDiv : 340282366920938463463374607431768211455 / 18446744073709551616 = 18446744073709551615 := rfl
+theorem wideMod : 340282366920938463463374607431768211455 % 18446744073709551616 = 18446744073709551615 := rfl
+theorem wideSmall : 65 % 18446744073709551616 = 65 := rfl
+theorem wideSub : 18446744073709551616 - 1 = 18446744073709551615 := rfl
+theorem wideModZero : 18446744073709551616 % 0 = 18446744073709551616 := rfl
+theorem wideDivZero : 18446744073709551616 / 0 = 0 := rfl
 theorem subRefl : 100 - 77 = 23 := rfl
 theorem truncateSub : 10 - 90 = 0 := rfl
 opaque alphaSeal : Nat := 1
@@ -146,6 +154,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
+      bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
     checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
@@ -158,6 +167,9 @@ for n in Tree Grove GroveA; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
 done
+leanexport Init.Data.String.Basic -- UInt8.size_dvd_usizeSize > sizeDivides.ndjson
+grep -Fq '"str":"size_dvd_usizeSize"' sizeDivides.ndjson
+grep -q '^{"thm":' sizeDivides.ndjson
 leanexport Init.Data.List.Basic -- List.map_eq_mapTR > mapTR.ndjson
 leanexport Init.Data.Array.Basic -- Lean.Meta.Simp.Config.noConfusionType > simpCases.ndjson
 leanexport Init.PropLemmas -- Lean.Meta.instReprConfig_1.repr > reprConfig.ndjson
@@ -522,6 +534,21 @@ for case, result in (("divLarge", 141093474), ("remLarge", 3)):
     lit["natVal"] = str(result + 1)
     dump("wrong_" + case, x)
 
+# Give the result its own literal so sharing with the dividend cannot
+# change the operation or its proof, including division by zero.
+for case, value in (("bigDiv", 2**56), ("bigMod", 0), ("wideDiv", 2**64 - 1),
+                    ("wideMod", 2**64 - 1), ("wideSmall", 65), ("wideSub", 2**64 - 1),
+                    ("wideModZero", 2**64), ("wideDivZero", 0)):
+    x = rows(case)
+    decl = x.pop()
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    eq = terms[decl["thm"]["type"]]["app"]
+    rhs = len(terms)
+    x.append({"ie": rhs, "natVal": str(value + 1)})
+    x.append({"ie": rhs + 1, "app": {"fn": eq["fn"], "arg": rhs}})
+    decl["thm"]["type"] = rhs + 1
+    dump("wrong_" + case, x + [decl])
+
 # A type-correct change to a helper must disable specialization as well.
 for case, component in (("divRefl", "div"), ("remRefl", "modCore")):
     x = rows(case)
@@ -776,11 +803,12 @@ for stage in "$@"; do
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
+      bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
       checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
@@ -795,6 +823,8 @@ for stage in "$@"; do
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \
       different_big twice_big low_word too_many_digits bad_decimal extra_zero \
       changed_worker_div changed_worker_modCore changed_div changed_mod wrong_divLarge wrong_remLarge \
+      wrong_bigDiv wrong_bigMod wrong_wideDiv wrong_wideMod wrong_wideSmall wrong_wideSub \
+      wrong_wideModZero wrong_wideDivZero \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \
       unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \
       mistyped_Classical.choice mistyped_propext mistyped_Quot.sound mistyped_Missing \

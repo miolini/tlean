@@ -1489,7 +1489,7 @@ private def ndRegisterOp : MLIRFunc :=
 private def kDigitsA : Nat := 83610000
 private def kDigitsB : Nat := 83620000
 private def kDigitsC : Nat := 83630000
-private def kDigitsD : Nat := 83640000
+def kDigitsD : Nat := 83640000
 
 private def kLen (base : NX) : NX := nget 0 base
 private def kRead (base i : NX) : NX := nget 0 (nadd base i)
@@ -1616,6 +1616,68 @@ private def kWidePow : MLIRFunc :=
   nfunction "tlean_k_wide_pow" ["a","n"]
     (nseq [nrequire (nlt n (nc (ndDecimalDigits * 4 + 1))),nbranch nok run (nc 0)])
 
+/-- Little-endian decimal subtraction. The output can alias the larger
+    operand. The high index keeps at least the units digit of zero. -/
+private def kWideSub : MLIRFunc :=
+  let a := nv "a"
+  let b := nv "b"
+  let out := nv "out"
+  let i := nv "i"
+  let digit := nv "digit"
+  let step := nseq
+    [ nbind "amount" (nsub (nplus (kRead a i) 10) (nadd (kDigit b i) (nv "borrow")))
+    , nbind "digit" (nrem (nv "amount") (nc 10))
+    , kWrite out i digit,nlt i (nv "limit") ]
+  let sub := nseq
+    [ nbind "limit" (kLen a)
+    , nbind "len" (nloop "subtract" ["go","i","borrow","high"] [nc 1,nc 1,nc 0,nc 1]
+        [step,ninc i,nlt (nv "amount") (nc 10),nbranch digit i (nv "high")] 3)
+    , nrequire (nnot (fun i => ([],Reg.proj "subtract" 2,i))),kFinish out (nv "len") ]
+  nfunction "tlean_k_wide_sub" ["a","b","out"]
+    (nbranch (nis (ncall "tlean_k_wide_cmp" [a,b]) 1) (kSingle out (nc 0)) sub)
+
+private def kNumericZero (x : NX) : NX := nand (nis (kLen x) 1) (nnot (kRead x (nc 1)))
+
+/-- Extend the remainder and extract the next quotient digit. Before
+    the extension the remainder is smaller than the divisor, so the
+    loop must finish in at most nine subtractions. -/
+private def kQuotDigit : MLIRFunc :=
+  let r := nv "r"
+  let d := nv "d"
+  let digit := nv "digit"
+  let j := nv "j"
+  let shift := nloop "move" ["moving","j"] [nc 1,kLen r]
+    [ nseq [kWrite r (ninc j) (kRead r j),nlt (nc 1) j],nminus j 1 ] 1
+  let cmp := nnot (nis (ncall "tlean_k_wide_cmp" [r,d]) 1)
+  let count := nv "count"
+  let divide := nloop "quotient" ["go","count"] [cmp,nc 0]
+    [ nseq [ncall "tlean_k_wide_sub" [r,d,r],nand (nlt count (nc 8)) cmp]
+    , ninc count ] 1
+  nfunction "tlean_k_div_digit" ["r","digit","d"]
+    (nseq [nbranch (kNumericZero r) (nc 0)
+        (nseq [shift,kFinish r (ninc (kLen r))]),
+      kWrite r (nc 1) digit,nbind "q" divide,nrequire (nnot cmp),nv "q"])
+
+private def kWideDivMod : MLIRFunc :=
+  let a := nv "a"
+  let b := nv "b"
+  let quotient := nv "want"
+  let c := nc kDigitsC
+  let r := nc kDigitsD
+  let i := nv "i"
+  let q := nv "q"
+  let high := nv "high"
+  let step := nseq
+    [ nbind "q" (ncall "tlean_k_div_digit" [r,kRead a i,b])
+    , kWrite c i q,nand nok (nlt (nc 1) i) ]
+  let divide := nseq
+    [ kSingle r (nc 0)
+    , nbind "top" (nloop "divide" ["go","i","high"] [nc 1,kLen a,nc 0]
+        [step,nminus i 1,nbranch (nor high (nnot q)) high i] 2)
+    , nbranch quotient (kFinish c (nbranch (nv "top") (nv "top") (nc 1))) r ]
+  nfunction "tlean_k_wide_divmod" ["a","b","want"]
+    (nbranch (kNumericZero b) (nbranch quotient (kSingle c (nc 0)) a) divide)
+
 /-- Run only after word reduction fails. Do not interpret a table ID as
     a word or an open term as a literal. The zero RHS denotes successor. -/
 private def kWideOp : MLIRFunc :=
@@ -1635,9 +1697,12 @@ private def kWideOp : MLIRFunc :=
     , kConst (nbranch (nv "test") (nread K_BOOL_TRUE_CID) (nread K_BOOL_FALSE_CID)) ]
   let power := nbranch (nand (isOp K_NAT_POW_CID) (nis (nget OFF_E_TAG y) 7))
     (ncall "tlean_k_wide_pow" [a,nget OFF_E_A y]) (nc 0)
+  let difference := nbranch (isOp K_NAT_SUB_CID) (ncall "tlean_k_wide_sub" [a,b,c])
+    (nbranch (nor (isOp K_NAT_DIV_CID) (isOp K_NAT_MOD_CID))
+      (ncall "tlean_k_wide_divmod" [a,b,isOp K_NAT_DIV_CID]) power)
   let compute := nbranch (nor succ (isOp K_NAT_ADD_CID))
     (ncall "tlean_k_wide_add" [a,b,c])
-    (nbranch (isOp K_NAT_MUL_CID) (ncall "tlean_k_wide_mul" [a,b,c]) power)
+    (nbranch (isOp K_NAT_MUL_CID) (ncall "tlean_k_wide_mul" [a,b,c]) difference)
   let arithmetic := nseq [nbind "out" compute,
     nbranch (nand nok (nlt (nc 0) (nv "out")))
       (ncall "tlean_k_wide_encode" [nv "out"]) (nc 0)]
@@ -2019,7 +2084,7 @@ private def gLocal : Nat := 83600057
 private def gTotal : Nat := 83600058
 private def gSum : Nat := 83600059
 private def gUParams : Nat := 83600060
-private def gRec : Nat := 83650000
+def gRec : Nat := 83650000
 private def gOwner : Nat := 83651000
 private def gStart : Nat := 83652000
 private def gFamilies : Nat := 83653000
@@ -2872,6 +2937,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , kWideCmp
   , kWideMul
   , kWidePow
+  , kWideSub
+  , kQuotDigit
+  , kWideDivMod
   , kWideOp
   , ndSpecialName
   , ndExactType
