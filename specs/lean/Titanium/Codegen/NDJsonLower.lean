@@ -2518,6 +2518,7 @@ private def gTotal : Nat := 83600058
 private def gSum : Nat := 83600059
 private def gUParams : Nat := 83600060
 private def gPredicate : Nat := 83600061
+private def gImp : Nat := 83600062
 def gRec : Nat := 83650000
 private def gOwner : Nat := 83651000
 private def gStart : Nat := 83652000
@@ -2840,7 +2841,7 @@ private def ndGroupHeader : MLIRFunc :=
   let modern := nall [nshape t 3 (ndInductiveFields true),ntag (nfield t "hasEta") 5,
     nbranch (nread gPredicate)
       (nall [ntag (nfield t "hasLargeElim") 5,nbool (nfield t "isImpredicative"),
-        ntag (nfield t "isRec") 5])
+        neqv (nget ndKind (nfield t "isImpredicative")) (nread gImp),ntag (nfield t "isRec") 5])
       (nand (ntag (nfield t "hasLargeElim") 6) (ntag (nfield t "isImpredicative") 5)),
     nbool (nfield t "hasProjections"),ntag (nfield t "isK") 5,
     nor (ntag (nfield t "hasProjections") 5)
@@ -3186,6 +3187,7 @@ private def ndReadGroup : MLIRFunc :=
     , nset gParams (ncount t "numParams"),nset gFirst (gType r)
     , nset gShared (nadd (nread gParams) (nadd (nread gMotives) (nread gMinors)))
     , nset gPredicate (nbranch (nread ndModern) (ntag (nfield t "hasLargeElim") 5) (nc 0))
+    , nset gImp (nbranch (nread gPredicate) (nget ndKind (nfield t "isImpredicative")) (nc 0))
     , nset gUParams (nbranch (nread gPredicate) (nc 0) (nname (ninc (nfield r "levelParams"))))
     , nbranch (nread gPredicate) (nrequire (nall [nnot (nread gParams),nnot (nval (nread gLevels)),
         neqv (nread gDirect) (nread gMotives)])) (nc 0)

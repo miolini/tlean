@@ -148,6 +148,12 @@ theorem lowerPredicateGroup (modern large : Bool) (params levels direct motives 
   simp [Titanium.Frontend.ndPredicateGroup] at h
   simp [Titanium.Frontend.ndRuleCount, h.1.1.1.1, h.1.1.1.2, h.1.1.2, h.1.2, h.2]
 
+theorem lowerGroupImp (first current : Bool) :
+    (((if first then 6 else 5 : Nat) == (if current then 6 else 5 : Nat)) =
+      Titanium.Frontend.ndGroupImp first current) ∧
+      (Titanium.Frontend.ndGroupImp first current = true ↔ first = current) := by
+  cases first <;> cases current <;> decide
+
 theorem lowerPredicateMinor (motives family start idx ctor : Nat) (h : family < motives) :
     Expr.app (.bvar (motives + (start + idx) - (family + 1))) (.const ctor []) =
       Titanium.Frontend.ndPredicateMinor motives family (start + idx) ctor := by

@@ -1229,6 +1229,10 @@ assert all(r["rules"] == [] and r["numMinors"] == 3 for r in g["recs"])
 for t in g["types"]:
     t.update(isImpredicative=True, hasProjections=False)
 dump("smallPredicates", x)
+for i in (0, 1):
+    g["types"][i]["isImpredicative"] = False
+    dump("mixedImp" + str(i), x)
+    g["types"][i]["isImpredicative"] = True
 g["types"][1]["hasLargeElim"] = True
 dump("mixedPredicate", x)
 g["types"][1].update(hasLargeElim=False, hasProjections=True)
@@ -1636,7 +1640,7 @@ for stage in "$@"; do
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
       missing_offset wrongField wrongBlocked wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
-      wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \
+      wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header mixedImp0 mixedImp1 mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \
     missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

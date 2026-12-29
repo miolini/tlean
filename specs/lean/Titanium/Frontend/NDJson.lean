@@ -296,6 +296,10 @@ def ndRuleCount (modern largeElim : Bool) (ctors : Nat) : Nat :=
 def ndPredicateGroup (modern large : Bool) (params levels direct motives : Nat) : Bool :=
   modern && !large && params == 0 && levels == 0 && direct == motives
 
+/-- Impredicativity is a single choice for a mutual block. The two
+    values must agree, including blocks whose types all live in Prop. -/
+def ndGroupImp (first current : Bool) : Bool := first == current
+
 /-- Each minor for a nullary constructor applies the corresponding
     motive to that constructor, under the preceding minor binders. -/
 def ndPredicateMinor (motives family prior ctor : Nat) : Kernel.Expr :=

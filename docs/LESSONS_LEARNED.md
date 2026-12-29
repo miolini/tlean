@@ -1255,3 +1255,7 @@ Applying projection reduction unconditionally forced the same expensive operatio
 ## 2026-12-29 - Check the minors of small predicate recursors
 
 A 3.2 export can omit all equations while retaining one minor premise per constructor. A loop over equations cannot validate those premises. The predicate block checks each domain against the motive applied to the declared constructor. `duplicatePredicateCase` substitutes another constructor of the same family in both signatures. The shared domains still agree, so only checking the shared prefix would miss this case.
+
+## 2026-12-29 - Check impredicativity across the entire block
+
+The first predicate implementation checked the flag of each member separately. A local Arena run exposed a false acceptance when exactly one member was impredicative. Compare each Boolean with that of the first member before installing headers. `mixedImp0` and `mixedImp1` start from a valid block and flip exactly one flag.
