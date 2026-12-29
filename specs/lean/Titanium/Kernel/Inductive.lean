@@ -229,6 +229,16 @@ def unaryParameterBody (member : Nat → Bool) (owner depth : Nat) : Expr → Bo
   | .lit _ => false
   | .proj _ _ _ => false
 
+/-- A universe-polymorphic sum of copies of a parameter may have
+    any number of constructors. Each constructor stores only the
+    parameter itself. Every field increases its de Bruijn index. -/
+def uniformParameterFields (head : Expr) (depth : Nat) : Nat → Expr
+  | 0 => .app head (.bvar depth)
+  | n+1 => .forallE (.bvar depth) (uniformParameterFields head (depth+1) n)
+
+def uniformParameterCtor (owner : Nat) (u : Level) (fields : Nat) : Expr :=
+  .forallE (.sort (.succ u)) (uniformParameterFields (.const owner [u]) 0 fields)
+
 /-- Every member of a mutual block must meet the restriction before
     any member can be used to justify nested positivity. -/
 def unaryBlock (ok : Nat → Bool) (owners : List Nat) : Bool := owners.all ok

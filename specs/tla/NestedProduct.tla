@@ -8,14 +8,15 @@ vars == <<eligible, familyOK, checked, variant, predicate, depth, domain,
           pc, mark, allowed>>
 \* Certificate 3 is a binary product, certificate 4 is a three-way sum.
 \* Certificate 5 requires a constructor, list and product, 6 a constructor and list.
-LastCheck == IF variant = 3 THEN 1 ELSE IF variant = 6 THEN 2 ELSE 3
-Prefix == IF variant = 6 THEN 0 ELSE IF variant = 4 THEN 2 ELSE 1
+\* For certificate 7 the single evidence bit means all constructors passed.
+LastCheck == IF variant = 3 \/ variant = 7 THEN 1 ELSE IF variant = 6 THEN 2 ELSE 3
+Prefix == IF variant >= 6 THEN 0 ELSE IF variant = 4 THEN 2 ELSE 1
 Evidence == eligible /\ familyOK /\ (1..LastCheck \subseteq checked)
 Init ==
   /\ eligible \in BOOLEAN
   /\ familyOK \in BOOLEAN
   /\ checked \in SUBSET (1..3)
-  /\ variant \in 3..6
+  /\ variant \in 3..7
   /\ predicate \in BOOLEAN
   /\ depth \in 0..3
   /\ domain \in BOOLEAN
@@ -36,7 +37,7 @@ Inspect ==
   /\ UNCHANGED <<input, mark>>
 Next == Certify \/ Inspect \/ (pc = "done" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
-ProductEvidence == mark \in 3..6 => (mark = variant /\ Evidence)
+ProductEvidence == mark \in 3..7 => (mark = variant /\ Evidence)
 PositiveOnly == allowed => ~domain /\ ~predicate /\ depth = Prefix /\ mark = variant
 ExactUse ==
   pc = "done" =>

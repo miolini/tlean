@@ -1461,3 +1461,7 @@ An opaque theorem has a checked type even when its body is unavailable to conver
 ## 2026-12-29 - Check the payload of a list wrapper
 
 The nested fields in `Cedar.Spec.Value` use a list and a list of pairs behind distinct wrappers. Matching only the wrapper arity would admit a list of functions with a negative occurrence. Check the list and product declarations and compare the wrapper constructor against the exact positive shape. `badBagField` and `badGraphField` substitute previously checked wrappers whose field signatures contain negative occurrences. Both nested declarations must fail.
+
+## 2026-12-29 - Validate every payload in a polymorphic sum
+
+`Cedar.Validation.Qualified` stores its sole type parameter in either constructor. The monomorphic peer rule cannot justify a constructor with a universe argument. Compare the full result including that argument, track the parameter under successive binders and require every field to be a direct copy. `negativePacket` changes the final constructor to contain a function domain, after three matching constructors. `badPacketRec` changes the recursive equation independently.

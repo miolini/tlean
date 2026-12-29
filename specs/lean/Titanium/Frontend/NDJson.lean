@@ -463,6 +463,15 @@ def ndRelationMotive (owner params slot : Nat) (domains : List Kernel.Expr) : Ke
 def ndRelationRule (minor fields : Nat) (calls : List Kernel.Expr) : Kernel.Expr :=
   calls.foldl Kernel.Expr.app (ndRelationVars (.bvar minor) 0 fields)
 
+def ndUniformCert : Nat := 7
+
+def ndUniformShape (levels params indices nested : Nat) (recursive validType allCtors : Bool) : Bool :=
+  levels == 1 && params == 1 && indices == 0 && nested == 0 &&
+    !recursive && validType && allCtors
+
+def ndUniformUse (predicate : Bool) (kind mark params : Nat) : Bool :=
+  !predicate && kind == 3 && mark == ndUniformCert && params == 1
+
 /-- Data wrappers store either a list of their sole parameter or a
     list of pairs of their two parameters. The list and the pair must
     already have passed their independent signature checks. -/

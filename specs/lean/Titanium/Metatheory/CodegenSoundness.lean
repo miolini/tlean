@@ -236,6 +236,29 @@ theorem lowerUnarySpine (member : Nat → Bool) (owner depth : Nat) (field body 
     (unaryParameterField member depth field && unaryParameterBody member owner (depth+1) body) =
       unaryParameterBody member owner depth (.forallE field body) := rfl
 
+theorem lowerUniformEnd (head : Expr) (depth : Nat) :
+    uniformParameterFields head depth 0 = .app head (.bvar depth) := rfl
+
+theorem lowerUniformField (head : Expr) (depth n : Nat) :
+    uniformParameterFields head depth (n+1) =
+      .forallE (.bvar depth) (uniformParameterFields head (depth+1) n) := rfl
+
+theorem lowerUniformCtor (owner : Nat) (u : Level) (fields : Nat) :
+    uniformParameterCtor owner u fields =
+      .forallE (.sort (.succ u)) (uniformParameterFields (.const owner [u]) 0 fields) := rfl
+
+theorem lowerUniformShape (levels params indices nested : Nat)
+    (recursive validType allCtors : Bool) :
+    Titanium.Frontend.ndUniformShape levels params indices nested recursive validType allCtors = true ↔
+    levels = 1 ∧ params = 1 ∧ indices = 0 ∧ nested = 0 ∧
+      recursive = false ∧ validType = true ∧ allCtors = true := by
+  simp [Titanium.Frontend.ndUniformShape, and_assoc]
+
+theorem lowerUniformUse (predicate : Bool) (kind mark params : Nat) :
+    Titanium.Frontend.ndUniformUse predicate kind mark params = true ↔
+    predicate = false ∧ kind = 3 ∧ mark = 7 ∧ params = 1 := by
+  simp [Titanium.Frontend.ndUniformUse, Titanium.Frontend.ndUniformCert, and_assoc]
+
 theorem lowerUnaryBlock (check : Nat → Bool) (id : Nat) (ids : List Nat) :
     (check id && unaryBlock check ids) = unaryBlock check (id :: ids) := by
   simp [unaryBlock]

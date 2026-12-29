@@ -201,6 +201,22 @@ inductive BadBag (α : Type u) where
 inductive BadGraph (α : Type u) (β : Type v) where
   | wrap (xs : List (α × (β → α)))
 
+inductive Packet (α : Type u) where
+  | nil
+  | first (a : α)
+  | second (b : α)
+  | pair (a b : α)
+
+inductive ContraPacket (α : Type u) where
+  | nil
+  | first (a : α)
+  | second (b : α)
+  | pair (a : α) (f : α → α)
+
+inductive PacketTree where
+  | tip
+  | branch (xs : PlainGraph Nat (Packet PacketTree))
+
 inductive CellChoice (α : Type u) (β : Type v) (γ : Type w) where
   | both (a : α) (b : β)
   | next (c : γ)
@@ -922,6 +938,7 @@ leanexport Elementary -- Contra Stem > withContra.ndjson
 leanexport Elementary -- ContraChoice ChoiceUnary > choicePair.ndjson
 leanexport Elementary -- ChoiceTree > ChoiceTree.ndjson
 leanexport Elementary -- BadGraph BadBag NestedRecord > wrappedData.ndjson
+leanexport Elementary -- ContraPacket PacketTree > bothPackets.ndjson
 leanexport Lean.Data.PersistentHashMap -- Lean.PersistentHashMap.Node > hashMapNode.ndjson
 for n in EmptyStem BranchChain Tree Grove GroveA BranchArrow PredWitness ExposedField LargeCarrier; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -1168,6 +1185,22 @@ for case, good, bad in (("badBagField", "PlainBag", "BadBag"),
     for use in uses:
         use["name"] = names[bad]
     dump(case, x)
+
+# The first three constructors agree. The final payload contains a
+# negative occurrence, so testing a prefix of the constructors is insufficient.
+x = rows("bothPackets")
+ids = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+boundary = next(i for i, r in enumerate(x) if "inductive" in r and
+                r["inductive"]["types"][0]["name"] == ids["Packet"])
+uses = [r["const"] for r in x[boundary+1:] if r.get("const", {}).get("name") == ids["Packet"]]
+assert uses
+for use in uses:
+    use["name"] = ids["ContraPacket"]
+dump("negativePacket", x)
+x = rows("bothPackets")
+aux = next(rec for rec in x[-1]["inductive"]["recs"] if len(rec["rules"]) == 4)
+aux["rules"][-1]["rhs"] = aux["rules"][1]["rhs"]
+dump("badPacketRec", x)
 
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
@@ -2911,7 +2944,7 @@ for stage in "$@"; do
     expect 1 "lane_bad$offset"
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
-      choicePair ChoiceTree hashMapNode wrappedData \
+      choicePair ChoiceTree hashMapNode wrappedData bothPackets \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
       distinctSeals proofParameter betaParameter \
@@ -3004,6 +3037,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       choice_negative choice_fields choice_result choice_duplicate badBagField badGraphField \
+      negativePacket badPacketRec \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \

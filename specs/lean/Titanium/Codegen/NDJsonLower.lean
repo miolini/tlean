@@ -1041,6 +1041,7 @@ private def ndReadInd : MLIRFunc :=
     , nbranch nok (ncall "tlean_nd_certify_product" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_choice" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_list_wrapper" [t,names]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_uniform" [t,names]) (nc 0)
     , nbranch (nand nok (nread ndModern)) (ncall "tlean_nd_certify_witness" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
         (ncall "tlean_nd_logical" [t,names,nc 1]) (nc 0)
@@ -3363,16 +3364,16 @@ private def gChoice (owner : NX) : NX :=
   nall [nnot (nread gPredicate),nis (nget OFF_C_DEF owner) 3,
     nis (nget OFF_IND_POSITIVE owner) ndChoiceCert,nis (nget OFF_C_IND_NP owner) 3]
 
-private def gListWrapper (owner : NX) (mark arity : Nat) : NX :=
+private def gDataMark (owner : NX) (mark arity : Nat) : NX :=
   nall [nnot (nread gPredicate),nis (nget OFF_C_DEF owner) 3,
     nis (nget OFF_IND_POSITIVE owner) mark,nis (nget OFF_C_IND_NP owner) arity]
 
 private def gUnaryHead (id : NX) : NX :=
   nor (nand (nis (nget OFF_C_DEF id) 3) (nis (nget OFF_IND_POSITIVE id) 1))
-    (gListWrapper id ndSingleListCert 1)
+    (nor (gDataMark id ndSingleListCert 1) (gDataMark id ndUniformCert 1))
 
 private def gBinaryHead (owner : NX) : NX :=
-  nor (gProduct owner) (gListWrapper owner ndPairListCert 2)
+  nor (gProduct owner) (gDataMark owner ndPairListCert 2)
 
 private def kNestedArg : MLIRFunc :=
   let fn := nv "fn"
@@ -4301,9 +4302,9 @@ private def kProjectedPrefix : MLIRFunc :=
   nfunction "tlean_k_projected_prefix" ["owner","lhs","rhs","fuel"]
     (nbranch postpone (nc 0) (ncall "tlean_k_prefix" [lhs,nv "rhs",nv "fuel"]))
 
-/-- Check one constructor of a closed unary container. The type
-    parameter moves under one binder per field. A peer application
-    must have this same parameter and no level arguments. -/
+/-- Check one constructor of a unary container. A supplied head
+    permits only copies of the parameter. Monomorphic groups can
+    also store a peer applied to that parameter. -/
 private def ndUnaryCtor : MLIRFunc :=
   let owner := nv "owner"
   let ty := nget OFF_C_TY (nv "ctor")
@@ -4319,14 +4320,45 @@ private def ndUnaryCtor : MLIRFunc :=
       gIsVar (nget OFF_E_B field) i]]
   let step := nseq
     [ nbind "field" (nget OFF_E_A e)
-    , nbind "matchField" (nbranch (nis (nget OFF_E_TAG field) 3) app (gIsVar field i))
+    , nbind "matchField" (nand (nis (nget OFF_E_TAG e) 5)
+        (nbranch (nand (nnot (nv "uniform")) (nis (nget OFF_E_TAG field) 3)) app (gIsVar field i)))
     , nand (nv "matchField") (nlt (ninc i) nf) ]
   let checked := nloop "fields" ["more","e","i","valid"] [nf,nget OFF_E_B ty,nc 0,nc 1]
     [step,nget OFF_E_B e,ninc i,nv "matchField"] 3
-  nfunction "tlean_nd_unary_ctor" ["owner","ctor","sort"]
+  let head := nbranch (nv "uniform") (nv "uniform") (kConst owner)
+  nfunction "tlean_nd_unary_ctor" ["owner","ctor","sort","uniform"]
     (nseq [nbind "allFields" checked,
-      nall [nv "allFields",gSame (nget OFF_E_A ty) (nv "sort"),
-        gSame (loopValue "fields" 1) (kApp (kConst owner) (gVar nf))]])
+      nall [nv "allFields",nis (nget OFF_E_TAG ty) 5,gSame (nget OFF_E_A ty) (nv "sort"),
+        gSame (loopValue "fields" 1) (kApp head (gVar nf))]])
+
+/-- Check a single polymorphic family independently of the
+    monomorphic mutual block rule. No peer applications are allowed. -/
+private def ndCertifyUniform : MLIRFunc :=
+  let t := nv "ind"
+  let ids := nv "ids"
+  let id := ndecl t
+  let ls := nfield t "levelParams"
+  let i := nv "i"
+  let u := nv "u"
+  let sort := nv "sort"
+  let step := nseq
+    [ nbind "matches" (ncall "tlean_nd_unary_ctor"
+        [id,nname (gAt ids i),sort,nv "head"])
+    , nand (nv "matches") (nlt (ninc i) (nval ids)) ]
+  let check := nloop "ctors" ["more","i","ok"] [nval ids,nc 0,nc 1]
+    [step,ninc i,nv "matches"] 2
+  let eligible := nall [nshape ls 4 1,nis (ncount t "numParams") 1,
+    nnot (ncount t "numIndices"),nnot (ncount t "numNested"),
+    ntag (nfield t "isRec") 5,nnot (nget OFF_IND_POSITIVE id)]
+  let inspect := nseq
+    [ nbind "u" (kParam ls 1)
+    , nbind "sort" (kSort (ncall "tlean_k_rebuild_level" [nc 1,u,nc 0]))
+    , nbind "head" (kNode 2 id (ncall "tlean_k_pool_cons" [u,nc 0]))
+    , nbranch (nall [gChecked (nv "head"),nExact (gType t) (kPi sort sort)])
+        (nbranch (nall [check,nok,nnot (nread K_ERR)])
+          (nput OFF_IND_POSITIVE id (nc ndUniformCert)) (nc 0)) (nc 0) ]
+  nfunction "tlean_nd_certify_uniform" ["ind","ids"]
+    (nbranch eligible inspect (nc 0))
 
 /-- Only the simple, nonindexed, monomorphic shape Sort u -> Sort u
     is eligible here. Empty types satisfy the field check vacuously. -/
@@ -4337,7 +4369,7 @@ private def ndUnaryType : MLIRFunc :=
   let i := nv "i"
   let arg := nget OFF_E_A ty
   let step := nseq
-    [ nbind "matches" (ncall "tlean_nd_unary_ctor" [ndecl t,nname (gAt ids i),arg])
+    [ nbind "matches" (ncall "tlean_nd_unary_ctor" [ndecl t,nname (gAt ids i),arg,nc 0])
     , nand (nv "matches") (nlt (ninc i) (nval ids)) ]
   let check := nloop "ctors" ["more","i","ok"] [nval ids,nc 0,nc 1]
     [step,ninc i,nv "matches"] 2
@@ -6034,6 +6066,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndCertifyChoice
   , ndCertifyListWrapper
   , ndUnaryCtor
+  , ndCertifyUniform
   , ndUnaryType
   , ndCertifyUnary
   , ndDeclarationGroup
