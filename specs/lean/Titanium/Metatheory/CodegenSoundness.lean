@@ -3166,6 +3166,26 @@ theorem spineBetaRestLowering (fn : Expr) (used more : List Expr) (result : Expr
   | some body =>
     exact ⟨body, batchBetaSound fn used.reverse body h, by simpa [h, eq_comm] using ok⟩
 
+theorem trySpineBetaLowering (stream : Bool) (smaller larger : Nat) :
+    trySpineBeta stream smaller larger = true ↔
+      stream = true ∧ smaller = 0 ∧ smaller < larger := by
+  simp [trySpineBeta, Nat.blt_eq, and_assoc]
+
+theorem spineBetaCandidateLowering (tag size : Nat) :
+    spineBetaCandidate tag size = true ↔ tag = 4 ∧ 1 < size ∧ size < 33 := by
+  simp [spineBetaCandidate, Nat.blt_eq, and_assoc]
+
+theorem spineBetaCompareLowering (same : Expr → Expr → Bool)
+    (fn : Expr) (used extra : List Expr) (other : Expr)
+    (hit : spineBetaCompare same fn used extra other = true) :
+    ∃ body, serialBeta fn used.reverse = some body ∧ same (mkAppList body extra) other = true := by
+  unfold spineBetaCompare at hit
+  cases h : spineBetaRest fn used extra with
+  | none => simp [h] at hit
+  | some result =>
+    obtain ⟨body, serial, replay⟩ := spineBetaRestLowering _ _ _ _ h
+    exact ⟨body, serial, by simpa [h, replay] using hit⟩
+
 theorem spineReplayOrder (e : Expr) (first rest : List Expr) :
     mkAppList e (first ++ rest) = mkAppList (mkAppList e first) rest := by
   induction first generalizing e with
@@ -3927,7 +3947,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 50 ∧
+    selfHostSpecPaths.length = 51 ∧
+    selfHostSpecPaths[44]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 101, 116, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[43]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 116, 101, 114, 97, 108, 90, 101, 114, 111, 46, 116, 108, 97] ∧
     selfHostSpecPaths[42]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 114, 97, 110, 99, 104, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[41]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 80, 114, 111, 111, 102, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
@@ -4624,6 +4645,83 @@ theorem etaResultLowering (types progress terms : Bool) :
     checkedEtaResult types progress terms = true ↔
     types = true ∧ progress = true ∧ terms = true := by
   simp [checkedEtaResult, and_assoc]
+
+theorem letModeLayout :
+    K_NAT_XOR_CID + 1 = K_LET_EAGER ∧ K_LET_EAGER + 1 = K_LET_TRIAL ∧
+    K_LET_TRIAL < 64 := by decide
+
+theorem letHeadPlanLowering (stream : Bool) (depth : Nat) :
+    letHeadPlan true stream depth = (1, 64) ∧
+    letHeadPlan false stream depth = (if stream then 64 else 1, depth) := by
+  simp only [letHeadPlan, letHeadDepth, Bool.false_eq_true, ↓reduceIte, and_self]
+
+theorem letTrialFuelLowering (remaining : Nat) :
+    letTrialFuel remaining = min remaining letTrialDepth ∧
+    letTrialFuel remaining ≤ remaining ∧ letTrialFuel remaining ≤ letTrialDepth := by
+  simp only [letTrialFuel, Nat.blt_eq]
+  split <;> omega
+
+theorem letConversionFuelLowering (trial : Bool) (remaining : Nat) :
+    letConversionFuel trial remaining =
+      (if trial && remaining > letTrialDepth then letTrialDepth else remaining) := by
+  cases trial
+  · simp [letConversionFuel]
+  · simp only [letConversionFuel, ↓reduceIte, (letTrialFuelLowering remaining).1,
+      Bool.true_and, decide_eq_true_eq]
+    split <;> omega
+
+theorem letBinderRoomLowering (stream fallback : Bool) (depth : Nat) :
+    letBinderRoom stream fallback depth = true ↔
+      stream = true ∧ fallback = false ∧ depth < streamBinderDepth := by
+  simp [letBinderRoom, Nat.blt_eq, and_assoc]
+
+theorem letChainTrialLowering (stream fallback ambient : Bool) (depth tag : Nat) :
+    letChainTrial stream fallback ambient depth tag = true ↔
+      stream = true ∧ fallback = false ∧ depth < streamBinderDepth ∧
+        (ambient = true ∨ tag = 6) := by
+  simp [letChainTrial, letBinderRoomLowering, and_assoc]
+
+theorem letRetryLowering (fallback trial : Bool) :
+    letNextEager fallback trial = (if trial then true else fallback) := by
+  cases trial <;> cases fallback <;> rfl
+
+theorem letBodySpecialize (infer : Bool → List Expr → Expr → Option Expr)
+    (ctx : List Expr) (dom value body ty : Expr)
+    (general : infer true (dom :: ctx) body = some ty) :
+    letBodyType infer true ctx dom value body = some (Expr.instantiate value 0 ty) := by
+  simp [letBodyType, general]
+
+theorem letBodyFallback (infer : Bool → List Expr → Expr → Option Expr)
+    (trial : Bool) (ctx : List Expr) (dom value body : Expr)
+    (miss : trial = true → infer true (dom :: ctx) body = none) :
+    letBodyType infer trial ctx dom value body =
+      infer false ctx (Expr.instantiate value 0 body) := by
+  cases trial with
+  | false => rfl
+  | true => simp [letBodyType, miss rfl]
+
+theorem letBodyTyping (typed : List Expr → Expr → Expr → Prop)
+    (infer : Bool → List Expr → Expr → Option Expr)
+    (sound : ∀ mode ctx e t, infer mode ctx e = some t → typed ctx e t)
+    (substRule : ∀ ctx d v e t, typed ctx v d → typed (d :: ctx) e t →
+      typed ctx (Expr.instantiate v 0 e) (Expr.instantiate v 0 t))
+    (trial : Bool) (ctx : List Expr) (dom value body ty : Expr)
+    (checked : typed ctx value dom)
+    (result : letBodyType infer trial ctx dom value body = some ty) :
+    typed ctx (Expr.instantiate value 0 body) ty := by
+  cases trial with
+  | false => exact sound false ctx _ ty result
+  | true =>
+    cases h : infer true (dom :: ctx) body with
+    | none =>
+      rw [letBodyFallback _ _ _ _ _ _ (fun _ => h)] at result
+      exact sound false ctx _ ty result
+    | some t =>
+      rw [letBodySpecialize _ _ _ _ _ _ h] at result
+      have eq := Option.some.inj result
+      subst ty
+      exact substRule ctx dom value body t checked (sound true _ _ _ h)
+
 
 theorem equalBindersLowering (same : List Expr → Expr → Expr → Bool)
     (ctx : List Expr) (left right body other : Expr) :

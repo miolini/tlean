@@ -3099,7 +3099,8 @@ private def kConversionHead : MLIRFunc :=
         nlt (nc 0) next,nnot (nread K_ERR)]) (nminus count 1) (nc 0) ]
   nfunction "tlean_k_conversion_head" ["input","budget"]
     (nloop "passesLoop" ["passes","root","limit"]
-      [nbranch (nread K_EXPORT_MASK) (nc 64) (nc 1),nv "input",nv "budget"]
+      [nbranch (nread K_LET_TRIAL) (nc 1) (nbranch (nread K_EXPORT_MASK) (nc 64) (nc 1)),
+       nv "input",nbranch (nread K_LET_TRIAL) (nc letHeadDepth) (nv "budget")]
       [advance,next,nbranch (nv "increase") (nc 8192) limit] 1)
 
 /-- Contract an immediate lambda before unfolding an unrelated head. -/
@@ -4749,6 +4750,26 @@ private def kSpineBeta : MLIRFunc :=
       nbind "term" (kDischarge (nv "tail") (drop rest) (nsub (nv "size") rest)),
       nbranch nok replay (nc 0)])
 
+/-- Expose a lambda at the head of two to 32 applications. Reuse the
+    checked substitution order, then compare the entire result. -/
+private def kBetaSpineTrial : MLIRFunc :=
+  let app := nv "app"
+  let parent := nget OFF_E_A (nv "cur")
+  let gather := nloop "find" ["more","cur","seen"] [nc 1,app,nc 0]
+    [nand (nis (nget OFF_E_TAG parent) 3) (nlt (nv "seen") (nc 31)),
+     parent,ninc (nv "seen")] 1
+  let fn := nv "fn"
+  let size := nv "size"
+  let reduced := nv "reduced"
+  let compare := nseq
+    [ nbind "reduced" (ncall "tlean_k_spine_beta" [app,fn,size])
+    , nbranch (nall [nlt (nc 0) reduced,nnot (neqv reduced app),nnot (nread K_ERR)])
+        (ncall "tlean_k_is_def_eq" [reduced,nv "other",nv "fuel"]) (nc 0) ]
+  nfunction "tlean_k_beta_spine_trial" ["app","other","fuel"]
+    (nseq [nbind "fn" gather,nbind "size" (loopValue "find" 2),
+      nbranch (nall [nis (nget OFF_E_TAG fn) 4,nlt (nc 1) size,nlt size (nc 33)])
+        compare (nc 0)])
+
 /-- One reduction of a closed application. A miss hands control back
     to the ordinary weak-head evaluator. -/
 private def kSpineNext : MLIRFunc :=
@@ -5453,6 +5474,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kTailTrial
   , kTailRun
   , kSpineBeta
+  , kBetaSpineTrial
   , kSpineNext
   , kSpineDrive
   , kContract

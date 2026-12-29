@@ -1369,3 +1369,13 @@ The Lean specification checked domains for both lambdas and dependent function t
 ## 2026-12-29 - Preserve embedded zero in decoded literals
 
 An escaped zero in a string literal collided with the scratch buffer terminator. Use an internal marker outside UTF-8 and restore the scalar before constructing the checked list. [PROVED: Lean 4] The byte encoding is injective on 0 through 244 and has no internal terminator. [MODEL-CHECKED: IronTLA] `LiteralZero` detects truncation. [DIFF-TESTED: Lean 4] The tests include an explicit `Char.ofNat 0` expansion, repeated zeros, a change following a zero, invalid raw bytes and a zero inside a key. Official Lean exports a plain name, two names that differ only after zero and another with scalar 255. A duplicate component and an incorrect sum both fail.
+
+## 2026-12-29 - Check let bodies in their own scope
+
+Substituting every checked value into nested bodies duplicates work in the exported `ConLeche.Driver.Schedule.run`. A body that type checks with an abstract variable needs substitution only in its type. Other bodies can depend on the value by conversion. `tests/cli_ndjson.sh` exercises both cases and changes a checked value, a dependent equality and a pair initializer. `LetTrial` checks that every trial restores the enclosing scope before either path continues.
+
+Limiting the entire inference recursion made a 5,628-binding example expand its remaining values during fallback. Apply the bound only to comparison. `sharedChain` exercises 1,024 linked initializers and `wrong_sharedChain` changes the innermost one.
+
+## 2026-12-29 - Compare a lambda application before unfolding its named counterpart
+
+The application of a two-argument lambda can agree with a transparent application before either head is unfolded. Comparing their unfolded forms first can require much more work in a deeply nested match. `sharedBeta` and `sharedBetaTail` test full contraction and a remaining argument. Changing the final argument must fail both checks.

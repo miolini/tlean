@@ -1,5 +1,5 @@
 import Titanium.Codegen.MLIR
-import Titanium.Kernel.Expr
+import Titanium.Kernel.TypeCheck
 
 namespace Titanium.Codegen
 
@@ -55,6 +55,8 @@ def K_OCC_VISIT : Nat := 39
 def K_NAT_LAND_CID : Nat := 40
 def K_NAT_LOR_CID : Nat := 41
 def K_NAT_XOR_CID : Nat := 42
+def K_LET_EAGER : Nat := 43
+def K_LET_TRIAL : Nat := 44
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -299,6 +301,8 @@ def lowerKernelInit : MLIRFunc :=
            stStoreConst K_CTX_LEN (R "c0") 60 ++
            stStoreConst K_SU_GEN (R "c1") 80 ++
            stStoreConst K_ZONK_GEN (R "c1") 90 ++
+           stStoreConst K_LET_EAGER (R "c0") 110 ++
+           stStoreConst K_LET_TRIAL (R "c0") 120 ++
            stStoreArr OFF_U_DEF (R "c0") (R "c1") 70)
       ]
     retVal := R "c1"
@@ -3119,7 +3123,13 @@ def lowerKernelIsDefEq : MLIRFunc :=
                   ]
                   (R "dh_ret")
               [ .ops
-                  ([ .subi64 (R "f1") (R "fuel") (R "c1") ] ++
+                  (stLoadConst (R "trialMode") K_LET_TRIAL 17210 ++
+                   [ .subi64 (R "remaining") (R "fuel") (R "c1")
+                   , .constI64 (R "trialCap") letTrialDepth
+                   , .cmpi64 (R "trialActive") .eq (R "trialMode") (R "c1")
+                   , .cmpi64 (R "exceeds") .ugt (R "remaining") (R "trialCap")
+                   , .andi1 (R "limitTrial") (R "trialActive") (R "exceeds")
+                   , .selectI64 (R "f1") (R "limitTrial") (R "trialCap") (R "remaining") ] ++
                    stLoadArr (R "rt1") OFF_E_TAG (R "e1") 300 ++
                    stLoadArr (R "ra1") OFF_E_A (R "e1") 310 ++
                    stLoadArr (R "rb1") OFF_E_B (R "e1") 320 ++
@@ -3211,8 +3221,18 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                               (R "meet") ]
                                           (R "tryMeet")
                                       ] (R "retry")
-                                      [ .ops [ .callI64 (R "branchMatch") "tlean_k_branch_trial"
-                                          [R "st", R "older", R "e1", R "e2"] ] ]
+                                      [ .ops
+                                          [ .cmpi64 (R "unnamed") .eq (R "older") (R "c0")
+                                          , .cmpi64 (R "exporting") .ugt (R "memo_limit") (R "c0")
+                                          , .andi1 (R "oneNamed") (R "distinct") (R "unnamed")
+                                          , .andi1 (R "spinePair") (R "oneNamed") (R "exporting") ]
+                                      , .ifI64 (R "branchMatch") (R "spinePair")
+                                          [ .ops [ .callI64 (R "multiBeta") "tlean_k_beta_spine_trial"
+                                              [R "st", R "target", R "source", R "f1"] ] ]
+                                          (R "multiBeta")
+                                          [ .ops [ .callI64 (R "branchResult") "tlean_k_branch_trial"
+                                              [R "st", R "older", R "e1", R "e2"] ] ]
+                                          (R "branchResult") ]
                                       (R "branchMatch")
                                   , .ops
                                       (stLoadArr (R "fnTagLeft") OFF_E_TAG (R "ra1") 725 ++
@@ -3774,6 +3794,48 @@ def advanceTypeMemo : List MLIROp :=
   , .selectI64 (R "nextTypeEpoch") (R "increment") (R "epochNext") (R "typeRadix") ] ++
   stStoreConst K_TYPE_EPOCH (R "nextTypeEpoch") 1280
 
+/-- Both the annotation and value have passed the usual let checks.
+    Try a fresh scope for consecutive bindings. Always pop
+    the binder, including on failure. A clean miss gets one ordinary
+    zeta check with trials disabled throughout that subtree. -/
+private def checkedLetBody : List MLIRStmt :=
+  [ .ops (stLoadConst (R "letEager") K_LET_EAGER 17140 ++
+      stLoadConst (R "outerTrial") K_LET_TRIAL 17180 ++
+      stLoadArr (R "letNextTag") OFF_E_TAG (R "c") 17230 ++
+      [ .constI64 (R "letCap") CTX_CAP
+      , .cmpi64 (R "letSlotOk") .ult (R "m_ctx") (R "letCap")
+      , .cmpi64 (R "letDefault") .eq (R "letEager") (R "c0")
+      , .andi1 (R "letMode") (R "plainStream") (R "letDefault")
+      , .cmpi64 (R "letAnother") .eq (R "letNextTag") (R "c6")
+      , .cmpi64 (R "letInside") .eq (R "outerTrial") (R "c1")
+      , .ori1 (R "letChain") (R "letInside") (R "letAnother")
+      , .andi1 (R "letRoom") (R "letMode") (R "letSlotOk")
+      , .andi1 (R "letTrial") (R "letRoom") (R "letChain")
+      , .selectI64 (R "letLocked") (R "letTrial") (R "c1") (R "letEager") ])
+  , .ifI64 (R "underLet") (R "letTrial")
+      [ .ops (stStoreConst K_LET_TRIAL (R "c1") 17190 ++
+          pushKernelBinder (R "m_ctx") (R "a") 17100 ++
+          [ .addi64 (R "letDepth") (R "m_ctx") (R "c1") ] ++
+          stStoreConst K_CTX_LEN (R "letDepth") 17110 ++
+          [ .callI64 (R "generalLet") "tlean_k_infer_type" [R "st", R "c", R "f1"] ] ++
+          stStoreConst K_CTX_LEN (R "m_ctx") 17120 ++
+          stStoreConst K_LET_TRIAL (R "outerTrial") 17200) ]
+      (R "generalLet") [] (R "c0")
+  , .ops (stLoadConst (R "failedLet") K_ERR 17150 ++
+      [ .cmpi64 (R "cleanLet") .eq (R "failedLet") (R "c0")
+      , .cmpi64 (R "gotLet") .ugt (R "underLet") (R "c0") ])
+  , .ifI64 (R "ret_let") (R "cleanLet")
+      [ .ifI64 (R "chosenLet") (R "gotLet")
+          [ .ops [ .callI64 (R "specifiedLet") "tlean_k_e_inst"
+                     [R "st", R "underLet", R "b", R "c0", R "termDepth"] ] ]
+          (R "specifiedLet")
+          [ .ops (stStoreConst K_LET_EAGER (R "letLocked") 17160 ++
+              [ .callI64 (R "zbod") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "termDepth"]
+              , .callI64 (R "eagerLet") "tlean_k_infer_type" [R "st", R "zbod", R "f1"] ] ++
+              stStoreConst K_LET_EAGER (R "letEager") 17170) ]
+          (R "eagerLet") ]
+      (R "chosenLet") [] (R "c0") ]
+
 /-- Bidirectional type inference (`0` on error, else inferred type `eid`) across all 9 `Expr` constructors. -/
 def lowerKernelInferType : MLIRFunc :=
   { name := "tlean_k_infer_type"
@@ -4021,11 +4083,7 @@ def lowerKernelInferType : MLIRFunc :=
                                            , .andi1 (R "zok") (R "zk1") (R "zk2")
                                            ])
                                       , .ifI64 (R "r_let2") (R "zok")
-                                          [ .ops
-                                              [ .callI64 (R "zbod") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "termDepth"]
-                                              , .callI64 (R "ret_let") "tlean_k_infer_type" [R "st", R "zbod", R "f1"]
-                                              ]
-                                          ]
+                                          checkedLetBody
                                           (R "ret_let")
                                           []
                                           (R "c0")

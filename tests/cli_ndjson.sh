@@ -65,6 +65,15 @@ set_option maxRecDepth 32768 in
 set_option maxHeartbeats 4000000 in
 def fullContext := fullContextFunction
 open Lean in
+elab "linkedValues" : term => do
+  let mut body := mkBVar 0
+  for _ in [:1023] do
+    body := .letE `v (mkConst ``Nat) (mkBVar 0) body false
+  return .letE `v (mkConst ``Nat) (mkNatLit 1) body false
+set_option maxRecDepth 16384 in
+set_option maxHeartbeats 2000000 in
+def sharedChain : Nat := linkedValues
+open Lean in
 run_cmd do
   for (str, value) in [("mark", 1), ("mark\x00a", 2), ("mark\x00b", 3), ("markÿa", 4)] do
     Lean.Elab.Command.liftCoreM <| Lean.addDecl (.defnDecl {
@@ -136,6 +145,7 @@ grep -Fq '"str":"SharedDomain"' SharedDomain.ndjson
 leanexport Occurrence -- deepContext > deepContext.ndjson
 grep -Fq '"str":"deepContext"' deepContext.ndjson
 leanexport Occurrence -- fullContext > fullContext.ndjson
+leanexport Occurrence -- sharedChain > sharedChain.ndjson
 grep -Fq '"bvar":8191' fullContext.ndjson
 leanexport Occurrence -- nulNameSum > nulNameSum.ndjson
 grep -Fq '"str":"nulNameSum"' nulNameSum.ndjson
@@ -233,6 +243,27 @@ theorem branchEmpty :
 theorem branchCons :
     selectBranch [3] (fun x => Nat.succ x) (fun _ => 0) =
     selectBranch [3] (fun _ => 4) (fun _ => 1) := rfl
+
+def sharedPair (n : Nat) : Nat → Nat :=
+  let base := Nat.succ n
+  let pair := (base, base)
+  fun y => Nat.add pair.1 (Nat.add pair.2 y)
+
+theorem sharedEq (n : Nat) : Nat.succ n = Nat.succ n :=
+  let a := Nat.succ n
+  let b := a
+  Eq.refl b
+
+theorem sharedLocal (n : Nat) : Nat.succ n = Nat.succ n :=
+  let a := Nat.succ n
+  let h : a = Nat.succ n := rfl
+  h
+
+theorem sharedBeta (m n : Nat) :
+    Nat.add m n = (fun a b => Nat.add a b) m n := rfl
+
+theorem sharedBetaTail (m n : Nat) :
+    (fun a => Nat.sub a) m n = Nat.sub m n := rfl
 
 theorem transportedProof (p q : Prop) (h : p = q) (hp : p) (f : q → Nat) :
     f (Eq.mpr h.symm hp) = f (Eq.ndrec (motive := fun x : Prop => x) hp h) := rfl
@@ -603,6 +634,8 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
+      sharedPair sharedEq sharedLocal \
+      sharedBeta sharedBetaTail \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -959,6 +992,51 @@ for case in ("branchEmpty", "branchCons"):
     assert terms[other]["lam"]["type"] == terms[selected["app"]["arg"]]["lam"]["type"]
     selected["app"]["arg"] = other
     dump("wrong_" + case, data)
+
+# Structural descent must still check the innermost initializer of a long chain.
+data = rows("sharedChain")
+lets = [r["letE"] for r in data if "letE" in r]
+assert len(lets) == 1024 and lets[0]["type"] != lets[0]["value"]
+lets[0]["value"] = lets[0]["type"]
+dump("wrong_sharedChain", data)
+
+# Keep both arguments in scope but replace the final argument by
+# the first. Test both full beta contraction and argument replay.
+for name in ("sharedBeta", "sharedBetaTail"):
+    data = rows(name)
+    terms = {r["ie"]: r for r in data if "ie" in r}
+    eq = terms[data[-1]["thm"]["type"]]
+    for _ in range(2):
+        eq = terms[eq["forallE"]["body"]]
+    lhs = terms[eq["app"]["fn"]]["app"]["arg"]
+    rhs = eq["app"]["arg"]
+    outer = terms[rhs if name == "sharedBeta" else lhs]["app"]
+    inner = terms[outer["fn"]]["app"]
+    assert "lam" in terms[inner["fn"]]
+    assert terms[inner["arg"]]["bvar"] == 1 and terms[outer["arg"]]["bvar"] == 0
+    outer["arg"] = inner["arg"]
+    dump("wrong_" + name, data)
+
+# Specialization must use the checked value. The type of sharedEq's
+# abstract body is a = a. Substituting n cannot prove succ n = succ n.
+for name in ("sharedEq", "sharedLocal"):
+    data = rows(name)
+    terms = {r["ie"]: r for r in data if "ie" in r}
+    outer = terms[terms[data[-1]["thm"]["value"]]["lam"]["body"]]
+    index = next(i for i, r in terms.items() if r.get("bvar") == 0)
+    assert "letE" in terms[outer["letE"]["body"]]
+    assert index < outer["ie"] and outer["letE"]["value"] != index
+    outer["letE"]["value"] = index
+    dump("wrong_" + name, data)
+
+# Use the outer Nat where the second let expects Nat x Nat.
+data = rows("sharedPair")
+terms = {r["ie"]: r for r in data if "ie" in r}
+outer = terms[terms[data[-1]["def"]["value"]]["lam"]["body"]]["letE"]
+inner = terms[outer["body"]]["letE"]
+assert inner["type"] != outer["type"] and outer["value"] < outer["body"]
+inner["value"] = outer["value"]
+dump("wrong_sharedPair", data)
 
 # Keep both data operands well typed but change the selected value.
 # A match of their types alone cannot justify data equality.
@@ -2188,12 +2266,14 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
+      sharedPair sharedEq sharedLocal \
+      sharedBeta sharedBetaTail \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -2251,6 +2331,8 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       large_without_k field_eta_disabled field_proj_disabled \
       wrong_lambda_domain \
       wrong_branchEmpty wrong_branchCons \
+      wrong_sharedBeta wrong_sharedBetaTail \
+      wrong_sharedEq wrong_sharedLocal wrong_sharedPair wrong_sharedChain \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \
       ignored_field constant_major wrong_rec_name \

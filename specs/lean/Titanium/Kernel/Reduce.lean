@@ -918,6 +918,21 @@ def spineBetaRest (fn : Expr) (used more : List Expr) : Option Expr :=
   | some body => some (mkAppList body more)
   | none => none
 
+/-- With exactly one named head, try reducing a multi-argument
+    lambda on the other side before unfolding the named expression.
+    The immediate one-argument case has its own rule. -/
+def trySpineBeta (stream : Bool) (smaller larger : Nat) : Bool :=
+  stream && smaller == 0 && Nat.blt smaller larger
+
+def spineBetaCandidate (tag size : Nat) : Bool :=
+  tag == 4 && Nat.blt 1 size && Nat.blt size 33
+
+def spineBetaCompare (same : Expr → Expr → Bool)
+    (fn : Expr) (used extra : List Expr) (other : Expr) : Bool :=
+  match spineBetaRest fn used extra with
+  | none => false
+  | some reduced => same reduced other
+
 /-- A successful recursor step already reapplies the extra arguments.
     The driver resumes on that result before entering the recursive evaluator. -/
 def spineIotaRest (step : Expr → Expr) (env : Env) (e : Expr) : Option Expr :=

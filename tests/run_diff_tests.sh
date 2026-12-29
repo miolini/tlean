@@ -190,6 +190,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/LetTrial.cfg specs/tla/LetTrial.tla \
+  specs/tla/LetTrial_Mutant.cfg specs/tla/LetTrial.tla
+if "$IRONTLA" -config specs/tla/LetTrial_Mutant.cfg specs/tla/LetTrial.tla >generated/let_trial_mutant.log 2>&1 ||
+   ! grep -q 'Invariant LetScope is violated' generated/let_trial_mutant.log; then
+  echo "ERROR: let inference leaked a binder" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/LiteralZero.cfg specs/tla/LiteralZero.tla \
   specs/tla/LiteralZero_Mutant.cfg specs/tla/LiteralZero.tla
 if "$IRONTLA" -config specs/tla/LiteralZero_Mutant.cfg specs/tla/LiteralZero.tla >generated/literal_zero_mutant.log 2>&1 ||

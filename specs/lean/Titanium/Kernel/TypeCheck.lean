@@ -95,6 +95,47 @@ def equalBinders (same : List Expr → Expr → Expr → Bool)
     (ctx : List Expr) (left right body other : Expr) : Bool :=
   if same ctx left right then same (left :: ctx) body other else false
 
+/-- The value and its annotation have already passed ordinary checking.
+Try the body under a fresh abstract variable. If that derivation succeeds,
+only its type needs substitution. A dependent let that needs the actual
+value retains the ordinary instantiated-body rule. The fallback disables
+further trials in that subtree. -/
+def letBodyType (infer : Bool → List Expr → Expr → Option Expr)
+    (tryBinder : Bool) (ctx : List Expr) (dom value body : Expr) : Option Expr :=
+  let general := if tryBinder then infer true (dom :: ctx) body else none
+  match general with
+  | some ty => some (Expr.instantiate value 0 ty)
+  | none => infer false ctx (Expr.instantiate value 0 body)
+
+/-- A generalization is optional. Bound only recursive conversion steps
+under an abstract let. Structural inference retains its full depth. -/
+def letTrialDepth : Nat := 384
+
+def letTrialFuel (remaining : Nat) : Nat :=
+  if Nat.blt remaining letTrialDepth then remaining else letTrialDepth
+
+def letConversionFuel (trial : Bool) (remaining : Nat) : Nat :=
+  if trial then letTrialFuel remaining else remaining
+
+/-- An abstract let body gets a single head reduction pass. Outside
+    a trial the complete stream and nonstream budgets are preserved. -/
+def letHeadDepth : Nat := 64
+
+def letHeadPlan (trial stream : Bool) (depth : Nat) : Nat × Nat :=
+  if trial then (1, letHeadDepth) else (if stream then 64 else 1, depth)
+
+def letBinderRoom (stream fallback : Bool) (depth : Nat) : Bool :=
+  stream && !fallback && Nat.blt depth streamBinderDepth
+
+/-- A trial starts on consecutive let expressions and can continue
+inside the resulting generalization. A skipped trial leaves descendants
+eligible. A failed trial blocks all new attempts during its retry. -/
+def letChainTrial (stream fallback ambient : Bool) (depth tag : Nat) : Bool :=
+  letBinderRoom stream fallback depth && (ambient || tag == 6)
+
+def letNextEager (fallback trial : Bool) : Bool := fallback || trial
+
+
 /-- Combined constructive bidirectional type inference and context-aware definitional equality
     (including structural recursion, neutral-head eta, and proof irrelevance). 0 axioms. -/
 def kernelStep (fuel : Nat) (env : Env) :
