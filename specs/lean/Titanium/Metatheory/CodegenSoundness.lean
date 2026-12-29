@@ -3093,11 +3093,11 @@ theorem transformDepthSeparation :
     transformSlot 19 255 EL_CAP ≠ transformSlot 19 254 EL_CAP ∧
     transformSlot 19 255 EI_CAP ≠ transformSlot 19 254 EI_CAP := by decide
 
-/-- Seed the requested slot even for a deliberately mismatched stored key.
-    A collision must still miss when the packed key differs. -/
+/-- Seed the fuel-independent slot and verify cache hit across budgets
+    while a differing cutoff/index key still misses. -/
 private def probeFuelKey (lift : Bool) (stored fuel : Int) : Int :=
-  let slot := if lift then transformSlot (2654435761 ^^^ 65537) fuel.toNat EL_CAP
-    else transformSlot (2654435761 ^^^ (2 * 40503)) fuel.toNat EI_CAP
+  let slot := if lift then (2654435761 ^^^ 65537) % EL_CAP
+    else (2654435761 ^^^ (2 * 40503)) % EI_CAP
   let entries := if lift then
     [(OFF_EL_E + slot * transformWords, 1), (OFF_EL_CUT + slot * transformWords, stored), (OFF_EL_DEL + slot * transformWords, 1),
      (OFF_EL_GEN + slot * transformWords, 1), (OFF_EL_RES + slot * transformWords, 3)]
@@ -3112,11 +3112,13 @@ private def probeFuelKey (lift : Bool) (stored fuel : Int) : Int :=
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 5000000 in
 theorem fuelKeyHitAndMiss :
-    probeFuelKey false 4294967296 1 = 3 ∧
-    probeFuelKey false 4294967296 2 = 1 ∧
-    probeFuelKey true 4294967296 1 = 3 ∧
-    probeFuelKey true 4294967296 2 = 1 := by
-  exact ⟨rfl, rfl, rfl, rfl⟩
+    probeFuelKey false 0 1 = 3 ∧
+    probeFuelKey false 0 2 = 3 ∧
+    probeFuelKey false 1 2 = 1 ∧
+    probeFuelKey true 0 1 = 3 ∧
+    probeFuelKey true 0 2 = 3 ∧
+    probeFuelKey true 1 2 = 1 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 theorem hiddenMultiplicationPolicy (ordinary power mul indirect : Bool) :
     (((ordinary || power || mul) && indirect) = true ↔

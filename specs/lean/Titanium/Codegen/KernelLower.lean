@@ -58,6 +58,7 @@ def K_NAT_XOR_CID : Nat := 42
 def K_LET_EAGER : Nat := 43
 def K_LET_TRIAL : Nat := 44
 def K_LET_PROOF : Nat := 45
+def K_COMMITTED_MARK : Nat := 46
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -312,6 +313,7 @@ def lowerKernelInit : MLIRFunc :=
            stStoreConst K_ZONK_GEN (R "c1") 90 ++
            stStoreConst K_LET_EAGER (R "c0") 110 ++
            stStoreConst K_LET_TRIAL (R "c0") 120 ++
+           stStoreConst K_COMMITTED_MARK (R "c0") 130 ++
            stStoreArr OFF_U_DEF (R "c0") (R "c1") 70)
       ]
     retVal := R "c1"
@@ -590,16 +592,26 @@ def lowerKernelRebuild : MLIRFunc :=
            , .shrui64 (R "firstHint") (R "first") (R "fieldBits")
            , .andi64 (R "firstId") (R "first") (R "idMask")
            , .cmpi64 (R "sameHint") .eq (R "firstHint") (R "hint")
-           , .selectI64 (R "current") (R "sameHint") (R "firstId") (R "zero") ] ++
-           rebuildMatch (R "current") 200)
-      , .ifI64 (R "result") (.tmp 221) [] (R "current")
+           , .selectI64 (R "current") (R "sameHint") (R "firstId") (R "zero")
+           , .cmpi64 (R "hasCur") .ugt (R "current") (R "zero") ])
+      , .ifI64 (R "curOk") (R "hasCur")
+          [ .ops (rebuildMatch (R "current") 200)
+          , .ops [ .selectI64 (R "curMatch") (.tmp 221) (R "one") (R "zero") ] ]
+          (R "curMatch") [] (R "zero")
+      , .ops [ .cmpi64 (R "hitCur") .eq (R "curOk") (R "one") ]
+      , .ifI64 (R "result") (R "hitCur") [] (R "current")
           [ .ops ([ .shrui64 (R "second") (R "cell") (R "shift")
                     , .shrui64 (R "secondHint") (R "second") (R "fieldBits")
                     , .andi64 (R "secondId") (R "second") (R "idMask")
                     , .cmpi64 (R "otherHint") .eq (R "secondHint") (R "hint")
-                    , .selectI64 (R "previous") (R "otherHint") (R "secondId") (R "zero") ] ++
-                   rebuildMatch (R "previous") 300)
-          , .ifI64 (R "fallback") (.tmp 321) [] (R "previous")
+                    , .selectI64 (R "previous") (R "otherHint") (R "secondId") (R "zero")
+                    , .cmpi64 (R "hasPrev") .ugt (R "previous") (R "zero") ])
+          , .ifI64 (R "prevOk") (R "hasPrev")
+              [ .ops (rebuildMatch (R "previous") 300)
+              , .ops [ .selectI64 (R "prevMatch") (.tmp 321) (R "one") (R "zero") ] ]
+              (R "prevMatch") [] (R "zero")
+          , .ops [ .cmpi64 (R "hitPrev") .eq (R "prevOk") (R "one") ]
+          , .ifI64 (R "fallback") (R "hitPrev") [] (R "previous")
               [ .ops
                   ([ .callI64 (R "newId") "tlean_k_alloc_e" [R "st", R "tag", R "a", R "b", R "c"]
                    , .shli64 (R "older") (R "first") (R "shift")
@@ -1283,6 +1295,27 @@ private def finishTransform (reason : Reg) : List MLIRStmt :=
   [ .ifI64 (R "finished") reason [] (R "e")
       [ .ops (stStoreConst K_ERR (R "c1") 5090) ] (R "c0") ]
 
+/-- Select way 0 or way 1 for 2-way set-associative cache replacement. -/
+private def twoWayRowSelect (gen cg0 cr0 cg1 cr1 row0 row1 tieKey dst : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  [ .constI64 (r 0) 0
+  , .constI64 (r 1) 1
+  , .cmpi64 (r 2) .eq cg0 gen
+  , .cmpi64 (r 3) .ugt cr0 (r 0)
+  , .andi1 (r 4) (r 2) (r 3)
+  , .cmpi64 (r 5) .eq cg1 gen
+  , .cmpi64 (r 6) .ugt cr1 (r 0)
+  , .andi1 (r 7) (r 5) (r 6)
+  , .andi1 (r 8) (r 4) (r 7)
+  , .selectI64 (r 9) (r 4) (r 0) (r 1)
+  , .cmpi64 (r 10) .eq (r 9) (r 1)
+  , .andi64 (r 11) tieKey (r 1)
+  , .cmpi64 (r 12) .eq (r 11) (r 0)
+  , .andi1 (r 13) (r 8) (r 12)
+  , .ori1 (r 14) (r 10) (r 13)
+  , .selectI64 dst (r 14) row0 row1
+  ]
+
 /-- Lift De Bruijn indices `>= cutoff` by `delta` in expression `e`. -/
 def lowerKernelELift : MLIRFunc :=
   { name := "tlean_k_e_lift"
@@ -1298,12 +1331,12 @@ def lowerKernelELift : MLIRFunc :=
           , .constI64 (R "c5") 5
           , .constI64 (R "c6") 6
           , .constI64 (R "c9") 9
-          , .constI64 (R "radix") 4294967296
           , .cmpi64 (R "dz") .eq (R "delta") (R "c0")
           , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
           , .ori1 (R "ret_e1") (R "dz") (R "f0")
           , .ori1 (R "baseCase") (R "ret_e1") (R "ez")
+          , .constI64 (R "radix") 4294967296
           ] ++ scopeUnchanged (R "cutoff") ++
            [ .ori1 (R "noChange") (R "ez") (R "unchanged")
            , .ori1 (R "noWork") (R "noChange") (R "dz") ])
@@ -1311,12 +1344,7 @@ def lowerKernelELift : MLIRFunc :=
           (finishTransform (R "noWork"))
           (R "finished")
           [ .ops
-              ([ .cmpi64 (R "smallFuel") .ult (R "fuel") (R "radix")
-               , .cmpi64 (R "smallCut") .ult (R "cutoff") (R "radix")
-               , .andi1 (R "l_can_c") (R "smallFuel") (R "smallCut")
-               , .mulI64 (R "upper") (R "fuel") (R "radix")
-               , .addi64 (R "cutKey") (R "upper") (R "cutoff")
-               , .constI64 (R "lh1") 2654435761
+              ([ .constI64 (R "lh1") 2654435761
                , .constI64 (R "lh2") 40503
                , .constI64 (R "lh3") 65537
                , .constI64 (R "memo_full") EL_MASK
@@ -1332,10 +1360,7 @@ def lowerKernelELift : MLIRFunc :=
                , .mulI64 (R "lm3") (R "delta") (R "lh3")
                , .xori64 (R "lx1") (R "lm1") (R "lm2")
                , .xori64 (R "lx2") (R "lx1") (R "lm3")
-               , .constI64 (R "lh4") TRANSFORM_FUEL_MIX
-               , .mulI64 (R "lm4") (R "fuel") (R "lh4")
-               , .xori64 (R "lx3") (R "lx2") (R "lm4")
-               , .andi64 (R "lslot") (R "lx3") (R "lmask")
+               , .andi64 (R "lslot") (R "lx2") (R "lmask")
                ] ++
                stLoadConst (R "el_gen") K_SU_GEN 200 ++
                [ .constI64 (R "memoRowWidth") transformWords
@@ -1348,15 +1373,14 @@ def lowerKernelELift : MLIRFunc :=
                [ .cmpi64 (R "lg_nz") .ugt (R "el_gen") (R "c0")
                , .cmpi64 (R "lh_g") .eq (R "lcgn") (R "el_gen")
                , .cmpi64 (R "lh_e") .eq (R "lce") (R "e")
-               , .cmpi64 (R "lh_c") .eq (R "lcc") (R "cutKey")
+               , .cmpi64 (R "lh_c") .eq (R "lcc") (R "cutoff")
                , .cmpi64 (R "lh_d") .eq (R "lcd") (R "delta")
                , .cmpi64 (R "lh_r") .ugt (R "lcrs") (R "c0")
-               , .andi1 (R "la1") (R "l_can_c") (R "lg_nz")
                , .andi1 (R "la2") (R "lh_g") (R "lh_e")
                , .andi1 (R "la3") (R "lh_c") (R "lh_d")
-               , .andi1 (R "la4") (R "la1") (R "la2")
-               , .andi1 (R "la5") (R "la3") (R "lh_r")
-               , .andi1 (R "el_hit") (R "la4") (R "la5")
+               , .andi1 (R "la4") (R "la2") (R "la3")
+               , .andi1 (R "la5") (R "la4") (R "lh_r")
+               , .andi1 (R "el_hit") (R "lg_nz") (R "la5")
                ])
           , .ifI64 (R "lcache") (R "el_hit")
               [] (R "lcrs")
@@ -1459,13 +1483,13 @@ def lowerKernelELift : MLIRFunc :=
               (stLoadConst (R "el_kerr") K_ERR 260 ++
                [ .cmpi64 (R "lcomp_ok") .ugt (R "r_bv") (R "c0")
                , .cmpi64 (R "lke_0") .eq (R "el_kerr") (R "c0")
-               , .andi1 (R "lst1") (R "la1") (R "lcomp_ok")
+               , .andi1 (R "lst1") (R "lg_nz") (R "lcomp_ok")
                , .andi1 (R "ldo_st") (R "lst1") (R "lke_0")
                ])
           , .ifI64 (R "lcache_miss") (R "ldo_st")
               [ .ops
                   (stStoreArr OFF_EL_E (R "memoRowIndex") (R "e") 270 ++
-                   stStoreArr OFF_EL_CUT (R "memoRowIndex") (R "cutKey") 280 ++
+                   stStoreArr OFF_EL_CUT (R "memoRowIndex") (R "cutoff") 280 ++
                    stStoreArr OFF_EL_DEL (R "memoRowIndex") (R "delta") 290 ++
                    stStoreArr OFF_EL_GEN (R "memoRowIndex") (R "el_gen") 300 ++
                    stStoreArr OFF_EL_RES (R "memoRowIndex") (R "r_bv") 310)
@@ -1544,12 +1568,7 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
               variableCase
               (R "r_hit")
           [ .ops
-              (pack ++ [ .cmpi64 (R "smallFuel") .ult (R "fuel") (R "radix")
-               , .cmpi64 (R "smallIdx") .ult (R "idx") (R "radix")
-               , .andi1 (R "i_can_c") (R "smallFuel") (R "smallIdx")
-               , .mulI64 (R "upper") (R "fuel") (R "radix")
-               , .addi64 (R "idxKey") (R "upper") (R "idx")
-               , .constI64 (R "ih1") 2654435761
+              (pack ++ [ .constI64 (R "ih1") 2654435761
                , .constI64 (R "ih2") 40503
                , .constI64 (R "ih3") 65537
                , .constI64 (R "memo_full") EI_MASK
@@ -1561,14 +1580,11 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
                , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
                , .selectI64 (R "imask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
                , .mulI64 (R "im1") (R "e") (R "ih1")
-               , .mulI64 (R "im2") (R "val") (R "ih2")
+               , .mulI64 (R "im2") key (R "ih2")
                , .mulI64 (R "im3") (R "idx") (R "ih3")
                , .xori64 (R "ix1") (R "im1") (R "im2")
                , .xori64 (R "ix2") (R "ix1") (R "im3")
-               , .constI64 (R "ih4") TRANSFORM_FUEL_MIX
-               , .mulI64 (R "im4") (R "fuel") (R "ih4")
-               , .xori64 (R "ix3") (R "ix2") (R "im4")
-               , .andi64 (R "islot") (R "ix3") (R "imask")
+               , .andi64 (R "islot") (R "ix2") (R "imask")
                ] ++
                stLoadConst (R "ei_gen") K_SU_GEN 200 ++
                [ .constI64 (R "memoRowWidth") transformWords
@@ -1582,14 +1598,13 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
                , .cmpi64 (R "ih_g") .eq (R "icgn") (R "ei_gen")
                , .cmpi64 (R "ih_e") .eq (R "ice") (R "e")
                , .cmpi64 (R "ih_v") .eq (R "icv") key
-               , .cmpi64 (R "ih_i") .eq (R "ici") (R "idxKey")
+               , .cmpi64 (R "ih_i") .eq (R "ici") (R "idx")
                , .cmpi64 (R "ih_r") .ugt (R "icrs") (R "c0")
-               , .andi1 (R "ia1") (R "i_can_c") (R "ig_nz")
                , .andi1 (R "ia2") (R "ih_g") (R "ih_e")
                , .andi1 (R "ia3") (R "ih_v") (R "ih_i")
-               , .andi1 (R "ia4") (R "ia1") (R "ia2")
-               , .andi1 (R "ia5") (R "ia3") (R "ih_r")
-               , .andi1 (R "ei_hit") (R "ia4") (R "ia5")
+               , .andi1 (R "ia4") (R "ia2") (R "ia3")
+               , .andi1 (R "ia5") (R "ia4") (R "ih_r")
+               , .andi1 (R "ei_hit") (R "ig_nz") (R "ia5")
                ])
           , .ifI64 (R "icache") (R "ei_hit")
               [] (R "icrs")
@@ -1672,14 +1687,14 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
               (stLoadConst (R "ei_kerr") K_ERR 260 ++
                [ .cmpi64 (R "icomp_ok") .ugt (R "r_app") (R "c0")
                , .cmpi64 (R "ike_0") .eq (R "ei_kerr") (R "c0")
-               , .andi1 (R "ist1") (R "ia1") (R "icomp_ok")
+               , .andi1 (R "ist1") (R "ig_nz") (R "icomp_ok")
                , .andi1 (R "ido_st") (R "ist1") (R "ike_0")
                ])
           , .ifI64 (R "icache_miss") (R "ido_st")
               [ .ops
                   (stStoreArr OFF_EI_E (R "memoRowIndex") (R "e") 270 ++
                    stStoreArr OFF_EI_VAL (R "memoRowIndex") key 280 ++
-                   stStoreArr OFF_EI_IDX (R "memoRowIndex") (R "idxKey") 290 ++
+                   stStoreArr OFF_EI_IDX (R "memoRowIndex") (R "idx") 290 ++
                    stStoreArr OFF_EI_GEN (R "memoRowIndex") (R "ei_gen") 300 ++
                    stStoreArr OFF_EI_RES (R "memoRowIndex") (R "r_app") 310)
               ]
@@ -1728,10 +1743,7 @@ def lowerKernelESubstU : MLIRFunc :=
           (finishTransform (R "noWork"))
           (R "finished")
           [ .ops
-              ([ .cmpi64 (R "f_lt16") .ult (R "fuel") (R "c16")
-               , .selectI64 (R "can_ci") (R "f_lt16") (R "c0") (R "c1")
-               , .cmpi64 (R "can_c") .eq (R "can_ci") (R "c1")
-               , .constI64 (R "sh1") 2654435761
+              ([ .constI64 (R "sh1") 2654435761
                , .constI64 (R "sh2") 40503
                , .constI64 (R "sh3") 65537
                , .constI64 (R "memo_full") SU_MASK
@@ -1742,33 +1754,52 @@ def lowerKernelESubstU : MLIRFunc :=
                , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
                , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
                , .selectI64 (R "smask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
+               , .shrui64 (R "smask2") (R "smask") (R "c1")
                , .mulI64 (R "sm1") (R "e") (R "sh1")
                , .mulI64 (R "sm2") (R "uparams") (R "sh2")
                , .mulI64 (R "sm3") (R "lvls") (R "sh3")
                , .xori64 (R "sx1") (R "sm1") (R "sm2")
                , .xori64 (R "sx2") (R "sx1") (R "sm3")
-               , .andi64 (R "sslot") (R "sx2") (R "smask")
+               , .andi64 (R "sbucket") (R "sx2") (R "smask2")
+               , .shli64 (R "sslot0") (R "sbucket") (R "c1")
                ] ++
                stLoadConst (R "su_gen") K_SU_GEN 200 ++
                [ .constI64 (R "memoRowWidth") transformWords
-               , .mulI64 (R "memoRowIndex") (R "sslot") (R "memoRowWidth") ] ++
-               stLoadArr (R "sce") OFF_SU_E (R "memoRowIndex") 210 ++
-               stLoadArr (R "scup") OFF_SU_UP (R "memoRowIndex") 220 ++
-               stLoadArr (R "sclv") OFF_SU_LV (R "memoRowIndex") 230 ++
-               stLoadArr (R "scgn") OFF_SU_GEN (R "memoRowIndex") 240 ++
-               stLoadArr (R "scrs") OFF_SU_RES (R "memoRowIndex") 250 ++
+               , .mulI64 (R "srow0") (R "sslot0") (R "memoRowWidth")
+               , .addi64 (R "srow1") (R "srow0") (R "memoRowWidth") ] ++
+               stLoadArr (R "sce0") OFF_SU_E (R "srow0") 210 ++
+               stLoadArr (R "scup0") OFF_SU_UP (R "srow0") 220 ++
+               stLoadArr (R "sclv0") OFF_SU_LV (R "srow0") 230 ++
+               stLoadArr (R "scgn0") OFF_SU_GEN (R "srow0") 240 ++
+               stLoadArr (R "scrs0") OFF_SU_RES (R "srow0") 250 ++
+               stLoadArr (R "sce1") OFF_SU_E (R "srow1") 320 ++
+               stLoadArr (R "scup1") OFF_SU_UP (R "srow1") 330 ++
+               stLoadArr (R "sclv1") OFF_SU_LV (R "srow1") 340 ++
+               stLoadArr (R "scgn1") OFF_SU_GEN (R "srow1") 350 ++
+               stLoadArr (R "scrs1") OFF_SU_RES (R "srow1") 360 ++
                [ .cmpi64 (R "sg_nz") .ugt (R "su_gen") (R "c0")
-               , .cmpi64 (R "sh_g") .eq (R "scgn") (R "su_gen")
-               , .cmpi64 (R "sh_e") .eq (R "sce") (R "e")
-               , .cmpi64 (R "sh_u") .eq (R "scup") (R "uparams")
-               , .cmpi64 (R "sh_l") .eq (R "sclv") (R "lvls")
-               , .cmpi64 (R "sh_r") .ugt (R "scrs") (R "c0")
-               , .andi1 (R "sa1") (R "can_c") (R "sg_nz")
-               , .andi1 (R "sa2") (R "sh_g") (R "sh_e")
-               , .andi1 (R "sa3") (R "sh_u") (R "sh_l")
-               , .andi1 (R "sa4") (R "sa1") (R "sa2")
-               , .andi1 (R "sa5") (R "sa3") (R "sh_r")
-               , .andi1 (R "su_hit") (R "sa4") (R "sa5")
+               , .cmpi64 (R "sh_g0") .eq (R "scgn0") (R "su_gen")
+               , .cmpi64 (R "sh_e0") .eq (R "sce0") (R "e")
+               , .cmpi64 (R "sh_u0") .eq (R "scup0") (R "uparams")
+               , .cmpi64 (R "sh_l0") .eq (R "sclv0") (R "lvls")
+               , .cmpi64 (R "sh_r0") .ugt (R "scrs0") (R "c0")
+               , .andi1 (R "sa20") (R "sh_g0") (R "sh_e0")
+               , .andi1 (R "sa30") (R "sh_u0") (R "sh_l0")
+               , .andi1 (R "sa40") (R "sa20") (R "sa30")
+               , .andi1 (R "sa50") (R "sa40") (R "sh_r0")
+               , .andi1 (R "su_hit0") (R "sg_nz") (R "sa50")
+               , .cmpi64 (R "sh_g1") .eq (R "scgn1") (R "su_gen")
+               , .cmpi64 (R "sh_e1") .eq (R "sce1") (R "e")
+               , .cmpi64 (R "sh_u1") .eq (R "scup1") (R "uparams")
+               , .cmpi64 (R "sh_l1") .eq (R "sclv1") (R "lvls")
+               , .cmpi64 (R "sh_r1") .ugt (R "scrs1") (R "c0")
+               , .andi1 (R "sa21") (R "sh_g1") (R "sh_e1")
+               , .andi1 (R "sa31") (R "sh_u1") (R "sh_l1")
+               , .andi1 (R "sa41") (R "sa21") (R "sa31")
+               , .andi1 (R "sa51") (R "sa41") (R "sh_r1")
+               , .andi1 (R "su_hit1") (R "sg_nz") (R "sa51")
+               , .ori1 (R "su_hit") (R "su_hit0") (R "su_hit1")
+               , .selectI64 (R "scrs") (R "su_hit0") (R "scrs0") (R "scrs1")
                ])
           , .ifI64 (R "rcache") (R "su_hit")
               [] (R "scrs")
@@ -1914,16 +1945,18 @@ def lowerKernelESubstU : MLIRFunc :=
                   (stLoadConst (R "su_kerr") K_ERR 260 ++
                    [ .cmpi64 (R "comp_ok") .ugt (R "r_sort") (R "c0")
                    , .cmpi64 (R "ke_0") .eq (R "su_kerr") (R "c0")
-                   , .andi1 (R "st1") (R "sa1") (R "comp_ok")
+                   , .andi1 (R "st1") (R "sg_nz") (R "comp_ok")
                    , .andi1 (R "do_st") (R "st1") (R "ke_0")
                    ])
               , .ifI64 (R "rcache_miss") (R "do_st")
                   [ .ops
-                      (stStoreArr OFF_SU_E (R "memoRowIndex") (R "e") 270 ++
-                       stStoreArr OFF_SU_UP (R "memoRowIndex") (R "uparams") 280 ++
-                       stStoreArr OFF_SU_LV (R "memoRowIndex") (R "lvls") 290 ++
-                       stStoreArr OFF_SU_GEN (R "memoRowIndex") (R "su_gen") 300 ++
-                       stStoreArr OFF_SU_RES (R "memoRowIndex") (R "r_sort") 310)
+                      (twoWayRowSelect (R "su_gen") (R "scgn0") (R "scrs0") (R "scgn1") (R "scrs1")
+                         (R "srow0") (R "srow1") (R "e") (R "sstoreRow") 370 ++
+                       stStoreArr OFF_SU_E (R "sstoreRow") (R "e") 270 ++
+                       stStoreArr OFF_SU_UP (R "sstoreRow") (R "uparams") 280 ++
+                       stStoreArr OFF_SU_LV (R "sstoreRow") (R "lvls") 290 ++
+                       stStoreArr OFF_SU_GEN (R "sstoreRow") (R "su_gen") 300 ++
+                       stStoreArr OFF_SU_RES (R "sstoreRow") (R "r_sort") 310)
                   ]
                   (R "r_sort")
                   []
@@ -1976,6 +2009,18 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                , .selectI64 (R "tripNext") (R "depleted") (R "tripInc") (R "trips") ] ++
                stStoreConst K_WH_TRIPS (R "tripNext") 9010) ]
           (R "e")
+          [ .ops
+              (stLoadArr (R "fastTg") OFF_E_TAG (R "e") 5 ++
+               lowerNatTag (R "fastTg") (R "c7") (R "fastNat") 16010 ++
+               [ .cmpi64 (R "fastBv") .eq (R "fastTg") (R "c0")
+               , .cmpi64 (R "fastSort") .eq (R "fastTg") (R "c1")
+               , .cmpi64 (R "fastLam") .eq (R "fastTg") (R "c4")
+               , .cmpi64 (R "fastPi") .eq (R "fastTg") (R "c5")
+               , .ori1 (R "fast01") (R "fastBv") (R "fastSort")
+               , .ori1 (R "fast45") (R "fastLam") (R "fastPi")
+               , .ori1 (R "fast0145") (R "fast01") (R "fast45")
+               , .ori1 (R "fastLeaf") (R "fast0145") (R "fastNat") ])
+          , .ifI64 (R "whnfLeafRes") (R "fastLeaf") [] (R "e")
           [ .ops
               ([ .cmpi64 (R "w_can_c") .eq cache (R "c1")
                , .constI64 (R "whShort") 2047
@@ -2651,6 +2696,8 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
       (R "wcache_miss")
       ]
       (R "wcache")
+      ]
+      (R "whnfLeafRes")
     ]
     retVal := R "res"
   }
@@ -3123,30 +3170,52 @@ def lowerKernelIsDefEq : MLIRFunc :=
                    , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
                    , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
                    , .selectI64 (R "dmask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
+                   , .shrui64 (R "dmask2") (R "dmask") (R "c1")
                    , .mulI64 (R "dm1") (R "e1") (R "dh1")
                    , .mulI64 (R "dm2") (R "e2") (R "dh2")
                    , .xori64 (R "dmx") (R "dm1") (R "dm2")
-                   , .andi64 (R "dslot") (R "dmx") (R "dmask")
+                   , .andi64 (R "dbucket") (R "dmx") (R "dmask2")
+                   , .constI64 (R "dShift3") 3
+                   , .shli64 (R "drow0") (R "dbucket") (R "dShift3")
+                   , .constI64 (R "dRowWords") 4
+                   , .addi64 (R "drow1") (R "drow0") (R "dRowWords")
                    , .cmpi64 (R "d_enable") .eq (R "d_ntc") (R "c0")
                    , .andi1 (R "d_c0") (R "d_enable") (R "d_usable")
                    ] ++
-                   stLoadArr (R "dce1") OFF_DEQ_E1 (R "dslot") 630 ++
-                   stLoadArr (R "dce2") OFF_DEQ_E2 (R "dslot") 640 ++
-                   stLoadArr (R "dccl") OFF_DEQ_CLEN (R "dslot") 650 ++
-                   stLoadArr (R "dcrs") OFF_DEQ_RES (R "dslot") 660 ++
-                   [ .cmpi64 (R "dh_e1") .eq (R "dce1") (R "e1")
-                   , .cmpi64 (R "dh_e2") .eq (R "dce2") (R "e2")
-                   , .cmpi64 (R "dh_cl") .eq (R "dccl") (R "d_clen")
-                   , .addi64 (R "failedAt") (R "fuel") (R "c2")
+                   stLoadArr (R "dce1_0") OFF_DEQ_E1 (R "drow0") 630 ++
+                   stLoadArr (R "dce2_0") (OFF_DEQ_E1 + 1) (R "drow0") 640 ++
+                   stLoadArr (R "dccl_0") (OFF_DEQ_E1 + 2) (R "drow0") 650 ++
+                   stLoadArr (R "dcrs_0") (OFF_DEQ_E1 + 3) (R "drow0") 660 ++
+                   stLoadArr (R "dce1_1") OFF_DEQ_E1 (R "drow1") 1630 ++
+                   stLoadArr (R "dce2_1") (OFF_DEQ_E1 + 1) (R "drow1") 1640 ++
+                   stLoadArr (R "dccl_1") (OFF_DEQ_E1 + 2) (R "drow1") 1650 ++
+                   stLoadArr (R "dcrs_1") (OFF_DEQ_E1 + 3) (R "drow1") 1660 ++
+                   [ .addi64 (R "failedAt") (R "fuel") (R "c2")
                    , .cmpi64 (R "dSmall") .ult (R "fuel") (R "d_radix")
-                   , .cmpi64 (R "dProved") .eq (R "dcrs") (R "c1")
-                   , .cmpi64 (R "dFailed") .eq (R "dcrs") (R "failedAt")
-                   , .andi1 (R "dRetry") (R "dSmall") (R "dFailed")
-                   , .ori1 (R "dh_rn") (R "dProved") (R "dRetry")
-                   , .andi1 (R "dh_12") (R "dh_e1") (R "dh_e2")
-                   , .andi1 (R "dh_cr") (R "dh_cl") (R "dh_rn")
-                   , .andi1 (R "dh_all") (R "dh_12") (R "dh_cr")
-                   , .andi1 (R "d_hit") (R "d_c0") (R "dh_all")
+                   , .cmpi64 (R "dh_e1_0") .eq (R "dce1_0") (R "e1")
+                   , .cmpi64 (R "dh_e2_0") .eq (R "dce2_0") (R "e2")
+                   , .cmpi64 (R "dh_cl_0") .eq (R "dccl_0") (R "d_clen")
+                   , .cmpi64 (R "dProved0") .eq (R "dcrs_0") (R "c1")
+                   , .cmpi64 (R "dFailed0") .eq (R "dcrs_0") (R "failedAt")
+                   , .andi1 (R "dRetry0") (R "dSmall") (R "dFailed0")
+                   , .ori1 (R "dh_rn0") (R "dProved0") (R "dRetry0")
+                   , .andi1 (R "dh_12_0") (R "dh_e1_0") (R "dh_e2_0")
+                   , .andi1 (R "dh_cr0") (R "dh_cl_0") (R "dh_rn0")
+                   , .andi1 (R "dh_all0") (R "dh_12_0") (R "dh_cr0")
+                   , .andi1 (R "d_hit0") (R "d_c0") (R "dh_all0")
+                   , .cmpi64 (R "dh_e1_1") .eq (R "dce1_1") (R "e1")
+                   , .cmpi64 (R "dh_e2_1") .eq (R "dce2_1") (R "e2")
+                   , .cmpi64 (R "dh_cl_1") .eq (R "dccl_1") (R "d_clen")
+                   , .cmpi64 (R "dProved1") .eq (R "dcrs_1") (R "c1")
+                   , .cmpi64 (R "dFailed1") .eq (R "dcrs_1") (R "failedAt")
+                   , .andi1 (R "dRetry1") (R "dSmall") (R "dFailed1")
+                   , .ori1 (R "dh_rn1") (R "dProved1") (R "dRetry1")
+                   , .andi1 (R "dh_12_1") (R "dh_e1_1") (R "dh_e2_1")
+                   , .andi1 (R "dh_cr1") (R "dh_cl_1") (R "dh_rn1")
+                   , .andi1 (R "dh_all1") (R "dh_12_1") (R "dh_cr1")
+                   , .andi1 (R "d_hit1") (R "d_c0") (R "dh_all1")
+                   , .ori1 (R "d_hit") (R "d_hit0") (R "d_hit1")
+                   , .selectI64 (R "dcrs") (R "d_hit0") (R "dcrs_0") (R "dcrs_1")
                    ])
               , .ifI64 (R "r_dhit") (R "d_hit")
                   [ .ops
@@ -3358,19 +3427,52 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                       ]
                                       (R "fh_pj1")
                                       [ .ops [ .constI64 (R "letTag") 6
+                                             , .constI64 (R "lamTag") 4
+                                             , .constI64 (R "piTag") 5
+                                             , .cmpi64 (R "lamPair") .eq (R "rt1") (R "lamTag")
+                                             , .cmpi64 (R "piPair") .eq (R "rt1") (R "piTag")
+                                             , .ori1 (R "bndPair") (R "lamPair") (R "piPair")
                                              , .cmpi64 (R "letPair") .eq (R "rt1") (R "letTag")
                                              , .cmpi64 (R "letStream") .ugt (R "memo_limit") (R "c0")
                                              , .andi1 (R "pairTrial") (R "letPair") (R "letStream") ]
-                                      , .ifI64 (R "zeta") (R "pairTrial")
-                                          [ .ops
-                                              [ .callI64 (R "bodyLeft") "tlean_k_e_inst"
-                                                  [R "st", R "rc1", R "rb1", R "c0", R "termDepth"]
-                                              , .callI64 (R "bodyRight") "tlean_k_e_inst"
-                                                  [R "st", R "rc2", R "rb2", R "c0", R "termDepth"]
-                                              , .callI64 (R "bodyEq") "tlean_k_is_def_eq"
-                                                  [R "st", R "bodyLeft", R "bodyRight", R "f1"] ] ]
-                                          (R "bodyEq") [] (R "c0") ]
-                                      (R "zeta")
+                                      , .ifI64 (R "bndFast") (R "bndPair")
+                                          [ .ifI64 (R "bndDom") (R "ra_eq") [] (R "c1")
+                                              [ .ops [ .callI64 (R "bndDomEq") "tlean_k_is_def_eq" [R "st", R "ra1", R "ra2", R "f1"] ] ]
+                                              (R "bndDomEq")
+                                          , .ops [ .cmpi64 (R "bndDomOk") .eq (R "bndDom") (R "c1") ]
+                                          , .ifI64 (R "bndBod") (R "bndDomOk")
+                                              [ .ifI64 (R "bndSameBod") (R "rb_eq") [] (R "c1")
+                                                  [ .ops
+                                                      ([ .constI64 (R "ctxcap_f") CTX_CAP ] ++
+                                                       stLoadConst (R "clen_f") K_CTX_LEN 175 ++
+                                                       [ .cmpi64 (R "cok_f") .ult (R "clen_f") (R "ctxcap_f") ])
+                                                  , .ifI64 (R "bndOpen") (R "cok_f")
+                                                      [ .ops
+                                                          (pushKernelBinder (R "clen_f") (R "ra1") 185 ++
+                                                           [ .addi64 (R "clen_fp") (R "clen_f") (R "c1") ] ++
+                                                           stStoreConst K_CTX_LEN (R "clen_fp") 195 ++
+                                                           [ .callI64 (R "bndBodEq") "tlean_k_is_def_eq" [R "st", R "rb1", R "rb2", R "f1"] ] ++
+                                                           stStoreConst K_CTX_LEN (R "clen_f") 205)
+                                                      ]
+                                                      (R "bndBodEq") [] (R "c0")
+                                                  ]
+                                                  (R "bndOpen")
+                                              ]
+                                              (R "bndSameBod") [] (R "c0")
+                                          ]
+                                          (R "bndBod")
+                                          [ .ifI64 (R "zeta") (R "pairTrial")
+                                              [ .ops
+                                                  [ .callI64 (R "bodyLeft") "tlean_k_e_inst"
+                                                      [R "st", R "rc1", R "rb1", R "c0", R "termDepth"]
+                                                  , .callI64 (R "bodyRight") "tlean_k_e_inst"
+                                                      [R "st", R "rc2", R "rb2", R "c0", R "termDepth"]
+                                                  , .callI64 (R "bodyEq") "tlean_k_is_def_eq"
+                                                      [R "st", R "bodyLeft", R "bodyRight", R "f1"] ] ]
+                                              (R "bodyEq") [] (R "c0") ]
+                                          (R "zeta")
+                                      ]
+                                      (R "bndFast")
                                   ]
                                   (R "fh_pj")
                               ]
@@ -3761,11 +3863,14 @@ def lowerKernelIsDefEq : MLIRFunc :=
                    ])
               , .ifI64 (R "r_dwr") (R "d_wr")
                   [ .ops
-                      ([ .selectI64 (R "dw_v") (R "rf_1") (R "c1") (R "failedAt") ] ++
-                       stStoreArr OFF_DEQ_E1 (R "dslot") (R "e1") 680 ++
-                       stStoreArr OFF_DEQ_E2 (R "dslot") (R "e2") 690 ++
-                       stStoreArr OFF_DEQ_CLEN (R "dslot") (R "d_clen") 700 ++
-                       stStoreArr OFF_DEQ_RES (R "dslot") (R "dw_v") 710)
+                      ([ .selectI64 (R "dw_v") (R "rf_1") (R "c1") (R "failedAt")
+                       , .xori64 (R "d_tie") (R "e1") (R "e2") ] ++
+                       twoWayRowSelect (R "d_clen") (R "dccl_0") (R "dcrs_0") (R "dccl_1") (R "dcrs_1")
+                         (R "drow0") (R "drow1") (R "d_tie") (R "dstoreRow") 1670 ++
+                       stStoreArr OFF_DEQ_E1 (R "dstoreRow") (R "e1") 680 ++
+                       stStoreArr (OFF_DEQ_E1 + 1) (R "dstoreRow") (R "e2") 690 ++
+                       stStoreArr (OFF_DEQ_E1 + 2) (R "dstoreRow") (R "d_clen") 700 ++
+                       stStoreArr (OFF_DEQ_E1 + 3) (R "dstoreRow") (R "dw_v") 710)
                   ]
                   (R "r_fast")
                   []
@@ -4303,9 +4408,18 @@ def lowerKernelInferType : MLIRFunc :=
               ]
               (R "r_sort")
               , .ops
-                  [ .cmpi64 (R "rb_nz") .ugt (R "r_bv") (R "c0")
-                  , .andi1 (R "do_st") (R "can_memo") (R "rb_nz")
-                  ]
+                  (stLoadConst (R "commitMark") K_COMMITTED_MARK 465 ++
+                   [ .cmpi64 (R "rb_nz") .ugt (R "r_bv") (R "c0")
+                   , .cmpi64 (R "has_mark") .ugt (R "commitMark") (R "c0")
+                   , .cmpi64 (R "e_lt_mark") .ult (R "e") (R "commitMark")
+                   , .cmpi64 (R "ty_lt_mark") .ult (R "r_bv") (R "commitMark")
+                   , .andi1 (R "chk_mark") (R "has_mark") (R "e_lt_mark")
+                   , .selectI64 (R "ty_safe_i") (R "ty_lt_mark") (R "c1") (R "c0")
+                   , .selectI64 (R "mark_safe_i") (R "chk_mark") (R "ty_safe_i") (R "c1")
+                   , .cmpi64 (R "mark_safe") .eq (R "mark_safe_i") (R "c1")
+                   , .andi1 (R "do_st0") (R "can_memo") (R "rb_nz")
+                   , .andi1 (R "do_st") (R "do_st0") (R "mark_safe")
+                   ])
               , .ifI64 (R "st_d") (R "do_st")
                   [ .ops storeTypeMemo ]
                   (R "c1") [] (R "c0")
@@ -4364,26 +4478,40 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                    , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
                    , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
                    , .selectI64 (R "if_mask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
+                   , .shrui64 (R "if_mask2") (R "if_mask") (R "c1")
                    , .mulI64 (R "if_m1") (R "e") (R "if_h1")
-                   , .andi64 (R "if_slot") (R "if_m1") (R "if_mask")
+                   , .andi64 (R "if_bucket") (R "if_m1") (R "if_mask2")
+                   , .shli64 (R "if_slot0") (R "if_bucket") (R "c1")
                    ] ++
                    stLoadConst (R "if_gen") K_SU_GEN 500 ++
                    [ .constI64 (R "memoRowWidth") resultWords
-                   , .mulI64 (R "memoRowIndex") (R "if_slot") (R "memoRowWidth") ] ++
-                   stLoadArr (R "if_ce") OFF_IF_E (R "memoRowIndex") 510 ++
-                   stLoadArr (R "if_cgn") OFF_IF_GEN (R "memoRowIndex") 520 ++
-                   stLoadArr (R "if_crs") OFF_IF_RES (R "memoRowIndex") 530 ++
+                   , .mulI64 (R "if_row0") (R "if_slot0") (R "memoRowWidth")
+                   , .addi64 (R "if_row1") (R "if_row0") (R "memoRowWidth") ] ++
+                   stLoadArr (R "if_ce0") OFF_IF_E (R "if_row0") 510 ++
+                   stLoadArr (R "if_cgn0") OFF_IF_GEN (R "if_row0") 520 ++
+                   stLoadArr (R "if_crs0") OFF_IF_RES (R "if_row0") 530 ++
+                   stLoadArr (R "if_ce1") OFF_IF_E (R "if_row1") 1510 ++
+                   stLoadArr (R "if_cgn1") OFF_IF_GEN (R "if_row1") 1520 ++
+                   stLoadArr (R "if_crs1") OFF_IF_RES (R "if_row1") 1530 ++
                    [ .cmpi64 (R "if_gnz") .ugt (R "if_gen") (R "c0")
-                   , .cmpi64 (R "if_hg") .eq (R "if_cgn") (R "if_gen")
                    , .mulI64 (R "if_epoch") (R "epoch") (R "radix")
                    , .addi64 (R "if_key") (R "if_epoch") (R "e")
-                   , .cmpi64 (R "if_he") .eq (R "if_ce") (R "if_key")
-                   , .cmpi64 (R "if_hr") .ugt (R "if_crs") (R "c0")
                    , .andi1 (R "if_a0") (R "can_memo") (R "if_can_c")
                    , .andi1 (R "if_a1") (R "if_a0") (R "if_gnz")
-                   , .andi1 (R "if_a2") (R "if_hg") (R "if_he")
-                   , .andi1 (R "if_a3") (R "if_a1") (R "if_a2")
-                   , .andi1 (R "if_hit") (R "if_a3") (R "if_hr")
+                   , .cmpi64 (R "if_hg0") .eq (R "if_cgn0") (R "if_gen")
+                   , .cmpi64 (R "if_he0") .eq (R "if_ce0") (R "if_key")
+                   , .cmpi64 (R "if_hr0") .ugt (R "if_crs0") (R "c0")
+                   , .andi1 (R "if_a20") (R "if_hg0") (R "if_he0")
+                   , .andi1 (R "if_a30") (R "if_a1") (R "if_a20")
+                   , .andi1 (R "if_hit0") (R "if_a30") (R "if_hr0")
+                   , .cmpi64 (R "if_hg1") .eq (R "if_cgn1") (R "if_gen")
+                   , .cmpi64 (R "if_he1") .eq (R "if_ce1") (R "if_key")
+                   , .cmpi64 (R "if_hr1") .ugt (R "if_crs1") (R "c0")
+                   , .andi1 (R "if_a21") (R "if_hg1") (R "if_he1")
+                   , .andi1 (R "if_a31") (R "if_a1") (R "if_a21")
+                   , .andi1 (R "if_hit1") (R "if_a31") (R "if_hr1")
+                   , .ori1 (R "if_hit") (R "if_hit0") (R "if_hit1")
+                   , .selectI64 (R "if_crs") (R "if_hit0") (R "if_crs0") (R "if_crs1")
                    ])
               , .ifI64 (R "ifcache") (R "if_hit")
                   [] (R "if_crs")
@@ -4706,9 +4834,11 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                        ])
                   , .ifI64 (R "ifcache_miss") (R "if_do_st")
                       [ .ops
-                          (stStoreArr OFF_IF_E (R "memoRowIndex") (R "if_key") 550 ++
-                           stStoreArr OFF_IF_GEN (R "memoRowIndex") (R "if_gen") 560 ++
-                           stStoreArr OFF_IF_RES (R "memoRowIndex") (R "r_bv") 570)
+                          (twoWayRowSelect (R "if_gen") (R "if_cgn0") (R "if_crs0") (R "if_cgn1") (R "if_crs1")
+                             (R "if_row0") (R "if_row1") (R "e") (R "if_storeRow") 1540 ++
+                           stStoreArr OFF_IF_E (R "if_storeRow") (R "if_key") 550 ++
+                           stStoreArr OFF_IF_GEN (R "if_storeRow") (R "if_gen") 560 ++
+                           stStoreArr OFF_IF_RES (R "if_storeRow") (R "r_bv") 570)
                       ]
                       (R "r_bv")
                       []
