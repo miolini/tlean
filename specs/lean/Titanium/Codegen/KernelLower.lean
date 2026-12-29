@@ -4916,15 +4916,19 @@ def lowerKernelCheckInd : MLIRFunc :=
            , .andi1 (R "h1") (R "cid_lt") (R "cd0")
            , .andi1 (R "hdr_ok") (R "h1") (R "tty_ok")
            ])
-      , .ifI64 (R "res") (R "hdr_ok")
+      , .ifI64 (R "view") (R "hdr_ok")
+          [ .ops [ .callI64 (R "checkedView") "tlean_k_inductive_view" [R "st", R "tyE"] ] ]
+          (R "checkedView") [] (R "c0")
+      , .ops [ .cmpi64 (R "viewOk") .ugt (R "view") (R "c0") ]
+      , .ifI64 (R "res") (R "viewOk")
           [ .ops
               ([ .callI64 (R "nupar") "tlean_k_pool_len" [R "st", R "uParams"] ] ++
                stStoreArr OFF_C_DEF (R "indCid") (R "c3") 30 ++
-               stStoreArr OFF_C_TY (R "indCid") (R "tyE") 40 ++
+               stStoreArr OFF_C_TY (R "indCid") (R "view") 40 ++
                stStoreArr OFF_C_UPARAMS (R "indCid") (R "uParams") 50 ++
                stStoreArr OFF_C_NPARAMS (R "indCid") (R "nupar") 60 ++
                stStoreArr OFF_C_IND_NP (R "indCid") (R "np") 70)
-          , .whileI64 "wp" [R "tyE", R "c0"]
+          , .whileI64 "wp" [R "view", R "c0"]
               [R "we", R "wi"]
               (stLoadArr (R "wtg") OFF_E_TAG (R "we") 80 ++
                [ .cmpi64 (R "w_pi") .eq (R "wtg") (R "c5") ])

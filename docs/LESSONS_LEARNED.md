@@ -1419,3 +1419,7 @@ Congruence on existential constructors can unfold large data that need not agree
 ## 2026-12-29 - Compare a bound function at the point of application
 
 A composition may first convert its input and then apply a bound function. Comparing the function to the composition before supplying the point can expand large unrelated types. Require conversion of the entire application and exercise the two orientations with changed points.
+
+## 2026-12-29 - Inductive indices hidden by abbreviations
+
+A relation with result `FramePair A` can have two more indices than the visible binders suggest. Check the original type, expose its outer binders, infer the expanded type and compare it with the original. Require the full arity after reduction. `Relates` and `Related38` test both export formats with matching changes to the index count on the family and recursor, plus an invalid argument to the abbreviation.

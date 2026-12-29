@@ -1001,10 +1001,14 @@ private def ndReadInd : MLIRFunc :=
         nis (ncount t "numNested") 0, nsingle (nfield t "all") (ndecl t),
         ntag (nfield t "levelParams") 4, ntag names 4, neqv (nval cs) (nval names)])
     , ncontext t, nscoped (nty t)
-    , nrequire (neqv (nspine (nty t) 5) (nadd (ncount t "numParams") (ncount t "numIndices")))
+    , nbind "arity" (nadd (ncount t "numParams") (ncount t "numIndices"))
+    , nrequire (nnot (nlt (nv "arity") (nspine (nty t) 5)))
     , nbegin [ncount t "numParams",ndecl t,nty t,nval cs]
     , neach "ctorLoop" cs (ncall "tlean_nd_ctor" [nv "element",t,nv "index",names])
     , nparams t, ncommit 9668 0
+    , nbranch nok (nseq
+        [ nbind "terminal" (ncall "tlean_nd_group_tail" [nget OFF_C_TY (ndecl t),nc 5,nv "arity"])
+        , nrequire (nis (nget OFF_E_TAG (nv "terminal")) 1) ]) (nc 0)
     , nbranch nok (ncall "tlean_nd_rec" [ninc rs,t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_structure" [t,names,ninc rs]) (nc 0)
     , nbranch (nand nok (nor (neqv (ndecl t) (nread ndListName)) (neqv (ndecl t) (nread ndArrayName))))
@@ -3250,6 +3254,47 @@ private def gGetHead (x : NX) : NX := ncall "tlean_k_app_head" [x]
 private def gInfer (x : NX) : NX := ncall "tlean_k_infer_type" [x,nc 512]
 private def gChecked (x : NX) : NX := nand (nlt (nc 0) x) (nnot (nread K_ERR))
 
+/-- Rebuild only the outer Pi telescope. A stuck head, exhausted
+    budget or allocation failure yields no candidate. -/
+private def kExposeInductive : MLIRFunc :=
+  let e := nv "e"
+  let h := nv "h"
+  let fuel := nv "fuel"
+  let next := nseq
+    [ nbind "body" (ncall "tlean_k_expose_inductive" [nget OFF_E_B h,nminus fuel 1])
+    , nbranch (gChecked (nv "body")) (kPi (nget OFF_E_A h) (nv "body")) (nc 0) ]
+  let openHead := nseq
+    [ nbind "h" (ncall "tlean_k_whnf" [e,nc 512])
+    , nbranch (gChecked h)
+        (nbranch (nis (nget OFF_E_TAG h) 1) h
+          (nbranch (nis (nget OFF_E_TAG h) 5) next (nc 0))) (nc 0) ]
+  nfunction "tlean_k_expose_inductive" ["e","fuel"]
+    (nbranch fuel openHead (nc 0))
+
+/-- The original type has already passed inference. A folded header
+    must expose a sort, type-check again and convert to the original.
+    The export's expression map continues to hold the original term. -/
+private def kInductiveView : MLIRFunc :=
+  let ty := nv "ty"
+  let term := nv "term"
+  let cand := nv "candidate"
+  let scan := nloop "plain" ["go","term"] [nc 1,ty]
+    [nseq [nbind "pi" (nis (nget OFF_E_TAG term) 5),nv "pi"],
+      nbranch (nv "pi") (nget OFF_E_B term) term] 1
+  let check := nseq
+    [ nbind "inferred" (ncall "tlean_k_infer_type" [cand,nc streamTermDepth])
+    , nbind "sort" (ncall "tlean_k_whnf" [nv "inferred",nc 32])
+    , nbranch (nall [gChecked (nv "inferred"),gChecked (nv "sort"),
+        nis (nget OFF_E_TAG (nv "sort")) 1])
+        (nbranch (ncall "tlean_k_is_def_eq" [ty,cand,nc streamTermDepth])
+          (nbranch (gChecked cand) cand (nc 0)) (nc 0)) (nc 0) ]
+  let expand := nseq
+    [ nbind "candidate" (ncall "tlean_k_expose_inductive" [ty,nc inductiveViewSteps])
+    , nbranch (gChecked cand) check (nc 0) ]
+  let ordinary := nbranch (nis (nget OFF_E_TAG scan) 1) ty expand
+  nfunction "tlean_k_inductive_view" ["ty"]
+    (nbranch (nand (nlt (nc 0) (nread K_EXPORT_MASK)) (nnot gActive)) ordinary ty)
+
 private def kGroupMember : MLIRFunc :=
   let id := nv "id"
   let kind := nget OFF_C_DEF id
@@ -3604,7 +3649,7 @@ private def ndFeatures : MLIRFunc :=
     (nseq
       [ nbind "np" (ncount t "numParams"),nbind "ni" (ncount t "numIndices")
       , nbind "one" (nshape ids 4 1)
-      , nbind "level" (gChild (gTail (gType t) (nadd np ni)) 1 0)
+      , nbind "level" (gChild (gTail (nget OFF_C_TY owner) (nadd np ni)) 1 0)
       , nbind "prop" (ncall "tlean_k_u_is_zero" [level,nc 256])
       , nbind "positive" (ncall "tlean_k_u_bounded_by" [kOne,
           ncall "tlean_k_u_norm" [level,nc 256],nc 256])
@@ -3620,7 +3665,7 @@ private def ndFeatures : MLIRFunc :=
       , nbind "skipBound" (nbranch (nread ndModern) (ntag (nfield t "isImpredicative") 6) prop)
       , nbind "legacyLarge" (nall [nnot (nread ndModern),large,nnot (nv "positive")])
       , neach "ctorSorts" ids (ncall "tlean_nd_field_levels"
-          [owner,gType t,nname (nv "element"),np,ni,nv "upper",nv "skipBound",nv "legacyLarge"])
+          [owner,nget OFF_C_TY owner,nname (nv "element"),np,ni,nv "upper",nv "skipBound",nv "legacyLarge"])
       , nbind "motive" (gChild (gTail (gType r) np) 5 0)
       , nrequire (gSame (gTail (nv "motive") (ninc ni))
           (nbranch large (kSort (kParam levels 1)) kProp))
@@ -5803,6 +5848,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndLiteralValues
   , ndReadText
   , kSameLiteral
+  , kExposeInductive
+  , kInductiveView
   , kGroupMember
   , kNestedArg
   , ndPositiveContainer

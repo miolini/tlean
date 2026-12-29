@@ -4949,6 +4949,48 @@ theorem earlyProofPairLowering (recover : Expr → Option Expr) (isProp : Expr �
     cases hy : recover y <;> cases hp : isProp a <;>
       simp [earlyProofPair, hx, hy, hp, uniqueInhabitant]
 
+theorem exposeInductiveLowering (reduce : Expr → Expr) (fuel : Nat) (e out : Expr)
+    (ok : exposeInductive reduce fuel e = some out) :
+    explicitInductive out = true ∧ inductiveArity out < fuel := by
+  induction fuel generalizing e out with
+  | zero => simp [exposeInductive] at ok
+  | succ n ih =>
+    change exposedInductiveStep (exposeInductive reduce n) (reduce e) = some out at ok
+    cases h : reduce e <;> rw [h] at ok <;> simp only [exposedInductiveStep] at ok <;>
+      try contradiction
+    · cases ok
+      simp [explicitInductive, inductiveArity]
+    · rename_i dom body
+      cases hb : exposeInductive reduce n body with
+      | none => simp [hb] at ok
+      | some b =>
+        simp [hb] at ok
+        subst out
+        obtain ⟨shape, size⟩ := ih _ _ hb
+        simp [explicitInductive, inductiveArity, shape, size]
+
+theorem checkedInductiveViewLowering (hasSort : Expr → Bool) (same : Expr → Expr → Bool)
+    (original : Expr) (expanded : Option Expr) (out : Expr) :
+    checkedInductiveView hasSort same original expanded = some out ↔
+      expanded = some out ∧ hasSort out = true ∧ same original out = true := by
+  cases expanded with
+  | none => simp [checkedInductiveView]
+  | some e =>
+    by_cases h : e = out
+    · subst out
+      simp [checkedInductiveView]
+    · simp [checkedInductiveView, h]
+
+theorem useInductiveViewLowering (stream group : Bool) (original : Expr) :
+    useInductiveView stream group original = true ↔
+      stream = true ∧ group = false ∧ explicitInductive original = false := by
+  simp [useInductiveView, and_assoc]
+
+theorem ndInductiveArityLowering (initial actual np ni : Nat) (isSort : Bool) :
+    Titanium.Frontend.ndInductiveArity initial actual np ni isSort = true ↔
+      initial ≤ np + ni ∧ actual = np + ni ∧ isSort = true := by
+  simp [Titanium.Frontend.ndInductiveArity, Nat.ble_eq, and_assoc]
+
 theorem proofConstructorCandidateLowering (same valid : Bool) (kind prop : Nat) :
     proofConstructorCandidate same valid kind prop = true ↔
       same = true ∧ kind = 4 ∧ valid = true ∧ prop = 1 := by

@@ -15,6 +15,7 @@ cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 cp "$repo/tests/ndjson/Witnesses38.ndjson" Witnesses38.ndjson
 cp "$repo/tests/ndjson/Relations38.ndjson" Relations38.ndjson
 cp "$repo/tests/ndjson/Links38.ndjson" Links38.ndjson
+cp "$repo/tests/ndjson/Related38.ndjson" Related38.ndjson
 cp "$repo/tests/ndjson/Evidence38.ndjson" Evidence38.ndjson
 cp "$repo/tests/ndjson/Certificate38.ndjson" Certificate38.ndjson
 cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
@@ -321,6 +322,14 @@ theorem projectedLocal (f : Nat → Nat) (x y : Nat) :
 theorem projectedLocalRev (f : Nat → Nat) (x y : Nat) :
     evaluator.run (fixedAt (x * x * x + x * x * y + x * y * y + y * y * y) f x) y =
     evaluator.run f x := rfl
+
+abbrev FramePair (A : Type u) := (Nat → A) → (Nat → A) → Prop
+
+inductive Relates (A : Type u) (p : A → Prop) : FramePair A where
+  | intro (x y : Nat → A) : p (x 0) → p (y 0) → Relates A p x y
+
+theorem relatesSelf (A : Type u) (p : A → Prop) (x : Nat → A)
+    (h : p (x 0)) : Relates A p x x := .intro x x h h
 
 mutual
   inductive LeftSteps (n : Nat) : Nat → Prop where
@@ -726,7 +735,7 @@ def Nat.zeroTest (_a _b : Nat) : Bool := false
 theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
-for n in PairTree TwinTree Marked LeftSteps; do
+for n in PairTree TwinTree Marked LeftSteps Relates; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -Fq "\"str\":\"$n\"" "$n.ndjson"
   grep -Fq '{"inductive":' "$n.ndjson"
@@ -737,7 +746,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
-      pairCountOne wrapPair markedOne stepsCross projectedCall projectedLarge projectedLocal projectedLocalRev \
+      pairCountOne wrapPair markedOne stepsCross relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -1200,6 +1209,26 @@ for name in ("LeftSteps", "Links38"):
     assert a < major["ie"]
     major["app"]["arg"] = a
     dump("wrong_steps_hyp_" + name, data)
+
+for name in ("Relates", "Related38"):
+    for arity in (1, 3):
+        data = rows(name)
+        group = data[-1]["inductive"]
+        for declaration in (group["types"][0], group["recs"][0]):
+            assert declaration["numIndices"] == declaration["numParams"] == 2
+            declaration["numIndices"] = arity
+        dump(f"wrong_fold_{arity}_{name}", data)
+    data = rows(name)
+    terms = {row["ie"]: row for row in data if "ie" in row}
+    owner = data[-1]["inductive"]["types"][0]
+    tail = terms[owner["type"]]
+    for _ in range(owner["numParams"]):
+        tail = terms[tail["forallE"]["body"]]
+    assert terms[tail["app"]["arg"]]["bvar"] == 1
+    invalid = next(i for i, t in terms.items() if t.get("bvar") == 0)
+    assert invalid < tail["ie"]
+    tail["app"]["arg"] = invalid
+    dump("wrong_fold_argument_" + name, data)
 
 data = rows("Marked")
 terms = {r["ie"]: r for r in data if "ie" in r}
@@ -2605,7 +2634,7 @@ for stage in "$@"; do
       sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
-      LeftSteps stepsCross Links38 \
+      LeftSteps stepsCross Links38 Relates relatesSelf Related38 \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -2665,6 +2694,8 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_branchEmpty wrong_branchCons \
       wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair wrong_projectedCall wrong_projectedLarge \
       wrong_projectedLocal wrong_projectedLocalRev \
+      wrong_fold_1_Relates wrong_fold_3_Relates wrong_fold_argument_Relates \
+      wrong_fold_1_Related38 wrong_fold_3_Related38 wrong_fold_argument_Related38 \
       wrong_steps_order wrong_steps_parameter wrong_steps_reflexive \
       wrong_steps_hyp_LeftSteps wrong_steps_hyp_Links38 \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \

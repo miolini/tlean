@@ -333,6 +333,11 @@ def ndMetadataRef (next i : Nat) : Option (Nat × Nat) :=
   | some slot => some (ndExprSlot next, slot)
   | none => none
 
+/-- Check the syntactic prefix first and the complete telescope after
+    reduction. Any missing binder or trailing binder is an error. -/
+def ndInductiveArity (initial actual params indices : Nat) (endsInSort : Bool) : Bool :=
+  Nat.ble initial (params + indices) && actual == params + indices && endsInSort
+
 /-- Lean 4.38 exports five flags in place of isReflexive. These are
     descriptive fields. A flag cannot grant an elimination rule. -/
 def ndInductiveFields (v32 : Bool) : Nat := if v32 then 15 else 11

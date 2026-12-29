@@ -89,6 +89,58 @@ def earlyProofPair (recover : Expr → Option Expr) (isProp : Expr → Bool)
       | some b => isProp b && uniqueInhabitant true false (same a b)
     else false
 
+/-- A single inductive header can end in a transparent family alias.
+    Expose only the outer binders and the final sort. -/
+def inductiveViewSteps : Nat := 513
+
+def exposedInductiveStep (visit : Expr → Option Expr) : Expr → Option Expr
+  | .sort u => some (.sort u)
+  | .forallE dom body => (visit body).map (.forallE dom)
+  | .bvar _ => none
+  | .const _ _ => none
+  | .app _ _ => none
+  | .lam _ _ => none
+  | .letE _ _ _ => none
+  | .lit _ => none
+  | .proj _ _ _ => none
+
+def exposeInductive (reduce : Expr → Expr) : Nat → Expr → Option Expr
+  | 0, _ => none
+  | fuel+1, e => exposedInductiveStep (exposeInductive reduce fuel) (reduce e)
+
+def explicitInductive : Expr → Bool
+  | .sort _ => true
+  | .forallE _ body => explicitInductive body
+  | .bvar _ => false
+  | .const _ _ => false
+  | .app _ _ => false
+  | .lam _ _ => false
+  | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
+
+def inductiveArity : Expr → Nat
+  | .forallE _ body => inductiveArity body + 1
+  | .bvar _ => 0
+  | .const _ _ => 0
+  | .app _ _ => 0
+  | .lam _ _ => 0
+  | .letE _ _ _ => 0
+  | .lit _ => 0
+  | .proj _ _ _ => 0
+  | .sort _ => 0
+
+/-- The normal kernel header check must first establish that the
+    original type has a sort. Validate the expanded type separately. -/
+def checkedInductiveView (hasSort : Expr → Bool) (same : Expr → Expr → Bool)
+    (original : Expr) (expanded : Option Expr) : Option Expr :=
+  match expanded with
+  | none => none
+  | some e => if hasSort e && same original e then some e else none
+
+def useInductiveView (stream group : Bool) (original : Expr) : Bool :=
+  stream && !group && !explicitInductive original
+
 /-- A common constructor of a proposition can hide very different
     witnesses. The owner flag only schedules the ordinary proof test. -/
 def proofConstructorCandidate (sameHead validOwner : Bool) (kind prop : Nat) : Bool :=
