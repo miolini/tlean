@@ -1040,6 +1040,7 @@ private def ndReadInd : MLIRFunc :=
     , nbranch nok (ncall "tlean_nd_certify_unary" [nv "types"]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_product" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_choice" [t,names]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_list_wrapper" [t,names]) (nc 0)
     , nbranch (nand nok (nread ndModern)) (ncall "tlean_nd_certify_witness" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
         (ncall "tlean_nd_logical" [t,names,nc 1]) (nc 0)
@@ -3362,6 +3363,17 @@ private def gChoice (owner : NX) : NX :=
   nall [nnot (nread gPredicate),nis (nget OFF_C_DEF owner) 3,
     nis (nget OFF_IND_POSITIVE owner) ndChoiceCert,nis (nget OFF_C_IND_NP owner) 3]
 
+private def gListWrapper (owner : NX) (mark arity : Nat) : NX :=
+  nall [nnot (nread gPredicate),nis (nget OFF_C_DEF owner) 3,
+    nis (nget OFF_IND_POSITIVE owner) mark,nis (nget OFF_C_IND_NP owner) arity]
+
+private def gUnaryHead (id : NX) : NX :=
+  nor (nand (nis (nget OFF_C_DEF id) 3) (nis (nget OFF_IND_POSITIVE id) 1))
+    (gListWrapper id ndSingleListCert 1)
+
+private def gBinaryHead (owner : NX) : NX :=
+  nor (gProduct owner) (gListWrapper owner ndPairListCert 2)
+
 private def kNestedArg : MLIRFunc :=
   let fn := nv "fn"
   let id := nv "id"
@@ -3374,13 +3386,13 @@ private def kNestedArg : MLIRFunc :=
   let binary := nseq
     [ nbind "owner" (nget OFF_E_A id)
     , nbranch (nand (nis (nget OFF_E_TAG id) 2) (nrange owner 1 C_CAP))
-        (nbranch (gProduct owner) (nc 2)
+        (nbranch (gBinaryHead owner) (nc 2)
           (nbranch (nall [gIndexed,nis (nget OFF_C_DEF owner) 3,nis (nget OFF_IND_POSITIVE owner) 2])
             (nc 5) (nc 1))) choice ]
   nfunction "tlean_k_nested_arg" ["fn"]
     (nseq [nbind "id" (nget OFF_E_A fn),
       nbranch (nall [gActive,nis (nget OFF_E_TAG fn) 2,nrange id 1 C_CAP])
-        (nbranch (nand (nis (nget OFF_C_DEF id) 3) (nis (nget OFF_IND_POSITIVE id) 1))
+        (nbranch (gUnaryHead id)
           (nc 2) (nc 1))
         (nbranch (nand gActive (nis (nget OFF_E_TAG fn) 3)) binary (nc 1))])
 
@@ -3478,6 +3490,58 @@ private def ndCertifyChoice : MLIRFunc :=
           nExact (nget OFF_C_TY (nv "single")) single,nExact (nget OFF_C_TY (nv "empty")) empty,
           nnot (nread K_ERR),nok])
           (nput OFF_IND_POSITIVE id (nc ndChoiceCert)) (nc 0) ]) (nc 0))
+
+private def nProbeChild (e : NX) (tag field : Nat) : NX :=
+  nbranch (nis (nget OFF_E_TAG e) tag) (nget field e) (nc 0)
+
+/-- A wrapper is eligible only after its inductive declaration and
+    recursor, its list and any product payload are fully checked. -/
+private def ndCertifyListWrapper : MLIRFunc :=
+  let t := nv "ind"
+  let id := ndecl t
+  let ids := nv "ids"
+  let ls := nfield t "levelParams"
+  let u := nv "u"
+  let v := nv "v"
+  let su := nv "su"
+  let sv := nv "sv"
+  let ty := nv "ty"
+  let list := nread ndListName
+  let checked := fun (family : NX) (ctor : NX) (mark : Nat) =>
+    nbranch (nall [nExact (gType t) family,nExact ty ctor,nnot (nread K_ERR),nok])
+      (nput OFF_IND_POSITIVE id (nc mark)) (nc 0)
+  let one := kSort su
+  let single := kPi one (kPi (kApp (kNamedU ndListName u) (kBvar 0))
+    (kApp (kNode 2 id (ncall "tlean_k_pool_cons" [u,nc 0])) (kBvar 1)))
+  let pair := nv "pair"
+  let piTwo := fun (x : NX) => kPi one (kPi (kSort sv) x)
+  let family := piTwo (kSort (ncall "tlean_k_rebuild_level" [nc 2,su,sv]))
+  let us := ncall "tlean_k_pool_cons" [u,ncall "tlean_k_pool_cons" [v,nc 0]]
+  let payload := kApp2 (kNode 2 pair us) (kBvar 1) (kBvar 0)
+  let field := kApp (kNamedU ndListName (ncall "tlean_k_rebuild_level" [nc 2,u,v])) payload
+  let binary := piTwo (kPi field (kApp2 (kNode 2 id us) (kBvar 2) (kBvar 1)))
+  let ctorBody := nProbeChild (nProbeChild ty 5 OFF_E_B) 5 OFF_E_B
+  let arg := nProbeChild (nProbeChild ctorBody 5 OFF_E_A) 3 OFF_E_B
+  let checkPair := nseq
+    [ nbind "pair" (gGetHead arg)
+    , nbranch (nrange pair 1 C_CAP)
+        (nbranch (nall [nis (nget OFF_C_DEF pair) 3,nis (nget OFF_IND_POSITIVE pair) ndProductCert,
+            nis (nget OFF_C_IND_NP pair) 2])
+          (nseq [nbind "v" (kParam ls 2),
+            nbind "sv" (ncall "tlean_k_rebuild_level" [nc 1,v,nc 0]),
+            checked family binary ndPairListCert]) (nc 0)) (nc 0) ]
+  let inspect := nseq
+    [ nbind "u" (kParam ls 1),nbind "su" (ncall "tlean_k_rebuild_level" [nc 1,u,nc 0])
+    , nbind "ty" (nget OFF_C_TY (nv "ctor"))
+    , nbranch (nshape ls 4 1) (checked (kPi one one) single ndSingleListCert) checkPair ]
+  let eligible := nall [nshape ids 4 1,nor (nshape ls 4 1) (nshape ls 4 2),
+    neqv (ncount t "numParams") (nval ls),nis (ncount t "numIndices") 0,
+    ntag (nfield t "isRec") 5,nrange list 1 C_CAP,
+    nis (nget OFF_C_DEF list) 3,nis (nget OFF_IND_POSITIVE list) 1,nis (nget OFF_C_NPARAMS list) 1,
+    nnot (nget OFF_IND_POSITIVE id)]
+  nfunction "tlean_nd_certify_list_wrapper" ["ind","ids"]
+    (nbranch eligible (nseq [nbind "ctor" (nname (ninc ids)),
+      nbranch (nis (nget ndCtorFields (nv "ctor")) 1) inspect (nc 0)]) (nc 0))
 
 private def ndPositiveContainer : MLIRFunc :=
   let t := nv "ind"
@@ -3965,11 +4029,11 @@ private def ndGroupFamilies : MLIRFunc :=
     [ nbind "head" (ncall "tlean_nd_bound_spine" [family,i,nread gParams])
     , nand (neqv owner (nget gBlockIds i)) (ncall "tlean_nd_group_universes" [nv "head",nc 0]) ]
   let parent := nget OFF_E_A family
-  let unary := nall [nis (nget OFF_IND_POSITIVE owner) 1,nis (nget OFF_C_IND_NP owner) 1,
+  let unary := nall [gUnaryHead owner,nis (nget OFF_C_IND_NP owner) 1,
     nis (nget OFF_E_TAG parent) 2,
     nbranch gSmallNested (nand (nnot (nget OFF_C_NPARAMS owner))
       (gSame family (kApp (kConst owner) (kConst (nread K_GROUP))))) (nc 1)]
-  let product := nbranch (nand (gProduct owner) (nis (nget OFF_E_TAG parent) 3))
+  let product := nbranch (nand (gBinaryHead owner) (nis (nget OFF_E_TAG parent) 3))
     (nis (nget OFF_E_TAG (nget OFF_E_A parent)) 2) (nc 0)
   let inner := nget OFF_E_A parent
   let choice := nbranch (nand (gChoice owner) (nis (nget OFF_E_TAG parent) 3))
@@ -5968,6 +6032,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndCertifyWitness
   , ndCertifyProduct
   , ndCertifyChoice
+  , ndCertifyListWrapper
   , ndUnaryCtor
   , ndUnaryType
   , ndCertifyUnary

@@ -7,13 +7,15 @@ input == <<eligible, familyOK, checked, variant, predicate, depth, domain>>
 vars == <<eligible, familyOK, checked, variant, predicate, depth, domain,
           pc, mark, allowed>>
 \* Certificate 3 is a binary product, certificate 4 is a three-way sum.
-LastCtor == IF variant = 3 THEN 1 ELSE 3
-Evidence == eligible /\ familyOK /\ (1..LastCtor \subseteq checked)
+\* Certificate 5 requires a constructor, list and product, 6 a constructor and list.
+LastCheck == IF variant = 3 THEN 1 ELSE IF variant = 6 THEN 2 ELSE 3
+Prefix == IF variant = 6 THEN 0 ELSE IF variant = 4 THEN 2 ELSE 1
+Evidence == eligible /\ familyOK /\ (1..LastCheck \subseteq checked)
 Init ==
   /\ eligible \in BOOLEAN
   /\ familyOK \in BOOLEAN
   /\ checked \in SUBSET (1..3)
-  /\ variant \in 3..4
+  /\ variant \in 3..6
   /\ predicate \in BOOLEAN
   /\ depth \in 0..3
   /\ domain \in BOOLEAN
@@ -22,22 +24,22 @@ Init ==
   /\ allowed = FALSE
 Certify ==
   /\ pc = "committed"
-  /\ LET required == IF SkipCtor THEN LastCtor - 1 ELSE LastCtor
+  /\ LET required == IF SkipCtor THEN LastCheck - 1 ELSE LastCheck
      IN mark' = IF eligible /\ familyOK /\ (1..required \subseteq checked)
                 THEN variant ELSE mark
   /\ pc' = "certified"
   /\ UNCHANGED <<input, allowed>>
 Inspect ==
   /\ pc = "certified"
-  /\ allowed' = (mark = variant /\ ~predicate /\ depth = variant - 2 /\ ~domain)
+  /\ allowed' = (mark = variant /\ ~predicate /\ depth = Prefix /\ ~domain)
   /\ pc' = "done"
   /\ UNCHANGED <<input, mark>>
 Next == Certify \/ Inspect \/ (pc = "done" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
-ProductEvidence == mark \in 3..4 => (mark = variant /\ Evidence)
-PositiveOnly == allowed => ~domain /\ ~predicate /\ depth = variant - 2 /\ mark = variant
+ProductEvidence == mark \in 3..6 => (mark = variant /\ Evidence)
+PositiveOnly == allowed => ~domain /\ ~predicate /\ depth = Prefix /\ mark = variant
 ExactUse ==
   pc = "done" =>
-    (allowed <=> (Evidence /\ ~predicate /\ depth = variant - 2 /\ ~domain))
+    (allowed <=> (Evidence /\ ~predicate /\ depth = Prefix /\ ~domain))
 Complete == <>(pc = "done")
 =============================================================================

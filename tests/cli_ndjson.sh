@@ -184,6 +184,23 @@ inductive Stem where
   | node (child : Parcel Stem)
 theorem stemValue : @Stem.rec (fun _ => Nat) (fun _ => Nat)
     10 (fun _ v => v + 1) (fun _ v => v) (.node (.wrap .leaf)) = 11 := rfl
+inductive PlainBag (α : Type u) where
+  | wrap (xs : List α)
+
+inductive PlainGraph (α : Type u) (β : Type v) where
+  | wrap (xs : List (α × β))
+
+inductive NestedRecord where
+  | atom
+  | many (xs : PlainBag NestedRecord)
+  | fields (xs : PlainGraph Nat NestedRecord)
+
+inductive BadBag (α : Type u) where
+  | wrap (xs : List (α → α))
+
+inductive BadGraph (α : Type u) (β : Type v) where
+  | wrap (xs : List (α × (β → α)))
+
 inductive CellChoice (α : Type u) (β : Type v) (γ : Type w) where
   | both (a : α) (b : β)
   | next (c : γ)
@@ -904,6 +921,7 @@ leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope
 leanexport Elementary -- Contra Stem > withContra.ndjson
 leanexport Elementary -- ContraChoice ChoiceUnary > choicePair.ndjson
 leanexport Elementary -- ChoiceTree > ChoiceTree.ndjson
+leanexport Elementary -- BadGraph BadBag NestedRecord > wrappedData.ndjson
 leanexport Lean.Data.PersistentHashMap -- Lean.PersistentHashMap.Node > hashMapNode.ndjson
 for n in EmptyStem BranchChain Tree Grove GroveA BranchArrow PredWitness ExposedField LargeCarrier; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -1135,6 +1153,20 @@ for case in ("choice_fields", "choice_result", "choice_duplicate"):
         empty["rhs"] = single["rhs"]
     else:
         both["ctor"] = single["ctor"]
+    dump(case, x)
+
+# Reuse a checked container with a negative domain in place of
+# the corresponding wrapper, keeping the number of fields fixed.
+for case, good, bad in (("badBagField", "PlainBag", "BadBag"),
+                        ("badGraphField", "PlainGraph", "BadGraph")):
+    x = rows("wrappedData")
+    names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+    boundary = next(i for i, r in enumerate(x) if "inductive" in r and
+                    r["inductive"]["types"][0]["name"] == names[good])
+    uses = [r["const"] for r in x[boundary+1:] if r.get("const", {}).get("name") == names[good]]
+    assert uses
+    for use in uses:
+        use["name"] = names[bad]
     dump(case, x)
 
 x = rows("withContra")
@@ -2879,7 +2911,7 @@ for stage in "$@"; do
     expect 1 "lane_bad$offset"
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
-      choicePair ChoiceTree hashMapNode \
+      choicePair ChoiceTree hashMapNode wrappedData \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
       distinctSeals proofParameter betaParameter \
@@ -2971,7 +3003,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_opaqueValue wrong_opaqueValueRev \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
-      choice_negative choice_fields choice_result choice_duplicate \
+      choice_negative choice_fields choice_result choice_duplicate badBagField badGraphField \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \

@@ -294,6 +294,39 @@ theorem lowerWitnessTail (family d : Nat) (index carrier : Expr) :
         (.app (.bvar (d + 1 - 3)) (.bvar 0)) := by
   simp [Titanium.Frontend.ndWitnessTail, show d + 1 - 3 = d - 2 by omega]
 
+theorem lowerSingleListCtor (id list : Nat) (u : Level) :
+    Titanium.Frontend.ndSingleListCtor id list u =
+      .forallE (.sort (.succ u)) (.forallE (.app (.const list [u]) (.bvar 0))
+        (.app (.const id [u]) (.bvar 1))) := rfl
+
+theorem lowerPairListCtor (id list pair : Nat) (u v : Level) :
+    Titanium.Frontend.ndPairListCtor id list pair u v =
+      .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))
+        (.forallE (.app (.const list [.max u v])
+          (.app (.app (.const pair [u,v]) (.bvar 1)) (.bvar 0)))
+          (.app (.app (.const id [u,v]) (.bvar 2)) (.bvar 1)))) := rfl
+
+theorem lowerListWrapper (params indices levels ctors fields : Nat)
+    (recursive listOK pairOK family ctor : Bool) :
+    Titanium.Frontend.ndListWrapper params indices levels ctors fields
+      recursive listOK pairOK family ctor =
+      if indices = 0 ∧ params = levels ∧ ctors = 1 ∧ fields = 1 ∧
+          recursive = false ∧ listOK = true ∧ family = true ∧ ctor = true then
+        if params = 1 then 6 else if params = 2 ∧ pairOK = true then 5 else 0
+      else 0 := by
+  simp [Titanium.Frontend.ndListWrapper, Titanium.Frontend.ndSingleListCert,
+    Titanium.Frontend.ndPairListCert, and_assoc]
+
+theorem lowerWrapperUse (predicate : Bool) (kind mark params : Nat) :
+    Titanium.Frontend.ndWrapperUse predicate kind mark params = true ↔
+    predicate = false ∧ kind = 3 ∧ ((mark = 5 ∧ params = 2) ∨ (mark = 6 ∧ params = 1)) := by
+  simp [Titanium.Frontend.ndWrapperUse, Titanium.Frontend.ndPairListCert,
+    Titanium.Frontend.ndSingleListCert, and_assoc]
+
+theorem lowerProbeChild (tag needed slot : Nat) :
+    Titanium.Frontend.ndProbeChild tag needed slot = if tag = needed then slot else 0 := by
+  simp [Titanium.Frontend.ndProbeChild]
+
 theorem lowerChoiceParams (u v w : Level) (body : Expr) :
     Titanium.Frontend.ndChoiceParams u v w body =
       .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))

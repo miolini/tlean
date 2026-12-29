@@ -463,6 +463,38 @@ def ndRelationMotive (owner params slot : Nat) (domains : List Kernel.Expr) : Ke
 def ndRelationRule (minor fields : Nat) (calls : List Kernel.Expr) : Kernel.Expr :=
   calls.foldl Kernel.Expr.app (ndRelationVars (.bvar minor) 0 fields)
 
+/-- Data wrappers store either a list of their sole parameter or a
+    list of pairs of their two parameters. The list and the pair must
+    already have passed their independent signature checks. -/
+def ndPairListCert : Nat := 5
+def ndSingleListCert : Nat := 6
+
+def ndSingleListCtor (id list : Nat) (u : Kernel.Level) : Kernel.Expr :=
+  .forallE (.sort (.succ u)) (.forallE (.app (.const list [u]) (.bvar 0))
+    (.app (.const id [u]) (.bvar 1)))
+
+def ndPairListCtor (id list pair : Nat) (u v : Kernel.Level) : Kernel.Expr :=
+  .forallE (.sort (.succ u)) (.forallE (.sort (.succ v))
+    (.forallE (.app (.const list [.max u v]) (.app (.app (.const pair [u,v]) (.bvar 1)) (.bvar 0)))
+      (.app (.app (.const id [u,v]) (.bvar 2)) (.bvar 1))))
+
+def ndListWrapper (params indices levels ctors fields : Nat) (recursive listOK pairOK
+    family ctor : Bool) : Nat :=
+  if indices == 0 && params == levels && ctors == 1 && fields == 1 &&
+      !recursive && listOK && family && ctor then
+    if params == 1 then ndSingleListCert
+    else if params == 2 && pairOK then ndPairListCert else 0
+  else 0
+
+def ndWrapperUse (predicate : Bool) (kind mark params : Nat) : Bool :=
+  !predicate && kind == 3 && ((mark == ndPairListCert && params == 2) ||
+    (mark == ndSingleListCert && params == 1))
+
+/-- Inspect a candidate application or binder without committing to
+    its shape. A mismatch cannot publish a certificate. -/
+def ndProbeChild (tag needed slot : Nat) : Nat :=
+  if tag == needed then slot else 0
+
 /-- Three-parameter sum with a pair, a single payload and an empty
     case. Every field is a parameter. Only the last parameter is
     exposed to the positive occurrence check of a nested family. -/

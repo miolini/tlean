@@ -1457,3 +1457,7 @@ An opaque theorem has a checked type even when its body is unavailable to conver
 ## 2026-12-29 - Require each constructor before using nested sums
 
 `Lean.PersistentHashMap.Node` contains an array of a three-parameter sum whose single-payload constructor exposes the recursive field. The number of fields alone cannot distinguish a payload from a function that consumes it. Check the full type and every constructor signature. `choice_negative` changes the payload container to a negative one. The other mutations change a field count, a result and a constructor in the auxiliary recursor. The `NestedProduct` mutant omits the last constructor check.
+
+## 2026-12-29 - Check the payload of a list wrapper
+
+The nested fields in `Cedar.Spec.Value` use a list and a list of pairs behind distinct wrappers. Matching only the wrapper arity would admit a list of functions with a negative occurrence. Check the list and product declarations and compare the wrapper constructor against the exact positive shape. `badBagField` and `badGraphField` substitute previously checked wrappers whose field signatures contain negative occurrences. Both nested declarations must fail.
