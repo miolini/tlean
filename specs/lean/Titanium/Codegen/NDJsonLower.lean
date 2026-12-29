@@ -3852,6 +3852,45 @@ private def ndResolveCopies : MLIRFunc :=
     (nloop "copies" ["more","first","ok"] [nread ndPendingCopies,nread ndPendingCopies,nc 1]
       [step,next,nv "valid"] 2)
 
+/-- Read an already checked, transparent field accessor without
+    reducing the unverified application. The caller checks the
+    resulting projection's owner, field index and bound variable. -/
+private def ndRecAccessor : MLIRFunc :=
+  let term := nv "term"
+  let params := nv "params"
+  let cur := nv "cur"
+  let seen := nv "seen"
+  let head := nv "head"
+  let fn := nv "fn"
+  let tag := fun (x : NX) (k : Nat) => nis (nget OFF_E_TAG x) k
+  let bound := fun (x : NX) (i : NX) => nand (tag x 0) (neqv (nget OFF_E_A x) i)
+  let one := nseq
+    [ nbind "matched" (nbranch (tag cur 3)
+        (bound (nget OFF_E_B cur) (nplus seen 3)) (nc 0))
+    , nand (nv "matched") (nlt (ninc seen) params) ]
+  let spine := nloop "arguments" ["more","cur","seen","ok"]
+    [params,nget OFF_E_A term,nc 0,nc 1]
+    [one,nget OFF_E_A cur,ninc seen,nv "matched"] 3
+  let body := nv "body"
+  let left := nv "left"
+  let step := nseq [nbind "lam" (tag body 4),nand (nv "lam") (nlt (nc 1) left)]
+  let strip := nloop "lambdas" ["again","left","body","good"]
+    [nc 1,ninc params,nget OFF_C_VAL fn,nc 0]
+    [step,nminus left 1,nget OFF_E_B body,nv "lam"] 3
+  let readValue := nseq
+    [ nbind "complete" strip
+    , nbranch (nv "complete") (fun i => ([],Reg.proj "lambdas" 2,i)) (nc 0) ]
+  let transparent := nseq
+    [ nbind "fn" (nget OFF_E_A head)
+    , nbranch (nand (nis (nget OFF_C_DEF fn) 2) (nlt (nc 0) (nget OFF_C_VAL fn)))
+        readValue (nc 0) ]
+  let inspect := nseq
+    [ nbind "matchedArgs" spine,nbind "head" (fun i => ([],Reg.proj "arguments" 1,i))
+    , nbranch (nv "matchedArgs") (nbranch (tag head 2) transparent (nc 0)) (nc 0) ]
+  nfunction "tlean_nd_rec_accessor" ["term","params"]
+    (nbranch (tag term 3)
+      (nbranch (bound (nget OFF_E_B term) (nc 0)) inspect (nc 0)) term)
+
 /-- A compiled structure eliminator takes its parameters, motive,
     minor and major. Its body applies the minor to each projection
     of the major in field order. -/
@@ -3876,7 +3915,7 @@ private def ndRecCopyValue : MLIRFunc :=
     , nall [neqv (nget OFF_E_A arg) owner,neqv (nget OFF_E_B arg) (nminus count 1),
         tag major 0,nis (nget OFF_E_A major) 0] ]
   let check := nseq
-    [ nbind "arg" (nget OFF_E_B cur)
+    [ nbind "arg" (ncall "tlean_nd_rec_accessor" [nget OFF_E_B cur,nget OFF_C_IND_NP owner])
     , nbranch (tag arg 9) field (nc 0) ]
   let step := nseq
     [ nbind "okField" (nbranch (tag cur 3) check (nc 0))
@@ -6571,6 +6610,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndQueueDefinition
   , ndResolveDefinition
   , ndResolveCopies
+  , ndRecAccessor
   , ndRecCopyValue
   , ndRecCopySource
   , ndDefinitionCopy

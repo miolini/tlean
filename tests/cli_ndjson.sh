@@ -79,6 +79,32 @@ LEAN
 lean -DwarningAsError=true -o GeneratedTwin.olean GeneratedTwin.lean
 leanexport GeneratedTwin -- twinElim > twinElim.ndjson
 
+cat > GeneratedCouple.lean <<'LEAN'
+import Lean
+open Lean Elab Command Meta
+
+structure Couple where
+  left : Nat
+  right : Nat
+
+run_cmd liftTermElabM do
+  let rv ← getConstInfoRec ``Couple.rec
+  let value ← forallTelescope rv.type fun xs _ => do
+    let major := xs[rv.getMajorIdx]!
+    let result := mkAppN xs[rv.getFirstMinorIdx]! #[mkApp (mkConst ``Couple.left) major,
+      mkApp (mkConst ``Couple.right) major]
+    mkLambdaFVars xs result
+  let name ← mkFreshUserName rv.name
+  addDecl <| .defnDecl { rv with name, value, hints := .abbrev, safety := .safe }
+  let us := rv.levelParams.map Level.param
+  addDecl <| .defnDecl {
+    name := `coupleElim
+    levelParams := rv.levelParams
+    type := rv.type, value := mkConst name us, hints := .abbrev, safety := .safe }
+LEAN
+lean -DwarningAsError=true -o GeneratedCouple.olean GeneratedCouple.lean
+leanexport GeneratedCouple -- coupleElim > coupleElim.ndjson
+
 cat > Context.lean <<'LEAN'
 theorem proofInScope (h k : True) : h = k := rfl
 theorem dataInScope (a _b : Nat) : a = a := rfl
@@ -1479,6 +1505,17 @@ proj[1]["idx"] = 1
 marker = next(r["str"] for r in x if r.get("str", {}).get("str") == "_hyg")
 marker["str"] = "_copy"
 dump("wrongTwinPath", x)
+
+# Named accessors must reduce to the same ordered projections.
+x = rows("coupleElim")
+fields = {r["str"]["str"]: r["in"] for r in x if r.get("str", {}).get("str") in ("left", "right")}
+accessor = next(r["const"] for r in x if r.get("const", {}).get("name") == fields["right"])
+accessor["name"] = fields["left"]
+dump("wrongAccessor", x)
+accessor["name"] = fields["right"]
+defs = {r["def"]["name"]:r["def"] for r in x if "def" in r}
+defs[fields["right"]]["value"] = defs[fields["left"]]["value"]
+dump("wrongAccessorBody", x)
 
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
@@ -3223,7 +3260,7 @@ for stage in "$@"; do
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       choicePair ChoiceTree hashMapNode wrappedData bothPackets etaPair etaPairRev \
-      mapTrees mapJson covStore bothFirst freshCopy laterCopy twinElim claims computedClaim \
+      mapTrees mapJson covStore bothFirst freshCopy laterCopy twinElim coupleElim claims computedClaim \
       indexClosed indexValue \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
@@ -3320,7 +3357,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       negativePacket badPacketRec wrong_etaPair wrong_etaPairRev wrongIndexClosed \
       negativeMap badMapRec negativeDelay badStoreRec negativeFirst \
       copyOtherBody copyReverseLevels copyOtherGroup copyOtherMarker missingSource laterBody laterLevels \
-      wrongTwinOwner repeatTwinField wrongTwinPath unsafeClaim falseClaim \
+      wrongTwinOwner repeatTwinField wrongTwinPath wrongAccessor wrongAccessorBody unsafeClaim falseClaim \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \

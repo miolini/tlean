@@ -409,6 +409,21 @@ theorem lowerRecCopyBinder (tag domain binder ty : Nat) :
       tag = 4 ∧ binder = 5 ∧ domain = ty := by
   simp [Titanium.Frontend.ndRecCopyBinder, and_assoc]
 
+theorem lowerAccessorParam (tag arg index seen : Nat) :
+    Titanium.Frontend.ndAccessorParam tag arg index seen = true ↔
+      tag = 3 ∧ arg = 0 ∧ index = seen + 3 := by
+  simp [Titanium.Frontend.ndAccessorParam, and_assoc]
+
+theorem lowerAccessorHead (head kind fn major index : Nat) :
+    Titanium.Frontend.ndAccessorHead head kind fn major index = true ↔
+      head = 2 ∧ kind = 2 ∧ 0 < fn ∧ major = 0 ∧ index = 0 := by
+  simp [Titanium.Frontend.ndAccessorHead, Nat.blt_eq, and_assoc]
+
+theorem lowerAccessorBody (direct params lambdas : Nat) (projected : Bool) :
+    Titanium.Frontend.ndAccessorBody direct params lambdas projected = true ↔
+      direct = 9 ∨ (lambdas = params + 1 ∧ projected = true) := by
+  simp [Titanium.Frontend.ndAccessorBody]
+
 theorem lowerRecCopyField (app proj owner expected index left tag major : Nat) :
     Titanium.Frontend.ndRecCopyField app proj owner expected index left tag major = true ↔
       0 < left ∧ app = 3 ∧ proj = 9 ∧ owner = expected ∧

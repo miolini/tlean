@@ -252,6 +252,18 @@ def ndRecCopyParent (owner group kind parent recKind : Nat)
 def ndRecCopyBinder (tag domain binder ty : Nat) : Bool :=
   tag == 4 && binder == 5 && domain == ty
 
+/-- A named field accessor takes the structure parameters followed
+    by the major premise. The final three binders are the motive,
+    the minor premise and the major premise. -/
+def ndAccessorParam (tag arg index seen : Nat) : Bool :=
+  tag == 3 && arg == 0 && index == seen + 3
+
+def ndAccessorHead (head kind fn major index : Nat) : Bool :=
+  head == 2 && kind == 2 && Nat.blt 0 fn && major == 0 && index == 0
+
+def ndAccessorBody (direct params lambdas : Nat) (projected : Bool) : Bool :=
+  direct == 9 || (lambdas == params + 1 && projected)
+
 def ndRecCopyField (app proj owner expected index left tag major : Nat) : Bool :=
   Nat.blt 0 left && app == 3 && proj == 9 && owner == expected &&
     index == left - 1 && tag == 0 && major == 0

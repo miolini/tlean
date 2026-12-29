@@ -1505,3 +1505,7 @@ A generated structure eliminator inherits the inductive group. Follow the genera
 ## 2026-12-29 - Limit speculative reduction under let binders
 
 A body with many dependent bindings can spend most of its checking time pursuing conversions that require the actual values. Stop that speculative search earlier. The caller still substitutes and infers the body when a trial fails. Ordinary conversion and structural checking keep their existing limits. The CLI suite exercises the chain threshold and the dependent fallback.
+
+## 2026-12-29 - Check the definition behind a named projection
+
+A structure eliminator can call field accessors instead of using primitive projections. Check each application argument against the telescope and inspect the checked definition under its lambdas. Require the same owner, index and major premise in both encodings. The CLI tests replace a reference and the body of one accessor separately.
