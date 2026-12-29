@@ -1323,3 +1323,7 @@ Evaluating a returned function one argument at a time used stack depth on each r
 ## 2026-12-29 - Check both field offsets and row strides
 
 Five independent arrays made a substitution lookup read up to five cache lines. A row keeps the fields together. The slot calculation must be identical for the read and write paths. `memoRowDisjoint` proves uniqueness for fields within a row, and the lowered probes seed the new physical addresses. `MemoRows` catches a one-word overlap between adjacent rows.
+
+## 2026-12-29 - Check progress with and without fair scheduling
+
+An idle step can repeat before a worker finishes. The earlier configurations had no scheduling assumption. IronTLA 1.6.2 reported a liveness violation at the final unfinished step. Model idling explicitly and require weak fairness for the worker in `Spec`. The `Unfair` controls keep the same transitions and remove only that assumption. They must violate `Done` and `Complete`. CI builds IronTLA 1.6.2 from the checked release commit and reports the checker output on a failed model.

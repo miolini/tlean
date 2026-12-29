@@ -29,7 +29,8 @@ jobs:
 
       - name: Build IronTLA from source
         run: |
-          git clone --depth 1 https://github.com/miolini/irontla.git /tmp/irontla
+          git clone --depth 1 --branch v1.6.2 https://github.com/miolini/irontla.git /tmp/irontla
+          test "$(git -C /tmp/irontla rev-parse HEAD)" = 1193e721ad3c70204bdfa1f80d36f35a36612196
           LD_LLD=/usr/lib/llvm-23/bin/ld.lld
           if [ ! -x "$LD_LLD" ]; then
             LD_LLD="$(command -v ld.lld-23 || command -v ld.lld)"

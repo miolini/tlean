@@ -30,6 +30,11 @@ Finish ==
   /\ phase' = 2
   /\ UNCHANGED <<used, remain, replayed, left, depth>>
 Next == Replay \/ Resume \/ NextStep \/ Finish \/ (phase = 2 /\ UNCHANGED vars)
+\* A scheduled reducer advances while an internal step is enabled.
+\* The negative model permits an indefinitely idle scheduler.
+IdleNext == Next \/ UNCHANGED vars
+Unfair == Init /\ [][IdleNext]_vars
+Spec == Init /\ [][IdleNext]_vars /\ WF_vars(Next)
 Bounds == used \in 1..Arity /\ remain \in 0..(Arity-used) /\ left \in 0..Budget /\ depth = left
 OuterOrder ==
   /\ DOMAIN replayed = 1..(Arity-used-remain)

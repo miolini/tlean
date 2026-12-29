@@ -86,7 +86,11 @@ check_tla_spec() {
   local mutant_cfg="$3"
   local mutant_tla="$4"
   local out
-  out="$("$IRONTLA" -config "$cfg" "$tla")"
+  if ! out="$("$IRONTLA" -config "$cfg" "$tla")"; then
+    printf '%s\n' "$out" >&2
+    echo "ERROR: IronTLA failed on $tla with $cfg" >&2
+    exit 1
+  fi
   echo "$out"
   local distinct
   distinct="$(echo "$out" | sed -nE 's/.* ([0-9]+) distinct states found.*/\1/p' | head -n 1)"
@@ -238,6 +242,25 @@ if "$IRONTLA" -config specs/tla/MagnitudeRuns_Mutant.cfg specs/tla/MagnitudeRuns
   echo "ERROR: matching a different limb must violate ExactHit" >&2
   exit 1
 fi
+
+check_tla_stall() {
+  local model="$1"
+  local property="$2"
+  local log="generated/${model}_stall.log"
+  local status=0
+  "$IRONTLA" -config "specs/tla/${model}_Stall.cfg" "specs/tla/$model.tla" >"$log" 2>&1 || status=$?
+  if [ "$status" -ne 13 ] ||
+     ! grep -Fq "Temporal properties $property were violated" "$log" ||
+     ! grep -qE ' ([2-9]|[1-9][0-9]+) distinct states found' "$log"; then
+    cat "$log" >&2
+    echo "ERROR: $model must detect a scheduler that never takes another step" >&2
+    exit 1
+  fi
+  echo "[OK] IronTLA detected stalled progress in $model ($property)."
+}
+
+check_tla_stall SpineReplay Done
+check_tla_stall MemoRows Complete
 
 check_tla_spec \
   specs/tla/StreamRelease.cfg specs/tla/StreamRelease.tla \

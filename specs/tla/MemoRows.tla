@@ -20,6 +20,11 @@ Write(i) ==
       THEN Value(i,k-Index(i,0)) ELSE memory[k]]
   /\ UNCHANGED width
 Next == (\E i \in Rows : Write(i)) \/ (filled = Rows /\ UNCHANGED vars)
+\* A scheduled reducer advances while an internal step is enabled.
+\* The negative model permits an indefinitely idle scheduler.
+IdleNext == Next \/ UNCHANGED vars
+Unfair == Init /\ [][IdleNext]_vars
+Spec == Init /\ [][IdleNext]_vars /\ WF_vars(Next)
 Fits == \A i \in Rows, j \in Fields : Index(i,j) \in 0..(Slots*width-1)
 OwnRow == \A i \in filled, j \in Fields : memory[Index(i,j)] = Value(i,j)
 Complete == <>(filled = Rows)
