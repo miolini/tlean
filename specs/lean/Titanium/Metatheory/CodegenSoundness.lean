@@ -1795,6 +1795,25 @@ theorem rebuildSameNode (tag a b c oldTag oldA oldB oldC : Nat)
   obtain ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩ := hit
   rfl
 
+theorem reduceNodeLowering (id next cap : Nat) (defined : Bool)
+    (tag a b c t x y z : Nat) (decode : Nat → Nat → Nat → Nat → Expr)
+    (hit : reduceNodeHit id next cap defined tag a b c t x y z = true) :
+    0 < id ∧ id < next ∧ id < cap ∧ defined = true ∧
+    decode t x y z = decode tag a b c := by
+  simp only [reduceNodeHit, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hit
+  obtain ⟨⟨⟨⟨pos, live⟩, bound⟩, active⟩, ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩⟩ := hit
+  exact ⟨pos, live, bound, active, rfl⟩
+
+theorem ruleSpineLowering (get : Nat → Expr) (mem : Nat → Nat × Nat)
+    (id limit cap arg tail steps : Nat) (body : Expr)
+    (hit : levelCellHit id limit cap arg tail (mem id).1 (mem id).2 = true) :
+    ruleSpine get mem (steps+1) id body =
+      ruleSpine get mem steps tail (.app body (get arg)) := by
+  have eq := (levelCellReuseSound mem id limit cap arg tail steps hit).2.2.2
+  unfold ruleSpine
+  rw [eq]
+  rfl
+
 theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
     OFF_EI_RES + EI_CAP ≤ OFF_REBUILD + slot ∧ OFF_REBUILD + slot < OFF_EL_E := by
   exact ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD)

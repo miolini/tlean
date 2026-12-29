@@ -302,6 +302,19 @@ def spineRoot : Expr → Expr
   | .lit v => .lit v
   | .proj n i e => .proj n i e
 
+/-- Reuse a reduction node only inside the current allocation frontier
+    and with the same constructor and all three fields. -/
+def reduceNodeHit (id next cap : Nat) (defined : Bool)
+    (tag a b c seenTag seenA seenB seenC : Nat) : Bool :=
+  decide (0 < id) && decide (id < next) && decide (id < cap) && defined &&
+    (tag == seenTag && a == seenA && b == seenB && c == seenC)
+
+/-- A recursor spine consists of immutable cells. The same live-cell
+    check used for universe arguments applies to expression IDs. -/
+def ruleSpine (get : Nat → Expr) (mem : Nat → Nat × Nat)
+    (steps id : Nat) (body : Expr) : Expr :=
+  mkAppList body ((levelPrefix mem steps id).map get)
+
 /-- A neutral application has a stable variable or constant head with
     no matching primitive, recursor or quotient reduction. -/
 def neutralRoot (env : Env) (h : Expr) : Prop :=

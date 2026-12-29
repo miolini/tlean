@@ -237,7 +237,7 @@ def regRecFnEnv : List (String × MLIRFunc) :=
   ].map (fun f => (f.name, f))
 
 def reduceRecFnEnv : List (String × MLIRFunc) :=
-  [ lowerKernelAllocE, lowerKernelPoolCons, lowerKernelPoolLen, lowerKernelPoolNth
+  [ lowerKernelAllocE, lowerKernelPoolCons, lowerKernelLevelCons, lowerKernelPoolLen, lowerKernelPoolNth
   , lowerKernelRebuild, lowerKernelESubstU, lowerKernelWhnf, lowerKernelReflMajor
   , lowerKernelReduceRec
   ].map (fun f => (f.name, f))

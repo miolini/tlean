@@ -1187,3 +1187,7 @@ The earlier legacy scanner saturated an oversized index at a value outside the o
 ## 2026-12-29 - Conversion of selected terms
 
 Reducing both sides of a branch equation to weak head form can force the same expensive value twice. Keep the target folded during a search and require equality of every level or conversion of the entire resulting application. A closed lambda body permits postponing a speculative argument comparison, never skipping type inference. `tests/cli_ndjson.sh` changes the selected value in both orientations, a projected sum argument and the type of a discarded input.
+
+## 2026-12-29 - Recursor allocation
+
+Rebuilding a recursor application with fresh expression IDs defeats the next reduction cache lookup. Check the allocation frontier and the complete payload before reusing a candidate. Include the cell constructor in `reduceRecFnEnv` so the typed interpreter evaluates the same nested calls in the iota test. The miss and rollback tests still exercise fresh allocation.

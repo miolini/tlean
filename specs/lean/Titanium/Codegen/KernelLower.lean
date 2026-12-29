@@ -2073,7 +2073,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                    , .ifI64 (R "r_ns2") (R "ns_blit")
                                        [ .ops
                                            [ .addi64 (R "ns_p1") (R "ns_bva") (R "c1")
-                                           , .callI64 (R "ns_lit") "tlean_k_alloc_e" [R "st", R "c7", R "ns_p1", R "c0", R "c0"]
+                                           , .callI64 (R "ns_lit") "tlean_k_rebuild" [R "st", R "c7", R "ns_p1", R "c0", R "c0"]
                                            ]
                                        ]
                                        (R "ns_lit")
@@ -2082,7 +2082,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                            , .cmpi64 (R "ns_reduced") .ugt (R "ns_wide") (R "c0") ]
                                        , .ifI64 (R "ns_out") (R "ns_reduced") [] (R "ns_wide")
                                            [ .ifI64 (R "ns_no") (R "fn_same") [] (R "e")
-                                               [ .ops [ .callI64 (R "ns_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                               [ .ops [ .callI64 (R "ns_no_a") "tlean_k_rebuild" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
                                                (R "ns_no_a") ]
                                            (R "ns_no") ]
                                        (R "ns_out")
@@ -2095,7 +2095,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                    , .ifI64 (R "cno_res") (R "crec_hit")
                                        [] (R "crec")
                                        [ .ifI64 (R "cno") (R "fn_same") [] (R "e")
-                                           [ .ops [ .callI64 (R "cno_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                           [ .ops [ .callI64 (R "cno_a") "tlean_k_rebuild" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
                                            (R "cno_a") ]
                                        (R "cno")
                                    ]
@@ -2176,13 +2176,13 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                        ])
                                   , .ifI64 (R "r_qred") (R "is_qmk")
                                       [ .ops
-                                          [ .callI64 (R "qapp") "tlean_k_alloc_e" [R "st", R "c3", R "quot_minor", R "m_b", R "c0"]
+                                          [ .callI64 (R "qapp") "tlean_k_rebuild" [R "st", R "c3", R "quot_minor", R "m_b", R "c0"]
                                           , .callI64 (R "qres") self ([R "st", R "qapp", R "f1"] ++ extra)
                                           ]
                                       ]
                                       (R "qres")
                                       [ .ifI64 (R "qno") (R "fn_same") [] (R "e")
-                                          [ .ops [ .callI64 (R "qno_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                          [ .ops [ .callI64 (R "qno_a") "tlean_k_rebuild" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
                                           (R "qno_a") ]
                                       (R "qno")
                                   ]
@@ -2228,7 +2228,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                        ])
                                   , .ifI64 (R "r_natbin") (R "is_nat_bin")
                                       [ .ifI64 (R "e_nb") (R "fn_same") [] (R "e")
-                                          [ .ops [ .callI64 (R "e_nb_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                          [ .ops [ .callI64 (R "e_nb_a") "tlean_k_rebuild" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
                                           (R "e_nb_a")
                                       , .ops [ .cmpi64 (R "held_here") .eq (R "fna_a") held ]
                                       , .ifI64 (R "nb_red") (R "held_here") [] (R "e_nb")
@@ -2265,8 +2265,8 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                           , .ifI64 (R "nb_unf_res") (R "nb_can_unf")
                                               [ .ops
                                                   [ .callI64 (R "nb_sub") "tlean_k_e_subst_u" [R "st", R "nb_val", R "nb_up", R "fna_b", R "f512"]
-                                                  , .callI64 (R "nb_ap1") "tlean_k_alloc_e" [R "st", R "c3", R "nb_sub", R "fnb", R "c0"]
-                                                  , .callI64 (R "nb_ap2") "tlean_k_alloc_e" [R "st", R "c3", R "nb_ap1", R "b", R "c0"]
+                                                  , .callI64 (R "nb_ap1") "tlean_k_rebuild" [R "st", R "c3", R "nb_sub", R "fnb", R "c0"]
+                                                  , .callI64 (R "nb_ap2") "tlean_k_rebuild" [R "st", R "c3", R "nb_ap1", R "b", R "c0"]
                                                   , .callI64 (R "nb_w") self ([R "st", R "nb_ap2", R "f1"] ++ extra)
                                                   ]
                                               ] (R "nb_w")
@@ -2316,7 +2316,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                               [ .addi64 (R "natSum") (R "na_ava") (R "na_bva")
                                               , .mulI64 (R "natProduct") (R "na_ava") (R "na_bva")
                                               , .selectI64 (R "na_sum") (R "multiplying") (R "natProduct") (R "natSum")
-                                              , .callI64 (R "na_lit") "tlean_k_alloc_e" [R "st", R "c7", R "na_sum", R "c0", R "c0"]
+                                              , .callI64 (R "na_lit") "tlean_k_rebuild" [R "st", R "c7", R "na_sum", R "c0", R "c0"]
                                               ]
                                           ]
                                           (R "na_lit")
@@ -2336,24 +2336,24 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                   [] (R "na_aw")
                                                   [ .ifI64 (R "na_1res") (R "na_one")
                                                       [ .ops
-                                                          [ .callI64 (R "na_succ") "tlean_k_alloc_e" [R "st", R "c2", R "na_succ_id", R "c0", R "c0"]
-                                                          , .callI64 (R "na_res1") "tlean_k_alloc_e" [R "st", R "c3", R "na_succ", R "na_aw", R "c0"]
+                                                          [ .callI64 (R "na_succ") "tlean_k_rebuild" [R "st", R "c2", R "na_succ_id", R "c0", R "c0"]
+                                                          , .callI64 (R "na_res1") "tlean_k_rebuild" [R "st", R "c3", R "na_succ", R "na_aw", R "c0"]
                                                           ]
                                                       ] (R "na_res1")
                                                       [ .ops
                                                           [ .subi64 (R "na_bm1") (R "na_bva") (R "c1")
-                                                          , .callI64 (R "na_lm1") "tlean_k_alloc_e" [R "st", R "c7", R "na_bm1", R "c0", R "c0"]
-                                                          , .callI64 (R "na_ac") "tlean_k_alloc_e" [R "st", R "c2", R "nadd_cid", R "c0", R "c0"]
-                                                          , .callI64 (R "na_a1") "tlean_k_alloc_e" [R "st", R "c3", R "na_ac", R "na_aw", R "c0"]
-                                                          , .callI64 (R "na_a2") "tlean_k_alloc_e" [R "st", R "c3", R "na_a1", R "na_lm1", R "c0"]
-                                                          , .callI64 (R "na_sc") "tlean_k_alloc_e" [R "st", R "c2", R "na_succ_id", R "c0", R "c0"]
-                                                          , .callI64 (R "na_resk") "tlean_k_alloc_e" [R "st", R "c3", R "na_sc", R "na_a2", R "c0"]
+                                                          , .callI64 (R "na_lm1") "tlean_k_rebuild" [R "st", R "c7", R "na_bm1", R "c0", R "c0"]
+                                                          , .callI64 (R "na_ac") "tlean_k_rebuild" [R "st", R "c2", R "nadd_cid", R "c0", R "c0"]
+                                                          , .callI64 (R "na_a1") "tlean_k_rebuild" [R "st", R "c3", R "na_ac", R "na_aw", R "c0"]
+                                                          , .callI64 (R "na_a2") "tlean_k_rebuild" [R "st", R "c3", R "na_a1", R "na_lm1", R "c0"]
+                                                          , .callI64 (R "na_sc") "tlean_k_rebuild" [R "st", R "c2", R "na_succ_id", R "c0", R "c0"]
+                                                          , .callI64 (R "na_resk") "tlean_k_rebuild" [R "st", R "c3", R "na_sc", R "na_a2", R "c0"]
                                                           ]
                                                       ] (R "na_resk")
                                                   ] (R "na_1res")
                                               ] (R "na_zres")
                                               [ .ifI64 (R "na_no") (R "fn_same") [] (R "e")
-                                                  [ .ops [ .callI64 (R "na_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                                  [ .ops [ .callI64 (R "na_no_a") "tlean_k_rebuild" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
                                                   (R "na_no_a") ]
                                               (R "na_no") ]
                                           (R "na_open")
@@ -2390,7 +2390,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                    [ .ops [ .callI64 (R "bt_res") self ([R "st", R "fnb", R "f1"] ++ extra) ] ]
                                                    (R "bt_res")
                                                    [ .ifI64 (R "br_no") (R "fn_same") [] (R "e")
-                                                       [ .ops [ .callI64 (R "br_no_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                                       [ .ops [ .callI64 (R "br_no_a") "tlean_k_rebuild" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
                                                        (R "br_no_a") ]
                                                    (R "br_no")
                                                ]
@@ -5033,7 +5033,7 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                   [R "bcur", R "bcnt", R "bspool"]
                   (stLoadArr (R "bfn") OFF_E_A (R "bcur") 25 ++
                    stLoadArr (R "barg") OFF_E_B (R "bcur") 35 ++
-                   [ .callI64 (R "nspool") "tlean_k_pool_cons" [R "st", R "barg", R "bspool"]
+                   [ .callI64 (R "nspool") "tlean_k_level_cons" [R "st", R "barg", R "bspool"]
                    , .addi64 (R "bcnt1") (R "bcnt") (R "c1")
                    ])
                   [R "bfn", R "bcnt1", R "nspool"]
@@ -5063,7 +5063,7 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                   [R "bmcur", R "bmcnt", R "bmpool"]
                   (stLoadArr (R "bmfn") OFF_E_A (R "bmcur") 180 ++
                    stLoadArr (R "bmarg") OFF_E_B (R "bmcur") 190 ++
-                   [ .callI64 (R "nmpool") "tlean_k_pool_cons" [R "st", R "bmarg", R "bmpool"]
+                   [ .callI64 (R "nmpool") "tlean_k_level_cons" [R "st", R "bmarg", R "bmpool"]
                    , .addi64 (R "bmcnt1") (R "bmcnt") (R "c1")
                    ])
                   [R "bmfn", R "bmcnt1", R "nmpool"]
@@ -5095,8 +5095,8 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                           [] (R "c0")
                           [ .ops
                               [ .subi64 (R "lit_m1") (R "mhcid") (R "c1")
-                              , .callI64 (R "pred_e") "tlean_k_alloc_e" [R "st", R "c7_rr", R "lit_m1", R "c0", R "c0"]
-                              , .callI64 (R "pred_pl") "tlean_k_pool_cons" [R "st", R "pred_e", R "c0"]
+                              , .callI64 (R "pred_e") "tlean_k_rebuild" [R "st", R "c7_rr", R "lit_m1", R "c0", R "c0"]
+                              , .callI64 (R "pred_pl") "tlean_k_level_cons" [R "st", R "pred_e", R "c0"]
                               ]
                           ] (R "pred_pl")
                       ] (R "pred_pool")
@@ -5142,7 +5142,7 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                           [R "bi1", R "bacc1", R "bap1_p"]
                           (stLoadArr (R "arg1") OFF_P_VAL (R "bap1_p") 290 ++
                            stLoadArr (R "bap1_pn") OFF_P_NEXT (R "bap1_p") 295 ++
-                           [ .callI64 (R "nacc1") "tlean_k_alloc_e" [R "st", R "c3", R "bacc1", R "arg1", R "c0"]
+                           [ .callI64 (R "nacc1") "tlean_k_rebuild" [R "st", R "c3", R "bacc1", R "arg1", R "c0"]
                            , .addi64 (R "bi1n") (R "bi1") (R "c1")
                            ])
                           [R "bi1n", R "nacc1", R "bap1_pn"]
@@ -5167,7 +5167,7 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                           [R "bi2", R "bacc2", R "bp2"]
                           (stLoadArr (R "arg2") OFF_P_VAL (R "bp2") 300 ++
                            stLoadArr (R "bp2n") OFF_P_NEXT (R "bp2") 305 ++
-                           [ .callI64 (R "nacc2") "tlean_k_alloc_e" [R "st", R "c3", R "bacc2", R "arg2", R "c0"]
+                           [ .callI64 (R "nacc2") "tlean_k_rebuild" [R "st", R "c3", R "bacc2", R "arg2", R "c0"]
                            , .addi64 (R "bi2n") (R "bi2") (R "c1")
                            ])
                           [R "bi2n", R "nacc2", R "bp2n"]
@@ -5190,7 +5190,7 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                           [R "bp3", R "bacc3"]
                           (stLoadArr (R "arg3") OFF_P_VAL (R "bp3") 310 ++
                            stLoadArr (R "bp3n") OFF_P_NEXT (R "bp3") 315 ++
-                           [ .callI64 (R "nacc3") "tlean_k_alloc_e" [R "st", R "c3", R "bacc3", R "arg3", R "c0"] ])
+                           [ .callI64 (R "nacc3") "tlean_k_rebuild" [R "st", R "c3", R "bacc3", R "arg3", R "c0"] ])
                           [R "bp3n", R "nacc3"]
                       , .ops [ .callI64 (R "wres") reduce ([R "st", (.proj "ap3" 1), R "fuel"] ++ extra) ]
                       ] (R "wres") [] (R "c0")
@@ -5287,7 +5287,7 @@ def lowerKernelReduceNat : MLIRFunc :=
                       ]
                   , .ifI64 (R "r_add_ok") (R "add_ok")
                       [ .ops [ .addi64 (R "sum") (R "va") (R "vb")
-                             , .callI64 (R "e_add") "tlean_k_alloc_e" [R "st", R "c7", R "sum", R "c0", R "c0"] ] ]
+                             , .callI64 (R "e_add") "tlean_k_rebuild" [R "st", R "c7", R "sum", R "c0", R "c0"] ] ]
                       (R "e_add") [] (R "c0")
                   ] (R "r_add_ok")
                   [ .ifI64 (R "r_sub") (R "is_sub")
@@ -5295,7 +5295,7 @@ def lowerKernelReduceNat : MLIRFunc :=
                           [ .cmpi64 (R "va_gt") .ugt (R "va") (R "vb")
                           , .subi64 (R "diff") (R "va") (R "vb")
                           , .selectI64 (R "sub_v") (R "va_gt") (R "diff") (R "c0")
-                          , .callI64 (R "e_sub") "tlean_k_alloc_e" [R "st", R "c7", R "sub_v", R "c0", R "c0"]
+                          , .callI64 (R "e_sub") "tlean_k_rebuild" [R "st", R "c7", R "sub_v", R "c0", R "c0"]
                           ]
                       ] (R "e_sub")
                       [ .ifI64 (R "r_mul") (R "is_mul")
@@ -5310,7 +5310,7 @@ def lowerKernelReduceNat : MLIRFunc :=
                               ]
                           , .ifI64 (R "r_mul_ok") (R "mul_ok")
                               [ .ops [ .mulI64 (R "prod") (R "va") (R "vb")
-                                     , .callI64 (R "e_mul") "tlean_k_alloc_e" [R "st", R "c7", R "prod", R "c0", R "c0"] ] ]
+                                     , .callI64 (R "e_mul") "tlean_k_rebuild" [R "st", R "c7", R "prod", R "c0", R "c0"] ] ]
                               (R "e_mul") [] (R "c0")
                           ] (R "r_mul_ok")
                           [ .ifI64 (R "r_div") (R "is_div")
@@ -5319,7 +5319,7 @@ def lowerKernelReduceNat : MLIRFunc :=
                                   , .selectI64 (R "d_vb") (R "vb0d") (R "c1") (R "vb")
                                   , .divui64 (R "q") (R "va") (R "d_vb")
                                   , .selectI64 (R "div_v") (R "vb0d") (R "c0") (R "q")
-                                  , .callI64 (R "e_div") "tlean_k_alloc_e" [R "st", R "c7", R "div_v", R "c0", R "c0"]
+                                  , .callI64 (R "e_div") "tlean_k_rebuild" [R "st", R "c7", R "div_v", R "c0", R "c0"]
                                   ]
                               ] (R "e_div")
                               [ .ifI64 (R "r_mod") (R "is_mod")
@@ -5328,7 +5328,7 @@ def lowerKernelReduceNat : MLIRFunc :=
                                       , .selectI64 (R "m_vb") (R "vb0m") (R "c1") (R "vb")
                                       , .remui64 (R "rem") (R "va") (R "m_vb")
                                       , .selectI64 (R "mod_v") (R "vb0m") (R "va") (R "rem")
-                                      , .callI64 (R "e_mod") "tlean_k_alloc_e" [R "st", R "c7", R "mod_v", R "c0", R "c0"]
+                                      , .callI64 (R "e_mod") "tlean_k_rebuild" [R "st", R "c7", R "mod_v", R "c0", R "c0"]
                                       ]
                                   ] (R "e_mod")
                                   [ .ifI64 (R "r_pow") (R "is_pow")
@@ -5361,7 +5361,7 @@ def lowerKernelReduceNat : MLIRFunc :=
                                               [R "bpi1", R "nacc", R "npok"]
                                           , .ops [ .cmpi64 (R "pw_ok") .eq (.proj "pwl" 2) (R "c1") ]
                                           , .ifI64 (R "r_pw_ok") (R "pw_ok")
-                                              [ .ops [ .callI64 (R "e_pow") "tlean_k_alloc_e" [R "st", R "c7", (.proj "pwl" 1), R "c0", R "c0"] ] ]
+                                              [ .ops [ .callI64 (R "e_pow") "tlean_k_rebuild" [R "st", R "c7", (.proj "pwl" 1), R "c0", R "c0"] ] ]
                                               (R "e_pow") [] (R "c0")
                                           ] (R "r_pw_ok") [] (R "c0")
                                       ] (R "r_pw")
@@ -5381,7 +5381,7 @@ def lowerKernelReduceNat : MLIRFunc :=
                                               , .selectI64 (R "b_i") (R "is_beq") (R "eq_i") (R "le_i")
                                               , .cmpi64 (R "b_true") .eq (R "b_i") (R "c1")
                                               , .selectI64 (R "bcid") (R "b_true") (R "bt_cid") (R "bf_cid")
-                                              , .callI64 (R "e_bool") "tlean_k_alloc_e" [R "st", R "c2", R "bcid", R "c0", R "c0"]
+                                              , .callI64 (R "e_bool") "tlean_k_rebuild" [R "st", R "c2", R "bcid", R "c0", R "c0"]
                                               ]
                                           ] (R "e_bool") [] (R "c0")
                                       ] (R "r_bool")
