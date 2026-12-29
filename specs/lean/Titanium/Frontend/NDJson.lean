@@ -356,41 +356,65 @@ def ndGroupImp (first current : Bool) : Bool := first == current
 def ndPredicateMinor (motives family prior ctor : Nat) : Kernel.Expr :=
   .app (.bvar (motives - (family + 1) + prior)) (.const ctor [])
 
-/-- Direct mutual relations share no parameters. All indices are bound
-    inside the family telescope. Every motive maps a proof to Prop. -/
+/-- A block of relations shares a parameter telescope. Its members may
+    have different indices, but every motive maps a proof to Prop. -/
 def ndRelationGroup (recursive : Bool) (direct motives params levels recLevels : Nat) : Bool :=
-  recursive && Nat.blt 1 direct && direct == motives && params == 0 &&
+  recursive && Nat.blt 1 direct && direct == motives && Nat.blt params 32 &&
   levels == 0 && recLevels == 0
 
-def ndRelationHeader (modern recFlag reflexive imp large projections : Bool) (indices : Nat) : Bool :=
-  recFlag && Nat.blt indices 32 &&
-  (if modern then imp && !large && !projections else !reflexive)
+def ndRelationHeader (modern recFlag imp large projections : Bool) (params indices : Nat) : Bool :=
+  recFlag && Nat.blt indices 32 && Nat.blt (params + indices) 33 &&
+  (!modern || (imp && !large && !projections))
+
+def ndRelationMark (before locals : Nat) : Nat :=
+  if locals == 0 then (if before == 0 then 1 else before) else 2
+
+def ndRelationComplete (modern reflexive : Bool) (mark : Nat) : Bool :=
+  Nat.blt 0 mark && (modern || reflexive == (mark == 2))
+
+def ndRelationRoom (shared fields : Nat) : Bool :=
+  Nat.blt (shared + (fields + fields)) 256
 
 /-- Apply field variables from oldest to newest, above the hypotheses. -/
 def ndRelationVars (base : Kernel.Expr) (low : Nat) : Nat → Kernel.Expr
   | 0 => base
   | n+1 => .app (ndRelationVars base (low+1) n) (.bvar low)
 
-/-- Use precisely the indices from the field or constructor result.
-    Moving to the hypothesis telescope shifts earlier field variables. -/
-def ndRelationAt (base : Kernel.Expr) (shift : Nat) : List Kernel.Expr → Kernel.Expr
+/-- Replay the already shifted indices in the original order. -/
+def ndRelationAt (base : Kernel.Expr) : List Kernel.Expr → Kernel.Expr
   | [] => base
-  | x :: xs => ndRelationAt (.app base (Kernel.Expr.lift shift 0 x)) shift xs
+  | x :: xs => ndRelationAt (.app base x) xs
 
-def ndRelationTail (shared slot indices : Nat) : Kernel.Expr :=
-  ndRelationVars (.bvar (shared + indices - slot)) 0 (indices+1)
+/-- Move references to the shared parameters past motives and earlier
+    minors, leaving locally bound indices and earlier fields unchanged. -/
+def ndRelationMove (dom : Kernel.Expr) (gap localCount later : Nat) : Kernel.Expr :=
+  Kernel.Expr.lift later 0 (Kernel.Expr.lift gap localCount dom)
 
-def ndRelationHyp (depth fields prior field slot : Nat) (indices : List Kernel.Expr) : Kernel.Expr :=
-  .app (ndRelationAt (.bvar (depth + fields + prior - (slot+1))) (fields - field + prior) indices)
-    (.bvar (fields - (field+1) + prior))
+def ndRelationOwner (owner params gap indices : Nat) : Kernel.Expr :=
+  ndRelationVars (ndRelationVars (.const owner []) (gap + indices) params) 0 indices
 
-def ndRelationCall (rid shared fields field : Nat) (indices : List Kernel.Expr) : Kernel.Expr :=
-  .app (ndRelationAt (ndRelationVars (.const rid []) fields shared) (fields - field) indices)
-    (.bvar (fields - (field+1)))
+def ndRelationTail (gap slot indices : Nat) : Kernel.Expr :=
+  ndRelationVars (.bvar (gap + indices - slot)) 0 (indices+1)
 
-def ndRelationConclusion (ctor depth fields prior slot : Nat) (indices : List Kernel.Expr) : Kernel.Expr :=
-  .app (ndRelationAt (.bvar (depth + fields + prior - (slot+1))) prior indices)
-    (ndRelationVars (.const ctor []) prior fields)
+def ndRelationClose (rule : Bool) (domains : List Kernel.Expr) (body : Kernel.Expr) : Kernel.Expr :=
+  if rule then domains.foldr Kernel.Expr.lam body else domains.foldr Kernel.Expr.forallE body
+
+def ndRelationMajor (fields prior field locals : Nat) : Kernel.Expr :=
+  ndRelationVars (.bvar (fields - (field+1) + prior + locals)) 0 locals
+
+def ndRelationHyp (gap fields prior field slot : Nat) (domains indices : List Kernel.Expr) : Kernel.Expr :=
+  ndRelationClose false domains
+    (.app (ndRelationAt (.bvar (gap + fields + prior + domains.length - (slot+1))) indices)
+      (ndRelationMajor fields prior field domains.length))
+
+def ndRelationCall (rid shared fields field : Nat) (domains indices : List Kernel.Expr) : Kernel.Expr :=
+  ndRelationClose true domains
+    (.app (ndRelationAt (ndRelationVars (.const rid []) (fields + domains.length) shared) indices)
+      (ndRelationMajor fields 0 field domains.length))
+
+def ndRelationConclusion (ctor params gap fields prior slot : Nat) (indices : List Kernel.Expr) : Kernel.Expr :=
+  .app (ndRelationAt (.bvar (gap + fields + prior - (slot+1))) indices)
+    (ndRelationVars (ndRelationVars (.const ctor []) (gap + fields + prior) params) prior fields)
 
 def ndRelationClause (domains recursiveArgs result inferred : Bool) : Bool :=
   domains && recursiveArgs && result && inferred
@@ -398,8 +422,8 @@ def ndRelationClause (domains recursiveArgs result inferred : Bool) : Bool :=
 def ndRelationPrefix (domains : List Kernel.Expr) (body : Kernel.Expr) : Kernel.Expr :=
   domains.foldr Kernel.Expr.forallE body
 
-def ndRelationMotive (owner : Nat) (domains : List Kernel.Expr) : Kernel.Expr :=
-  ndRelationPrefix domains (.forallE (ndRelationVars (.const owner []) 0 domains.length) (.sort .zero))
+def ndRelationMotive (owner params slot : Nat) (domains : List Kernel.Expr) : Kernel.Expr :=
+  ndRelationPrefix domains (.forallE (ndRelationOwner owner params slot domains.length) (.sort .zero))
 
 def ndRelationRule (minor fields : Nat) (calls : List Kernel.Expr) : Kernel.Expr :=
   calls.foldl Kernel.Expr.app (ndRelationVars (.bvar minor) 0 fields)

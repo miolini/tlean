@@ -1403,3 +1403,7 @@ The native project audit also loads specification and metatheory modules outside
 Two functions can agree at the supplied inputs while their partially applied forms differ. Trying to compare the functions first expanded a large chain of algebra structures. Defer speculative congruence when the prefix already supplies a further argument to a projected function. `projectedCall` checks equal results at distinct inputs. Its negative control changes the input to the identity function.
 
 Unconditionally unfolding applied projections made small inputs more expensive. Keep the prefix comparison for small arguments. Two large arithmetic operands also made eager conversion slower. Check the declared field type before deferring the prefix. `projectedLarge` covers two distinct applications with 183 nodes apiece. Its negative control changes the final input.
+
+## 2026-12-29 - Move parameters at the field boundary
+
+A shared parameter and an earlier field have different offsets after inserting motives and minors. Lift at the number of preceding fields before moving the whole field under the remaining binders. The regression suite swaps same-typed local arguments and substitutes a local for a shared parameter. It also checks that both formats reject a duplicated argument in a hypothesis.

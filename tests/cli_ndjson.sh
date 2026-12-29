@@ -14,6 +14,7 @@ cp "$repo/tests/ndjson/Guards38.ndjson" Guards38.ndjson
 cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 cp "$repo/tests/ndjson/Witnesses38.ndjson" Witnesses38.ndjson
 cp "$repo/tests/ndjson/Relations38.ndjson" Relations38.ndjson
+cp "$repo/tests/ndjson/Links38.ndjson" Links38.ndjson
 cp "$repo/tests/ndjson/Evidence38.ndjson" Evidence38.ndjson
 cp "$repo/tests/ndjson/Certificate38.ndjson" Certificate38.ndjson
 cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
@@ -299,6 +300,18 @@ theorem projectedLarge (x y : Nat) :
     evaluator.run (withBase (x * x * x + x * x * y + x * y * y + y * y * y) (fun _ => x)) y =
     evaluator.run (withBase (x * x * x + x * x * y + x * y * y + y * y * y) (fun z => z)) x :=
   rfl
+
+mutual
+  inductive LeftSteps (n : Nat) : Nat → Prop where
+    | base : LeftSteps n n
+    | cross {m : Nat} : (∀ _ : Nat, RightSteps n m) → LeftSteps n m
+    | step {m : Nat} : RightSteps n m → LeftSteps n (Nat.succ m)
+  inductive RightSteps (n : Nat) : Nat → Prop where
+    | back {m : Nat} : LeftSteps n m → RightSteps n m
+    | both {m : Nat} : LeftSteps n m → (∀ i (_ : Nat), LeftSteps n i) → RightSteps n (Nat.succ m)
+end
+
+theorem stepsCross (n : Nat) : LeftSteps n n := .cross (fun _ => .back .base)
 
 mutual
   inductive Marked : Nat → Prop where
@@ -683,7 +696,7 @@ def Nat.zeroTest (_a _b : Nat) : Bool := false
 theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
-for n in PairTree TwinTree Marked; do
+for n in PairTree TwinTree Marked LeftSteps; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -Fq "\"str\":\"$n\"" "$n.ndjson"
   grep -Fq '{"inductive":' "$n.ndjson"
@@ -694,7 +707,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal \
       sharedBeta sharedBetaTail \
-      pairCountOne wrapPair markedOne projectedCall projectedLarge \
+      pairCountOne wrapPair markedOne stepsCross projectedCall projectedLarge \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -1083,6 +1096,54 @@ def relation_body(term, key, count):
         term = terms[term[key]["body"]]
     return term
 
+
+# In the last minor the second recursive field takes two arguments.
+# Swap equal-typed arguments while keeping the number of lambdas fixed.
+data = rows("LeftSteps")
+terms = {r["ie"]: r for r in data if "ie" in r}
+group = data[-1]["inductive"]
+assert all(t["numParams"] == 1 and t["isReflexive"] for t in group["types"])
+rec = next(r for r in group["recs"] if r["rules"][-1]["nfields"] == 3)
+body = relation_body(terms[rec["rules"][-1]["rhs"]], "lam", 11)
+call = relation_body(terms[body["app"]["arg"]], "lam", 2)
+major = terms[call["app"]["arg"]]
+first = terms[major["app"]["fn"]]
+a, b = first["app"]["arg"], major["app"]["arg"]
+assert terms[a]["bvar"] == 1 and terms[b]["bvar"] == 0
+assert a < major["ie"] and b < first["ie"]
+first["app"]["arg"], major["app"]["arg"] = b, a
+dump("wrong_steps_order", data)
+first["app"]["arg"], major["app"]["arg"] = a, b
+
+# Replace the shared parameter of the recursive call with a local Nat.
+prefix = call
+for _ in range(9):
+    prefix = terms[prefix["app"]["fn"]]
+param = prefix["app"]["arg"]
+assert terms[param]["bvar"] == 12 and b < prefix["ie"]
+prefix["app"]["arg"] = b
+dump("wrong_steps_parameter", data)
+prefix["app"]["arg"] = param
+group["types"][-1]["isReflexive"] = False
+dump("wrong_steps_reflexive", data)
+
+# The two versions carry the same hypothesis telescope. In both, the
+# second hypothesis must apply the proof field to both local variables.
+for name in ("LeftSteps", "Links38"):
+    data = rows(name)
+    terms = {r["ie"]: r for r in data if "ie" in r}
+    rec = data[-1]["inductive"]["recs"][0]
+    minor = relation_body(terms[rec["type"]], "forallE", 7)
+    branch = terms[minor["forallE"]["type"]]
+    binder = relation_body(branch, "forallE", 4)
+    hyp = relation_body(terms[binder["forallE"]["type"]], "forallE", 2)
+    major = terms[hyp["app"]["arg"]]
+    first = terms[major["app"]["fn"]]
+    a = first["app"]["arg"]
+    assert terms[a]["bvar"] == 1 and terms[major["app"]["arg"]]["bvar"] == 0
+    assert a < major["ie"]
+    major["app"]["arg"] = a
+    dump("wrong_steps_hyp_" + name, data)
 
 data = rows("Marked")
 terms = {r["ie"]: r for r in data if "ie" in r}
@@ -2472,6 +2533,7 @@ for stage in "$@"; do
       sharedPair sharedEq sharedLocal \
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge \
+      LeftSteps stepsCross Links38 \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -2530,6 +2592,8 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_lambda_domain \
       wrong_branchEmpty wrong_branchCons \
       wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair wrong_projectedCall wrong_projectedLarge \
+      wrong_steps_order wrong_steps_parameter wrong_steps_reflexive \
+      wrong_steps_hyp_LeftSteps wrong_steps_hyp_Links38 \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \
       wrong_relation_rules wrong_modern_rules wrong_relation_elim wrong_modern_hyp \
       wrong_sharedBeta wrong_sharedBetaTail \

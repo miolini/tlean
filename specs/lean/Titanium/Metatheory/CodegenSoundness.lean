@@ -3270,14 +3270,31 @@ theorem spineReplayOrder (e : Expr) (first rest : List Expr) :
 
 theorem relationGroupLowering (recursive : Bool) (direct motives params levels recLevels : Nat) :
     Titanium.Frontend.ndRelationGroup recursive direct motives params levels recLevels = true ↔
-      recursive = true ∧ 1 < direct ∧ direct = motives ∧ params = 0 ∧ levels = 0 ∧ recLevels = 0 := by
+      recursive = true ∧ 1 < direct ∧ direct = motives ∧ params < 32 ∧ levels = 0 ∧ recLevels = 0 := by
   simp [Titanium.Frontend.ndRelationGroup, Nat.blt_eq, and_assoc]
 
-theorem relationHeaderLowering (modern recFlag reflexive imp large projections : Bool) (n : Nat) :
-    Titanium.Frontend.ndRelationHeader modern recFlag reflexive imp large projections n = true ↔
-      recFlag = true ∧ n < 32 ∧
-      (if modern then imp = true ∧ large = false ∧ projections = false else reflexive = false) := by
-  cases modern <;> simp [Titanium.Frontend.ndRelationHeader, Nat.blt_eq, and_assoc]
+theorem relationHeaderLowering (modern recFlag imp large projections : Bool) (p n : Nat) :
+    Titanium.Frontend.ndRelationHeader modern recFlag imp large projections p n = true ↔
+      recFlag = true ∧ n < 32 ∧ p + n < 33 ∧
+      (modern = false ∨ imp = true ∧ large = false ∧ projections = false) := by
+  simp [Titanium.Frontend.ndRelationHeader, Nat.blt_eq, and_assoc]
+
+theorem relationMarkLowering (prior locals : Nat) :
+    Titanium.Frontend.ndRelationMark prior locals = 2 ↔ prior = 2 ∨ locals ≠ 0 := by
+  unfold Titanium.Frontend.ndRelationMark
+  by_cases h : locals = 0
+  · simp [h]
+    split <;> simp_all
+  · simp [h]
+
+theorem relationCompleteLowering (modern reflexive : Bool) (mark : Nat) :
+    Titanium.Frontend.ndRelationComplete modern reflexive mark = true ↔
+      0 < mark ∧ (modern = true ∨ (reflexive = true ↔ mark = 2)) := by
+  cases reflexive <;> simp [Titanium.Frontend.ndRelationComplete, Nat.blt_eq]
+
+theorem relationRoomLowering (shared fields : Nat) :
+    Titanium.Frontend.ndRelationRoom shared fields = true ↔ shared + 2 * fields < 256 := by
+  simp [Titanium.Frontend.ndRelationRoom, Nat.blt_eq, Nat.two_mul]
 
 open Titanium.Frontend in
 theorem relationVarsLowering (base : Expr) (low n : Nat) :
@@ -3291,8 +3308,8 @@ theorem relationVarsLowering (base : Expr) (low n : Nat) :
     simp [Function.comp_def, mkAppList, Nat.add_comm, Nat.add_left_comm]
 
 open Titanium.Frontend in
-theorem relationAtLowering (base : Expr) (shift : Nat) (indices : List Expr) :
-    ndRelationAt base shift indices = mkAppList base (indices.map (Expr.lift shift 0)) := by
+theorem relationAtLowering (base : Expr) (indices : List Expr) :
+    ndRelationAt base indices = mkAppList base indices := by
   induction indices generalizing base with
   | nil => rfl
   | cons x xs ih => exact ih _
@@ -3303,24 +3320,48 @@ theorem relationTailLowering (shared slot n : Nat) :
       .app (ndRelationVars (.bvar (shared + n - slot)) 1 n) (.bvar 0) := rfl
 
 open Titanium.Frontend in
-theorem relationHypLowering (d nf prior field slot : Nat) (args : List Expr) :
-    ndRelationHyp d nf prior field slot args =
-      .app (mkAppList (.bvar (d + nf + prior - (slot+1)))
-        (args.map (Expr.lift (nf - field + prior) 0))) (.bvar (nf - (field+1) + prior)) := by
-  rw [ndRelationHyp, relationAtLowering]
+theorem relationMoveEarlier (gap earlier later i : Nat) (hi : i < earlier) :
+    ndRelationMove (.bvar i) gap earlier later = .bvar (i + later) := by
+  simp [ndRelationMove, Expr.lift, hi]
 
 open Titanium.Frontend in
-theorem relationCallLowering (rid shared nf field : Nat) (args : List Expr) :
-    ndRelationCall rid shared nf field args =
-      .app (mkAppList (ndRelationVars (.const rid []) nf shared)
-        (args.map (Expr.lift (nf - field) 0))) (.bvar (nf - (field+1))) := by
-  rw [ndRelationCall, relationAtLowering]
+theorem relationMoveParameter (gap earlier later i : Nat) (hi : earlier ≤ i) :
+    ndRelationMove (.bvar i) gap earlier later = .bvar (i + gap + later) := by
+  simp [ndRelationMove, Expr.lift, Nat.not_lt_of_ge hi]
 
 open Titanium.Frontend in
-theorem relationConclusionLowering (ctor d nf prior slot : Nat) (args : List Expr) :
-    ndRelationConclusion ctor d nf prior slot args =
-      .app (mkAppList (.bvar (d + nf + prior - (slot+1))) (args.map (Expr.lift prior 0)))
-        (ndRelationVars (.const ctor []) prior nf) := by
+theorem relationOwnerLowering (owner params gap n : Nat) :
+    ndRelationOwner owner params gap n =
+      ndRelationVars (ndRelationVars (.const owner []) (gap+n) params) 0 n := rfl
+
+open Titanium.Frontend in
+theorem relationMajorLowering (nf prior field locals : Nat) :
+    ndRelationMajor nf prior field locals =
+      mkAppList (.bvar (nf - (field+1) + prior + locals))
+        ((List.range locals).reverse.map Expr.bvar) := by
+  simp [ndRelationMajor, relationVarsLowering]
+
+open Titanium.Frontend in
+theorem relationHypLowering (gap nf prior field slot : Nat) (ds args : List Expr) :
+    ndRelationHyp gap nf prior field slot ds args =
+      ds.foldr Expr.forallE
+        (.app (mkAppList (.bvar (gap + nf + prior + ds.length - (slot+1)))
+          args) (ndRelationMajor nf prior field ds.length)) := by
+  rw [ndRelationHyp, relationAtLowering]; rfl
+
+open Titanium.Frontend in
+theorem relationCallLowering (rid shared nf field : Nat) (ds args : List Expr) :
+    ndRelationCall rid shared nf field ds args =
+      ds.foldr Expr.lam
+        (.app (mkAppList (ndRelationVars (.const rid []) (nf + ds.length) shared)
+          args) (ndRelationMajor nf 0 field ds.length)) := by
+  rw [ndRelationCall, relationAtLowering]; rfl
+
+open Titanium.Frontend in
+theorem relationConclusionLowering (ctor np gap nf prior slot : Nat) (args : List Expr) :
+    ndRelationConclusion ctor np gap nf prior slot args =
+      .app (mkAppList (.bvar (gap + nf + prior - (slot+1))) args)
+        (ndRelationVars (ndRelationVars (.const ctor []) (gap + nf + prior) np) prior nf) := by
   rw [ndRelationConclusion, relationAtLowering]
 
 theorem relationClauseLowering (d r c i : Bool) :
@@ -3333,10 +3374,10 @@ theorem relationPrefixLowering (domains : List Expr) (body : Expr) :
     ndRelationPrefix domains body = domains.foldr Expr.forallE body := rfl
 
 open Titanium.Frontend in
-theorem relationMotiveLowering (owner : Nat) (domains : List Expr) :
-    ndRelationMotive owner domains =
+theorem relationMotiveLowering (owner np slot : Nat) (domains : List Expr) :
+    ndRelationMotive owner np slot domains =
       domains.foldr Expr.forallE
-        (.forallE (ndRelationVars (.const owner []) 0 domains.length) (.sort .zero)) := rfl
+        (.forallE (ndRelationOwner owner np slot domains.length) (.sort .zero)) := rfl
 
 open Titanium.Frontend in
 theorem relationRuleLowering (minor fields : Nat) (calls : List Expr) :
