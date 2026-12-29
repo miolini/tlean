@@ -327,6 +327,36 @@ def ndSmallHyp (depth fields ordinal family : Nat) : Kernel.Expr :=
 def ndSmallResult (depth fields family : Nat) (major : Kernel.Expr) : Kernel.Expr :=
   .app (.bvar (depth + (fields + fields) - (family + 1))) major
 
+/-- One uniform parameter, a closed index domain and two mutual
+    motives. The final minor eliminates the witness container. -/
+def ndWitnessGroup (params levels indices direct motives count minors : Nat) : Bool :=
+  params == 1 && levels == 0 && indices == 1 && direct == 1 && motives == 2 &&
+    count + 1 == minors
+
+/-- At depth d the parameter is d-1 binders away. Inside the
+    predicate lambda its index is d. -/
+def ndWitnessPredicate (family depth : Nat) (index : Kernel.Expr) : Kernel.Expr :=
+  .lam index (.app (.app (.const family []) (.bvar depth)) (.bvar 0))
+
+def ndWitnessHyp (depth fields ordinal : Nat) : Kernel.Expr :=
+  .app (.bvar (depth + fields + ordinal - 3)) (.bvar (fields - 1))
+
+def ndWitnessMinor (family depth : Nat) (index intro : Kernel.Expr) : Kernel.Expr :=
+  let h := ndWitnessPredicate family (depth + 1) index
+  let p := ndWitnessPredicate family (depth + 3) index
+  let major := Kernel.Expr.app (.app (.app (.app intro index) p) (.bvar 2)) (.bvar 1)
+  .forallE index (.forallE (.app h (.bvar 0))
+    (.forallE (.app (.app (.bvar depth) (.bvar 1)) (.bvar 0)) (.app (.bvar depth) major)))
+
+def ndWitnessTail (family shared : Nat) (index carrier : Kernel.Expr) (direct : Bool) :
+    Kernel.Expr :=
+  if direct then
+    .forallE index (.forallE (.app (.app (.const family []) (.bvar shared)) (.bvar 0))
+      (.app (.app (.bvar shared) (.bvar 1)) (.bvar 0)))
+  else
+    .forallE (.app carrier (ndWitnessPredicate family shared index))
+      (.app (.bvar (shared - 2)) (.bvar 0))
+
 /-- Nat literals use the built-in interpretation only after kernel
     admission of the unparameterized zero and unary successor signature. -/
 def ndNatSignature (params indices levels constructors : Nat)

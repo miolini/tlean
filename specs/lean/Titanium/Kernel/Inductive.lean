@@ -67,6 +67,31 @@ def isStrictlyPositive (indName : Nat) : Expr → Bool
   | .proj _ _ _ => false
   | .forallE dom body => isStrictlyPositiveArg indName dom && isStrictlyPositive indName body
 
+/-- A dependent witness carries an index and positive evidence at
+    that index. Its entire constructor telescope must be checked
+    before its predicate argument can have traversal mode five. -/
+def witnessSignature (u : Level) : Expr :=
+  .forallE (.sort u) (.forallE (.forallE (.bvar 0) (.sort .zero)) (.sort .zero))
+
+def witnessIntroduction (owner : Nat) (u : Level) : Expr :=
+  .forallE (.sort u) (.forallE (.forallE (.bvar 0) (.sort .zero))
+    (.forallE (.bvar 1) (.forallE (.app (.bvar 1) (.bvar 0))
+      (.app (.app (.const owner [u]) (.bvar 3)) (.bvar 2)))))
+
+def witnessFieldMode (indexed : Bool) (kind certificate : Nat) : Nat :=
+  if indexed && kind == 3 && certificate == 2 then 5 else 1
+
+def positiveWitness (indName : Nat) : Expr → Bool
+  | .lam dom body => !occursConst indName dom && isStrictlyPositiveArg indName body
+  | .bvar _ => false
+  | .sort _ => false
+  | .const _ _ => false
+  | .app _ _ => false
+  | .forallE _ _ => false
+  | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
+
 /-- Traversal contexts for the positivity lowering. Only the head of a
     constructor result must be the inductive constant. The head of a
     field application may also be independent of the inductive. -/
@@ -77,6 +102,7 @@ def positiveAt (indName mode : Nat) (e : Expr) : Bool :=
   | 2 => isStrictlyPositiveArg indName e
   | 3 => isValidIndApp indName e
   | 4 => !occursConst indName e || isValidIndApp indName e
+  | 5 => positiveWitness indName e
   | _ => false
 
 /-- Each root fixes both the owner and the active mutual group. The

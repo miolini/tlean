@@ -1271,3 +1271,7 @@ Small input files can allocate millions of intermediate terms. At a multi-argume
 ## 2026-12-29 - Validate nested minors in the absence of computation rules
 
 A predicate recursor can omit every computation rule. Checking those rules alone leaves the minor premises unchecked. The reader specializes the constructor at each closed family, matches the fields and their hypotheses in order, then checks the constructor application. `badDirectHyp` and `badContainerHyp` replace each recursive premise in turn with a different well-typed proposition. `badSmallConstructor` and `badSmallCount` test the constructor and nested count checks.
+
+## 2026-12-29 - Keep positivity under a predicate lambda local to its carrier
+
+A witness constructor stores evidence at an index. Only a checked constructor of that form permits a recursive predicate argument. `negativeWitness` changes the positive body to a function with a recursive domain. `badWitnessHyp` and `badIndexHyp` change well-typed but necessary premises. `Duplex38` checks two fields and a different carrier and index type. The stage comparison also caught an unqualified name collision between specification and lowering functions. Use distinct names in modules consumed by the self-hosted emitter.

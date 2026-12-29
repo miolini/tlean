@@ -168,6 +168,60 @@ theorem lowerUnaryBlock (check : Nat → Bool) (id : Nat) (ids : List Nat) :
     (check id && unaryBlock check ids) = unaryBlock check (id :: ids) := by
   simp [unaryBlock]
 
+theorem lowerWitnessSignature (u : Level) (owner : Nat) :
+    let p := Expr.forallE (.bvar 0) (.sort .zero)
+    let out := Expr.app (.app (.const owner [u]) (.bvar 3)) (.bvar 2)
+    witnessSignature u = .forallE (.sort u) (.forallE p (.sort .zero)) ∧
+    witnessIntroduction owner u = .forallE (.sort u) (.forallE p
+      (.forallE (.bvar 1) (.forallE (.app (.bvar 1) (.bvar 0)) out))) := ⟨rfl, rfl⟩
+
+theorem lowerWitnessFieldMode (b : Bool) (kind cert : Nat) :
+    witnessFieldMode b kind cert = 5 ↔ b = true ∧ kind = 3 ∧ cert = 2 := by
+  simp [witnessFieldMode, and_assoc]
+
+theorem lowerWitnessLambda (name : Nat) (domain body : Expr) :
+    positiveAt name 5 (.lam domain body) =
+      (positiveAt name 1 domain && positiveAt name 2 body) := rfl
+
+theorem lowerWitnessGroup (a b c d e f g : Nat) :
+    Titanium.Frontend.ndWitnessGroup a b c d e f g = true ↔
+    a = 1 ∧ b = 0 ∧ c = 1 ∧ d = 1 ∧ e = 2 ∧ f + 1 = g := by
+  simp [Titanium.Frontend.ndWitnessGroup, and_assoc]
+
+theorem lowerWitnessPredicate (family depth : Nat) (index : Expr) (h : 1 ≤ depth) :
+    Titanium.Frontend.ndWitnessPredicate family depth index =
+      .lam index (.app (.app (.const family []) (.bvar (depth - 1 + 1))) (.bvar 0)) := by
+  rw [show depth - 1 + 1 = depth by omega]
+  rfl
+
+theorem lowerWitnessHyp (depth fields ordinal : Nat)
+    (i : ordinal < fields) (j : 3 ≤ depth) :
+    Titanium.Frontend.ndWitnessHyp depth fields ordinal =
+      Expr.app (.bvar (depth - 3 + fields + ordinal))
+        (.bvar (fields + ordinal - (ordinal+1))) := by
+  unfold Titanium.Frontend.ndWitnessHyp
+  rw [show depth + fields + ordinal - 3 = depth - 3 + fields + ordinal by omega,
+      show fields + ordinal - (ordinal+1) = fields - 1 by omega]
+
+theorem lowerWitnessMinor (family d : Nat) (index intro : Expr) :
+    let p := Titanium.Frontend.ndWitnessPredicate family (d+1) index
+    let q := Titanium.Frontend.ndWitnessPredicate family (d+3) index
+    let major := Expr.app (.app (.app (.app intro index) q) (.bvar 2)) (.bvar 1)
+    Titanium.Frontend.ndWitnessMinor family d index intro =
+      .forallE index (.forallE (.app p (.bvar 0))
+        (.forallE (.app (.app (.bvar (d + 2 - 2)) (.bvar 1)) (.bvar 0))
+          (.app (.bvar (d + 3 - 3)) major))) := by
+  simp [Titanium.Frontend.ndWitnessMinor]
+
+theorem lowerWitnessTail (family d : Nat) (index carrier : Expr) :
+    Titanium.Frontend.ndWitnessTail family d index carrier true =
+      .forallE index (.forallE (.app (.app (.const family []) (.bvar d)) (.bvar 0))
+        (.app (.app (.bvar (d + 2 - 2)) (.bvar 1)) (.bvar 0))) ∧
+    Titanium.Frontend.ndWitnessTail family d index carrier false =
+      .forallE (.app carrier (Titanium.Frontend.ndWitnessPredicate family d index))
+        (.app (.bvar (d + 1 - 3)) (.bvar 0)) := by
+  simp [Titanium.Frontend.ndWitnessTail, show d + 1 - 3 = d - 2 by omega]
+
 theorem lowerNestedSmall (np levels direct motives : Nat) :
     Titanium.Frontend.ndNestedSmall np levels direct motives = true ↔
     np = 0 ∧ levels = 0 ∧ direct = 1 ∧ direct < motives := by

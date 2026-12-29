@@ -14,6 +14,8 @@ cp "$repo/tests/ndjson/Guards38.ndjson" Guards38.ndjson
 cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 cp "$repo/tests/ndjson/Witnesses38.ndjson" Witnesses38.ndjson
 cp "$repo/tests/ndjson/Evidence38.ndjson" Evidence38.ndjson
+cp "$repo/tests/ndjson/Certificate38.ndjson" Certificate38.ndjson
+cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
 cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
 
@@ -1286,6 +1288,36 @@ dump("badSmallConstructor", x)
 x = rows("Evidence38")
 x[-1]["inductive"]["types"][0]["numNested"] = 0
 dump("badSmallCount", x)
+# Change a recursive premise to a well-typed but unrelated domain.
+for node, original, case in ((158, 9, "badWitnessHyp"), (177, 166, "badIndexHyp")):
+    x = rows("Certificate38")
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    assert terms[node]["forallE"]["type"] == original
+    terms[node]["forallE"]["type"] = 1
+    dump(case, x)
+x = rows("Certificate38")
+x[-1]["inductive"]["recs"][1]["numIndices"] = 0
+dump("badWitnessTail", x)
+x = rows("Certificate38")
+x[-1]["inductive"]["types"][0]["isImpredicative"] = False
+dump("badWitnessFlags", x)
+# Replace the predicate at the field by fun n => F a n -> F a n.
+# The recursive occurrence in the domain of the arrow is forbidden.
+x = rows("Certificate38")
+block = x.pop()
+terms = {r["ie"]: r for r in x if "ie" in r}
+assert max(terms) == 198 and terms[127]["app"] == {"arg": 5, "fn": 126}
+x += [
+    {"ie": 199, "app": {"fn": 113, "arg": 8}},
+    {"ie": 200, "app": {"fn": 199, "arg": 12}},
+    {"ie": 201, "forallE": dict(terms[135]["forallE"], type=127, body=200)},
+    {"ie": 202, "lam": dict(terms[128]["lam"], body=201)},
+    {"ie": 203, "app": {"fn": 125, "arg": 202}},
+    {"ie": 204, "forallE": dict(terms[135]["forallE"], type=203)},
+    {"ie": 205, "forallE": dict(terms[136]["forallE"], body=204)},
+]
+block["inductive"]["ctors"][1]["type"] = 205
+dump("negativeWitness", x + [block])
 # The three constructor premises of both predicate recursors must be
 # present in order even though neither recursor has reduction rules.
 x = rows("Witnesses38")
@@ -1663,7 +1695,7 @@ for stage in "$@"; do
       intDivMod finReverse natMulLt uint8Complement uint64Complement decodeFour intWidth sortRun linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Evidence38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
@@ -1706,6 +1738,7 @@ for stage in "$@"; do
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
       missing_offset wrongField wrongBlocked wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header badDirectHyp badContainerHyp badSmallConstructor badSmallCount \
+      badWitnessHyp badIndexHyp badWitnessTail badWitnessFlags negativeWitness \
     mixedImp0 mixedImp1 mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \
     missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \

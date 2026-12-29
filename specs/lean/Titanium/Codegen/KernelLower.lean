@@ -4585,7 +4585,8 @@ def lowerKernelHasNegOcc : MLIRFunc :=
           , .cmpi64 (R "has_f") .ugt (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .ugt (R "e") (R "c0")
           , .andi1 (R "ready") (R "has_f") (R "ez")
-          , .cmpi64 (R "knownMode") .ult (R "mode") (R "c5")
+          , .constI64 (R "c6") 6
+          , .cmpi64 (R "knownMode") .ult (R "mode") (R "c6")
           , .andi1 (R "go") (R "ready") (R "knownMode")
           ] ] ++ memoOccurrence
       [ .ifI64 (R "res") (R "go")
@@ -4621,7 +4622,12 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                , .selectI64 (R "allowed") (R "allowedForm") (R "c1") (R "c0")
                , .cmpi64 (R "invalidForm") .eq (R "allowed") (R "c0")
                , .andi1 (R "wrongHead") (R "required") (R "invalidForm")
-               , .ori1 (R "bad_here") (R "wrongHead") (R "forbidden")
+               , .cmpi64 (R "witness") .eq (R "mode") (R "c5")
+               , .subi64 (R "fromLam") (R "tg") (R "c4")
+               , .cmpi64 (R "notLam") .ugt (R "fromLam") (R "c0")
+               , .andi1 (R "wrongWitness") (R "witness") (R "notLam")
+               , .ori1 (R "illegal") (R "wrongHead") (R "forbidden")
+               , .ori1 (R "bad_here") (R "illegal") (R "wrongWitness")
                ]
           , .ifI64 (R "r_here") (R "bad_here")
               []
@@ -4685,7 +4691,8 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                       , .ifI64 (R "nested") (R "binder")
                           [ .ops
                               [ .callI64 (R "left") "tlean_k_has_neg_occ" [R "st", R "indCid", R "a", R "c1", R "f1"]
-                              , .callI64 (R "right") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "c1", R "f1"]
+                              , .selectI64 (R "lambdaMode") (R "witness") (R "c2") (R "c1")
+                              , .callI64 (R "right") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "lambdaMode", R "f1"]
                               , .ori64 (R "pair") (R "left") (R "right") ] ]
                           (R "pair") [] (R "badProj")
                       , .ifI64 (R "extra") (R "third")

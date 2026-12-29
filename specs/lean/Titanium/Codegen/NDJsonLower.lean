@@ -992,6 +992,7 @@ private def ndReadInd : MLIRFunc :=
     , nbranch (nand nok (nor (neqv (ndecl t) (nread ndListName)) (neqv (ndecl t) (nread ndArrayName))))
         (ncall "tlean_nd_positive_container" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_unary" [nv "types"]) (nc 0)
+    , nbranch (nand nok (nread ndModern)) (ncall "tlean_nd_certify_witness" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
         (ncall "tlean_nd_logical" [t,names,nc 1]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndIff)))
@@ -2583,14 +2584,52 @@ private def kGroupMember : MLIRFunc :=
       (nall [gActive,neqv (nget OFF_IND_GROUP id) (nread K_GROUP),
         nor (nis kind 3) (nis kind 6)]) (nc 0))
 
+private def gSmallNested : NX := nand (nread gPredicate) (nis (nread gDirect) 1)
+private def gIndexed : NX := nand gSmallNested (nis (nread gParams) 1)
+private def gIndexDomain : Nat := 83600063
+private def gCarrier : Nat := 83600064
+private def gHasWitness : Nat := 83600065
+
 private def kNestedArg : MLIRFunc :=
   let fn := nv "fn"
   let id := nv "id"
+  let owner := nv "owner"
+  let predicate := nseq
+    [ nbind "owner" (nget OFF_E_A id)
+    , nbranch (nand (nis (nget OFF_E_TAG id) 2) (nrange owner 1 C_CAP))
+        (nbranch (nand (nis (nget OFF_C_DEF owner) 3) (nis (nget OFF_IND_POSITIVE owner) 2))
+          (nc 5) (nc 1)) (nc 1) ]
   nfunction "tlean_k_nested_arg" ["fn"]
     (nseq [nbind "id" (nget OFF_E_A fn),
       nbranch (nall [gActive,nis (nget OFF_E_TAG fn) 2,nrange id 1 C_CAP])
         (nbranch (nand (nis (nget OFF_C_DEF id) 3) (nis (nget OFF_IND_POSITIVE id) 1))
-          (nc 2) (nc 1)) (nc 1)])
+          (nc 2) (nc 1))
+        (nbranch (nall [gActive,gIndexed,nis (nget OFF_E_TAG fn) 3]) predicate (nc 1))])
+
+/-- Certify a strictly positive dependent witness by type and
+    constructor. No name is privileged. A value of two is distinct
+    from the certificate for a unary container. -/
+private def ndCertifyWitness : MLIRFunc :=
+  let t := nv "ind"
+  let ids := nv "ids"
+  let id := ndecl t
+  let ls := nfield t "levelParams"
+  let u := nv "level"
+  let a := kSort u
+  let p := kPi (kBvar 0) kProp
+  let head := kNode 2 id (ncall "tlean_k_pool_cons" [u,nc 0])
+  let result := kApp2 head (kBvar 3) (kBvar 2)
+  let intro := kPi a (kPi p (kPi (kBvar 1) (kPi (kApp (kBvar 1) (kBvar 0)) result)))
+  let eligible := nall [nshape ids 4 1,nshape ls 4 1,nis (ncount t "numParams") 2,
+    nis (ncount t "numIndices") 0,ntag (nfield t "isRec") 5,
+    ntag (nfield t "isImpredicative") 6,ntag (nfield t "hasLargeElim") 5]
+  nfunction "tlean_nd_certify_witness" ["ind","ids"]
+    (nbranch eligible (nseq
+      [ nbind "level" (kParam ls 1)
+      , nbind "ctor" (nname (ninc ids))
+      , nbranch (nall [gSame (gType t) (kPi a (kPi p kProp)),
+          nis (nget ndCtorFields (nv "ctor")) 2, gSame (nget OFF_C_TY (nv "ctor")) intro])
+          (nput OFF_IND_POSITIVE id (nc 2)) (nc 0) ]) (nc 0))
 
 private def ndPositiveContainer : MLIRFunc :=
   let t := nv "ind"
@@ -2869,8 +2908,6 @@ private def ndFeatures : MLIRFunc :=
           (nbranch large (kSort (kParam levels 1)) kProp))
       , nrequire (nnot (nread K_ERR)) ])
 
-private def gSmallNested : NX := nand (nread gPredicate) (nis (nread gDirect) 1)
-
 private def ndGroupHeader : MLIRFunc :=
   let t := nv "ind"
   let id := ndecl t
@@ -2892,12 +2929,13 @@ private def ndGroupHeader : MLIRFunc :=
       [ nrequire (nall [nbranch (nread ndModern) modern older,
           ntag (nfield t "isUnsafe") 5,nbool (nfield t "isRec"),ntag names 4,
           nnot (neqv id (nread ndHole)),nnot (nget OFF_C_DEF id),
-          neqv (ncount t "numParams") (nread gParams),nis (ncount t "numIndices") 0,
+          neqv (ncount t "numParams") (nread gParams),neqv (ncount t "numIndices") gIndexed,
           neqv (nadd (ncount t "numNested") (nread gDirect)) (nread gMotives)])
       , ncontext t, nscoped (nty t)
       , nrequire (ncall "tlean_nd_group_names" [nfield t "all"])
       , nrequire (ncall "tlean_nd_group_levels" [nfield t "levelParams",nc 0])
-      , nbind "ty" (gType t), nbind "tail" (gTail ty (nread gParams))
+      , nbind "ty" (gType t), nbind "tail" (gTail ty (nadd (nread gParams) gIndexed))
+      , nbranch gIndexed (nrequire (nand (nis (nread gImp) 6) (ntag (nfield t "hasProjections") 5))) (nc 0)
       , nrequire (nis (nget OFF_E_TAG tail) 1)
       , nbranch nok (nseq [nrequire (nbranch (nread gPredicate)
           (nor (gSame tail kProp) (nall [gSmallNested,nis (nread gImp) 5,gSame tail (kSort kOne)]))
@@ -2923,7 +2961,7 @@ private def ndGroupCtors : MLIRFunc :=
   let member := nseq
     [ nrequire (nlt i (nval names))
     , nbranch nok (ncall "tlean_nd_ctor" [x,t,i,names]) (nc 0)
-    , nbranch (nand nok (nread gPredicate)) (nrequire (nand
+    , nbranch (nall [nok,nread gPredicate,nnot gIndexed]) (nrequire (nand
         (nor gSmallNested (nnot (ncount x "numFields")))
         (gSame (gTail (gType x) (ncount x "numFields")) (kConst (ndecl t))))) (nc 0)
     , nset gLocal (ninc i), nset gTotal (ninc (nread gTotal)) ]
@@ -3024,6 +3062,54 @@ private def ndGroupPrefix : MLIRFunc :=
       [nread gShared,nread gFirst,nv "expr",nread gShared]
       [step,nget OFF_E_B l,nget OFF_E_B r,nminus count 1] 2)
 
+private def gIndexedBody (depth : NX) : NX :=
+  kApp2 (kConst (nread K_GROUP)) (gVar depth) (kBvar 0)
+private def gIndexedPred (depth : NX) : NX :=
+  kNode 4 (nread gIndexDomain) (gIndexedBody depth)
+private def gWitnessAt (depth : NX) : NX :=
+  kApp (nread gCarrier) (gIndexedPred depth)
+
+/-- Both motives and the previously certified carrier are part of
+    the shared telescope. The index type must be closed. -/
+private def ndWitnessFamilies : MLIRFunc :=
+  let first := nread gFirst
+  let ty := nget OFF_C_TY (nread K_GROUP)
+  let dom := nread gIndexDomain
+  let carrier := nread gCarrier
+  let owner := nv "owner"
+  let direct := kPi dom (kPi (gIndexedBody (nc 1)) kProp)
+  let aux := kPi (gWitnessAt (nc 2)) kProp
+  let check := nseq
+    [ nrequire (nall [nis (nget OFF_C_DEF owner) 3,nis (nget OFF_IND_POSITIVE owner) 2,
+        nis (nget OFF_C_IND_NP owner) 2,nis (nget OFF_C_NUMCTORS owner) 1,
+        nis (nget OFF_E_TAG (gChild carrier 3 0)) 2, gSame (gChild carrier 3 1) dom,
+        gSame direct (nv "direct"), gSame aux (nv "aux")])
+    , nput gRec (nc 0) (nc 0),nput gRec (nc 1) (nc 0)
+    , nput gOwner (nc 0) (nread K_GROUP),nput gOwner (nc 1) owner ]
+  nfunction "tlean_nd_witness_families" []
+    (nseq
+      [ nrequire (neqv (ninc (nread gTotal)) (nread gMinors))
+      , nrequire (gSame (gChild first 5 0) (gChild ty 5 0))
+      , nset gIndexDomain (gChild (gChild ty 5 1) 5 0), nset gHasWitness (nc 0)
+      , nrequire (nis (ndiv (nget OFF_E_DEF dom) (nc 4)) 1)
+      , nbind "direct" (gChild (gChild first 5 1) 5 0)
+      , nbind "aux" (gChild (gTail first (nc 2)) 5 0)
+      , nset gCarrier (gChild (gChild (nv "aux") 5 0) 3 0)
+      , nbind "owner" (gGetHead carrier)
+      , nbranch (nand nok (nrange owner 1 C_CAP)) check nfail ])
+
+/-- The direct tail binds an index and a proof, the auxiliary tail
+    binds just the witness. In both cases the final application
+    selects the right motive in the shared context. -/
+private def ndCheckWitnessTail : MLIRFunc :=
+  let d := nread gShared
+  let direct := kPi (nread gIndexDomain) (kPi (gIndexedBody d)
+    (kApp2 (gVar d) (kBvar 1) (kBvar 0)))
+  let aux := kPi (gWitnessAt d) (kApp (gVar (nminus d 2)) (kBvar 0))
+  nfunction "tlean_nd_witness_tail" ["expr","indices","rid"]
+    (nall [gSame (nv "expr") (nbranch (nv "indices") direct aux),
+      neqv (nv "indices") (ncall "tlean_nd_primary_rec" [nread K_GROUP,nv "rid"])])
+
 private def ndGroupSignature : MLIRFunc :=
   let r := nv "recursor"
   let tail := nv "tail"
@@ -3033,9 +3119,12 @@ private def ndGroupSignature : MLIRFunc :=
   let pos := nv "pos"
   let n := nread gMinors
   let size := nadd (nread gMotives) n
-  let save := nseq
-    [ nbind "pos" (nsub size index)
-    , nrequire (nall [nnot (nget gRec pos), gSame (nget OFF_E_A tail) (nget gFamilies pos),
+  let count := ncount r "numIndices"
+  let save := fun (which : NX) => nseq
+    [ nbind "pos" which
+    , nrequire (nall [nnot (nget gRec pos), nbranch gIndexed
+        (ncall "tlean_nd_witness_tail" [tail,count,ndecl r])
+        (gSame (nget OFF_E_A tail) (nget gFamilies pos)),
         nnot (nget OFF_C_DEF (ndecl r)), nnot (neqv (ndecl r) (nread ndHole))])
     , nbind "inferred" (gInfer (gType r)),nrequire (gChecked (nv "inferred"))
     , nbranch nok (nseq [nput gRec pos (ndecl r),nput gPosition (nv "ordinal") pos]) (nc 0) ]
@@ -3043,7 +3132,7 @@ private def ndGroupSignature : MLIRFunc :=
     (nseq
       [ nrequire (nall [nshape r 3 11,ntag (nfield r "isUnsafe") 5,ntag (nfield r "k") 5,
           ntag (nfield r "rules") 4,neqv (ncount r "numParams") (nread gParams),
-          nis (ncount r "numIndices") 0,neqv (ncount r "numMotives") (nread gMotives),
+          nlt count (ninc gIndexed),neqv (ncount r "numMotives") (nread gMotives),
           neqv (ncount r "numMinors") n])
       , ncontext r,nscoped (nty r),nrequire (ncall "tlean_nd_group_names" [nfield r "all"])
       , nrequire (ncall "tlean_nd_group_levels" [nfield r "levelParams",nnot (nread gPredicate)])
@@ -3051,12 +3140,12 @@ private def ndGroupSignature : MLIRFunc :=
           (nrequire (neqv (nname (ninc (nfield r "levelParams"))) (nread gUParams)))
       , nbind "tail" (ncall "tlean_nd_group_prefix" [gType r,nc 5])
       , nrequire (nis (nget OFF_E_TAG tail) 5)
-      , nbind "result" (gChild tail 5 1),nrequire (nis (nget OFF_E_TAG result) 3)
-      , nbranch nok (nseq
-          [ nbind "motive" (nget OFF_E_A result),nbind "index" (nget OFF_E_A ref)
+      , nbranch nok (nbranch gIndexed (save (nsub (nc 1) count)) (nseq
+          [ nbind "result" (gChild tail 5 1),nrequire (nis (nget OFF_E_TAG result) 3)
+          , nbind "motive" (nget OFF_E_A result),nbind "index" (nget OFF_E_A ref)
           , nrequire (nall [nis (nget OFF_E_TAG ref) 0,gIsVar (nget OFF_E_B result) (nc 0),
               nlt n index,nnot (nlt size index)])
-          , nbranch nok save (nc 0) ]) (nc 0) ])
+          , nbranch nok (save (nsub size index)) (nc 0) ])) (nc 0) ])
 
 
 private def ndGroupRegister : MLIRFunc :=
@@ -3079,7 +3168,7 @@ private def ndGroupRegister : MLIRFunc :=
     (nseq [nbind "owner" (nget gOwner (nv "pos")),nbind "rules" (nfield r "rules"),
       nrequire (neqv (nval rules) (nbranch (nread gPredicate) (nc 0) (nget OFF_C_NUMCTORS owner))),
       ncontext r,
-      nbegin [ndecl r,nty r,nread gParams,nc 0,nread gMotives,nread gMinors,nval rules],
+      nbegin [ndecl r,nty r,nread gParams,ncount r "numIndices",nread gMotives,nread gMinors,nval rules],
       neach "equations" rules one,nparams r,ncommit 18595 0,
       nrequire (nall [nis (nget OFF_C_DEF (ndecl r)) 5,nnot (nget OFF_C_REC_RULES (ndecl r))]),
       nbranch nok (nseq [nput OFF_C_ISPROP (ndecl r) (nread K_GROUP),
@@ -3354,6 +3443,72 @@ private def ndSmallMinors : MLIRFunc :=
     (nseq [nbind "count" (nget OFF_C_NUMCTORS (nget gOwner pos)),
       nloop "minors" ["more","i"] [count,nc 0] [step,ninc i] 1])
 
+/-- Check one direct minor. Every recursive field is a witness
+    over the same index type. Every result index is closed and is
+    reused in the corresponding motive application. -/
+private def ndIndexedMinor : MLIRFunc :=
+  let ctor := nv "ctor"
+  let initial := nget OFF_C_TY ctor
+  let d := nv "depth"
+  let nf := nv "nf"
+  let i := nv "i"
+  let ty := nv "ty"
+  let m := nv "minor"
+  let h := nv "hyp"
+  let premise := kApp (gVar (nminus (nadd (nadd d nf) i) 3)) (gVar (nminus nf 1))
+  let step := nseq
+    [ nrequire (gSame (gChild ty 5 0) (gWitnessAt (ninc i)))
+    , nrequire (gSame (gChild m 5 0) (gWitnessAt (nadd d i)))
+    , nrequire (gSame (gChild h 5 0) premise)
+    , nand nok (nlt (ninc i) nf) ]
+  let ctorTail := nloop "fields" ["more","i","ty","minor","hyp"]
+    [nf,nc 0,gChild initial 5 1,nv "start",gTail (nv "start") nf]
+    [step,ninc i,gChild ty 5 1,gChild m 5 1,gChild h 5 1] 2
+  let endDepth := nadd d (nadd nf nf)
+  let index := nv "targetIndex"
+  let check := nseq
+    [ nbranch nf (nset gHasWitness (nc 1)) (nc 0)
+    , nbind "start" (gChild (gTail (nread gFirst) d) 5 0)
+    , nbind "target" ctorTail,nbind "result" (loopValue "fields" 4)
+    , nbind "targetIndex" (gChild (nv "target") 3 1)
+    , nrequire (nall [nis (ndiv (nget OFF_E_DEF index) (nc 4)) 1,
+        gSame (gChild (nv "target") 3 0) (kApp (kConst (nread K_GROUP)) (gVar nf)),
+        gSame (gChild (nv "result") 3 0) (kApp (gVar (nminus endDepth 2)) index)])
+    , nbind "major" (gChild (nv "result") 3 1)
+    , nbind "base" (ncall "tlean_nd_bound_spine" [nv "major",nf,nf])
+    , nrequire (gSame (nv "base") (kApp (kConst ctor) (gVar (nminus endDepth 1)))) ]
+  nfunction "tlean_nd_indexed_minor" ["ctor","ordinal"]
+    (nseq
+      [ nbind "depth" (nplus (nv "ordinal") 3),nbind "nf" (nget ndCtorFields ctor)
+      , nrequire (nall [nis (nget OFF_C_DEF ctor) 4,neqv (nget OFF_CTOR_OWNER ctor) (nread K_GROUP),
+          neqv (nget OFF_CTOR_INDEX ctor) (nv "ordinal"),nlt endDepth (nc 128),
+          gSame (gChild initial 5 0) (gChild (nread gFirst) 5 0)])
+      , nbranch nok check (nc 0) ])
+
+/-- The witness minor binds an index, the proof at that index and
+    the induction hypothesis for that proof. Its result reconstructs
+    the original witness using the certified owner's constructor. -/
+private def ndCheckWitnessMinor : MLIRFunc :=
+  let d := nv "depth"
+  let dom := nread gIndexDomain
+  let owner := nget gOwner (nc 1)
+  let id := nv "ctor"
+  let proof := kApp (gIndexedPred (ninc d)) (kBvar 0)
+  let premise := kApp2 (gVar d) (kBvar 1) (kBvar 0)
+  let intro := ncall "tlean_nd_ctor_at" [nread gCarrier,id,nc 3]
+  let major := kApp2 (kApp intro (gIndexedPred (nplus d 3))) (kBvar 2) (kBvar 1)
+  let expected := kPi dom (kPi proof (kPi premise (kApp (gVar d) major)))
+  let check := nseq
+    [ nrequire (nall [nis (nget OFF_C_DEF id) 4,neqv (nget OFF_CTOR_OWNER id) owner,
+        nis (nget OFF_CTOR_INDEX id) 0,nis (nget ndCtorFields id) 2])
+    , nrequire (gSame (nv "minor") expected) ]
+  nfunction "tlean_nd_witness_minor" []
+    (nseq
+      [ nrequire (nread gHasWitness), nbind "depth" (nminus (nread gShared) 1)
+      , nbind "minor" (gChild (gTail (nread gFirst) d) 5 0)
+      , nbind "ctor" (gGetHead (gChild (gTail (nv "minor") (nc 3)) 3 1))
+      , nbranch (nand nok (nrange id 1 C_CAP)) check nfail ])
+
 private def ndReadGroup : MLIRFunc :=
   let ts := nv "types"
   let cs := nv "ctors"
@@ -3376,8 +3531,10 @@ private def ndReadGroup : MLIRFunc :=
     , nset gPredicate (nbranch (nread ndModern) (ntag (nfield t "hasLargeElim") 5) (nc 0))
     , nset gImp (nbranch (nread gPredicate) (nget ndKind (nfield t "isImpredicative")) (nc 0))
     , nset gUParams (nbranch (nread gPredicate) (nc 0) (nname (ninc (nfield r "levelParams"))))
-    , nbranch (nread gPredicate) (nrequire (nall [nnot (nread gParams),nnot (nval (nread gLevels)),
-        nor (nis (nread gDirect) 1) (neqv (nread gDirect) (nread gMotives))])) (nc 0)
+    , nbranch (nread gPredicate) (nrequire (nand (nnot (nval (nread gLevels)))
+        (nbranch gIndexed (nis (nread gMotives) 2)
+          (nand (nnot (nread gParams))
+            (nor (nis (nread gDirect) 1) (neqv (nread gDirect) (nread gMotives))))))) (nc 0)
     , nrequire (nall [nlt (nread gShared) (nc 127),ntag (nread gLevels) 4,
         nlt (nval (nread gLevels)) (nc 128),nnot gActive])
     , neach "collect" ts (nput gBlockIds i (ndecl x))
@@ -3386,12 +3543,16 @@ private def ndReadGroup : MLIRFunc :=
     , neach "forward" ts (ncall "tlean_nd_group_forward" [x])
     , neach "install" ts (ncall "tlean_nd_group_ctors" [x,cs])
     , nrequire (neqv (nval cs) (nread gTotal))
-    , nbranch nok (ncall "tlean_nd_group_families" [nread gFirst]) (nc 0)
+    , nbranch nok (nbranch gIndexed (ncall "tlean_nd_witness_families" [])
+        (ncall "tlean_nd_group_families" [nread gFirst])) (nc 0)
     , nbranch (nand (nread gPredicate) (nnot gSmallNested))
         (neach "minorFamilies" ts (ncall "tlean_nd_predicate_minors" [x,i])) (nc 0)
     , neach "signatures" rs (ncall "tlean_nd_group_signature" [x,i])
-    , nbranch gSmallNested
-        (neach "nestedMinors" rs (ncall "tlean_nd_small_minors" [pos])) (nc 0)
+    , nbranch (nand nok gSmallNested)
+        (nbranch gIndexed (nseq
+            [neach "directMinors" cs (ncall "tlean_nd_indexed_minor" [ndecl x,i]),
+             nbranch nok (ncall "tlean_nd_witness_minor" []) (nc 0)])
+          (neach "nestedMinors" rs (ncall "tlean_nd_small_minors" [pos]))) (nc 0)
     , neach "stage" rs (ncall "tlean_nd_group_register" [x,pos])
     , neach "checkRules" rs (ncall "tlean_nd_group_rules" [x,pos])
     , nrequire (nnot (nread K_ERR))
@@ -4128,6 +4289,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kGroupMember
   , kNestedArg
   , ndPositiveContainer
+  , ndCertifyWitness
   , ndUnaryCtor
   , ndUnaryType
   , ndCertifyUnary
@@ -4153,7 +4315,11 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndSmallFields
   , ndSmallMinor
   , ndSmallMinors
+  , ndIndexedMinor
+  , ndCheckWitnessMinor
   , ndGroupPrefix
+  , ndWitnessFamilies
+  , ndCheckWitnessTail
   , ndGroupSignature
   , ndGroupRegister
   , ndBoundSpine
