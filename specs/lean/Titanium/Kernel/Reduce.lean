@@ -429,6 +429,19 @@ def wholeApplicationResult (left right : Nat) (converted prefixEq normalEq : Boo
 def headReductionBudget (stream : Bool) : Nat :=
   if stream then 2048 else 128
 
+/-- Resume a bounded reduction only after an actual budget event and
+    a changed, live root. An error or a saturated counter stops the loop. -/
+def resumeHead (before after current next err : Nat) : Bool :=
+  Nat.blt before after && current != next && next != 0 && err == 0
+
+/-- Compose conversion-preserving prefixes. The last pass need not
+    have reached normal form, so the caller still compares the results. -/
+def headPasses (step : Nat → Nat × Bool) : Nat → Nat → Nat
+  | 0, root => root
+  | n+1, root =>
+    let (next, again) := step root
+    if again then headPasses step n next else next
+
 /-- A failed conversion is specific to the remaining search budget.
     Successful comparisons already have a witness, so their entries are
     independent of the budget. Zero is an empty slot. -/

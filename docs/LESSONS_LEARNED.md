@@ -1235,3 +1235,7 @@ A larger scope budget let a function reach inference, but the comparison of its 
 ## 2026-12-29 - Separate expression depth from the binder count
 
 A long sequence of constructor applications can exceed the number of live binders by thousands. Use a separate expression limit and preserve the context table bounds. The regression changes the argument of the innermost successor to a type after exporting 10,000 applications with Lean.
+
+## 2026-12-29 - Resume bounded conversion only after progress
+
+Deep beta reductions can exceed a single head budget even when the declaration is small. Continue from a changed root when the counter advances and there is no kernel error. Compare the terms after the last pass. The negative control changes the target to a different local proposition.

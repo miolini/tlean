@@ -246,6 +246,22 @@ set_option exponentiation.threshold 65541 in
 theorem residueOdd : Nat.mod (Nat.pow 3 65541) 7 = 6 := rfl
 set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
+def again0 (p : Prop) := p
+def again1 (p : Prop) := again0 (again0 p)
+def again2 (p : Prop) := again1 (again1 p)
+def again3 (p : Prop) := again2 (again2 p)
+def again4 (p : Prop) := again3 (again3 p)
+def again5 (p : Prop) := again4 (again4 p)
+def again6 (p : Prop) := again5 (again5 p)
+def again7 (p : Prop) := again6 (again6 p)
+def again8 (p : Prop) := again7 (again7 p)
+def again9 (p : Prop) := again8 (again8 p)
+def again10 (p : Prop) := again9 (again9 p)
+def again11 (p : Prop) := again10 (again10 p)
+def again12 (p : Prop) := again11 (again11 p)
+set_option maxRecDepth 65536 in
+set_option maxHeartbeats 2000000 in
+theorem resumeConversion (p _q : Prop) (h : p) : again12 p := h
 theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
 theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
 def foldBranches : Nat → Nat → Nat
@@ -313,7 +329,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
-      residueLarge residueOdd residueWrap residueUnit residueZero \
+      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion \
       foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
@@ -782,6 +798,18 @@ for _ in range(9999):
     assert terms[step]["app"]["fn"] == succ
 terms[step]["app"]["arg"] = decl["type"]
 dump("wrongStep", x)
+
+# The final pass must compare the proposition under both binders.
+x = rows("resumeConversion")
+terms = {r["ie"]: r for r in x if "ie" in r}
+cursor = x[-1]["thm"]["type"]
+for _ in range(3):
+    binder = terms[cursor]["forallE"]
+    cursor = binder["body"]
+goal = terms[cursor]["app"]
+assert terms[goal["arg"]]["bvar"] == 2 and terms[binder["type"]]["bvar"] == 1
+goal["arg"] = binder["type"]
+dump("wrongResume", x)
 
 # For the right imax, drop v from its left side or change its
 # zero condition from u to v. Each change breaks universe conversion.
@@ -1478,7 +1506,7 @@ for stage in "$@"; do
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
-      residueLarge residueOdd residueWrap residueUnit residueZero \
+      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion \
       foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
@@ -1529,7 +1557,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

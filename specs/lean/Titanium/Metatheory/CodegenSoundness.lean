@@ -6077,6 +6077,25 @@ theorem nonzeroPowerLowering (original computed : Nat) (closed wide : Bool)
     (ok : computed ≠ 0) : closedPowerResult original computed closed wide = computed := by
   simp [closedPowerResult, ok]
 
+theorem lowerHeadResume (before after current next err : Nat) :
+    resumeHead before after current next err = true ↔
+      before < after ∧ current ≠ next ∧ next ≠ 0 ∧ err = 0 := by
+  simp [resumeHead, Nat.blt_eq, and_assoc]
+
+theorem headPassesPreserve (related : Nat → Nat → Prop)
+    (ident : ∀ x, related x x)
+    (chain : ∀ x y z, related x y → related y z → related x z)
+    (step : Nat → Nat × Bool) (ok : ∀ x, related x (step x).1) (n root : Nat) :
+    related root (headPasses step n root) := by
+  induction n generalizing root with
+  | zero => exact ident root
+  | succ n ih =>
+    rw [headPasses]
+    change related root (if (step root).2 then headPasses step n (step root).1 else (step root).1)
+    split
+    · exact chain _ _ _ (ok root) (ih _)
+    · exact ok root
+
 theorem streamHeadBudget :
     headReductionBudget true = 4 * exportExprFuel ∧ headReductionBudget false = 128 := by
   decide

@@ -2368,6 +2368,21 @@ private def kPrefix : MLIRFunc :=
     (nbranch fuel (nbranch (pair 3) (nbranch matchedPrefix argument (nc 0))
       (nbranch (pair 2) (ncall "tlean_k_is_def_eq" [x,y,fuel]) (nc 0))) (nc 0))
 
+/-- Continue the conversion head in bounded passes without increasing
+    the recursion depth of an individual weak head call. -/
+private def kConversionHead : MLIRFunc :=
+  let count := nv "passes"
+  let root := nv "root"
+  let next := nv "reduced"
+  let advance := nseq
+    [ nbind "before" (nread K_WH_TRIPS)
+    , nbind "reduced" (ncall "tlean_k_whnf" [root,nv "budget"])
+    , nbranch (nall [nlt (nv "before") (nread K_WH_TRIPS),nnot (neqv root next),
+        nlt (nc 0) next,nnot (nread K_ERR)]) (nminus count 1) (nc 0) ]
+  nfunction "tlean_k_conversion_head" ["input","budget"]
+    (nloop "passesLoop" ["passes","root"]
+      [nbranch (nread K_EXPORT_MASK) (nc 64) (nc 1),nv "input"] [advance,next] 1)
+
 /-- Contract an immediate lambda before unfolding an unrelated head. -/
 private def kBetaPair : MLIRFunc :=
   let left := nis (nget OFF_E_TAG (nget OFF_E_A (nv "e1"))) 4
@@ -3852,6 +3867,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kFrozen
   , kPreferBody
   , kOffsetPair
+  , kConversionHead
   , kBetaPair
   , kPrefix
   , ndLiteralValues

@@ -3238,8 +3238,8 @@ def lowerKernelIsDefEq : MLIRFunc :=
                   [ .ops
                       [ .constI64 (R "streamBudget") 2048
                       , .selectI64 (R "budget") (R "litStream") (R "streamBudget") (R "f128")
-                      , .callI64 (R "w1") "tlean_k_whnf" [R "st", R "e1", R "budget"]
-                      , .callI64 (R "w2") "tlean_k_whnf" [R "st", R "e2", R "budget"]
+                      , .callI64 (R "w1") "tlean_k_conversion_head" [R "st", R "e1", R "budget"]
+                      , .callI64 (R "w2") "tlean_k_conversion_head" [R "st", R "e2", R "budget"]
                       , .cmpi64 (R "wsame") .eq (R "w1") (R "w2")
                       ]
                   , .ifI64 (R "r_ws") (R "wsame")
