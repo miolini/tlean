@@ -63,6 +63,8 @@ LEAN_SYSROOT="$toolchain" "$toolchain/bin/leanexport" Init.Prelude -- Eq.symm \
 
 For an existing file, use `./build/tlean --check-export proof.ndjson`. An accepted export returns zero. A malformed, unsupported, or rejected export returns one. Usage and I/O errors return two. See [supported export records and limits](docs/NDJSON.md) before checking a library.
 
+The [Doppio benchmark](docs/BENCHMARK_DOPPIO.md) compares both checkers on the same Lean NDJSON exports in formats 3.1 and 3.2. It includes the raw measurements, rerun commands and details of the two full Prelude exports TLean rejected.
+
 ### Build and project documentation
 
 To build, rebuild, or test TitaniumLEAN on your own machine, you need official Lean, IronTLA, and LLVM installed. Full build instructions and project rules are kept in the repository documentation:
