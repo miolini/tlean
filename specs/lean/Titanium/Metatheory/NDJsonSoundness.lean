@@ -132,6 +132,31 @@ theorem ndRefEarlier (n i slot : Nat) (ok : ndExprRef n i = some slot) :
     exact ⟨h.1, h.2, (Option.some.inj ok).symm⟩
   · contradiction
 
+theorem ndCompactAppRefs (n id f a : Nat) (row : List Nat)
+    (ok : ndCompactApp n id f a = some row) :
+    n = id ∧ id < ndExprBound ∧ f < n ∧ a < n ∧ row = [id+1, f+1, a+1] := by
+  simpa [ndCompactApp, ndCompactIndex, ndExprSlot, Nat.blt_eq, Nat.beq_eq, and_assoc,
+    eq_comm (a := row)] using ok
+
+theorem ndCompactBinderRefs (n ns id info name ty body : Nat) (row : List Nat)
+    (ok : ndCompactBinder n ns id info name ty body = some row) :
+    n = id ∧ id < ndExprBound ∧ info < 4 ∧ name < ns ∧ ty < n ∧ body < n ∧
+      row = [id+1, info, name, ty+1, body+1] := by
+  simpa [ndCompactBinder, ndCompactIndex, ndExprSlot, Nat.blt_eq, Nat.beq_eq, and_assoc,
+    eq_comm (a := row)] using ok
+
+theorem ndCompactConstantRefs (n ns hole id name : Nat) (row : List Nat)
+    (ok : ndCompactConst n ns hole id name = some row) :
+    n = id ∧ id < ndExprBound ∧ 0 < name ∧ name < ns ∧ name ≠ hole ∧ row = [id+1, name] := by
+  simpa [ndCompactConst, ndCompactIndex, ndExprSlot, Nat.blt_eq, Nat.beq_eq, and_assoc,
+    eq_comm (a := row)] using ok
+
+theorem ndCompactDigitBound (v d : Nat) (small : v < ndNameBound) (digit : d < 10) :
+    ndCompactDigit v d < 2^32 ∧ ndCompactDigit v d / 10 = v ∧ ndCompactDigit v d % 10 = d := by
+  unfold ndCompactDigit
+  unfold ndNameBound at small
+  omega
+
 theorem ndMetadataEarlier (next i dst src : Nat)
     (ok : ndMetadataRef next i = some (dst, src)) :
     src < dst ∧ src = ndExprSlot i ∧ dst = ndExprSlot next := by

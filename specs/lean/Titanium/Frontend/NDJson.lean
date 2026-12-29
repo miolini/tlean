@@ -186,6 +186,26 @@ def ndExprSlot (i : Nat) : Nat := i + 1
 def ndExprRef (next i : Nat) : Option Nat :=
   if Nat.blt i next && Nat.blt i ndExprBound then some (ndExprSlot i) else none
 
+/-- A compact record is an exact spelling of a supported expression
+    object. A miss restarts the ordinary reader at the same line. -/
+def ndCompactIndex (next source : Nat) : Bool :=
+  Nat.beq next source && Nat.blt source ndExprBound
+
+def ndCompactApp (next id fn arg : Nat) : Option (List Nat) :=
+  if ndCompactIndex next id && Nat.blt fn next && Nat.blt arg next
+  then some [ndExprSlot id, ndExprSlot fn, ndExprSlot arg] else none
+
+def ndCompactBinder (next names id info name ty body : Nat) : Option (List Nat) :=
+  if ndCompactIndex next id && Nat.blt info 4 && Nat.blt name names &&
+      Nat.blt ty next && Nat.blt body next
+  then some [ndExprSlot id, info, name, ndExprSlot ty, ndExprSlot body] else none
+
+def ndCompactConst (next names hole id name : Nat) : Option (List Nat) :=
+  if ndCompactIndex next id && Nat.blt 0 name && Nat.blt name names && name != hole
+  then some [ndExprSlot id, name] else none
+
+def ndCompactDigit (acc digit : Nat) : Nat := 10 * acc + digit
+
 /-- Metadata does not affect the type or value of an expression. A metadata
     node has its own fresh index and shares the previously checked term. -/
 def ndMetadataRef (next i : Nat) : Option (Nat × Nat) :=

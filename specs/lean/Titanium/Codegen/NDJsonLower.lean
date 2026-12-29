@@ -963,10 +963,131 @@ private def ndRecord : MLIRFunc :=
        (nbranch (nshape root 3 1) decls (nbranch (nshape root 3 2) terms nfail))
        (nbranch (nshape root 3 1) (ncall "tlean_nd_metadata" [nfield root "meta"]) nfail))
 
+/-- Only the exact, unescaped spelling takes the compact path. A miss
+    leaves the expression table and declaration environment unchanged.
+    All spellings are short ASCII sequences. The length comparison at
+    the end rejects both truncation and an unconsumed suffix. -/
+private def nfragment (bytes : List Nat) : NX :=
+  let step := fun (acc : Nat × NX) (b : Nat) =>
+    (acc.1 + 1, nand acc.2 (nis (nchar (nplus ncur acc.1)) b))
+  let part := bytes.foldl step (0,nc 1)
+  fun i =>
+    let ok := part.2 i
+    let moved := nmove (nplus ncur part.1) ok.2.2
+    (ok.1 ++ moved.1, ok.2.1, moved.2.2)
+
+/-- No compact field is allowed to reach ndNameBound. A zero consumes
+    only itself. A second digit then fails the next punctuation test. -/
+private def ndFastNumber : MLIRFunc :=
+  let v := nv "value"
+  let p := nv "position"
+  let digit := nv "digit"
+  let start := nv "first"
+  let step := nseq
+    [ nbind "digit" (nminus (nchar p) 48)
+    , nbind "take" (nand (nlt digit (nc 10)) (nlt v (nc ndNameBound)))
+    , nbranch (nv "take") (nc 1) (nseq [nmove p,nc 0]) ]
+  let more := nloop "number" ["active","position","value"]
+    [nc 1,ninc ncur,start]
+    [step,ninc p,nbranch (nv "take") (nadd (nmul v (nc 10)) digit) v] 2
+  nfunction "tlean_nd_fast_number" []
+    (nseq [nbind "first" (nminus nbyte 48),
+      nbranch (nlt start (nc 10))
+        (nbranch start more (nseq [nmove (ninc ncur),nc 0])) (nc ndNameBound)])
+
+private def nindex : NX := ncall "tlean_nd_fast_number" []
+
+/-- Only statically sized rows (two to five tokens) reach this emitter.
+    Use the same token positions and commit as the general JSON reader. -/
+private def nshortRow (tag : NX) (i : NX) (tail : List NX) : NX :=
+  let step := fun (acc : Nat × List NX) (v : NX) =>
+    (acc.1 + 1,acc.2 ++ [nput OFF_EXP_TOK (nc acc.1) v])
+  let row := (ninc i :: tail).foldl step (0,[])
+  nseq (row.2 ++ [nset ndTokens (nc row.1),
+    ncall "tlean_nd_commit" [tag,nc 1,nc 0],nset ndExprs (ninc i),nc 1])
+
+private def nvalidIndex (i : NX) : NX :=
+  nand (neqv (nread ndExprs) i) (nlt i (nc ndExprBound))
+
+/-- {"app":{"arg":a,"fn":f},"ie":i} -/
+private def ndFastApp : MLIRFunc :=
+  let i := nv "i"
+  let a := nv "arg"
+  let f := nv "fn"
+  nfunction "tlean_nd_fast_app" ["length"]
+    (nseq
+      [ nbind "open" (nfragment [123,34,97,112,112,34,58,123,34,97,114,103,34,58]),nbind "arg" nindex
+      , nbind "key" (nfragment [44,34,102,110,34,58]),nbind "fn" nindex
+      , nbind "last" (nfragment [125,44,34,105,101,34,58]),nbind "i" nindex
+      , nbind "end" (nfragment [125])
+      , nbranch (nall [nv "open",nv "key",nv "last",nv "end",neqv ncur (nv "length"),
+          nvalidIndex i,nlt a i,nlt f i])
+          (nshortRow (nc 161) i [ninc f,ninc a]) (nc 0) ])
+
+/-- {"const":{"name":n,"us":[]},"ie":i} -/
+private def ndFastConst : MLIRFunc :=
+  let i := nv "i"
+  let name := nv "name"
+  nfunction "tlean_nd_fast_const" ["length"]
+    (nseq
+      [ nbind "open" (nfragment [123,34,99,111,110,115,116,34,58,123,34,110,97,109,101,34,58]),nbind "name" nindex
+      , nbind "tail" (nfragment [44,34,117,115,34,58,91,93,125,44,34,105,101,34,58]),nbind "i" nindex
+      , nbind "end" (nfragment [125])
+      , nbranch (nall [nv "open",nv "tail",nv "end",neqv ncur (nv "length"),
+          nvalidIndex i,nlt (nc 0) name,nlt name (nread ndNames),nnot (neqv name (nread ndHole))])
+          (nshortRow (nc 163) i [name]) (nc 0) ])
+
+private def ndFastInfo : MLIRFunc :=
+  let token := fun (s : NX) (n : Nat) => nbranch s (nc n) (nc 4)
+  let simple := token (nfragment [100,101,102,97,117,108,116]) 0
+  let implicitInfo := token (nfragment [105,109,112,108,105,99,105,116]) 1
+  let strictInfo := token (nfragment [115,116,114,105,99,116,73,109,112,108,105,99,105,116]) 2
+  let instanceInfo := token (nfragment [105,110,115,116,73,109,112,108,105,99,105,116]) 3
+  nfunction "tlean_nd_fast_info" []
+    (nbranch (nis nbyte 100) simple
+      (nbranch (nis nbyte 115) strictInfo
+        (nbranch (nis (nchar (ninc ncur)) 109) implicitInfo instanceInfo)))
+
+/-- Both binder layouts have binderInfo, body, name and type in that
+    order. The enclosing object puts ie last for a Pi and first for a
+    lambda. The general reader accepts any valid permutation. -/
+private def ndFastBinder : MLIRFunc :=
+  let pi := nv "pi"
+  let i := nv "i"
+  let info := nv "info"
+  let name := nv "name"
+  let ty := nv "type"
+  let body := nv "body"
+  nfunction "tlean_nd_fast_binder" ["length","pi"]
+    (nseq
+      [ nbind "start" (nbranch pi (nc 1) (nfragment [123,34,105,101,34,58]))
+      , nbind "first" (nbranch pi (nc 0) nindex)
+      , nbind "open" (nbranch pi (nfragment [123,34,102,111,114,97,108,108,69,34,58,123,34,98,105,110,100,101,114,73,110,102,111,34,58,34])
+          (nfragment [44,34,108,97,109,34,58,123,34,98,105,110,100,101,114,73,110,102,111,34,58,34]))
+      , nbind "info" (ncall "tlean_nd_fast_info" [])
+      , nbind "b" (nfragment [34,44,34,98,111,100,121,34,58]),nbind "body" nindex
+      , nbind "n" (nfragment [44,34,110,97,109,101,34,58]),nbind "name" nindex
+      , nbind "t" (nfragment [44,34,116,121,112,101,34,58]),nbind "type" nindex
+      , nbind "last" (nbranch pi (nfragment [125,44,34,105,101,34,58]) (nfragment [125]))
+      , nbind "i" (nbranch pi nindex (nv "first")),nbind "end" (nfragment [125])
+      , nbranch (nall [nv "start",nv "open",nv "b",nv "n",nv "t",nv "last",nv "end",
+          neqv ncur (nv "length"),nvalidIndex i,nlt info (nc 4),nlt name (nread ndNames),
+          nlt ty i,nlt body i])
+          (nshortRow (nbranch pi (nc 176) (nc 172)) i [info,name,ninc ty,ninc body]) (nc 0) ])
+
+private def ndFastExpr : MLIRFunc :=
+  let len := nv "length"
+  let kind := nv "kind"
+  nfunction "tlean_nd_fast_expr" ["length"]
+    (nseq [nmove (nc 0),nbind "kind" (nchar (nc 2)),
+      nbranch (nis kind 97) (ncall "tlean_nd_fast_app" [len])
+        (nbranch (nis kind 99) (ncall "tlean_nd_fast_const" [len])
+          (nbranch (nor (nis kind 102) (nis kind 105))
+            (ncall "tlean_nd_fast_binder" [len,nis kind 102]) (nc 0))) ])
+
 private def ndLine : MLIRFunc :=
   let len := nv "len"
-  nfunction "tlean_nd_line" ["len"]
-    (nseq
+  let ordinary := nseq
       [ nmove (nc 0), nset ndFree (nc 1)
       , nput ndKind (nc 0) (nc 0), nput ndValue (nc 0) (nc 0), nput ndEnd (nc 0) (nc 0)
       , nloop "pad" ["more","index"] [nc 1,nc 0]
@@ -975,7 +1096,10 @@ private def ndLine : MLIRFunc :=
       , nskip, ncall "tlean_nd_parse" [nc 0,nc 0], nskip
       , nrequire (neqv ncur len)
       , nbranch nok (ncall "tlean_nd_record" []) (nc 0)
-      , nok ])
+      , nok ]
+  let candidate := nand (nread ndHeader) (nrange len 16 128)
+  nfunction "tlean_nd_line" ["len"]
+    (nbranch (nbranch candidate (ncall "tlean_nd_fast_expr" [len]) (nc 0)) nok ordinary)
 
 private def ndPuts (str : NX) : NX :=
   fun i =>
@@ -2363,6 +2487,12 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndReadRec
   , ndReadInd
   , ndRecord
+  , ndFastNumber
+  , ndFastApp
+  , ndFastConst
+  , ndFastInfo
+  , ndFastBinder
+  , ndFastExpr
   , ndLine
   , ndReadStream
   , ndCheckNat

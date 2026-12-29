@@ -17,6 +17,27 @@ theorem exportAddressProjection (f : String → List Nat → Nat)
     (regs : List (Reg × Nat)) (dst ptr : Reg) :
     evalOpsWith f [.ptrToI64 dst ptr] regs = regSet regs dst (regGet regs ptr) := rfl
 
+/-- The compact sink writes the same leading expression slot as the
+    general reader. Its fixed token row fits without growth. -/
+theorem compactRowFits (i : Nat) (xs : List Nat)
+    (args : xs.length ≤ 4) (ok : i < Titanium.Frontend.ndExprBound) :
+    let row := Titanium.Frontend.ndExprSlot i :: xs
+    row.head? = some (i + 1) ∧ row.length < Titanium.Frontend.ndTokenBound ∧
+    i + 1 < EXP_CAP := by
+  refine ⟨rfl, ?_, ?_⟩
+  · simp [Titanium.Frontend.ndTokenBound]
+    omega
+  · unfold Titanium.Frontend.ndExprBound at ok
+    unfold EXP_CAP
+    omega
+
+/-- The longest trial has fewer than 100 fixed bytes and four decimal
+    fields. An invalid spelling cannot index outside the line buffer. -/
+theorem compactReadExtent (fixed fields : Nat) (p : fixed ≤ 100) (q : fields ≤ 4) :
+    fixed + fields * 8 + 1 < Titanium.Frontend.ndLineBound := by
+  unfold Titanium.Frontend.ndLineBound
+  omega
+
 theorem exportCacheSelection (request stored : Nat) (size : Nat) (h : 0 < size)
     (hit : (stored == request) = true) :
     stored = request ∧ request % size < size :=

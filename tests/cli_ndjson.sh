@@ -176,6 +176,38 @@ def rows(name):
 def dump(name, data, **options):
     Path(name + ".ndjson").write_text("\n".join(json.dumps(r, **options) for r in data))
 
+# Use the same DAG for the compact and general paths. Include every
+# compact layout, whitespace, escaped keys, and noncanonical key order.
+base = rows("two")
+def canonical(row):
+    return json.dumps(row, separators=(",", ":"), ensure_ascii=False)
+def single_change(name, key, change):
+    data = [canonical(r) for r in base]
+    i = next(i for i, r in enumerate(base) if key in r and
+             (key != "const" or not r[key]["us"]))
+    old = data[i]
+    data[i] = change(copy.deepcopy(base[i]), old)
+    assert data[i] != old
+    Path(name + ".ndjson").write_text("\n".join(data))
+dump("spaced_two", base)
+dump("compact_two", base, separators=(",", ":"))
+dump("reordered_two", [dict(reversed(r.items())) for r in base], separators=(",", ":"))
+single_change("escaped_two", "app", lambda _, s: s.replace('"fn"', '"\\u0066n"'))
+single_change("app_digit", "app", lambda _, s: s.replace('"arg":', '"arg":0'))
+single_change("app_suffix", "app", lambda _, s: s + "x")
+single_change("app_end", "app", lambda _, s: s[:-1])
+single_change("app_empty", "app", lambda r, s: s.replace('"fn":' + str(r["app"]["fn"]), '"fn":'))
+single_change("const_long", "const", lambda _, s: s.replace('"name":', '"name":18446744073709551616'))
+single_change("const_null", "const", lambda r, s: s.replace('"name":' + str(r["const"]["name"]), '"name":0'))
+single_change("binder_missing", "lam", lambda _, s: s.replace('"type":', '"tYpe":'))
+single_change("binder_kind", "forallE",
+              lambda r, s: s.replace('"' + r["forallE"]["binderInfo"] + '"', '"invalid"'))
+def self_ref(r, key, field):
+    r[key][field] = r["ie"]
+    return canonical(r)
+for key, field in (("app", "fn"), ("app", "arg"), ("lam", "body"), ("forallE", "type")):
+    single_change("self_" + field, key, lambda r, _: self_ref(r, key, field))
+
 # A mutual block must have matching members, universes, minor premises
 # and complete, distinct recursors, including all auxiliary equations.
 x = rows("GroveA")
@@ -571,7 +603,8 @@ for stage in "$@"; do
   checker="$repo/build/$stage"
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
-  for name in Tree Grove GroveA treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
+  for name in spaced_two compact_two reordered_two escaped_two \
+      Tree Grove GroveA treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
@@ -585,7 +618,9 @@ for stage in "$@"; do
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \
+  for name in app_digit app_suffix app_end app_empty const_long const_null binder_missing \
+      binder_kind self_fn self_arg self_body self_type \
+      mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \

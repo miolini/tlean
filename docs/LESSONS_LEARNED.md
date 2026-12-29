@@ -1077,3 +1077,7 @@ In `Trans.noConfusion` the same maximum appears in two orders under `imax`. Comp
 ## 2026-12-29 - Keep the scope bound with the expression
 
 Long telescopes exceeded the four-bit scope code and repeatedly traversed unchanged children. The slot's live word has room for both certificates. Test a substitution through 17 binders and reject the adjacent variable. Check scope and identifier bounds on retained expressions and check both dropped-copy mutations.
+
+## 2026-12-29 - Leave the line unchanged until its shape is known
+
+Speculative parsing cannot consume part of a line and then silently accept the remaining bytes. Restrict the short path to exact layouts and compare the consumed byte count with the input length. Retry the full parser from offset zero on a mismatch. The tests preserve an entire expression DAG while changing key order, whitespace and escapes. They also reject trailing data, missing digits, leading zeros, bad binder keys and self-references.
