@@ -282,6 +282,29 @@ theorem largeRightShift (x bits y : Nat) (hx : x < 2^bits) (hy : bits ≤ y) :
 theorem shiftZero (left : Bool) (y : Nat) : shiftValue left 0 y = 0 := by
   cases left <;> simp [shiftValue]
 
+theorem zeroConstructorChecked (v t h id levels z s : Nat)
+    (got : literalConstructorCode v t h id levels z s = 1) :
+    v = 0 ∧ t = 2 ∧ id ≠ 0 ∧ id = z ∧ levels = 0 := by
+  unfold literalConstructorCode at got
+  split at got <;> split at got <;> simp_all <;> omega
+
+theorem successorConstructorChecked (v t h id levels z s : Nat)
+    (got : literalConstructorCode v t h id levels z s = 2) :
+    v ≠ 0 ∧ t = 3 ∧ h = 2 ∧ id ≠ 0 ∧ id = s ∧ levels = 0 := by
+  unfold literalConstructorCode at got
+  split at got <;> split at got <;> simp_all <;> omega
+
+theorem literalStepDecreases (value : Nat) (pos : value ≠ 0) :
+    value - 1 < value ∧ literalPredecessor value = .lit (.natVal (value-1)) :=
+  ⟨by omega, rfl⟩
+
+theorem predecessorCongruence (v s : Nat) (pos : v ≠ 0) (arg : Expr)
+    (eq : Expr → Expr → Prop)
+    (app : ∀ x y, eq x y → eq (.app (.const s []) x) (.app (.const s []) y))
+    (checked : eq (literalPredecessor v) arg) :
+    eq (wideMajor s v) (.app (.const s []) arg) ∧ (v-1)+1 = v :=
+  ⟨app _ _ checked, by omega⟩
+
 theorem closedPowerStuck (original : Nat) :
     closedPowerResult original 0 true true = original := rfl
 

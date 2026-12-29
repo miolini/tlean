@@ -476,6 +476,18 @@ def decimalDivision (remainder digit divisor : Nat) : Nat × Nat :=
 def wideMajor (succId value : Nat) : Expr :=
   .app (.const succId []) (.lit (.natVal (value - 1)))
 
+/-- Check the other weak head before opening a natural literal.
+    A successor comparison passes only the two predecessor expressions
+    back into conversion. Unrelated heads supply no evidence. -/
+def literalConstructorCode (value tag headTag id levels zeroId succId : Nat) : Nat :=
+  if value == 0 then
+    if tag == 2 && id != 0 && id == zeroId && levels == 0 then 1 else 0
+  else
+    if tag == 3 && headTag == 2 && id != 0 && id == succId && levels == 0 then 2 else 0
+
+def literalPredecessor (value : Nat) : Expr :=
+  .lit (.natVal (value-1))
+
 /-- Handle the two constant-size power cases before a work limit on
     materializing the full decimal expansion. -/
 def smallBasePower (x y : Nat) : Option Nat :=

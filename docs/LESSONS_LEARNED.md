@@ -1167,3 +1167,7 @@ Read a batch only within a filled block. Check all eight bytes before writing an
 ## 2026-12-29 - Retry conversion after a bounded reduction
 
 A cached head from a short search stopped a later comparison of `UInt8.not_neg_one` before its arithmetic could reduce. Mark incomplete heads with their exact budget and propagate exhaustion through cache hits. Retrying large literal counts exposed expensive recursive descent through shifts. Check the shift base and successor equations with fresh variables before evaluating closed operands. The negative controls change only the right side of the equality or the body of a well-typed shift that still satisfies its zero equation.
+
+## 2026-12-29 - Compare predecessors only at constructor demand
+
+Expanding a positive literal into a successor during conversion recreated the same literal during weak head reduction. Failed speculative comparisons allocated the same three nodes repeatedly. Match the other head first and use a strictly smaller literal only on a matching successor. The regression suite checks both orientations, wrong predecessors and an exported four-byte decoding theorem that exercises the conversion path.

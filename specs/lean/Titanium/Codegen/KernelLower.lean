@@ -2908,6 +2908,28 @@ def lowerKernelDeltaApp : MLIRFunc :=
       ]
   }
 
+/-- Match a registered nullary constant or the registered unary
+    constructor. The caller selects the function of an application
+    before loading its tag, identifier and universe list. -/
+def lowerLiteralConstructor : List MLIROp :=
+  [ .cmpi64 (R "numberZero") .eq (R "nat_v") (R "c0")
+  , .cmpi64 (R "numberConst") .eq (R "otherTag") (R "c2")
+  , .cmpi64 (R "numberApp") .eq (R "otherTag") (R "c3")
+  , .cmpi64 (R "ctorHead") .eq (R "numberHeadTag") (R "c2")
+  , .cmpi64 (R "ctorLive") .ugt (R "numberId") (R "c0")
+  , .cmpi64 (R "ctorMono") .eq (R "numberUs") (R "c0")
+  , .cmpi64 (R "ctorZero") .eq (R "numberId") (R "nzc")
+  , .cmpi64 (R "ctorSucc") .eq (R "numberId") (R "nsc")
+  , .andi1 (R "ctorNamed") (R "ctorLive") (R "ctorMono")
+  , .andi1 (R "nullary") (R "numberConst") (R "ctorZero")
+  , .andi1 (R "unaryHead") (R "numberApp") (R "ctorHead")
+  , .andi1 (R "unary") (R "unaryHead") (R "ctorSucc")
+  , .andi1 (R "zeroOK") (R "ctorNamed") (R "nullary")
+  , .andi1 (R "succOK") (R "ctorNamed") (R "unary")
+  , .selectI64 (R "zCode") (R "zeroOK") (R "c1") (R "c0")
+  , .selectI64 (R "sCode") (R "succOK") (R "c2") (R "c0")
+  , .selectI64 (R "numCode") (R "numberZero") (R "zCode") (R "sCode") ]
+
 /-- Check structural + WHNF + proof-irrelevance + function-eta definitional equality. -/
 def lowerKernelIsDefEq : MLIRFunc :=
   { name := "tlean_k_is_def_eq"
@@ -3369,42 +3391,29 @@ def lowerKernelIsDefEq : MLIRFunc :=
                               ]
                           , .ifI64 (R "r_nat_eq") (R "any_nat")
                               [ .ops
-                                  [ .selectI64 (R "nat_v") (R "w1_nat") (R "a1") (R "a2")
-                                  , .selectI64 (R "oth_nat") (R "w1_nat") (R "w2") (R "w1")
-                                  , .cmpi64 (R "nv_z") .eq (R "nat_v") (R "c0")
-                                  ]
-                              , .ifI64 (R "r_nvz") (R "nv_z")
+                                  ([ .selectI64 (R "nat_v") (R "w1_nat") (R "a1") (R "a2")
+                                   , .selectI64 (R "otherTag") (R "w1_nat") (R "t2") (R "t1")
+                                   , .selectI64 (R "otherA") (R "w1_nat") (R "a2") (R "a1")
+                                   , .selectI64 (R "otherB") (R "w1_nat") (R "b2") (R "b1")
+                                   , .selectI64 (R "otherTerm") (R "w1_nat") (R "w2") (R "w1")
+                                   , .cmpi64 (R "applied") .eq (R "otherTag") (R "c3")
+                                   , .selectI64 (R "numberHead") (R "applied") (R "otherA") (R "otherTerm")
+                                   ] ++
+                                   stLoadConst (R "nzc") K_NAT_ZERO_CID 500 ++
+                                   stLoadConst (R "nsc") K_NAT_SUCC_CID 520 ++
+                                   stLoadArr (R "numberHeadTag") OFF_E_TAG (R "numberHead") 9200 ++
+                                   stLoadArr (R "numberId") OFF_E_A (R "numberHead") 9210 ++
+                                   stLoadArr (R "numberUs") OFF_E_B (R "numberHead") 9220 ++
+                                   lowerLiteralConstructor ++
+                                   [ .cmpi64 (R "comparePred") .eq (R "numCode") (R "c2") ])
+                              , .ifI64 (R "r_nvz") (R "comparePred")
                                   [ .ops
-                                      (stLoadConst (R "nzc") K_NAT_ZERO_CID 500 ++
-                                       [ .cmpi64 (R "nzc_ok") .ugt (R "nzc") (R "c0") ])
-                                  , .ifI64 (R "r_nzc") (R "nzc_ok")
-                                      [ .ops
-                                          [ .callI64 (R "e_nz") "tlean_k_alloc_e" [R "st", R "c2", R "nzc", R "c0", R "c0"]
-                                          , .callI64 (R "nz_eq") "tlean_k_is_def_eq" [R "st", R "e_nz", R "oth_nat", R "f1"]
-                                          ]
-                                      ]
-                                      (R "nz_eq")
-                                      []
-                                      (R "c0")
-                                  ]
-                                  (R "r_nzc")
-                                  [ .ops
-                                      (stLoadConst (R "nsc") K_NAT_SUCC_CID 520 ++
-                                       [ .cmpi64 (R "nsc_ok") .ugt (R "nsc") (R "c0") ])
-                                  , .ifI64 (R "r_nsc") (R "nsc_ok")
-                                      [ .ops
-                                          [ .subi64 (R "nat_vm1") (R "nat_v") (R "c1")
-                                          , .callI64 (R "e_ns") "tlean_k_alloc_e" [R "st", R "c2", R "nsc", R "c0", R "c0"]
-                                          , .callI64 (R "e_nm1") "tlean_k_alloc_e" [R "st", R "c7", R "nat_vm1", R "c0", R "c0"]
-                                          , .callI64 (R "e_sapp") "tlean_k_alloc_e" [R "st", R "c3", R "e_ns", R "e_nm1", R "c0"]
-                                          , .callI64 (R "ns_eq") "tlean_k_is_def_eq" [R "st", R "e_sapp", R "oth_nat", R "f1"]
-                                          ]
-                                      ]
-                                      (R "ns_eq")
-                                      []
-                                      (R "c0")
-                                  ]
-                                  (R "r_nsc")
+                                      [ .subi64 (R "predValue") (R "nat_v") (R "c1")
+                                      , .callI64 (R "predNode") "tlean_k_rebuild"
+                                          [R "st", R "c7", R "predValue", R "c0", R "c0"]
+                                      , .callI64 (R "predOK") "tlean_k_is_def_eq"
+                                          [R "st", R "predNode", R "otherB", R "f1"] ] ]
+                                  (R "predOK") [] (R "numCode")
                               ]
                               (R "r_nvz")
                               []

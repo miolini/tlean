@@ -195,6 +195,10 @@ set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
 theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
 theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
+theorem twoSteps : Nat.succ (Nat.succ Nat.zero) = 2 := rfl
+theorem twoStepsSymm : 2 = Nat.succ (Nat.succ Nat.zero) := rfl
+theorem zeroStep : Nat.zero = 0 := rfl
+theorem manySteps : Nat.succ (Nat.succ 1234567) = 1234569 := rfl
 theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
 theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
 theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
@@ -229,6 +233,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
+      twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
@@ -245,6 +250,9 @@ for n in Tree Grove GroveA PredWitness ExposedField LargeCarrier; do
 done
 leanexport Init.Data.Int.DivMod.Bootstrap -- Int.emod_add_mul_ediv > intDivMod.ndjson
 leanexport Init.Data.Fin.Lemmas -- Fin.reverseInduction > finReverse.ndjson
+leanexport Init.Data.String.Decode -- \
+    '_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₄_eq_some_iff_utf8EncodeChar_eq' > decodeFour.ndjson
+grep -Fq '"str":"assemble₄_eq_some_iff_utf8EncodeChar_eq"' decodeFour.ndjson
 leanexport Init.Data.UInt.Bitwise -- UInt8.not_neg_one > uint8Complement.ndjson
 grep -Fq '"str":"not_neg_one"' uint8Complement.ndjson
 leanexport Init.Data.Nat.Mod -- Nat.mul_lt_mul_left > natMulLt.ndjson
@@ -797,6 +805,7 @@ for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")
 # is shared with the expression under test. Keep the proof unchanged.
 for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("oneLargePow", 0), ("zeroLargePow", 1),
+                      ("twoSteps", 1), ("twoStepsSymm", 3), ("zeroStep", 1), ("manySteps", 1234568),
                       ("shiftedWord", 37), ("unshiftedWord", 8),
                       ("shiftedWide", 0), ("unshiftedWide", 4),
                       ("emptyShift", 2), ("hugeShift", 1),
@@ -1175,10 +1184,11 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
+      twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      intDivMod finReverse natMulLt uint8Complement punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      intDivMod finReverse natMulLt uint8Complement decodeFour punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
@@ -1208,6 +1218,7 @@ for stage in "$@"; do
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
       wrong_uint8Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
+      wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
       wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       wrong_emptyShift wrong_hugeShift \
       wrong_residueLarge wrong_residueOdd wrong_residueWrap wrong_residueUnit wrong_residueZero \

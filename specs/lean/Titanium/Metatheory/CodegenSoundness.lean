@@ -5762,6 +5762,30 @@ theorem shiftProductFits (x y : Nat) (h : x ≤ (2^64-1) / 2^y) :
   simp only [shiftValue, ↓reduceIte]
   omega
 
+private def evalLiteralConstructor (v t h id levels z s : Nat) : Nat :=
+  let regs := [(Reg.named "c0", 0), (.named "c1", 1), (.named "c2", 2), (.named "c3", 3),
+    (.named "nat_v", v), (.named "otherTag", t), (.named "numberHeadTag", h),
+    (.named "numberId", id), (.named "numberUs", levels), (.named "nzc", z), (.named "nsc", s)]
+  regGet (evalOpsWith (fun _ _ => 0) lowerLiteralConstructor regs) (.named "numCode")
+
+set_option maxHeartbeats 1200000 in
+set_option maxRecDepth 6000 in
+theorem literalConstructorLowering (v t h id levels z s : Nat) :
+    evalLiteralConstructor v t h id levels z s = literalConstructorCode v t h id levels z s := by
+  let bit := fun (c : Bool) => if c then 1 else 0
+  let both := fun (x y : Nat) => bit (x != 0 && y != 0)
+  let named := both (if id > 0 then 1 else 0) (bit (levels == 0))
+  let nullary := both (bit (t == 2)) (bit (id == z))
+  let unary := both (both (bit (t == 3)) (bit (h == 2))) (bit (id == s))
+  change (if bit (v == 0) != 0 then (if both named nullary != 0 then 1 else 0)
+    else (if both named unary != 0 then 2 else 0)) = _
+  have b (p : Bool) : (bit p != 0) = p := by cases p <;> rfl
+  have nc : ((if id > 0 then 1 else 0 : Nat) != 0) = (id != 0) := by
+    cases id <;> simp
+  simp only [literalConstructorCode, named, nullary, unary, both, b, nc]
+  rw [Bool.and_comm (id != 0 && levels == 0), Bool.and_comm (id != 0 && levels == 0)]
+  simp only [Bool.and_assoc, Bool.and_left_comm, Bool.and_comm]
+
 theorem nonzeroPowerLowering (original computed : Nat) (closed wide : Bool)
     (ok : computed ≠ 0) : closedPowerResult original computed closed wide = computed := by
   simp [closedPowerResult, ok]
