@@ -3177,13 +3177,19 @@ private def kPreferBody : MLIRFunc :=
   let x := nv "leftArg"
   let y := nv "rightArg"
   let head := nv "producer"
+  let argX := nget OFF_E_B x
+  let argY := nget OFF_E_B y
+  let related := nbranch (nand (tag argX 3) (tag argY 3))
+    (nseq [nbind "inputHead" (ncall "tlean_k_app_head" [argX]),
+      nand (nlt (nc 0) (nv "inputHead"))
+        (neqv (nv "inputHead") (ncall "tlean_k_app_head" [argY]))]) (nc 0)
   let different := nseq
     [ nbind "producer" (ncall "tlean_k_app_head" [x])
     , nbranch (neqv head (ncall "tlean_k_app_head" [y]))
         (nbranch (nall [nnot (neqv x y),tag x 3,tag y 3,nlt (nc 0) head,
             nis (nget OFF_C_DEF head) 2,nlt (nc 0) (nget OFF_C_VAL head)])
           (nall [tag (nget OFF_E_A x) 3,tag (nget OFF_E_A y) 3,
-            nnot (neqv (nget OFF_E_A x) (nget OFF_E_A y))]) (nc 0)) (nc 1) ]
+            nnot (neqv (nget OFF_E_A x) (nget OFF_E_A y)),nnot related]) (nc 0)) (nc 1) ]
   let projection := nbranch (tag body 9)
     (nall [tag target 0,nis (nget OFF_E_A target) 0,different]) (nc 0)
   let closed := nis (ndiv (nget OFF_E_DEF body) (nc 4)) 1
@@ -4781,6 +4787,10 @@ private def kProjectedPrefix : MLIRFunc :=
     (nbranch (app y) pair
       (nbranch (localVar y) (large x) (nc 0)))
     (nbranch (nand (localVar x) (app y)) (large y) (nc 0))
+  let left := nget OFF_E_A lhs
+  let right := nget OFF_E_A (nv "rhs")
+  let separate := nbranch (nand (app left) (app right))
+    (nnot (neqv (nget OFF_E_B left) (nget OFF_E_B right))) (nc 0)
   let parallel := fun (l : NX) (r : NX) =>
     let a := nget OFF_E_A l
     let b := nget OFF_E_A r
@@ -4792,7 +4802,7 @@ private def kProjectedPrefix : MLIRFunc :=
   let heavy := nseq
     [ nbind "x" (nget OFF_E_B lhs),nbind "y" (nget OFF_E_B (nv "rhs"))
     , nbranch (nis (nv "mode") 3)
-        (nand (parallel x y) (parallel (nv "pointX") (nv "pointY")))
+        (nbranch separate (nand (parallel x y) (parallel (nv "pointX") (nv "pointY"))) (nc 0))
         (nbranch (neqv x y) (nc 0)
           (nbranch (nis (nv "mode") 2) (nand (app x) (app y)) choices)) ]
   let postpone := nseq [nbind "mode" prefer,

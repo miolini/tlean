@@ -930,6 +930,13 @@ def fieldSteps : Nat → Nat → Nat
 set_option maxRecDepth 32768 in
 set_option maxHeartbeats 4000000 in
 theorem tripProduct : Nat.mul 3 (fieldSteps 650 0) = 1950 := rfl
+
+def atTag (tag value : Nat) := (tag, value)
+theorem relatedInputs (x y : Nat) :
+    (atTag (id x) (id x)).2 = (atTag (id y) (id x)).2 := rfl
+
+theorem sharedSub :
+    fieldSteps 32768 1 - 1 = fieldSteps 32768 1 - 1 := rfl
 def sameFields (x y : Nat) : Nat × Nat := (0, x + y)
 theorem sharedHeadField (x y : Nat) : (sameFields x 3).1 = (sameFields y 5).1 := rfl
 theorem projectionFirst (x y : Nat) : (fieldLeft x).1 = (fieldRight y).1 := rfl
@@ -1167,7 +1174,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
-    checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect twinApply twinOrder applyOperation applyPredicate letPair wrapLet \
+    checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect twinApply twinOrder applyOperation applyPredicate relatedInputs sharedSub letPair wrapLet \
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
@@ -2328,6 +2335,43 @@ for case in ("letPair", "wrapLet"):
         assert right["app"]["arg"] != left["value"]
         right["app"]["arg"] = left["value"]
     dump("wrong_" + case, x)
+
+# A producer and its input heads agree, but the selected value changes.
+data = rows("relatedInputs")
+terms = {r["ie"]: r for r in data if "ie" in r}
+ty = terms[data[-1]["thm"]["type"]]
+for _ in range(2):
+    ty = terms[ty["forallE"]["body"]]
+rhs = terms[ty["app"]["arg"]]["app"]
+pair = terms[rhs["arg"]]["app"]
+tag = terms[pair["fn"]]["app"]["arg"]
+assert terms[terms[tag]["app"]["arg"]]["bvar"] == 0
+assert terms[terms[pair["arg"]]["app"]["arg"]]["bvar"] == 1
+pair["arg"] = tag
+dump("wrong_relatedInputs", data)
+
+# Rebuild only the RHS application spine with a fresh constant node.
+# The level list, instance and both operands are exactly the same.
+data = rows("sharedSub")
+thm = data.pop()["thm"]
+terms = {r["ie"]: r for r in data if "ie" in r}
+ty = terms[thm["type"]]["app"]
+cur = ty["arg"]
+args = []
+while "app" in terms[cur]:
+    args.append(terms[cur]["app"]["arg"])
+    cur = terms[cur]["app"]["fn"]
+assert len(args) == 6 and "const" in terms[cur]
+def copy_op_node(item):
+    i = len(terms)
+    terms[i] = {"ie": i, **item}
+    data.append(terms[i])
+    return i
+op = copy_op_node({"const": terms[cur]["const"]})
+for arg in reversed(args):
+    op = copy_op_node({"app": {"fn": op, "arg": arg}})
+thm["type"] = copy_op_node({"app": {"fn": ty["fn"], "arg": op}})
+dump("sharedSubCopy", data + [{"thm": thm}])
 
 # The dictionary and the first argument are unchanged. Swap the last
 # input of just the right-hand operation or predicate.
@@ -3595,7 +3639,7 @@ for stage in "$@"; do
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
-      checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect twinApply twinOrder applyOperation applyPredicate letPair wrapLet \
+      checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect twinApply twinOrder applyOperation applyPredicate relatedInputs sharedSub sharedSubCopy letPair wrapLet \
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
@@ -3725,7 +3769,7 @@ wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset wrongField wrongSharedField wrongTripProduct wrongBlocked wrongResume wrongStep wrongSum wrong_full_reader wrong_full_scope deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_twinApply wrong_twinOrder wrong_applyOperation wrong_applyPredicate wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset wrongField wrongSharedField wrongTripProduct wrongBlocked wrongResume wrongStep wrongSum wrong_full_reader wrong_full_scope deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_twinApply wrong_twinOrder wrong_applyOperation wrong_applyPredicate wrong_relatedInputs wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header badDirectHyp badContainerHyp badSmallConstructor badSmallCount \
       badWitnessHyp badIndexHyp badWitnessTail badWitnessFlags negativeWitness \
     mixedImp0 mixedImp1 mixedPredicate projectPredicate duplicatePredicateCase shortPredicate predicateRule \

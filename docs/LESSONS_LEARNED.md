@@ -1565,3 +1565,7 @@ Two unnamed application heads can have different arities. Comparing partial appl
 ## 2026-12-29 - Compare projected operations at their supplied inputs
 
 An instance can contain proof fields that have no effect on a particular operation. Trying congruence first can expand those fields. Deferring all binary operations also expands unrelated terms. The checker now recognizes a predicate with two applied first inputs or a variable-result operation with matching trailing arguments. The two negative fixtures change only the last input, so a shared operation head cannot decide equality.
+
+## 2026-12-29 - Keep shared operation instances folded
+
+Two occurrences of an operation can have different constant nodes and identical arguments. Reducing both before comparing the instance forced a large computation in the first 897067 rows of ConLeche. `sharedSubCopy` duplicates only the right constant and application nodes in a subtraction. `wrong_relatedInputs` changes the selected value under matching producer heads and must fail. Head agreement selects an order of comparison and gives no evidence for equality.

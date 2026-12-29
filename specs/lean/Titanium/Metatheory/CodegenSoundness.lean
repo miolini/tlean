@@ -1629,6 +1629,34 @@ theorem operationPriorityChecks (prefixOK normal : Bool) :
     (projectedPrefixTrial (operationPriority true true) prefixOK || normal) = normal := by
   simp [operationPriority, projectedPrefixTrial]
 
+theorem relatedProducerInputsLowering (tx ty a b : Nat) :
+    relatedProducerInputs tx ty a b = true ↔ tx = 3 ∧ ty = 3 ∧ 0 < a ∧ a = b := by
+  simp [relatedProducerInputs, Nat.blt_eq, and_assoc]
+
+theorem producerOrderLowering (distinct related project : Bool) :
+    producerOrder distinct related project = true ↔
+      distinct = true ∨ related = false ∧ project = true := by
+  simp [producerOrder]
+
+theorem relatedProducerChecks (project congruent normalized : Bool) :
+    chooseArgumentCheck (producerOrder false true project) congruent normalized =
+      (congruent || normalized) := by
+  simp [chooseArgumentCheck, producerOrder]
+
+theorem differentInstancesLowering (l r a b : Nat) :
+    differentInstances l r a b = true ↔ l = 3 ∧ r = 3 ∧ a ≠ b := by
+  simp [differentInstances, and_assoc]
+
+theorem reduceOperationFirstLowering (separate first second : Bool) :
+    reduceOperationFirst separate first second = true ↔
+      separate = true ∧ first = true ∧ second = true := by
+  simp [reduceOperationFirst, operationPriority]
+
+theorem commonInstanceChecks (l r i : Nat) (first second congruent : Bool) :
+    projectedPrefixTrial (reduceOperationFirst (differentInstances l r i i) first second)
+        congruent = congruent := by
+  simp [projectedPrefixTrial, reduceOperationFirst, differentInstances]
+
 theorem projectedProducerChecks (head value x y : Nat)
     (hh : 0 < head) (hv : 0 < value) (hne : x ≠ y) (congruent normalized : Bool) :
     chooseArgumentCheck (projectBeforeInputs head head 3 3 2 value x y true) congruent normalized =

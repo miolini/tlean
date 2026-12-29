@@ -1005,6 +1005,22 @@ def parallelInput (exact applied : Bool) (a b x y u v : Nat) : Bool :=
 
 def operationPriority (first second : Bool) : Bool := first && second
 
+/-- The same producer can receive instance arguments assembled by the
+    same projection. Try comparing both records while still folded. -/
+def relatedProducerInputs (tagX tagY headX headY : Nat) : Bool :=
+  tagX == 3 && tagY == 3 && Nat.blt 0 headX && headX == headY
+
+def producerOrder (distinct related project : Bool) : Bool :=
+  distinct || (!related && project)
+
+/-- A shared instance can make congruence immediate even when the
+    head constants have separate expression identifiers. -/
+def differentInstances (left right lhs rhs : Nat) : Bool :=
+  left == 3 && right == 3 && !(lhs == rhs)
+
+def reduceOperationFirst (separate first second : Bool) : Bool :=
+  separate && operationPriority first second
+
 def projectedPrefixTrial (prefer congruent : Bool) : Bool :=
   !prefer && congruent
 
