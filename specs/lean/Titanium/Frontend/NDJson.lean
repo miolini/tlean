@@ -50,6 +50,11 @@ def ndContractMask (mask frontier : Nat) : Nat :=
   if Nat.blt 0 mask && Nat.blt mask (ndMemoLarge-1) && Nat.ble ndContractThreshold frontier
   then ndMemoLarge-1 else mask
 
+/-- Compare every child of a let entry at the same remaining depth.
+    The body uses the existing de Bruijn binder convention. -/
+def ndLetFields (ty value body : Bool) : Bool :=
+  if ty then if value then body else false else false
+
 /-- A signature comparison may re-use a positive result from the same
     expression arena generation at exactly the recorded depth. -/
 def ndExactCapacity : Nat := 32768

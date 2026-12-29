@@ -2600,6 +2600,8 @@ private def ndExactType : MLIRFunc :=
   let levels := fun (a : NX) (b : NX) => ncall "tlean_k_u_eq_rec" [a,b,nc 8]
   let sameUs := ncall "tlean_nd_same_levels" [xr,yr]
   let recur := fun (a : NX) (b : NX) => ncall "tlean_nd_exact" [a,b,nminus (nv "fuel") 1]
+  let letFields := nbranch (recur xl yl)
+    (nbranch (recur xr yr) (recur (nget OFF_E_C x) (nget OFF_E_C y)) (nc 0)) (nc 0)
   let same := nseq
     [ nbind "xl" (nget OFF_E_A x),nbind "yl" (nget OFF_E_A y)
     , nbind "xr" (nget OFF_E_B x),nbind "yr" (nget OFF_E_B y)
@@ -2607,7 +2609,8 @@ private def ndExactType : MLIRFunc :=
         (nbranch (nis tag 1) (levels xl yl)
           (nbranch (nis tag 2) (nand (neqv xl yl) sameUs)
             (nbranch (nrange tag 3 6)
-              (nbranch (recur xl yl) (recur xr yr) (nc 0)) (nc 0)))) ]
+              (nbranch (recur xl yl) (recur xr yr) (nc 0))
+              (nbranch (nis tag 6) letFields (nc 0))))) ]
   nfunction "tlean_nd_exact" ["x","y","fuel"]
     (nseq [nbind "tag" (nget OFF_E_TAG x),
       nbranch (nall [nlt (nc 0) (nv "fuel"),nlt (nc 0) x,nlt (nc 0) y,

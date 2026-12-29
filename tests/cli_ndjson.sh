@@ -185,6 +185,10 @@ inductive ExposedField (A : Type) : A → Prop where
 inductive LargeCarrier : Type 2 where
   | intro (A : Type 1)
 structure Marker (α : Type) where
+structure LetWitness (x z : Nat) where
+  cert : (let y : Nat := x; Nat.add y y) = z
+theorem letWitnessEq (x z : Nat) (w : LetWitness x z) : w = w := rfl
+
 structure DataField where
   payload : Nat
 inductive ColorTag where
@@ -537,7 +541,7 @@ LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
-      emptyNeutral markerEta dataFieldEq colorEq fieldEta \
+      emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -860,6 +864,29 @@ assert right(eqs[0])["arg"] == right(eqs[2])["arg"] != right(eqs[1])["arg"]
 right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("wrong_telescope", x, separators=(",", ":"))
 dump("wrong_data_result", [r for r in x if r.get("thm") != eqs[0]])
+
+# Change just one child of the let in the field lambda. The constructor
+# and the recursor type still carry the original field domain.
+for part in ("type", "value", "body"):
+    data = rows("letWitnessEq")
+    name = next(r["in"] for r in data if r.get("str") == {"pre": 0, "str": "LetWitness"})
+    block = next(r["inductive"] for r in data if "inductive" in r and
+                 r["inductive"]["types"][0]["name"] == name)
+    terms = [r for r in data if "ie" in r]
+    rule = block["recs"][0]["rules"][0]
+    target = terms[rule["rhs"]]
+    while "lam" in target:
+        domain = terms[target["lam"]["type"]]
+        target = terms[target["lam"]["body"]]
+    eq = domain["app"]
+    node = terms[terms[eq["fn"]]["app"]["arg"]]
+    binding = node["letE"]
+    replacement = {"type": next(t["ie"] for t in terms if t.get("sort") == 0),
+                   "value": eq["arg"],
+                   "body": terms[binding["body"]]["app"]["arg"]}[part]
+    assert replacement != binding[part] and replacement < node["ie"]
+    binding[part] = replacement
+    dump("wrong_let_" + part, data)
 
 # Modify a field or recursive major without changing the number of
 # binders, constructor, minor premise, or universe arguments.
@@ -1976,7 +2003,7 @@ for stage in "$@"; do
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
-      emptyNeutral markerEta dataFieldEq colorEq fieldEta \
+      emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -2025,6 +2052,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
       large_without_k field_eta_disabled field_proj_disabled \
+      wrong_let_type wrong_let_value wrong_let_body \
       ignored_field constant_major wrong_rec_name \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \

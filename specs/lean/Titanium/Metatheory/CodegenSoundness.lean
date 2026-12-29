@@ -142,6 +142,26 @@ theorem transformationExhaustion (fuel : Nat) (empty identity unchanged : Bool) 
       fuel = 0 ∧ empty = false ∧ identity = false ∧ unchanged = false := by
   cases empty <;> cases identity <;> cases unchanged <;> simp [transformStop]
 
+theorem exactLetFields (ty value body : Bool) :
+    Titanium.Frontend.ndLetFields ty value body = true ↔
+      ty = true ∧ value = true ∧ body = true := by
+  cases ty <;> cases value <;> cases body <;> decide
+
+theorem exactLetLowering (same : Expr → Expr → Bool)
+    (related : Expr → Expr → Prop)
+    (child : ∀ a b, same a b = true → related a b)
+    (congruent : ∀ t u v w b c, related t u → related v w → related b c →
+      related (.letE t v b) (.letE u w c))
+    (t u v w b c : Expr)
+    (matched : Titanium.Frontend.ndLetFields (same t u) (same v w) (same b c) = true) :
+    related (.letE t v b) (.letE u w c) := by
+  obtain ⟨ht, hv, hb⟩ := (exactLetFields _ _ _).mp matched
+  exact congruent t u v w b c (child t u ht) (child v w hv) (child b c hb)
+
+theorem exactLetIdentity (t u v w b c : Expr) :
+    Expr.letE t v b = Expr.letE u w c ↔ t = u ∧ v = w ∧ b = c := by
+  simp
+
 theorem exactSignatureReuse (ok : Nat → Nat → Nat → Nat → Bool)
     (gen saved x left y right fuel budget : Nat)
     (hit : Titanium.Frontend.ndExactHit gen saved x left y right fuel budget = true)

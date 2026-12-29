@@ -1327,3 +1327,7 @@ Five independent arrays made a substitution lookup read up to five cache lines. 
 ## 2026-12-29 - Check progress with and without fair scheduling
 
 An idle step can repeat before a worker finishes. The earlier configurations had no scheduling assumption. IronTLA 1.6.2 reported a liveness violation at the final unfinished step. Model idling explicitly and require weak fairness for the worker in `Spec`. The `Unfair` controls keep the same transitions and remove only that assumption. They must violate `Done` and `Complete`. CI builds IronTLA 1.6.2 from the checked release commit and reports the checker output on a failed model.
+
+## 2026-12-29 - Compare distinct copies of let expressions under applications
+
+Lifting a field type across a recursor telescope produced a second copy of a `let`. The signature check compared applications and binders but rejected distinct let nodes before looking at their children. Outer weak head reduction kept the application intact. Check the type, value and body in order. The `LetWitness` regression changes only the rule lambda's copy and keeps the constructor signature unchanged.
