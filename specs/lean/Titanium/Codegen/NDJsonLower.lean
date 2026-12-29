@@ -4737,6 +4737,12 @@ private def kProjectedPrefix : MLIRFunc :=
       nbranch (piE ty) (nget OFF_E_B ty) (nc 0)] 2
   let field := loopValue "binders" 3
   let rest := nget OFF_E_B field
+  let result := nget OFF_E_B rest
+  let prop := nbranch (nis (nget OFF_E_TAG result) 1)
+    (ncall "tlean_k_u_is_zero" [nget OFF_E_A result,nc 32]) (nc 0)
+  let mode := nbranch (piE field)
+    (nbranch (piE rest)
+      (nbranch prop (nc 2) (nbranch (nis (nget OFF_E_TAG result) 0) (nc 3) (nc 0))) (nc 0)) (nc 0)
   let higher := nbranch (piE field)
     (nor (piE (nget OFF_E_A field))
       (nbranch (piE rest) (app (nget OFF_E_B rest)) (nc 0))) (nc 0)
@@ -4745,7 +4751,7 @@ private def kProjectedPrefix : MLIRFunc :=
   let inspect := nseq
     [ nbind "body" scan
     , nbranch (nand (nis (nget OFF_E_TAG body) 9) (app (loopValue "binders" 1)))
-        (nand (gIsVar target (nc 0)) higher) (nc 0) ]
+        (nbranch (gIsVar target (nc 0)) (nseq [nbind "flag" mode,nbranch (nv "flag") (nv "flag") higher]) (nc 0)) (nc 0) ]
   let prefer := nseq
     [ nbind "value" (nget OFF_C_VAL owner)
     , nbranch (nall [nis (nget OFF_C_DEF owner) 2,lam (nv "value"),app lhs]) inspect (nc 0) ]
@@ -4775,10 +4781,22 @@ private def kProjectedPrefix : MLIRFunc :=
     (nbranch (app y) pair
       (nbranch (localVar y) (large x) (nc 0)))
     (nbranch (nand (localVar x) (app y)) (large y) (nc 0))
+  let parallel := fun (l : NX) (r : NX) =>
+    let a := nget OFF_E_A l
+    let b := nget OFF_E_A r
+    let matchEnds := nbranch (nand (app a) (app b))
+      (nall [neqv (nget OFF_E_B a) (nget OFF_E_B b),
+        neqv (nget OFF_E_B l) (nget OFF_E_B r),
+        nlt (nc 0) (gGetHead l),neqv (gGetHead l) (gGetHead r)]) (nc 0)
+    nbranch (neqv l r) (nc 1) (nbranch (nand (app l) (app r)) matchEnds (nc 0))
   let heavy := nseq
     [ nbind "x" (nget OFF_E_B lhs),nbind "y" (nget OFF_E_B (nv "rhs"))
-    , nbranch (neqv x y) (nc 0) choices ]
-  let postpone := nbranch (nand prefer (app (nv "rhs"))) heavy (nc 0)
+    , nbranch (nis (nv "mode") 3)
+        (nand (parallel x y) (parallel (nv "pointX") (nv "pointY")))
+        (nbranch (neqv x y) (nc 0)
+          (nbranch (nis (nv "mode") 2) (nand (app x) (app y)) choices)) ]
+  let postpone := nseq [nbind "mode" prefer,
+    nbranch (nand (nlt (nc 0) (nv "mode")) (app (nv "rhs"))) heavy (nc 0)]
   nfunction "tlean_k_projected_prefix" ["owner","lhs","rhs","fuel","pointX","pointY"]
     (nbranch postpone (nc 0) (ncall "tlean_k_prefix" [lhs,nv "rhs",nv "fuel"]))
 

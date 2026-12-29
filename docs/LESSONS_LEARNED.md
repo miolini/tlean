@@ -1561,3 +1561,7 @@ A larger comparison budget helps shared proof chains but spends extra work on un
 ## 2026-12-29 - Contract applied lambda prefixes before comparing functions
 
 Two unnamed application heads can have different arities. Comparing partial applications first can introduce a fresh binder in place of a supplied argument and expand unrelated definitions. When a lambda is exposed, replay the remaining arguments in order and compare the two complete results. The fixtures change the last argument on just one side and require rejection.
+
+## 2026-12-29 - Compare projected operations at their supplied inputs
+
+An instance can contain proof fields that have no effect on a particular operation. Trying congruence first can expand those fields. Deferring all binary operations also expands unrelated terms. The checker now recognizes a predicate with two applied first inputs or a variable-result operation with matching trailing arguments. The two negative fixtures change only the last input, so a shared operation head cannot decide equality.

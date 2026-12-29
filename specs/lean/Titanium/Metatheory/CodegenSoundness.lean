@@ -1596,6 +1596,39 @@ theorem lowerProjectBeforeInputs (left right a b kind value x y : Nat) (spines :
         (spines = true ∧ x ≠ y ∧ a = 3 ∧ b = 3 ∧ 0 < left ∧ kind = 2 ∧ 0 < value) := by
   simp [projectBeforeInputs, Nat.blt_eq, and_assoc]
 
+theorem projectedPredicateLowering (first second result : Nat) (zero : Bool) :
+    projectedPredicate first second result zero = true ↔
+      first = 5 ∧ second = 5 ∧ result = 1 ∧ zero = true := by
+  simp [projectedPredicate, and_assoc]
+
+theorem predicatePriorityLowering (x y : Nat) (different ordinary : Bool) :
+    predicatePriority 2 x y different ordinary = true ↔
+      different = true ∧ x = 3 ∧ y = 3 := by
+  simp [predicatePriority]
+
+theorem predicatePriorityChecks (x y : Nat) (ordinary prefixOK normal : Bool) :
+    (projectedPrefixTrial (predicatePriority 2 3 3 true ordinary) prefixOK || normal) = normal ∧
+    predicatePriority 1 x y true ordinary = ordinary := by
+  simp [projectedPrefixTrial, predicatePriority]
+
+theorem projectedOperationLowering (first second result : Nat) :
+    projectedOperation first second result = true ↔
+      first = 5 ∧ second = 5 ∧ result = 0 := by
+  simp [projectedOperation, and_assoc]
+
+theorem parallelInputLowering (exact applied : Bool) (a b x y u v : Nat) :
+    parallelInput exact applied a b x y u v = true ↔
+      exact = true ∨ applied = true ∧ 0 < a ∧ a = b ∧ x = y ∧ u = v := by
+  simp [parallelInput, Nat.blt_eq, and_assoc]
+
+theorem operationPriorityLowering (first second : Bool) :
+    operationPriority first second = true ↔ first = true ∧ second = true := by
+  simp [operationPriority]
+
+theorem operationPriorityChecks (prefixOK normal : Bool) :
+    (projectedPrefixTrial (operationPriority true true) prefixOK || normal) = normal := by
+  simp [operationPriority, projectedPrefixTrial]
+
 theorem projectedProducerChecks (head value x y : Nat)
     (hh : 0 < head) (hv : 0 < value) (hne : x ≠ y) (congruent normalized : Bool) :
     chooseArgumentCheck (projectBeforeInputs head head 3 3 2 value x y true) congruent normalized =

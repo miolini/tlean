@@ -983,6 +983,28 @@ def projectionPair (dif : Bool) (x y : Nat) (defs : Bool) : Bool :=
 def sameAppliedProducer (x y a b kind value : Nat) : Bool :=
   x == y && a == b && Nat.blt 0 a && kind == 2 && Nat.blt 0 value
 
+/-- A binary projection with a result in Prop may observe only part of
+    the first input. Reduce the predicate on both applied inputs first. -/
+def projectedPredicate (first second result : Nat) (zero : Bool) : Bool :=
+  first == 5 && second == 5 && result == 1 && zero
+
+def predicatePriority (mode x y : Nat) (different otherwise : Bool) : Bool :=
+  different && (if mode == 2 then x == 3 && y == 3 else otherwise)
+
+/-- If two applications of a projected binary operation have the
+    same or parallel arguments, try evaluating that operation before comparing
+    their whole dictionary arguments. -/
+def projectedOperation (first second result : Nat) : Bool :=
+  first == 5 && second == 5 && result == 0
+
+/-- An argument can itself be an operation with two shared trailing
+    inputs and different implicit parameters. This only changes the
+    order of conversion. -/
+def parallelInput (exact applied : Bool) (a b x y u v : Nat) : Bool :=
+  exact || (applied && Nat.blt 0 a && a == b && x == y && u == v)
+
+def operationPriority (first second : Bool) : Bool := first && second
+
 def projectedPrefixTrial (prefer congruent : Bool) : Bool :=
   !prefer && congruent
 
