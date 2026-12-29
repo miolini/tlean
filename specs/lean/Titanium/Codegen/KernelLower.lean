@@ -85,6 +85,9 @@ def OFF_C_STRUCT : Nat := 54700000
 def OFF_C_SFIELDS : Nat := 56800000
 def OFF_C_ISPROP : Nat := 58900000
 def OFF_C_NUMCTORS : Nat := 61000000
+/-- Kind 2 never carries an inductive constructor count. Keep checked
+    legacy theorem payloads separate from definition metadata. -/
+def OFF_CHECKED_THEOREM : Nat := OFF_C_NUMCTORS
 def OFF_C_REC_NP : Nat := 63100000
 def OFF_C_REC_NMOT : Nat := 65200000
 def OFF_C_REC_NMIN : Nat := 67300000

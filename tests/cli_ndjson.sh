@@ -18,6 +18,7 @@ cp "$repo/tests/ndjson/Links38.ndjson" Links38.ndjson
 cp "$repo/tests/ndjson/Related38.ndjson" Related38.ndjson
 cp "$repo/tests/ndjson/Evidence38.ndjson" Evidence38.ndjson
 cp "$repo/tests/ndjson/Decision34.ndjson" Decision34.ndjson
+cp "$repo/tests/ndjson/LegacyProof34.ndjson" LegacyProof34.ndjson
 cp "$repo/tests/ndjson/Certificate38.ndjson" Certificate38.ndjson
 cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
@@ -2536,6 +2537,32 @@ assert "const" in terms[pi["type"]]
 pi["type"] = universe
 dump("higher_domain", x)
 
+# The Lean 4.34 fixture uses a checked theorem as the major of And.rec.
+# Keep the proof term intact while changing only its declaration kind.
+x = rows("LegacyProof34")
+row = next(r for r in x if "thm" in r)
+row["opaque"] = dict(row.pop("thm"), isUnsafe=False)
+dump("sealed_proof_34", x)
+
+# Rebuild the last reflexivity proof at 8. The expected result stays 7.
+x = rows("LegacyProof34")
+last = x.pop()
+proof = x.pop()
+assert last["thm"]["value"] == proof["ie"] and "app" in proof
+literal = {"ie": proof["ie"], "natVal": "8"}
+proof["ie"] += 1
+proof["app"]["arg"] = literal["ie"]
+last["thm"]["value"] = proof["ie"]
+dump("wrong_proof_34", x + [literal, proof, last])
+
+# A theorem carrying ordinary data must fail its Prop check.
+x = rows("LegacyProof34")
+name = next(r["in"] for r in x if r.get("str") == {"pre": 0, "str": "Nat"})
+ty = next(r["ie"] for r in x if r.get("const", {}).get("name") == name)
+body = next(r["ie"] for r in x if r.get("natVal") == "7")
+x[-1]["thm"].update(type=ty, value=body)
+dump("data_proof_34", x)
+
 # The legacy division guards use two decision recursors. Change each
 # numeric result, each worker, the comparison and one recursor rule.
 for lit in ("101820", "3"):
@@ -3460,7 +3487,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       long_unicodeRefl long_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Relations38 Decision34 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Relations38 LegacyProof34 Decision34 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
       slot_shift slot_shift_general \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
@@ -3511,6 +3538,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \
       different_big twice_big low_word too_many_digits bad_decimal extra_zero \
+      sealed_proof_34 wrong_proof_34 data_proof_34 \
       bad_decision_101820 bad_decision_3 bad_legacy_div bad_legacy_modCore bad_legacy_test bad_legacy_route \
       changed_worker_div changed_worker_modCore changed_div changed_mod wrong_divLarge wrong_remLarge \
       wrong_bigDiv wrong_bigMod wrong_wideDiv wrong_wideMod wrong_wideSmall wrong_wideSub \

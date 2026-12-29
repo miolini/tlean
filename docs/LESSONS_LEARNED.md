@@ -1537,3 +1537,11 @@ The older division workers branch on a decision made from a second decision. Rec
 ## 2026-12-29 - Separate stream memo rows from the core allocation
 
 A graph with 100 vertices fit the smaller working set, while repeated eviction exhausted the expression arena on 300 vertices. The core allocation has a stricter address bound than the stream allocation. Keep the original core limit and prove the final word of every stream row lies in the stream suffix after the packed arithmetic payload. Keep the identifier, generation and fuel checks on every cache hit.
+
+## 2026-12-29 - Distinguish checked theorem bodies from definitions and opaque values
+
+The Lean 4.34.1 kernel can unfold a theorem when reducing a recursor major. Erasing its body immediately blocked conversion in `Rat.instEncodable`. Store legacy theorem bodies only after the ordinary declaration and proposition checks. Keep the definition column clear to prevent recognition as a definition copy or primitive. The three `LegacyProof34` mutations check the kind, numeric result and proposition boundary.
+
+## 2026-12-29 - Only open a proof required by a recursor
+
+Opening theorem bodies during every conversion made `decodeFour` exceed 100 seconds. A recursor can request a checked theorem body only when matching fields of a proposition. Reapply all arguments in order, check the universe count and use ordinary reduction. The existing `decodeFour` export catches the excessive work during the CLI suite.

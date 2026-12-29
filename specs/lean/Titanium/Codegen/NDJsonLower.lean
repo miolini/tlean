@@ -888,7 +888,7 @@ private def ndReleaseScratch : MLIRFunc :=
     , nset K_BINDER_NEXT (nv "fresh"), nset K_SU_GEN (ninc gen)
     , nset K_ENEXT mark ]
   let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
-    nnot (nread K_CTX_LEN),nlt gen limit,nnot (nread K_ERR)]
+    nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nnot (nread K_ERR)]
   nfunction "tlean_nd_release" ["name","mark"]
     (nbranch (nall [nlt (nc 0) mark,nlt (nplus mark ndScratchLimit) stop,nrange name 1 C_CAP])
       (nbranch eligible advance (nc 0)) (nc 0))
@@ -926,7 +926,10 @@ private def ndReadDecl : MLIRFunc :=
       , nset K_LET_PROOF (nv "priorLetProof")
       , nbranch (nand nok (nis mode 0)) (ncall "tlean_nd_register_op" [name]) (nc 0)
       , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
-      , nbranch (nand nok (nlt (nc 0) mode)) (nput OFF_C_VAL name (nc 0)) (nc 0)
+      , nbranch (nand nok (nlt (nc 0) mode))
+          (nseq [nput OFF_CHECKED_THEOREM name
+              (nbranch (nand (nis mode 1) (nnot (nread ndModern))) (nget OFF_C_VAL name) (nc 0)),
+            nput OFF_C_VAL name (nc 0)]) (nc 0)
       , nbranch nok (nseq [ncall "tlean_nd_release" [name,nv "mark"],nrecord]) (nc 0) ])
 
 private def ndReadCtor : MLIRFunc :=
@@ -2951,6 +2954,50 @@ private def kMarkMissingType : NX :=
     nbranch (nlt (nv "trips") (nc typeMemoBase))
       (nset K_WH_TRIPS (ninc (nv "trips"))) (nc 0)]
 
+/-- Open the checked head below exactly the supplied applications.
+    Zero delegates to the already computed weak head of the major. -/
+private def kTheoremSpine : MLIRFunc :=
+  let e := nv "e"
+  let fuel := nv "fuel"
+  let tag := nget OFF_E_TAG e
+  let a := nget OFF_E_A e
+  let b := nget OFF_E_B e
+  let body := nv "body"
+  let args := nseq
+    [ nbind "fn" (ncall "tlean_k_theorem_spine" [a,nminus fuel 1])
+    , nbranch (nv "fn") (kApp (nv "fn") b) (nc 0) ]
+  let constant := nseq
+    [ nbind "body" (nget OFF_CHECKED_THEOREM a)
+    , nbranch (nall [nis (nget OFF_C_DEF a) 2,nnot (nget OFF_C_VAL a),nlt (nc 0) body,
+        neqv (ncall "tlean_k_pool_len" [b]) (nget OFF_C_NPARAMS a)])
+        (ncall "tlean_k_e_subst_u" [body,nget OFF_C_UPARAMS a,b,nc streamTermDepth]) (nc 0) ]
+  nfunction "tlean_k_theorem_spine" ["e","fuel"]
+    (nbranch fuel (nbranch (nis tag 3) args
+      (nbranch (nand (nis tag 2) (nrange a 1 C_CAP)) constant (nc 0))) (nc 0))
+
+/-- Legacy proof bodies are needed when a recursor actually demands
+    the constructor fields. They remain folded during ordinary conversion. -/
+private def kTheoremMajor : MLIRFunc :=
+  let rid := nv "rid"
+  let major := nv "major"
+  let fuel := nv "fuel"
+  let rule := nget OFF_C_REC_RULES rid
+  let ctor := nv "ctor"
+  let owner := nv "ind"
+  let expand := nseq
+    [ nbind "opened" (ncall "tlean_k_theorem_spine" [major,fuel])
+    , nbranch (nv "opened") (ncall "tlean_k_whnf" [nv "opened",nminus fuel 1]) major ]
+  let check := nseq
+    [ nbind "ind" (nget OFF_CTOR_OWNER ctor)
+    , nbranch (nall [nis (nget OFF_C_DEF ctor) 4,nrange owner 1 C_CAP,
+        nlt (nc 0) (nget ndCtorFields ctor)])
+        (nbranch (nis (nget OFF_C_ISPROP owner) 1) expand major) major ]
+  nfunction "tlean_k_theorem_major" ["rid","major","fuel"]
+    (nbranch (nall [nnot (nread ndModern),nlt (nc 1) fuel,
+        nis (nget OFF_C_REC_NMIN rid) 1,nrange rule 1 P_CAP])
+      (nseq [nbind "ctor" (nget OFF_P_VAL rule),
+        nbranch (nrange ctor 1 C_CAP) check major]) major)
+
 /-- Apply the original constructor to the parameters and to projections
     of the neutral major. The ordinary checked iota rule consumes the result.
     Existing constructors and terms of any other type are left alone. -/
@@ -2992,7 +3039,8 @@ private def kStructMajor : MLIRFunc :=
       nbranch (nis (nget OFF_E_TAG major) wideNatTag) (ncall "tlean_k_wide_major" [major])
         (nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major])
           (nbranch (nlt owner (nc C_CAP)) known
-            (ncall "tlean_k_proof_major" [nminus owner C_CAP,np,args,major,nminus fuel 1])) major)])
+            (ncall "tlean_k_proof_major" [nminus owner C_CAP,np,args,major,nminus fuel 1]))
+          (ncall "tlean_k_theorem_major" [nv "rid",major,fuel]))])
 
 
 /-- A meeting point can expose addition via a type class projection.
@@ -6671,6 +6719,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , kHeadNode
   , kAuxiliaryEta
   , kAuxiliaryPrefix
+  , kTheoremSpine
+  , kTheoremMajor
   , kStructMajor
   , kOffsetApart
   , kPropositionOf

@@ -852,6 +852,35 @@ def closedPowerResult (original computed : Nat) (closed wide : Bool) : Nat :=
 def unfoldUnlessTarget (target current : Nat) (transparent : Bool) : Bool :=
   transparent && !(target != 0 && current == target)
 
+/-- Checked theorem payloads occupy a separate column. They are
+    available only to a stream caller reducing a kind-2 constant
+    without an ordinary definition body. -/
+def streamDeltaBody (stream : Bool) (kind value proof : Nat) : Nat :=
+  if kind == 2 then
+    if stream && value == 0 then proof else value
+  else 0
+
+/-- A legacy recursor can inspect a theorem application only when
+    its single constructor consumes fields of a proposition. -/
+def proofMajorDemand (modern : Bool) (owner minors kind prop fields : Nat) : Bool :=
+  !modern && owner == 0 && minors == 1 && kind == 4 && prop == 1 && Nat.blt 0 fields
+
+/-- Substitute universes in a checked body and reapply precisely the
+    original arguments. Failure leaves the original major for iota. -/
+def proofMajorSpine (id : Nat) (params : List Nat) (body : Expr) :
+    Nat → Expr → Option Expr
+  | 0, _ => none
+  | _+1, .const name levels =>
+    if name == id && levels.length == params.length then
+      some (Expr.substLevels params levels body)
+    else none
+  | fuel+1, .app fn arg =>
+    match proofMajorSpine id params body fuel fn with
+    | none => none
+    | some next => some (.app next arg)
+  | _+1, .bvar _ | _+1, .sort _ | _+1, .lam _ _ | _+1, .forallE _ _
+  | _+1, .letE _ _ _ | _+1, .lit _ | _+1, .proj _ _ _ => none
+
 /-- After the iota step it can be useful to keep every definition
     folded while contracting the telescope of the recursor rule. -/
 def seekDelta (holdAll : Bool) (target current : Nat) (transparent : Bool) : Bool :=

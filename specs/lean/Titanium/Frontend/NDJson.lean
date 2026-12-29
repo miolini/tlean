@@ -71,6 +71,12 @@ def ndExactHit (gen saved x left y right fuel budget : Nat) : Bool :=
     Leave the level and parameter pools in place. -/
 def ndScratchLimit : Nat := 256
 
+/-- The export reader publishes a theorem body for delta reduction in
+    formats 3.0 and 3.1 only. Mode 1 is the theorem case. Publication
+    follows both kernel checking and validation of the Prop sort. -/
+def ndProofRoot (modern checked prop : Bool) (mode body : Nat) : Nat :=
+  if !modern && checked && prop && mode == 1 then body else 0
+
 def ndCanRelease (mark stop ty value depth generation : Nat) : Bool :=
   Nat.blt 0 mark && Nat.blt (mark + ndScratchLimit) stop &&
   Nat.blt 0 ty && Nat.blt ty mark && Nat.blt value mark &&

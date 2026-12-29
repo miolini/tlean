@@ -3267,6 +3267,50 @@ theorem releasePreservesStreamInput (mark stop ty value depth gen root : Nat)
   unfold Titanium.Frontend.ndAfterCheck
   split <;> omega
 
+theorem lowerNDProofRoot (modern checked prop : Bool) (mode body : Nat) :
+    Titanium.Frontend.ndProofRoot modern checked prop mode body =
+      if checked && prop then
+        if mode == 1 && !modern then body else 0
+      else 0 := by
+  by_cases h : mode = 1 <;> cases checked <;> cases prop <;> cases modern <;>
+    simp [Titanium.Frontend.ndProofRoot, h]
+
+theorem lowerStreamDeltaBody (stream : Bool) (kind value proof : Nat) :
+    streamDeltaBody stream kind value proof =
+      if kind == 2 then
+        if value == 0 then (if stream then proof else 0) else value
+      else 0 := by
+  by_cases h : value = 0 <;> cases stream <;> simp [streamDeltaBody, h]
+
+theorem retainedTheoremEvidence (modern checked prop : Bool) (mode body : Nat)
+    (used : streamDeltaBody true 2 0
+      (Titanium.Frontend.ndProofRoot modern checked prop mode body) ≠ 0) :
+    modern = false ∧ checked = true ∧ prop = true ∧ mode = 1 ∧ body ≠ 0 := by
+  simp only [streamDeltaBody, Titanium.Frontend.ndProofRoot] at used
+  simp at used
+  grind
+
+theorem lowerProofMajorDemand (modern : Bool) (owner minors kind prop fields : Nat) :
+    proofMajorDemand modern owner minors kind prop fields = true ↔
+      modern = false ∧ owner = 0 ∧ minors = 1 ∧ kind = 4 ∧ prop = 1 ∧ 0 < fields := by
+  simp [proofMajorDemand, Nat.blt_eq, and_assoc]
+
+theorem lowerProofMajorHead (id name fuel : Nat) (params : List Nat)
+    (levels : List Level) (body term : Expr) :
+    proofMajorSpine id params body (fuel+1) (.const name levels) = some term ↔
+      name = id ∧ levels.length = params.length ∧ Expr.substLevels params levels body = term := by
+  simp [proofMajorSpine, and_assoc]
+
+theorem lowerProofMajorStep (id fuel : Nat) (params : List Nat) (body fn arg term : Expr) :
+    proofMajorSpine id params body (fuel+1) (.app fn arg) = some term ↔
+      ∃ next, proofMajorSpine id params body fuel fn = some next ∧ term = .app next arg := by
+  cases h : proofMajorSpine id params body fuel fn <;> simp [proofMajorSpine, h, eq_comm]
+
+theorem retainedTheoremLifetime (mark stop ty value proof depth gen : Nat)
+    (live : mark ≤ stop) (prior : proof < mark) :
+    proof < Titanium.Frontend.ndAfterCheck mark stop ty value depth gen :=
+  releasePreservesStreamInput mark stop ty value depth gen proof prior live
+
 theorem releaseStreamTypeStamp (epoch top high id limit : Nat) (root closed : Bool)
     (base : epoch ≤ high) (binder : top ≤ high)
     (active : streamStamp epoch top root closed < typeMemoBase) (bound : id < typeMemoBase) :
