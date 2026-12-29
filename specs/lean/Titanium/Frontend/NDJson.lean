@@ -69,7 +69,7 @@ def ndExactHit (gen saved x left y right fuel budget : Nat) : Bool :=
 /-- An export declaration uses only previously stored type and body
     roots. Roll back the temporary expression suffix after a large check.
     Leave the level and parameter pools in place. -/
-def ndScratchLimit : Nat := 256
+def ndScratchLimit : Nat := 64
 
 /-- The export reader publishes a theorem body for delta reduction in
     formats 3.0 and 3.1 only. Mode 1 is the theorem case. Publication

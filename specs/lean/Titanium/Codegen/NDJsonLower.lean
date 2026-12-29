@@ -870,9 +870,14 @@ private def ndSpine : MLIRFunc :=
 
 private def nspine (slot : NX) (kind : Nat) : NX := ncall "tlean_nd_spine" [slot,nc kind]
 
+private def ndCommittedMark : Nat := 46
+
 /-- Roll back only complete, successful declaration checks. Its roots
     must predate this allocation interval. The new root stamp is strictly
-    newer than every binder installed in this or an earlier interval. -/
+    newer than every binder installed in this or an earlier interval.
+    Keep K_TYPE_EPOCH unchanged so committed closed OFF_E_TY_CACHE
+    entries (< mark) survive across declarations, and clear scratch slots
+    in [mark, stop) before rolling back K_ENEXT. -/
 private def ndReleaseScratch : MLIRFunc :=
   let mark := nv "mark"
   let name := nv "name"
@@ -883,9 +888,13 @@ private def ndReleaseScratch : MLIRFunc :=
   let high := nread K_BINDER_NEXT
   let limit := nc typeMemoBase
   let fresh := nbranch (nlt high limit) (ninc high) limit
+  let clearScratch := nloop "clearTy" ["go","slot"] [nlt mark stop, mark]
+    [ nseq [nput OFF_E_TY_CACHE (nv "slot") (nc 0), nlt (ninc (nv "slot")) stop]
+    , ninc (nv "slot") ] 1
   let advance := nseq
-    [ nbind "fresh" fresh, nset K_TYPE_EPOCH (nv "fresh")
+    [ nbind "fresh" fresh
     , nset K_BINDER_NEXT (nv "fresh"), nset K_SU_GEN (ninc gen)
+    , clearScratch
     , nset K_ENEXT mark ]
   let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
     nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nnot (nread K_ERR)]
@@ -922,10 +931,12 @@ private def ndReadDecl : MLIRFunc :=
       , nbind "mark" (nread K_ENEXT)
       , nbind "priorLetProof" (nread K_LET_PROOF)
       , nset K_LET_PROOF (nis mode 1)
+      , nset ndCommittedMark (nv "mark")
       , ncommit 4262 0
       , nset K_LET_PROOF (nv "priorLetProof")
       , nbranch (nand nok (nis mode 0)) (ncall "tlean_nd_register_op" [name]) (nc 0)
       , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
+      , nset ndCommittedMark (nc 0)
       , nbranch (nand nok (nlt (nc 0) mode))
           (nseq [nput OFF_CHECKED_THEOREM name
               (nbranch (nand (nis mode 1) (nnot (nread ndModern))) (nget OFF_C_VAL name) (nc 0)),
@@ -1150,20 +1161,146 @@ private def ndFastApp : MLIRFunc :=
           nvalidIndex i,nlt a i,nlt f i])
           (nshortRow (nc 161) i [ninc f,ninc a]) (nc 0) ])
 
-/-- {"const":{"name":n,"us":[]},"ie":i} -/
+/-- {"const":{"name":n,"us":[u0,...]},"ie":i} -/
 private def ndFastConst : MLIRFunc :=
   let i := nv "i"
   let name := nv "name"
+  let tok := nv "tok"
+  let u := nv "u"
+  let nextLevel := nseq
+    [ nbind "needComma" (nlt (nc 2) tok)
+    , nbind "commaOk" (nbranch (nv "needComma")
+        (nbranch (nis nbyte 44) (nseq [nmove (ninc ncur), nc 1]) (nc 0)) (nc 1))
+    , nbind "u" nindex
+    , nbind "levelOk" (nall [nv "commaOk", nlt u (nread ndLevels), nlt tok (nc ndTokenBound)])
+    , nbranch (nv "levelOk") (nput OFF_EXP_TOK tok u) (nc 0)
+    , nbind "more" (nand (nv "levelOk") (nis nbyte 44))
+    , nv "more" ]
   nfunction "tlean_nd_fast_const" ["length"]
     (nseq
       [ nbind "open" (nfragment [123,34,99,111,110,115,116,34,58,123,34,110,97,109,101,34,58]),nbind "name" nindex
-      , nbind "tail" (nfragment [44,34,117,115,34,58,91,93,125,44,34,105,101,34,58]),nbind "i" nindex
+      , nbind "usOpen" (nfragment [44,34,117,115,34,58,91])
+      , nbind "hasUs" (nand (nv "open") (nand (nv "usOpen") (nnot (nis nbyte 93))))
+      , nbind "tokEnd" (nloop "levels" ["go","tok"] [nv "hasUs", nc 2]
+          [nextLevel, nbranch (nv "levelOk") (ninc tok) (nc 0)] 1)
+      , nbind "closeUs" (nfragment [93,125,44,34,105,101,34,58]),nbind "i" nindex
       , nbind "end" (nfragment [125])
-      , nbranch (nall [nv "open",nv "tail",nv "end",neqv ncur (nv "length"),
-          nvalidIndex i,nlt (nc 0) name,nlt name (nread ndNames)])
+      , nbranch (nall [nv "open",nv "usOpen",nlt (nc 0) (nv "tokEnd"),nv "closeUs",nv "end",
+          neqv ncur (nv "length"),nvalidIndex i,nlt (nc 0) name,nlt name (nread ndNames)])
           (nseq [nbind "slot" (ndIntern name),
             nbranch (nand nok (nnot (neqv (nv "slot") (nread ndHole))))
-              (nshortRow (nc 163) i [nv "slot"]) (nc 0)]) (nc 0) ])
+              (nseq [nput OFF_EXP_TOK (nc 0) (ninc i),nput OFF_EXP_TOK (nc 1) (nv "slot"),
+                nset ndTokens (nv "tokEnd"),ncall "tlean_nd_commit" [nc 163,nc 1,nc 0],
+                nset ndExprs (ninc i),nc 1]) (nc 0)]) (nc 0) ])
+
+/-- {"bvar":idx,"ie":i} -/
+private def ndFastBVar : MLIRFunc :=
+  let i := nv "i"
+  let idx := nv "idx"
+  nfunction "tlean_nd_fast_bvar" ["length"]
+    (nseq
+      [ nbind "open" (nfragment [123,34,98,118,97,114,34,58]),nbind "idx" nindex
+      , nbind "tail" (nfragment [44,34,105,101,34,58]),nbind "i" nindex
+      , nbind "end" (nfragment [125])
+      , nbranch (nall [nv "open",nv "tail",nv "end",neqv ncur (nv "length"),
+          nvalidIndex i,nlt idx (nc streamBinderDepth)])
+          (nshortRow (nc 182) i [idx]) (nc 0) ])
+
+/-- Fast path for {"ie":i,"lam"|"letE"|"proj"|"sort":...}. -/
+private def ndFastIe : MLIRFunc :=
+  let len := nv "length"
+  let i := nv "i"
+  let fastLet :=
+    let body := nv "body"
+    let name := nv "name"
+    let ty := nv "ty"
+    let val := nv "val"
+    nseq
+      [ nbind "lopen" (nfragment [108,101,116,69,34,58,123,34,98,111,100,121,34,58]),nbind "body" nindex
+      , nbind "ln" (nfragment [44,34,110,97,109,101,34,58]),nbind "name" nindex
+      , nbind "lnd" (nfragment [44,34,110,111,110,100,101,112,34,58])
+      , nbind "lbool" (nbranch (nis nbyte 102) (nfragment [102,97,108,115,101]) (nfragment [116,114,117,101]))
+      , nbind "lt" (nfragment [44,34,116,121,112,101,34,58]),nbind "ty" nindex
+      , nbind "lv" (nfragment [44,34,118,97,108,117,101,34,58]),nbind "val" nindex
+      , nbind "lend" (nfragment [125,125])
+      , nbranch (nall [nv "lopen",nv "ln",nv "lnd",nv "lbool",nv "lt",nv "lv",nv "lend",
+          neqv ncur len,nvalidIndex i,nlt name (nread ndNames),nlt ty i,nlt val i,nlt body i])
+          (nshortRow (nc 186) i [name,ninc ty,ninc val,ninc body]) (nc 0) ]
+  let fastProj :=
+    let idx := nv "idx"
+    let s := nv "struct"
+    let tn := nv "tn"
+    nseq
+      [ nbind "popen" (nfragment [112,114,111,106,34,58,123,34,105,100,120,34,58]),nbind "idx" nindex
+      , nbind "ps" (nfragment [44,34,115,116,114,117,99,116,34,58]),nbind "struct" nindex
+      , nbind "ptn" (nfragment [44,34,116,121,112,101,78,97,109,101,34,58]),nbind "tn" nindex
+      , nbind "pend" (nfragment [125,125])
+      , nbranch (nall [nv "popen",nv "ps",nv "ptn",nv "pend",neqv ncur len,
+          nvalidIndex i,nlt idx (nc ndTokenBound),nlt s i,nlt (nc 0) tn,nlt tn (nread ndNames)])
+          (nshortRow (nc 170) i [tn,idx,ninc s]) (nc 0) ]
+  let fastSort :=
+    let u := nv "u"
+    nseq
+      [ nbind "sopen" (nfragment [115,111,114,116,34,58]),nbind "u" nindex
+      , nbind "send" (nfragment [125])
+      , nbranch (nall [nv "sopen",nv "send",neqv ncur len,nvalidIndex i,nlt u (nread ndLevels)])
+          (nshortRow (nc 179) i [u]) (nc 0) ]
+  nfunction "tlean_nd_fast_ie" ["length"]
+    (nseq
+      [ nbind "open" (nfragment [123,34,105,101,34,58]),nbind "i" nindex
+      , nbind "sep" (nfragment [44,34])
+      , nbranch (nand (nv "open") (nv "sep"))
+          (nbranch (nis nbyte 108)
+            (nbranch (nis (nchar (ninc ncur)) 97) (nseq [nmove (nc 0), ncall "tlean_nd_fast_binder" [len,nc 0]]) fastLet)
+            (nbranch (nis nbyte 112) fastProj
+              (nbranch (nis nbyte 115) fastSort (nc 0))))
+          (nc 0) ])
+
+private def nlevelRow (tag : Nat) (id : NX) (tail : List NX) : NX :=
+  let step := fun (acc : Nat × List NX) (v : NX) =>
+    (acc.1 + 1,acc.2 ++ [nput OFF_EXP_TOK (nc acc.1) v])
+  let row := (id :: tail).foldl step (0,[])
+  nseq (row.2 ++ [nset ndTokens (nc row.1),
+    ncall "tlean_nd_commit" [nc tag,nc 1,nc 0],nset ndLevels (ninc id),nc 1])
+
+/-- Fast path for {"il":id,"succ"|"param"|"max"|"imax":...}. -/
+private def ndFastLevel : MLIRFunc :=
+  let len := nv "length"
+  let id := nv "id"
+  let validId := nall [neqv ncur len,neqv id (nread ndLevels),nlt (nc 0) id,nlt id (nc ndLevelBound)]
+  let fastSucc :=
+    let u := nv "u"
+    nseq
+      [ nbind "sopen" (nfragment [115,117,99,99,34,58]),nbind "u" nindex
+      , nbind "send" (nfragment [125])
+      , nbranch (nall [nv "sopen",nv "send",validId,nlt u id])
+          (nlevelRow 691 id [u]) (nc 0) ]
+  let fastParam :=
+    let p := nv "p"
+    nseq
+      [ nbind "popen" (nfragment [112,97,114,97,109,34,58]),nbind "p" nindex
+      , nbind "pend" (nfragment [125])
+      , nbranch (nall [nv "popen",nv "pend",validId,nlt (nc 0) p,nlt p (nread ndNames)])
+          (nlevelRow 688 id [p]) (nc 0) ]
+  let fastPair := fun (tag : Nat) (pfx : List Nat) =>
+    let a := nv "a"
+    let b := nv "b"
+    nseq
+      [ nbind "mopen" (nfragment pfx),nbind "a" nindex
+      , nbind "mcomma" (nfragment [44]),nbind "b" nindex
+      , nbind "mend" (nfragment [93,125])
+      , nbranch (nall [nv "mopen",nv "mcomma",nv "mend",validId,nlt a id,nlt b id])
+          (nlevelRow tag id [a,b]) (nc 0) ]
+  nfunction "tlean_nd_fast_level" ["length"]
+    (nseq
+      [ nbind "open" (nfragment [123,34,105,108,34,58]),nbind "id" nindex
+      , nbind "sep" (nfragment [44,34])
+      , nbranch (nand (nv "open") (nv "sep"))
+          (nbranch (nis nbyte 115) fastSucc
+            (nbranch (nis nbyte 112) fastParam
+              (nbranch (nis nbyte 109) (fastPair 685 [109,97,120,34,58,91])
+                (nbranch (nis nbyte 105) (fastPair 21805 [105,109,97,120,34,58,91]) (nc 0)))))
+          (nc 0) ])
 
 private def ndFastInfo : MLIRFunc :=
   let token := fun (s : NX) (n : Nat) => nbranch s (nc n) (nc 4)
@@ -1206,26 +1343,29 @@ private def ndFastBinder : MLIRFunc :=
 private def ndFastExpr : MLIRFunc :=
   let len := nv "length"
   let kind := nv "kind"
+  let sub := nchar (nc 3)
   nfunction "tlean_nd_fast_expr" ["length"]
     (nseq [nmove (nc 0),nbind "kind" (nchar (nc 2)),
       nbranch (nis kind 97) (ncall "tlean_nd_fast_app" [len])
         (nbranch (nis kind 99) (ncall "tlean_nd_fast_const" [len])
-          (nbranch (nor (nis kind 102) (nis kind 105))
-            (ncall "tlean_nd_fast_binder" [len,nis kind 102]) (nc 0))) ])
+          (nbranch (nis kind 102) (ncall "tlean_nd_fast_binder" [len,nc 1])
+            (nbranch (nis kind 98) (ncall "tlean_nd_fast_bvar" [len])
+              (nbranch (nis kind 105)
+                (nbranch (nis sub 101) (ncall "tlean_nd_fast_ie" [len])
+                  (nbranch (nis sub 108) (ncall "tlean_nd_fast_level" [len]) (nc 0)))
+                (nc 0))))) ])
 
 private def ndLine : MLIRFunc :=
   let len := nv "len"
   let ordinary := nseq
       [ nmove (nc 0), nset ndFree (nc 1)
       , nput ndKind (nc 0) (nc 0), nput ndValue (nc 0) (nc 0), nput ndEnd (nc 0) (nc 0)
-      , nloop "pad" ["more","index"] [nc 1,nc 0]
-          [nseq [nwrite (nadd len (nv "index")) (nc 0), nlt (nv "index") (nc 15)],
-           ninc (nv "index")] 1
+      , nwrite len (nc 0)
       , nskip, ncall "tlean_nd_parse" [nc 0,nc 0], nskip
       , nrequire (neqv ncur len)
       , nbranch nok (ncall "tlean_nd_record" []) (nc 0)
       , nok ]
-  let candidate := nand (nread ndHeader) (nrange len 16 128)
+  let candidate := nand (nread ndHeader) (nnot (nlt len (nc 16)))
   nfunction "tlean_nd_line" ["len"]
     (nbranch (nbranch candidate (ncall "tlean_nd_fast_expr" [len]) (nc 0)) nok ordinary)
 
@@ -6688,6 +6828,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndFastNumber
   , ndFastApp
   , ndFastConst
+  , ndFastBVar
+  , ndFastIe
+  , ndFastLevel
   , ndFastInfo
   , ndFastBinder
   , ndFastExpr
