@@ -13,6 +13,7 @@ cp "$repo/tests/ndjson/Eta38.ndjson" Eta38.ndjson
 cp "$repo/tests/ndjson/Guards38.ndjson" Guards38.ndjson
 cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 cp "$repo/tests/ndjson/Witnesses38.ndjson" Witnesses38.ndjson
+cp "$repo/tests/ndjson/Relations38.ndjson" Relations38.ndjson
 cp "$repo/tests/ndjson/Evidence38.ndjson" Evidence38.ndjson
 cp "$repo/tests/ndjson/Certificate38.ndjson" Certificate38.ndjson
 cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
@@ -282,6 +283,18 @@ theorem wrapPair (p : PSigma (fun _ : Nat => Nat)) :
     PSigma.rec (motive := fun _ => Nat)
       (fun x y => (fun a b =>
         a * a * a * a + a * a * a * b + a * a * b * b + a * b * b * b + b) x y) p := rfl
+
+mutual
+  inductive Marked : Nat → Prop where
+    | first : Marked 0
+    | cross {a b : Nat} : Linked a b → Marked b
+  inductive Linked : Nat → Nat → Prop where
+    | same {a : Nat} : Marked a → Linked a a
+    | next {a b : Nat} : Linked a b → Marked b → Linked a (Nat.succ b)
+end
+
+theorem firstLinked : Linked 0 0 := .same .first
+theorem markedOne : Marked 1 := .cross (.next firstLinked .first)
 
 theorem sharedBeta (m n : Nat) :
     Nat.add m n = (fun a b => Nat.add a b) m n := rfl
@@ -654,7 +667,7 @@ def Nat.zeroTest (_a _b : Nat) : Bool := false
 theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
-for n in PairTree TwinTree; do
+for n in PairTree TwinTree Marked; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -Fq "\"str\":\"$n\"" "$n.ndjson"
   grep -Fq '{"inductive":' "$n.ndjson"
@@ -665,7 +678,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal \
       sharedBeta sharedBetaTail \
-      pairCountOne wrapPair \
+      pairCountOne wrapPair markedOne \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -1047,6 +1060,93 @@ for name in ("PairTree", "TwinTree"):
     assert first < call["ie"]
     call["app"]["arg"] = first
     dump("wrong_" + name, data)
+
+# Change just one dependent index or one major in a recursive call.
+def relation_body(term, key, count):
+    for _ in range(count):
+        term = terms[term[key]["body"]]
+    return term
+
+
+data = rows("Marked")
+terms = {r["ie"]: r for r in data if "ie" in r}
+group = data[-1]["inductive"]
+rec = next(r for r in group["recs"] if r["numIndices"] == 2)
+assert len(rec["rules"]) == 2 and rec["rules"][1]["nfields"] == 4
+body = relation_body(terms[rec["rules"][1]["rhs"]], "lam", 10)
+call = terms[body["app"]["arg"]]
+index = terms[call["app"]["fn"]]
+assert terms[call["app"]["arg"]]["bvar"] == 0
+assert terms[index["app"]["arg"]]["bvar"] == 2
+a = next(i for i, r in terms.items() if r.get("bvar") == 3)
+prior = next(i for i, r in terms.items() if r.get("bvar") == 1)
+assert a < index["ie"] and prior < call["ie"]
+old_arg = index["app"]["arg"]
+index["app"]["arg"] = a
+dump("wrong_relation_index", data)
+index["app"]["arg"] = old_arg
+call["app"]["arg"] = prior
+dump("wrong_relation_major", data)
+
+# A minor contains one induction hypothesis for each recursive field.
+data = rows("Marked")
+terms = {r["ie"]: r for r in data if "ie" in r}
+group = data[-1]["inductive"]
+rec = next(r for r in group["recs"] if r["numIndices"] == 2)
+minor = relation_body(terms[rec["type"]], "forallE", 5)
+branch = terms[minor["forallE"]["type"]]
+first = relation_body(branch, "forallE", 4)
+second = relation_body(first, "forallE", 1)
+assert first["forallE"]["type"] < second["ie"]
+assert first["forallE"]["type"] != second["forallE"]["type"]
+second["forallE"]["type"] = first["forallE"]["type"]
+dump("wrong_relation_hyp", data)
+
+data = rows("Marked")
+group = data[-1]["inductive"]
+rec = next(r for r in group["recs"] if r["numIndices"] == 2)
+rec["numIndices"] = 1
+dump("wrong_relation_count", data)
+
+data = rows("Marked")
+group = data[-1]["inductive"]
+for rec in group["recs"]:
+    rec["rules"] = []
+dump("wrong_relation_rules", data)
+
+# Format 3.2 retains the minor premises but omits the equations.
+data = rows("Marked")
+data[0]["meta"]["format"]["version"] = "3.2.0"
+for row in data:
+    if "inductive" not in row:
+        continue
+    group = row["inductive"]
+    small = len(group["types"]) == 2
+    for t in group["types"]:
+        t.pop("isReflexive")
+        record = not small and len(t["ctors"]) == 1
+        t.update(hasEta=record, hasLargeElim=not small, hasProjections=record,
+                 isImpredicative=small, isK=False)
+    if small:
+        original = [r["rules"] for r in group["recs"]]
+        for rec in group["recs"]:
+            rec["rules"] = []
+dump("modernRelations", data)
+group = data[-1]["inductive"]
+group["recs"][0]["rules"] = original[0]
+dump("wrong_modern_rules", data)
+group["recs"][0]["rules"] = []
+group["types"][1]["hasLargeElim"] = True
+dump("wrong_relation_elim", data)
+group["types"][1]["hasLargeElim"] = False
+terms = {r["ie"]: r for r in data if "ie" in r}
+rec = next(r for r in group["recs"] if r["numIndices"] == 2)
+minor = relation_body(terms[rec["type"]], "forallE", 5)
+branch = terms[minor["forallE"]["type"]]
+first = relation_body(branch, "forallE", 4)
+second = relation_body(first, "forallE", 1)
+second["forallE"]["type"] = first["forallE"]["type"]
+dump("wrong_modern_hyp", data)
 
 data = rows("wrapPair")
 terms = {r["ie"]: r for r in data if "ie" in r}
@@ -2341,7 +2441,7 @@ for stage in "$@"; do
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal \
       sharedBeta sharedBetaTail \
-      PairTree TwinTree pairCountOne wrapPair \
+      PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations \
       branchEmpty branchCons \
       lambdaDomainEq \
       nulOnly nulLeading nulMiddle nulExpansion \
@@ -2382,7 +2482,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       long_unicodeRefl long_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Witnesses38 Relations38 Evidence38 Certificate38 Duplex38 smallPredicates Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
@@ -2400,6 +2500,8 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_lambda_domain \
       wrong_branchEmpty wrong_branchCons \
       wrong_PairTree wrong_TwinTree wrong_pairCountOne wrong_wrapPair \
+      wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \
+      wrong_relation_rules wrong_modern_rules wrong_relation_elim wrong_modern_hyp \
       wrong_sharedBeta wrong_sharedBetaTail \
       wrong_sharedEq wrong_sharedLocal wrong_sharedPair wrong_sharedChain \
       wrong_transport_proof wrong_transport_data \

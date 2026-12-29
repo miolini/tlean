@@ -356,6 +356,54 @@ def ndGroupImp (first current : Bool) : Bool := first == current
 def ndPredicateMinor (motives family prior ctor : Nat) : Kernel.Expr :=
   .app (.bvar (motives - (family + 1) + prior)) (.const ctor [])
 
+/-- Direct mutual relations share no parameters. All indices are bound
+    inside the family telescope. Every motive maps a proof to Prop. -/
+def ndRelationGroup (recursive : Bool) (direct motives params levels recLevels : Nat) : Bool :=
+  recursive && Nat.blt 1 direct && direct == motives && params == 0 &&
+  levels == 0 && recLevels == 0
+
+def ndRelationHeader (modern recFlag reflexive imp large projections : Bool) (indices : Nat) : Bool :=
+  recFlag && Nat.blt indices 32 &&
+  (if modern then imp && !large && !projections else !reflexive)
+
+/-- Apply field variables from oldest to newest, above the hypotheses. -/
+def ndRelationVars (base : Kernel.Expr) (low : Nat) : Nat → Kernel.Expr
+  | 0 => base
+  | n+1 => .app (ndRelationVars base (low+1) n) (.bvar low)
+
+/-- Use precisely the indices from the field or constructor result.
+    Moving to the hypothesis telescope shifts earlier field variables. -/
+def ndRelationAt (base : Kernel.Expr) (shift : Nat) : List Kernel.Expr → Kernel.Expr
+  | [] => base
+  | x :: xs => ndRelationAt (.app base (Kernel.Expr.lift shift 0 x)) shift xs
+
+def ndRelationTail (shared slot indices : Nat) : Kernel.Expr :=
+  ndRelationVars (.bvar (shared + indices - slot)) 0 (indices+1)
+
+def ndRelationHyp (depth fields prior field slot : Nat) (indices : List Kernel.Expr) : Kernel.Expr :=
+  .app (ndRelationAt (.bvar (depth + fields + prior - (slot+1))) (fields - field + prior) indices)
+    (.bvar (fields - (field+1) + prior))
+
+def ndRelationCall (rid shared fields field : Nat) (indices : List Kernel.Expr) : Kernel.Expr :=
+  .app (ndRelationAt (ndRelationVars (.const rid []) fields shared) (fields - field) indices)
+    (.bvar (fields - (field+1)))
+
+def ndRelationConclusion (ctor depth fields prior slot : Nat) (indices : List Kernel.Expr) : Kernel.Expr :=
+  .app (ndRelationAt (.bvar (depth + fields + prior - (slot+1))) prior indices)
+    (ndRelationVars (.const ctor []) prior fields)
+
+def ndRelationClause (domains recursiveArgs result inferred : Bool) : Bool :=
+  domains && recursiveArgs && result && inferred
+
+def ndRelationPrefix (domains : List Kernel.Expr) (body : Kernel.Expr) : Kernel.Expr :=
+  domains.foldr Kernel.Expr.forallE body
+
+def ndRelationMotive (owner : Nat) (domains : List Kernel.Expr) : Kernel.Expr :=
+  ndRelationPrefix domains (.forallE (ndRelationVars (.const owner []) 0 domains.length) (.sort .zero))
+
+def ndRelationRule (minor fields : Nat) (calls : List Kernel.Expr) : Kernel.Expr :=
+  calls.foldl Kernel.Expr.app (ndRelationVars (.bvar minor) 0 fields)
+
 /-- The certificate for a binary product is distinct from the unary
     container and dependent witness certificates. It is granted after
     checking the actual type and the sole constructor, independently

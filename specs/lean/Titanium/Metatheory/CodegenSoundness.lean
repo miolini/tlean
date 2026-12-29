@@ -3238,6 +3238,85 @@ theorem spineReplayOrder (e : Expr) (first rest : List Expr) :
   | nil => rfl
   | cons arg args ih => exact ih (.app e arg)
 
+theorem relationGroupLowering (recursive : Bool) (direct motives params levels recLevels : Nat) :
+    Titanium.Frontend.ndRelationGroup recursive direct motives params levels recLevels = true ↔
+      recursive = true ∧ 1 < direct ∧ direct = motives ∧ params = 0 ∧ levels = 0 ∧ recLevels = 0 := by
+  simp [Titanium.Frontend.ndRelationGroup, Nat.blt_eq, and_assoc]
+
+theorem relationHeaderLowering (modern recFlag reflexive imp large projections : Bool) (n : Nat) :
+    Titanium.Frontend.ndRelationHeader modern recFlag reflexive imp large projections n = true ↔
+      recFlag = true ∧ n < 32 ∧
+      (if modern then imp = true ∧ large = false ∧ projections = false else reflexive = false) := by
+  cases modern <;> simp [Titanium.Frontend.ndRelationHeader, Nat.blt_eq, and_assoc]
+
+open Titanium.Frontend in
+theorem relationVarsLowering (base : Expr) (low n : Nat) :
+    ndRelationVars base low n =
+      mkAppList base ((List.range n).reverse.map (fun i => Expr.bvar (low+i))) := by
+  induction n generalizing low with
+  | zero => rfl
+  | succ n ih =>
+    rw [ndRelationVars, ih, List.range_succ_eq_map, List.reverse_cons, List.map_append,
+      ← List.map_reverse, List.map_map, spineReplayOrder]
+    simp [Function.comp_def, mkAppList, Nat.add_comm, Nat.add_left_comm]
+
+open Titanium.Frontend in
+theorem relationAtLowering (base : Expr) (shift : Nat) (indices : List Expr) :
+    ndRelationAt base shift indices = mkAppList base (indices.map (Expr.lift shift 0)) := by
+  induction indices generalizing base with
+  | nil => rfl
+  | cons x xs ih => exact ih _
+
+open Titanium.Frontend in
+theorem relationTailLowering (shared slot n : Nat) :
+    ndRelationTail shared slot n =
+      .app (ndRelationVars (.bvar (shared + n - slot)) 1 n) (.bvar 0) := rfl
+
+open Titanium.Frontend in
+theorem relationHypLowering (d nf prior field slot : Nat) (args : List Expr) :
+    ndRelationHyp d nf prior field slot args =
+      .app (mkAppList (.bvar (d + nf + prior - (slot+1)))
+        (args.map (Expr.lift (nf - field + prior) 0))) (.bvar (nf - (field+1) + prior)) := by
+  rw [ndRelationHyp, relationAtLowering]
+
+open Titanium.Frontend in
+theorem relationCallLowering (rid shared nf field : Nat) (args : List Expr) :
+    ndRelationCall rid shared nf field args =
+      .app (mkAppList (ndRelationVars (.const rid []) nf shared)
+        (args.map (Expr.lift (nf - field) 0))) (.bvar (nf - (field+1))) := by
+  rw [ndRelationCall, relationAtLowering]
+
+open Titanium.Frontend in
+theorem relationConclusionLowering (ctor d nf prior slot : Nat) (args : List Expr) :
+    ndRelationConclusion ctor d nf prior slot args =
+      .app (mkAppList (.bvar (d + nf + prior - (slot+1))) (args.map (Expr.lift prior 0)))
+        (ndRelationVars (.const ctor []) prior nf) := by
+  rw [ndRelationConclusion, relationAtLowering]
+
+theorem relationClauseLowering (d r c i : Bool) :
+    Titanium.Frontend.ndRelationClause d r c i = true ↔
+      d = true ∧ r = true ∧ c = true ∧ i = true := by
+  simp [Titanium.Frontend.ndRelationClause, and_assoc]
+
+open Titanium.Frontend in
+theorem relationPrefixLowering (domains : List Expr) (body : Expr) :
+    ndRelationPrefix domains body = domains.foldr Expr.forallE body := rfl
+
+open Titanium.Frontend in
+theorem relationMotiveLowering (owner : Nat) (domains : List Expr) :
+    ndRelationMotive owner domains =
+      domains.foldr Expr.forallE
+        (.forallE (ndRelationVars (.const owner []) 0 domains.length) (.sort .zero)) := rfl
+
+open Titanium.Frontend in
+theorem relationRuleLowering (minor fields : Nat) (calls : List Expr) :
+    ndRelationRule minor fields calls = mkAppList (ndRelationVars (.bvar minor) 0 fields) calls := by
+  unfold ndRelationRule
+  generalize ndRelationVars (.bvar minor) 0 fields = base
+  induction calls generalizing base with
+  | nil => rfl
+  | cons a rest ih => exact ih (.app base a)
+
 theorem spineIotaRestLowering (step : Expr → Expr) (env : Env) (e result : Expr)
     (ok : spineIotaRest step env e = some result) :
     reduceAppHead step env e = some result := ok
@@ -3993,7 +4072,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 52 ∧
+    selfHostSpecPaths.length = 53 ∧
+    selfHostSpecPaths[46]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 82, 101, 108, 97, 116, 105, 111, 110, 66, 108, 111, 99, 107, 46, 116, 108, 97] ∧
     selfHostSpecPaths[45]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 78, 101, 115, 116, 101, 100, 80, 114, 111, 100, 117, 99, 116, 46, 116, 108, 97] ∧
     selfHostSpecPaths[44]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 101, 116, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[43]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 116, 101, 114, 97, 108, 90, 101, 114, 111, 46, 116, 108, 97] ∧
@@ -4521,7 +4601,8 @@ theorem receiverComparison (fixed defEq unify : Bool) :
 theorem selfHostTokenColumns :
     SH_SFIELD_DEF_TE + SH_SFIELD_CAP ≤ SH_TOK_KIND ∧
     SH_TOK_KIND + SH_TOK_CAP ≤ SH_TOK_OFF ∧ SH_TOK_OFF + SH_TOK_CAP ≤ SH_TOK_LEN ∧
-    SH_TOK_LEN + SH_TOK_CAP ≤ SH_TOK_COL ∧ SH_TOK_COL + SH_TOK_CAP ≤ SH_HEAP_WORDS := by decide
+    SH_TOK_LEN + SH_TOK_CAP ≤ SH_TOK_COL ∧ SH_TOK_COL + SH_TOK_CAP ≤ SH_HEAP_WORDS ∧
+    SH_HEAP_WORDS * 8 = 80 * 1024 * 1024 ∧ SH_HEAP_WORDS * 8 < 2^64 := by decide
 
 /-- Extending an additive chain acts on the entire accumulated prefix. -/
 theorem additiveChainStep {α : Type} (combine : α → Bool × α → α) (first rhs : α)
@@ -4817,7 +4898,8 @@ theorem selfHostEvalArenaBounds :
     16 <= E_AST_OFF ∧
     E_AST_OFF + E_AST_CAP * 4 <= E_VAL_OFF ∧
     E_VAL_OFF + E_VAL_CAP * 3 <= E_ENV_OFF ∧
-    E_ENV_OFF + E_ENV_CAP * 3 <= EBUF_WORDS := by decide
+    E_ENV_OFF + E_ENV_CAP * 3 <= EBUF_WORDS ∧
+    EBUF_WORDS * 8 = 1280 * 1024 * 1024 ∧ EBUF_WORDS * 8 < 2^64 := by decide
 
 /-- Failed-instance memoization arrays sit cleanly between `OFF_ZK_RES` and `OFF_U_TAG` within `K_HEAP_WORDS`. -/
 theorem heap_ifail_cache_within_cap :

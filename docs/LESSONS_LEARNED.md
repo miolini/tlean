@@ -1389,3 +1389,11 @@ Reducing a recursor on an open major before exposing a transparent wrapper can s
 ## 2026-12-29 - Compute application metadata from its two children
 
 An application has no third expression child. The general allocation rule read all three candidate summaries and selected among every constructor. `appSummaryLowering` equates the specialized result with the generic expression summary. `appSummaryWord` checks the live bit, scope decoding and word bound, including an unknown child scope.
+
+## 2026-12-29 - Check indexed mutual predicates in both export formats
+
+A group of closed predicates can carry different numbers of indices and several recursive premises. Checking only the major type misses a changed index inside a recursive call. Compare the complete application to each motive and inspect the corresponding field, its lifted indices and the order of its induction hypotheses. Reject missing equations in 3.1 and unexpected equations in 3.2. The `RelationBlock` mutant ignores equation validation and violates `ExactCalls`.
+
+Self-hosting the larger lowering exhausted the 23 million value slots. The evaluator retains its allocation checks and sticky failure flag. `selfHostEvalArenaBounds` now covers the size in bytes as well as separation of all three sub-arenas.
+
+The native project audit also loads specification and metatheory modules outside the emitter import graph. Its combined token count reached the previous 1048576 entry limit. Derive all four column offsets from one capacity, prove their separation and the byte bound, and keep the overflow rejection. Gate 7d exercises the complete project and altered inputs.

@@ -27,13 +27,13 @@ The reader recognizes format versions `3.0.0`, `3.1.0` and `3.2.0`. The older ve
 | Universes | Zero, parameters, successors, maxima and impredicative maxima. |
 | Expressions | Bound variables, sorts, constants, applications, lambdas, dependent function types, lets, projections, natural numbers, strings, 3.2 byte arrays and metadata wrappers. Metadata shares the earlier term. |
 | Declarations | Safe definitions, theorems and opaque declarations with bodies. The name list can include other members of the declaration group. Each body is checked using previously validated declarations. The reader checks theorem types are propositions. Theorems and opaque declarations stay opaque to later reduction. A missing body leaves the original constant in place. |
-| Inductives | Single types and recursors, plus nonindexed mutual data, closed mutual predicates with nullary constructors in 3.2 and nested recursion with data-valued or Prop-valued motives through checked `List`, `Array` and first-order unary containers. Data families also support recursion in the second parameter of a checked binary product. Format 3.2 also supports an indexed predicate under a checked dependent witness. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. Values of a structure without fields compare equal when their fully applied types are convertible. |
+| Inductives | Single types and recursors, plus nonindexed mutual data, closed mutual predicates with nullary constructors in 3.2, direct mutual relations with indices and nested recursion with data-valued or Prop-valued motives through checked `List`, `Array` and first-order unary containers. Data families also support recursion in the second parameter of a checked binary product. Format 3.2 also supports an indexed predicate under a checked dependent witness. Recursive fields must satisfy positivity. A checked nonrecursive structure can reduce by its projections. Values of a structure without fields compare equal when their fully applied types are convertible. |
 | Logical primitives | `propext`, `Classical.choice` and `Quot.sound` require their exact names, types and dependencies. |
 | Quotients | `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` use the corresponding export kinds and checked signatures. Version 3.2 raises the quotient result universe to `max 1 u`, including in `Quot.sound`. |
 
 The exporter can include an unused `sorryAx` declaration in a module. The reader checks its signature and keeps it outside the environment. It rejects every reference to the placeholder, even in an unused expression. The marker does not count as a checked declaration.
 
-Other axioms, unsafe declarations, indexed mutual recursion and general nested families are outside this subset. A complete standard library export can contain such records. The existing kernel also has bounded reduction and inference. This command does not establish acceptance of every official Lean module or independent soundness of the entire checker.
+Other axioms, unsafe declarations, indexed mutual data, mutual relations with shared parameters and general nested families are outside this subset. A complete standard library export can contain such records. The existing kernel also has bounded reduction and inference. This command does not establish acceptance of every official Lean module or independent soundness of the entire checker.
 
 ## Bounds and validation
 
@@ -60,7 +60,8 @@ Other axioms, unsafe declarations, indexed mutual recursion and general nested f
 * A custom container can support nested recursion when it has one parameter, no indices or level parameters and type `Sort u -> Sort u` at a fixed universe. A field must be the parameter or a family in the same block applied to that parameter. The result must preserve the parameter. Every member must pass before the block can justify a nested occurrence. A separate check validates each nested recursor.
 * For a closed nested 3.2 block without large elimination, the single direct family is closed, has no parameters or indices and lives in `Type` or `Prop`. The auxiliary families use previously checked monomorphic unary containers. Each field must be one of these families or the direct family. The minor lists all the fields followed by one induction hypothesis per field in order. Its conclusion must apply the right motive to the corresponding constructor and fields.
 * An indexed predicate in 3.2 can have one parameter, a closed index type `I`, closed result indices and no level parameters. Its nested fields must have the form `W I (fun i => F a i)`. The checker first validates `W` as a previously admitted inductive predicate with two parameters and a single constructor taking an index and evidence at that index. The lambda domain must contain no member of the group. Its body must pass strict positivity. The reader checks both Prop-valued motives, each direct constructor, the witness minor and the two distinct recursor tails. This case has no large elimination and no computation rules.
-* For a direct 3.2 block of closed predicates with no large elimination, each family has sort `Prop` and every constructor is nullary. All members must agree on `isImpredicative`. The recursors take no level parameters. Each motive returns `Prop`. Each minor must apply its family motive to the corresponding constructor, in order, even though there are no computation rules.
+* A directly recursive block of relations can have different index counts per family (0 to 31), no shared parameters and no universe parameters. The checker matches each family's index domains, its proof argument and its Prop-valued motive. Constructor fields come first in a minor premise, then one hypothesis per direct recursive field in field order. Its conclusion uses the declared result indices and the constructor applied to the same fields. The shared binder count plus twice the field count must be below 128. Format 3.1 also requires the exact recursive calls for each constructor. Format 3.2 omits those equations and retains all minor premises. Nested and function-valued recursive fields remain outside this rule.
+* For a nonrecursive 3.2 block of closed predicates with no large elimination, each family has sort `Prop` and every constructor is nullary. All members must agree on `isImpredicative`. The recursors take no level parameters. Each motive returns `Prop`. Each minor must apply its family motive to the corresponding constructor, in order, even though there are no computation rules.
 * A grouped block has fewer than 128 motives and fewer than 128 constructors. The shared parameters, motives and minors together with the fields of any rule must fit 127 binders. Type headers in the group can refer to earlier declarations. The checker validates each constructor against its owner and checks positivity across the group. In a 3.2 group, only a type with one constructor, no indices and the projection flag can expose its fields. This does not enable eta. For each recursor it checks the shared domains, the motive and major, then type-checks each rule against its constructor result. Recursive calls use fields with the shared prefix. A recursive function field may introduce lambdas. The checker matches their domains with the field type, verifies each local argument in order and adjusts the field and prefix indices for those binders. No rule reduces until the whole block passes.
 * Name lookup compares the parent, component kind and all decoded bytes or the full numeric value. Different names can share a hash bucket. The stream has 128 MiB of byte storage including string terminators.
 * The reader recognizes the exact compact layouts for applications, lambdas, dependent function types and constants without level arguments. The shortcut checks each byte of the fixed punctuation, names and binder information, all decimal fields and the final length. A mismatch restarts the ordinary JSON parser on the unmodified line. Both paths submit the same expression tokens for kernel processing.
@@ -127,6 +128,22 @@ inductive ProofCell (p : Prop) : Prop where
 inductive Evidence : Prop where
   | basic
   | step (c : ProofCell Evidence)
+```
+
+`tests/ndjson/Relations38.ndjson` was exported by Lean 4.38.0-rc1 with `leanexport MarksNew -- seenOne`. Its SHA-256 is `d35dd7bb837c0d7405b68683e760b892ec5dcd753324a0c536cbeb5693a83101`.
+
+```lean
+mutual
+  inductive SeenPoint : Nat → Prop where
+    | first : SeenPoint 0
+    | cross {a b : Nat} : JoinedPair a b → SeenPoint b
+  inductive JoinedPair : Nat → Nat → Prop where
+    | same {a : Nat} : SeenPoint a → JoinedPair a a
+    | next {a b : Nat} : JoinedPair a b → SeenPoint b → JoinedPair a (Nat.succ b)
+end
+
+theorem firstJoinedPair : JoinedPair 0 0 := .same .first
+theorem seenOne : SeenPoint 1 := .cross (.next firstJoinedPair .first)
 ```
 
 `tests/ndjson/Witnesses38.ndjson` was exported by Lean 4.38.0-rc1 with `leanexport Witnesses -- Ready`. Its SHA-256 is `824413a7207985234c3f7bdc8b24073f64fc6149a14f51b149d30c08a4e476ca`.

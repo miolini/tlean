@@ -197,6 +197,14 @@ if "$IRONTLA" -config specs/tla/NestedProduct_Mutant.cfg specs/tla/NestedProduct
   echo "ERROR: missing nested product constructor premise" >&2
   exit 1
 fi
+check_tla_spec \
+  specs/tla/RelationBlock.cfg specs/tla/RelationBlock.tla \
+  specs/tla/RelationBlock_Mutant.cfg specs/tla/RelationBlock.tla
+if "$IRONTLA" -config specs/tla/RelationBlock_Mutant.cfg specs/tla/RelationBlock.tla >generated/relation_block_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ExactCalls is violated' generated/relation_block_mutant.log; then
+  echo "ERROR: missing relation equation check" >&2
+  exit 1
+fi
 
 check_tla_spec \
   specs/tla/LetTrial.cfg specs/tla/LetTrial.tla \

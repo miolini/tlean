@@ -99,6 +99,7 @@ def main (args : List String) : IO UInt32 := do
   let literalZeroSpec ← IO.FS.readFile "specs/tla/LiteralZero.tla"
   let letTrialSpec ← IO.FS.readFile "specs/tla/LetTrial.tla"
   let nestedProductSpec ← IO.FS.readFile "specs/tla/NestedProduct.tla"
+  let relationBlockSpec ← IO.FS.readFile "specs/tla/RelationBlock.tla"
   let ndBufferSpec ← IO.FS.readFile "specs/tla/NDJsonBuffer.tla"
   let exportHeapSpec ← IO.FS.readFile "specs/tla/ExportHeap.tla"
   let exportLowerSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/ExportLower.lean"
@@ -108,7 +109,7 @@ def main (args : List String) : IO UInt32 := do
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0
