@@ -145,6 +145,38 @@ def limbSelect (id andId orId xorId : Nat) : Nat :=
     equality test on the same input. -/
 def limbEager (guard : Bool) (no yes : Nat) : Nat := if guard then yes else no
 
+/-- A packed natural contains its exact length followed by pairs of
+    adjacent 32-bit digits. The last high digit is zero at odd lengths.
+    A hash only selects the first candidate. -/
+def magIndexSlots : Nat := 1048576
+def magPayloadWords : Nat := 805306368
+def magPair (lo hi : Nat) : Nat := lo + hi * limbRadix
+def magUnpair (word : Nat) : Nat × Nat :=
+  (word % limbRadix, word / limbRadix)
+def magStoredWords (len : Nat) : Nat := 1 + (len+1)/2
+def magDenseId (digits used : Nat) : Nat := digits + limbRunSlots + used + 1
+def magDenseHit (x y : List Nat) : Bool := x == y
+def magDense (len runs : Nat) : Bool := decide (len < 8 * runs)
+def magDigitCap : Nat := 38
+
+def magDenseRoom (used len : Nat) : Bool :=
+  decide (used + magStoredWords len ≤ magPayloadWords)
+
+def magDenseAddress (start id : Nat) : Nat := start + (id - 1)
+
+def magRunCount (changes : Nat) : Nat := 1 + changes
+
+def magUseDecimal (len digits : Nat) : Bool :=
+  decide (len ≤ 4) && decide (digits ≤ magDigitCap)
+
+def magHashStep (h w : Nat) : Nat :=
+  limbBitOp 3 ((h * 1099511628211) % 2^64) w
+
+def magHashHome (h : Nat) : Nat :=
+  ((h * 11400714819323198485 % 2^64) / limbRadix) % magIndexSlots
+
+def magSlotNext (i : Nat) : Nat := (i+1) % magIndexSlots
+
 def limbCode (slots id : Nat) : Nat := slots + id
 
 def decimalColumn (x y stored carry : Nat) : Nat × Nat :=

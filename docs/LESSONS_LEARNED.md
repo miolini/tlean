@@ -1311,3 +1311,7 @@ An export timed out after 90 seconds. Sampling showed repeated shifted subtracti
 ## 2026-12-29 - Check both bitwise branches and isolate name slots
 
 A matching operation name and truth table do not fix the worker equations. Check both zero inputs and the full recursive call in each branch. A counter wrapped in `WellFounded.Nat.eager` needs a check of the discriminant and both branches under their proof binders. The controls alter the table, the worker entry and the odd branch independently. Inductive blocks can also change the temporary group registers between declarations. `limbRegistrationDisjoint` checks their order against every new selector, and `limbRegistrationKeys` checks the names supplied to the emitter.
+
+## 2026-12-29 - Check all words when sharing packed natural values
+
+A run table can spend one slot per limb on irregular values. Store dense values as pairs and compare each occupied word before reusing a record. `magHashExamples` checks three pairs of distinct inputs that choose the same initial slot. The export tests change the first, middle and last pair separately. The `PackedMagnitudes` mutation omits the high word and violates `ExactValue`.

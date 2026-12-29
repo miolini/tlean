@@ -477,6 +477,26 @@ theorem colXorWide : Nat.xor 18446744073709551618 9223372036854775811 = 27670116
 theorem colXorRun : Nat.shiftRight (Nat.xor (Nat.sub (Nat.shiftLeft 1 37828) 1) (Nat.shiftLeft 13 37825)) 37824 = 21 := rfl
 theorem colXorLeft : Nat.xor 0 123456789 = 123456789 := rfl
 theorem colXorRight : Nat.xor 123456789 0 = 123456789 := rfl
+theorem packedCarry : Nat.succ 99999999999999999999999999999999999999 =
+    100000000000000000000000000000000000000 := rfl
+theorem packedBack : Nat.sub 100000000000000000000000000000000000000 1 =
+    99999999999999999999999999999999999999 := rfl
+theorem packedFirst : Nat.sub 1393796574908163946345982396544122221494272 1393796574908163946345982392040522594123776 =
+    4503599627370496 := rfl
+theorem packedMiddle : Nat.sub 1393796657984913682903224448528463861645312 1393796574908163946345982392040522594123776 =
+    83076749736557242056487941267521536 := rfl
+theorem packedLast : Nat.sub 1570807929387536079817305702829066913209207600238192230400 1569275433846670190958947355801916604025588861116008628224 =
+    1532495540865888858358347027150309183618739122183602176 := rfl
+theorem packedOdd : Nat.add (Nat.shiftLeft 1 140) 9123456789 =
+    1393796574908163946345982392040531717580565 := rfl
+theorem packedEven : Nat.add (Nat.shiftLeft 1 190) 9988776655 =
+    1569275433846670190958947355801916604025588861125997404879 := rfl
+theorem packedPower : Nat.pow 100000000000000000000000000000000000011 2 =
+    10000000000000000000000000000000000002200000000000000000000000000000000000121 := rfl
+theorem packedFold : Nat.div 1569275433846670190958947355801916604025588861116008628301 1393796574908163946345982392040522594123776 =
+    1125899906842624 := rfl
+theorem packedRepeat : Nat.sub (Nat.add (Nat.shiftLeft 1 601) 1393796574908163946345982392040522594123785) 1393796574908163946345982392040522594123784 =
+    8299031137761985917024815727382322302024892464484873799991314659381305622825816292799414097894207588576395773222601578364790302150823550615773749668227927374122363606803019047370753 := rfl
 theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
 theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
 theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
@@ -523,6 +543,8 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       colAndWord colAndWide colAndRun colAndLeft colAndRight \
       colOrWord colOrWide colOrRun colOrLeft colOrRight \
       colXorWord colXorWide colXorRun colXorLeft colXorRight \
+      packedCarry packedBack packedFirst packedMiddle packedLast \
+      packedOdd packedEven packedPower packedFold packedRepeat \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1447,6 +1469,10 @@ for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("colOrWide", 0), ("colOrRun", 0), ("colOrLeft", 0),
                       ("colOrRight", 0), ("colXorWord", 0), ("colXorWide", 0),
                       ("colXorRun", 0), ("colXorLeft", 0), ("colXorRight", 0),
+                      ("packedCarry", 0), ("packedBack", 0), ("packedFirst", 0),
+                      ("packedMiddle", 0), ("packedLast", 0), ("packedOdd", 0),
+                      ("packedEven", 0), ("packedPower", 0), ("packedFold", 0),
+                      ("packedRepeat", 0),
                       ("runShiftHigh", 37), ("carryAcross", 0), ("runLow", 2**64 + 3), ("runBorrow", 2**64),
                       ("runDecimal", 2**65-2), ("runBoundary", 3), ("runSaturate", 1),
                       ("runZero", 1), ("runProduct", 0), ("runPredecessor", 2),
@@ -1955,6 +1981,8 @@ for stage in "$@"; do
       colAndWord colAndWide colAndRun colAndLeft colAndRight \
       colOrWord colOrWide colOrRun colOrLeft colOrRight \
       colXorWord colXorWide colXorRun colXorLeft colXorRight \
+      packedCarry packedBack packedFirst packedMiddle packedLast \
+      packedOdd packedEven packedPower packedFold packedRepeat \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -2007,6 +2035,9 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_colAndRight wrong_colOrWord wrong_colOrWide wrong_colOrRun \
       wrong_colOrLeft wrong_colOrRight wrong_colXorWord wrong_colXorWide \
       wrong_colXorRun wrong_colXorLeft wrong_colXorRight \
+      wrong_packedCarry wrong_packedBack wrong_packedFirst wrong_packedMiddle \
+      wrong_packedLast wrong_packedOdd wrong_packedEven wrong_packedPower \
+      wrong_packedFold wrong_packedRepeat \
       wrong_runShiftHigh wrong_carryAcross wrong_runLow wrong_runBorrow wrong_runDecimal wrong_runBoundary wrong_runSaturate \
       wrong_runZero wrong_runProduct wrong_runPredecessor wrong_runEqual wrong_runCompare \
       wrong_entryEnd wrong_entryShort wrong_entryChanged wrong_entryAdded \

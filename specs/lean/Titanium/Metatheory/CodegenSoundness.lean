@@ -384,6 +384,13 @@ theorem exportHeapFlagsLowering :
     Titanium.Frontend.ndMapFlags = 16418 ∧ Titanium.Frontend.ndMapProtection = 3 ∧
       EXPORT_HEAP_WORDS * 8 < 2^64 := by decide
 
+theorem magPackedLayout :
+    EXPORT_HEAP_WORDS ≤ MAG_PACK_USED ∧ MAG_PACK_USED < OFF_MAG_PACK_INDEX ∧
+    OFF_MAG_PACK_INDEX + magIndexSlots ≤ OFF_MAG_PACK_DATA ∧
+    OFF_MAG_PACK_DATA + magPayloadWords ≤ PACKED_HEAP_WORDS ∧
+    PACKED_HEAP_WORDS < 2^32 ∧ PACKED_HEAP_WORDS * 8 < 2^63 ∧
+    Titanium.Frontend.ndDecimalSlots + limbRunSlots + magPayloadWords < 2^31 := by decide
+
 theorem magnitudeColumns :
     K_HEAP_WORDS ≤ MAG_A ∧ MAG_A + limbLimit < MAG_B ∧ MAG_B + limbLimit < MAG_C ∧
     MAG_C + limbLimit < MAG_D ∧ MAG_D + limbLimit < MAG_P ∧ MAG_P + limbLimit < MAG_N ∧
@@ -734,6 +741,86 @@ theorem limbEagerLowering (x no yes : Nat) (b : Bool)
     (low : no = x+1) (high : yes = x+1) :
     limbEager b no yes = x+1 := by
   simp [limbEager, low, high]
+
+theorem magPairLowering (lo hi : Nat) (x : lo < limbRadix) (y : hi < limbRadix) :
+    magUnpair (magPair lo hi) = (lo, hi) ∧ magPair lo hi < 2^64 := by
+  have h : 0 < limbRadix := by decide
+  constructor
+  · simp [magUnpair, magPair, Nat.add_mul_mod_self_right,
+      Nat.add_mul_div_right _ _ h, Nat.mod_eq_of_lt x, Nat.div_eq_of_lt x]
+  · unfold magPair
+    unfold limbRadix at *
+    omega
+
+theorem magDenseHitLowering (a b : List Nat) :
+    magDenseHit a b = true ↔ a = b := by simp [magDenseHit]
+
+theorem magDenseIdLowering (n used : Nat) (bound : used < magPayloadWords) :
+    n + limbRunSlots < magDenseId n used ∧
+    magDenseId n used - (n + limbRunSlots + 1) = used ∧
+    magDenseId n used ≤ n + limbRunSlots + magPayloadWords := by
+  unfold magDenseId
+  omega
+
+theorem magStoredWordsLowering (len i : Nat) (pos : 0 < i) (hi : i ≤ len) :
+    1 ≤ (i+1)/2 ∧ (i+1)/2 < magStoredWords len := by
+  unfold magStoredWords
+  omega
+
+theorem magDenseChoiceLowering (len runs : Nat) :
+    magDense len runs = true ↔ len < 8 * runs := by simp [magDense]
+
+theorem magDensePublish (used len : Nat) (room : magDenseRoom used len = true)
+    (start : Nat) :
+    magDenseAddress start (used+1) = start + used ∧ used < magPayloadWords ∧
+    start + used + (len+1)/2 < start + magPayloadWords := by
+  have h : used + magStoredWords len ≤ magPayloadWords := of_decide_eq_true room
+  unfold magStoredWords at h
+  unfold magDenseAddress
+  omega
+
+theorem magPackedDigits (lo hi : Nat) (x : lo < limbRadix) (y : hi < limbRadix) :
+    magPair lo hi % limbRadix = lo ∧ magPair lo hi / limbRadix = hi := by
+  have h := (magPairLowering lo hi x y).1
+  exact ⟨congrArg Prod.fst h, congrArg Prod.snd h⟩
+
+theorem magDigitBoundary :
+    10^magDigitCap ≤ limbRadix^4 ∧ limbRadix^4 < 10^(magDigitCap+1) ∧
+    2^64 < 10^magDigitCap ∧ magDigitCap < Titanium.Frontend.ndDecimalDigits := by decide +kernel
+
+theorem magUseDecimalLowering (len digits : Nat) :
+    magUseDecimal len digits = true ↔ len ≤ 4 ∧ digits ≤ magDigitCap := by
+  simp [magUseDecimal]
+
+theorem magRunCountLowering (repeats changes : Nat) :
+    magRunCount changes + repeats = 1 + (changes + repeats) := by
+  unfold magRunCount
+  omega
+
+theorem magXorLowering (x y : Nat) :
+    limbBitOp 3 x y = x ^^^ y := (limbBitNative 3 x y).symm
+
+theorem magHashStepLowering (h w : Nat) :
+    magHashStep h w = ((h * 1099511628211) % 2^64) ^^^ w := by
+  exact magXorLowering ((h * 1099511628211) % 2^64) w
+
+theorem magHashBound (h i : Nat) :
+    magHashHome h < magIndexSlots ∧ magSlotNext i < magIndexSlots :=
+  ⟨Nat.mod_lt _ (by decide), Nat.mod_lt _ (by decide)⟩
+
+theorem magIndexMask (v : Nat) :
+    v &&& (magIndexSlots-1) = v % magIndexSlots := by
+  rw [show magIndexSlots = 2^20 by decide, Nat.and_two_pow_sub_one_eq_mod]
+
+theorem magHashExamples :
+    let fold := fun (len a b c : Nat) => magHashHome
+      (magHashStep (magHashStep (magHashStep len a) b) c)
+    fold 5 0 0 4096 = fold 5 (2^52) 0 4096 ∧
+    fold 5 0 0 4096 = fold 5 0 (2^52) 4096 ∧
+    fold 6 0 0 (2^62) = fold 6 0 0 (2^62+2^52) := by
+  dsimp only
+  simp only [magHashStepLowering]
+  decide +kernel
 
 theorem exportMappingLowering (address : Nat) :
     Titanium.Frontend.ndMappingLive address = true ↔
@@ -3569,7 +3656,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 42 ∧
+    selfHostSpecPaths.length = 43 ∧
+    selfHostSpecPaths[36]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 80, 97, 99, 107, 101, 100, 77, 97, 103, 110, 105, 116, 117, 100, 101, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[35]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 105, 116, 119, 105, 115, 101, 71, 97, 116, 101, 46, 116, 108, 97] ∧
     selfHostSpecPaths[34]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 109, 98, 83, 99, 114, 97, 116, 99, 104, 46, 116, 108, 97] ∧
     selfHostSpecPaths[33]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 77, 97, 103, 110, 105, 116, 117, 100, 101, 82, 117, 110, 115, 46, 116, 108, 97] := by

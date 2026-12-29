@@ -20,6 +20,14 @@ def OFF_MAG_KEY : Nat := MAG_N + (limbLimit + 1)
 def OFF_MAG_PARENT : Nat := OFF_MAG_KEY + limbRunSlots
 def EXPORT_HEAP_WORDS : Nat := OFF_MAG_PARENT + limbRunSlots
 
+/-- The core export arrays retain their original address limits.
+    The packed arena appends an allocation count, an index of starting
+    offsets and the immutable payload. All addresses use i64. -/
+def MAG_PACK_USED : Nat := EXPORT_HEAP_WORDS
+def OFF_MAG_PACK_INDEX : Nat := MAG_PACK_USED + 1
+def OFF_MAG_PACK_DATA : Nat := OFF_MAG_PACK_INDEX + magIndexSlots
+def PACKED_HEAP_WORDS : Nat := OFF_MAG_PACK_DATA + magPayloadWords
+
 def EXP_U_CAP : Nat := 524288
 def EXP_CAP : Nat := 134217728
 def EXP_TOK_CAP : Nat := 4096
@@ -1086,7 +1094,7 @@ def lowerExportFullStream : MLIRFunc :=
           [ .constI64 (R "zero") 0
           , .constI64 (R "one") 1
           , .constI64 (R "error") 2
-          , .constI64 (R "bytes") (EXPORT_HEAP_WORDS * 8)
+          , .constI64 (R "bytes") (PACKED_HEAP_WORDS * 8)
           , .callI64 (R "host") "tlean_export_linux" []
           , .cmpi64 (R "linux") .eq (R "host") (R "one") ]
       , .ifI64 (R "verdict") (R "linux")

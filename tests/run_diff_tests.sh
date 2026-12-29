@@ -186,6 +186,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/PackedMagnitudes.cfg specs/tla/PackedMagnitudes.tla \
+  specs/tla/PackedMagnitudes_Mutant.cfg specs/tla/PackedMagnitudes.tla
+if "$IRONTLA" -config specs/tla/PackedMagnitudes_Mutant.cfg specs/tla/PackedMagnitudes.tla >generated/packed_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ExactValue is violated' generated/packed_mutant.log; then
+  echo "ERROR: a partial record match must violate ExactValue" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/BitwiseGate.cfg specs/tla/BitwiseGate.tla \
   specs/tla/BitwiseGate_Mutant.cfg specs/tla/BitwiseGate.tla
 if "$IRONTLA" -config specs/tla/BitwiseGate_Mutant.cfg specs/tla/BitwiseGate.tla >generated/bit_gate_mutant.log 2>&1 ||

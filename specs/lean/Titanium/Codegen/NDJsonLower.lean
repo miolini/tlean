@@ -1237,7 +1237,7 @@ private def ndSparsePages : MLIRFunc :=
                   , .remui64 (r "part") (r "addr") (r "size")
                   , .subi64 (r "skip") (r "size") (r "part")
                   , .gepI8 (r "start") (r "st") (r "skip")
-                  , .constI64 (r "bytes") (ndPageBytes (EXPORT_HEAP_WORDS * 8))
+                  , .constI64 (r "bytes") (ndPageBytes (PACKED_HEAP_WORDS * 8))
                   , .constI32 (r "noHuge") 15
                   , .callExtern (r "rc") "madvise" [r "start",r "bytes",r "noHuge"]
                       [.ptr,.i64,.i32] .i32
@@ -1447,7 +1447,7 @@ private def ndWideLiteral : MLIRFunc :=
     [ step, ninc p, nbranch (nv "more")
         (ncall "tlean_nd_digit_step" [nv "parent",nminus c 48]) (nv "parent") ] 2
   let install := nseq
-    [ nbind "expr" (ncall "tlean_k_alloc_e" [nc wideNatTag,nv "number",nc 0,nc 0])
+    [ nbind "expr" (ncall "tlean_k_pack_literal" [nv "number"])
     , nrequire (nand (nlt (nc 0) (nv "expr")) (nnot (nread K_ERR)))
     , nbranch nok (nput OFF_EXP_E_MAP id (nv "expr")) (nc 0) ]
   nfunction "tlean_nd_wide" ["id","start"]
@@ -1611,15 +1611,10 @@ private def kSingle (base digit : NX) : NX := nseq [kWrite base (nc 1) digit,kFi
 private def kDigit (base i : NX) : NX :=
   nbranch (nlt (kLen base) i) (nc 0) (kRead base i)
 
-private def kWideExpand : MLIRFunc :=
-  let e := nv "e"
+private def kWideDigits : MLIRFunc :=
   let dst := nv "dst"
   let v := nv "value"
   let index := nv "i"
-  let word := nloop "decodeWord" ["run","i","word"] [nc 1,nc 0,v]
-    [ nseq [nbind "next" (ndiv (nv "word") (nc 10)),
-        kWrite dst (ninc index) (nrem (nv "word") (nc 10)),nlt (nc 0) (nv "next")]
-    , ninc index,nv "next" ] 1
   let link := nloop "decodeWide" ["more","i","id"] [nc 1,nc 0,v]
     [ nseq
         [ nrequire (nall [nlt index (nc ndDecimalDigits),nrange (nv "id") 1 (ndDecimalSlots+1)])
@@ -1629,9 +1624,21 @@ private def kWideExpand : MLIRFunc :=
         , nbranch nok (kWrite dst (ninc index) (nrem (nv "raw") (nc 10))) (nc 0)
         , nand nok (nlt (nc 0) (nv "parent")) ]
     , ninc index,nv "parent" ] 1
+  nfunction "tlean_k_wide_digits" ["value","dst"] (kFinish dst link)
+
+private def kWideExpand : MLIRFunc :=
+  let e := nv "e"
+  let dst := nv "dst"
+  let v := nv "value"
+  let index := nv "i"
+  let word := nloop "decodeWord" ["run","i","word"] [nc 1,nc 0,v]
+    [ nseq [nbind "next" (ndiv (nv "word") (nc 10)),
+        kWrite dst (ninc index) (nrem (nv "word") (nc 10)),nlt (nc 0) (nv "next")]
+    , ninc index,nv "next" ] 1
   nfunction "tlean_k_wide_expand" ["e","dst"]
     (nseq [nbind "value" (nget OFF_E_A e),
-      kFinish dst (nbranch (nis (nget OFF_E_TAG e) 7) word link)])
+      nbranch (nis (nget OFF_E_TAG e) 7) (kFinish dst word)
+        (ncall "tlean_k_wide_digits" [v,dst])])
 
 private def kWideEncode : MLIRFunc :=
   let a := nv "a"
@@ -1655,8 +1662,10 @@ private def kWideEncode : MLIRFunc :=
       [ nrequire (nrange (kLen a) 1 (ndDecimalDigits+1))
       , nbranch nok (nseq [nbind "remaining" read,
           nbranch (nv "remaining")
-            (nseq [nbind "code" intern,
-              nbranch nok (kNode wideNatTag (nv "code") (nc 0)) (nc 0)])
+            (nbranch (nlt (nc magDigitCap) (kLen a))
+              (ncall "tlean_k_pack_decimal" [a])
+              (nseq [nbind "code" intern,
+                nbranch nok (kNode wideNatTag (nv "code") (nc 0)) (nc 0)]))
             (kWord (fun i => ([],Reg.proj "value" 2,i)))]) (nc 0) ])
 
 private def kWideAdd : MLIRFunc :=
@@ -1932,6 +1941,136 @@ private def kMagRead : MLIRFunc :=
     (nseq [nrequire (nrange (nv "code") 1 (limbRunSlots+1)),
       nbranch nok (nseq [runs,nbranch nok (kFinish dst (endOf (nv "code"))) (nc 0)]) (nc 0)])
 
+/-- Choose the representation from the normalized digits alone.
+    Stop counting once later columns cannot change the decision. -/
+private def kPackChoice : MLIRFunc :=
+  let x := nv "x"
+  let i := nv "i"
+  let len := nv "len"
+  let dense := fun (n : NX) => nlt len (nmul n (nc 8))
+  let step := nseq
+    [ nbind "diff" (nnot (neqv (kRead x (nminus i 1)) (kRead x i)))
+    , nbind "total" (nadd (nv "runs") (nv "diff"))
+    , nand (nlt i len) (nnot (dense (nv "total"))) ]
+  let count := nloop "measure" ["more","i","runs"] [nlt (nc 1) len,nc 2,nc 1]
+    [step,ninc i,nv "total"] 2
+  nfunction "tlean_k_pack_choice" ["x"]
+    (nseq [nbind "len" (kLen x),nbind "count" count,dense (nv "count")])
+
+private def kPackCount (x : NX) : NX := ndiv (ninc (kLen x)) (nc 2)
+private def kPackPair (x i : NX) : NX :=
+  let even := nmul i (nc 2)
+  nadd (kRead x (nminus even 1)) (nmul (kDigit x even) (nc limbRadix))
+
+private def kPackBase (id : NX) : NX := nplus (nminus id 1) OFF_MAG_PACK_DATA
+
+/-- Compare the length first and then every pair, including the
+    padded final pair. The hash never establishes equality. -/
+private def kPackEqual : MLIRFunc :=
+  let x := nv "x"
+  let id := nv "id"
+  let i := nv "i"
+  let pos := nv "pos"
+  let step := nseq
+    [ nbind "same" (neqv (kRead pos i) (kPackPair x i))
+    , nand (nv "same") (nlt i (kPackCount x)) ]
+  let cmp := nloop "words" ["go","i","equal"] [nc 1,nc 1,nc 0]
+    [step,ninc i,nv "same"] 2
+  let compare := nseq
+    [ nrequire (nnot (nlt (nread MAG_PACK_USED) (nadd id (kPackCount x))))
+    , nbranch nok cmp (nc 0) ]
+  nfunction "tlean_k_pack_equal" ["x","id"]
+    (nseq [nrequire (nnot (nlt (nread MAG_PACK_USED) id)),
+      nbind "pos" (kPackBase id),nbranch nok
+        (nbranch (neqv (kLen pos) (kLen x)) compare (nc 0)) (nc 0)])
+
+/-- Reserve all words before a write. Install the index entry after
+    writing the length, the packed payload and the new frontier. -/
+private def kPackPublish : MLIRFunc :=
+  let x := nv "x"
+  let i := nv "i"
+  let id := nv "id"
+  let pos := nv "pos"
+  let size := nv "size"
+  let step := nseq [kWrite pos i (kPackPair x i),nlt i size]
+  let copy := nloop "copy" ["go","i"] [nc 1,nc 1] [step,ninc i] 1
+  let publish := nseq
+    [ nbind "pos" (kPackBase id),kFinish pos (kLen x),copy
+    , nset MAG_PACK_USED (nv "endPos")
+    , nput OFF_MAG_PACK_INDEX (nv "slot") id,id ]
+  nfunction "tlean_k_pack_publish" ["x","slot"]
+    (nseq [nbind "id" (ninc (nread MAG_PACK_USED)),nbind "size" (kPackCount x),
+      nbind "endPos" (nadd id size),nrequire (nlt (nv "endPos") (nc (magPayloadWords+1))),
+      nbranch nok publish (nc 0)])
+
+private def kPackIntern : MLIRFunc :=
+  let x := nv "x"
+  let i := nv "i"
+  let h := nv "h"
+  let slot := nv "slot"
+  let id := nv "id"
+  let mask := nc (magIndexSlots-1)
+  let mix := nb MLIROp.xori64 (nmul h (nc 1099511628211)) (kPackPair x i)
+  let hash := nloop "hash" ["go","i","h"] [nc 1,nc 1,kLen x]
+    [nlt i (kPackCount x),ninc i,mix] 2
+  let first := nand mask (ndiv (nmul (nv "hashVal") (nc 11400714819323198485)) (nc 4294967296))
+  let trySlot := nseq
+    [ nbind "id" (nget OFF_MAG_PACK_INDEX slot)
+    , nbind "accepted" (nbranch id
+        (nbranch (ncall "tlean_k_pack_equal" [x,id]) id (nc 0))
+        (ncall "tlean_k_pack_publish" [x,slot]))
+    , nrequire (nor (nlt (nc 0) (nv "accepted")) (nlt (nc 1) (nv "left")))
+    , nand nok (nnot (nv "accepted")) ]
+  let resolve := nloop "find" ["run","slot","left","answer"] [nok,first,nc 4096,nc 0]
+    [trySlot,nand mask (ninc slot),nminus (nv "left") 1,nv "accepted"] 3
+  nfunction "tlean_k_pack_intern" ["x"]
+    (nseq [nbind "hashVal" hash,nbind "found" resolve,
+      nbranch nok (nplus (nv "found") limbRunSlots) (nc 0)])
+
+/-- Decode only published addresses. Odd lengths ignore the canonical
+    zero padding in the final word. -/
+private def kPackRead : MLIRFunc :=
+  let id := nv "id"
+  let dst := nv "dst"
+  let pos := nv "pos"
+  let len := nv "len"
+  let i := nv "i"
+  let even := nv "even"
+  let pair := nv "pair"
+  let step := nseq
+    [ nbind "pair" (kRead pos i)
+    , nbind "even" (nmul i (nc 2))
+    , kWrite dst (nminus even 1) (nrem pair (nc limbRadix))
+    , nbranch (nlt len even) (nc 0) (kWrite dst even (ndiv pair (nc limbRadix)))
+    , nlt even len ]
+  let read := nloop "copy" ["go","i"] [nc 1,nc 1] [step,ninc i] 1
+  let check := nseq
+    [ nbind "pos" (kPackBase id),nbind "len" (kLen pos)
+    , nrequire (nrange len 1 (limbLimit+1))
+    , nrequire (nnot (nlt (nread MAG_PACK_USED) (nadd id (kPackCount pos))))
+    , nbranch nok (nseq [read,kFinish dst len]) (nc 0) ]
+  nfunction "tlean_k_pack_read" ["id","dst"]
+    (nseq [nrequire (nall [nlt (nc 0) id,nnot (nlt (nread MAG_PACK_USED) id),
+        nlt (nread MAG_PACK_USED) (nc (magPayloadWords+1))]),
+      nbranch nok check (nc 0)])
+
+/-- Raw inputs and computed decimals must cross the same canonical
+    boundary. Above 38 digits, convert exactly once before interning. -/
+private def kPackDecimal : MLIRFunc :=
+  let x := nv "x"
+  let dst := nc MAG_D
+  nfunction "tlean_k_pack_decimal" ["x"]
+    (nseq [ncall "tlean_k_mag_rebase" [x,dst,nc 10,nc limbRadix,nc 426],
+      nbranch nok (ncall "tlean_k_mag_close" [dst]) (nc 0)])
+
+private def kPackLiteral : MLIRFunc :=
+  let id := nv "id"
+  let decimal := nc kDigitsD
+  nfunction "tlean_k_pack_literal" ["id"]
+    (nseq [ncall "tlean_k_wide_digits" [id,decimal],
+      nbranch nok (nbranch (nlt (kLen decimal) (nc (magDigitCap+1)))
+        (kNode wideNatTag id (nc 0)) (ncall "tlean_k_pack_decimal" [decimal])) (nc 0)])
+
 private def kMagLarge (x : NX) : NX :=
   nand (nis (nget OFF_E_TAG x) wideNatTag) (nlt (nc ndDecimalSlots) (nget OFF_E_A x))
 
@@ -1949,7 +2088,9 @@ private def kMagOpen : MLIRFunc :=
   nfunction "tlean_k_mag_open" ["e","dst"]
     (nseq [nbind "v" (nget OFF_E_A e),nbranch (nis (nget OFF_E_TAG e) 7) word
       (nbranch (kMagLarge e)
-        (ncall "tlean_k_mag_read" [nminus v ndDecimalSlots,dst]) decimal)])
+        (nbranch (nlt (nc (ndDecimalSlots+limbRunSlots)) v)
+          (ncall "tlean_k_pack_read" [nminus v (ndDecimalSlots+limbRunSlots),dst])
+          (ncall "tlean_k_mag_read" [nminus v ndDecimalSlots,dst])) decimal)])
 
 /-- A normalized column vector has exactly one encoding. Preserve the
     word and decimal representations over their entire original ranges. -/
@@ -1965,16 +2106,18 @@ private def kMagClose : MLIRFunc :=
     , nand nok (nlt i (kLen src)) ]
   let runs := nloop "runs" ["run","i","parent"] [nok,nc 1,nc 0]
     [push,ninc i,nv "next"] 2
-  let encoded := nseq [nbind "code" runs,nbranch nok
+  let storage := nbranch (ncall "tlean_k_pack_choice" [src])
+    (ncall "tlean_k_pack_intern" [src]) runs
+  let encoded := nseq [nbind "code" storage,nbranch nok
     (kNode wideNatTag (nplus (nv "code") ndDecimalSlots) (nc 0)) (nc 0)]
   let decimal := nseq
     [ ncall "tlean_k_mag_rebase" [src,nc kDigitsD,nc limbRadix,nc 10,nc 4104]
-    , nlt (kLen (nc kDigitsD)) (nc (ndDecimalDigits+1)) ]
+    , nlt (kLen (nc kDigitsD)) (nc (magDigitCap+1)) ]
   let word := kWord (nadd (kRead src (nc 1)) (nmul (kDigit src (nc 2)) (nc limbRadix)))
   nfunction "tlean_k_mag_close" ["src"]
     (nseq [nrequire (nrange (kLen src) 1 (limbLimit+1)),
       nbranch nok (nbranch (nlt (kLen src) (nc 3)) word
-        (nseq [nbind "useDec" (nbranch (nlt (kLen src) (nc 427)) decimal (nc 0)),
+        (nseq [nbind "useDec" (nbranch (nlt (kLen src) (nc 5)) decimal (nc 0)),
           nbranch nok (nbranch (nv "useDec") (ncall "tlean_k_wide_encode" [nc kDigitsD])
             encoded) (nc 0)])) (nc 0)])
 
@@ -5044,6 +5187,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndOpType
   , ndOpEquations
   , ndRegisterOp
+  , kWideDigits
   , kWideExpand
   , kWideEncode
   , kWideAdd
@@ -5058,6 +5202,13 @@ def ndJsonFuncs : List MLIRFunc :=
   , kMagFill
   , kMagRebase
   , kMagRead
+  , kPackChoice
+  , kPackEqual
+  , kPackPublish
+  , kPackIntern
+  , kPackRead
+  , kPackDecimal
+  , kPackLiteral
   , kMagOpen
   , kMagClose
   , kMagLinear
