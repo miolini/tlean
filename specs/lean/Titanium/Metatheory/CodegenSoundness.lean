@@ -330,6 +330,32 @@ theorem lowerDataSelf (us : List Level) (x : Expr) :
 
 end
 
+theorem lowerCopyPath (a b c d e f g : Bool) :
+    Titanium.Frontend.ndCopyPath a b c d e f g = true ↔
+    a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true ∧ f = true ∧ g = true := by
+  simp [Titanium.Frontend.ndCopyPath, and_assoc]
+
+theorem lowerCopyStep (old fresh : Nat) (valid matched : Bool) :
+    Titanium.Frontend.ndCopyStep old fresh valid matched = true ↔
+      valid = true ∧ matched = true ∧ 0 < fresh ∧ fresh < old := by
+  simp [Titanium.Frontend.ndCopyStep, Nat.blt_eq, and_assoc]
+
+theorem lowerCopyShape (mode kind source target ty oldTy value oldValue : Nat) (name params : Bool) :
+    Titanium.Frontend.ndCopyShape mode kind source target ty oldTy value oldValue name params = true ↔
+      mode = 0 ∧ kind = 2 ∧ 0 < source ∧ source ≠ target ∧ 0 < ty ∧
+      0 < value ∧ ty = oldTy ∧ value = oldValue ∧ name = true ∧ params = true := by
+  simp [Titanium.Frontend.ndCopyShape, Nat.blt_eq, and_assoc]
+
+theorem lowerCopyGroup (identical copy : Bool) :
+    Titanium.Frontend.ndCopyGroup identical copy = true ↔ identical = true ∨ copy = true := by
+  simp [Titanium.Frontend.ndCopyGroup]
+
+theorem copyStillChecked (group scope checked : Bool)
+    (accepted : Titanium.Frontend.ndCopyAccepted group scope checked = true) :
+    scope = true ∧ checked = true := by
+  simp [Titanium.Frontend.ndCopyAccepted, and_assoc] at accepted
+  exact accepted.2
+
 theorem lowerTreeParams (u v : Level) (dep : Bool) (body : Expr) :
     Titanium.Frontend.ndTreeParams u v dep body =
       .forallE (.sort (.succ u)) (.forallE
@@ -4547,7 +4573,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 54 ∧
+    selfHostSpecPaths.length = 55 ∧
+    selfHostSpecPaths[48]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 68, 101, 99, 108, 97, 114, 97, 116, 105, 111, 110, 67, 111, 112, 121, 46, 116, 108, 97] ∧
     selfHostSpecPaths[47]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 83, 121, 109, 98, 111, 108, 83, 108, 111, 116, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[46]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 82, 101, 108, 97, 116, 105, 111, 110, 66, 108, 111, 99, 107, 46, 116, 108, 97] ∧
     selfHostSpecPaths[45]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 78, 101, 115, 116, 101, 100, 80, 114, 111, 100, 117, 99, 116, 46, 116, 108, 97] ∧

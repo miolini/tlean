@@ -188,6 +188,29 @@ def ndDeclScoped (params : List Nat) (ty value : Kernel.Expr) : Bool :=
   Kernel.Level.natListUnique params && Kernel.Expr.levelParamsIn params ty &&
     Kernel.Expr.levelParamsIn params value
 
+def ndGeneratedMarker : String := "_@"
+def ndContextMarker : String := "_hygCtx"
+def ndHygieneMarker : String := "_hyg"
+
+/-- A generated definition may retain the original singleton group.
+    The name must descend from that original through the generated
+    marker, a nonempty module path, two scope markers and numeric ids. -/
+def ndCopyPath (parent generated modules serial context hygiene index : Bool) : Bool :=
+  parent && generated && modules && serial && context && hygiene && index
+
+def ndCopyStep (old fresh : Nat) (valid matched : Bool) : Bool :=
+  valid && matched && Nat.blt 0 fresh && Nat.blt fresh old
+
+def ndCopyShape (mode kind source target ty oldTy value oldValue : Nat)
+    (nameOK paramsOK : Bool) : Bool :=
+  mode == 0 && kind == 2 && Nat.blt 0 source && !(source == target) &&
+    Nat.blt 0 ty && Nat.blt 0 value && ty == oldTy && value == oldValue &&
+    nameOK && paramsOK
+
+def ndCopyGroup (identical copy : Bool) : Bool := identical || copy
+
+def ndCopyAccepted (group inScope checked : Bool) : Bool := group && inScope && checked
+
 def ndCtorArity (params fields : Nat) : Nat := params + fields
 def ndRuleArity (params motives minors fields : Nat) : Nat :=
   params + motives + minors + fields

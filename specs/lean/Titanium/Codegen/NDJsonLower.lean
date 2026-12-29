@@ -131,6 +131,9 @@ private def nfunction (name : String) (args : List String) (body : NX) : MLIRFun
 
 def ndJsonGlobals : List GlobalStr :=
   [ { sym := "ndLinux", text := "Linux" }
+  , { sym := "ndGenerated", text := ndGeneratedMarker }
+  , { sym := "ndContextMarker", text := ndContextMarker }
+  , { sym := "ndHygiene", text := ndHygieneMarker }
   , { sym := "ndErrorPrefix", text := "[tlean] NDJSON line " }
   , { sym := "ndNoDecl", text := "[tlean] NDJSON contains no checked declaration" } ] ++
   ndKeywords.map (fun key => {sym := key, text := key}) ++
@@ -912,7 +915,7 @@ private def ndReadDecl : MLIRFunc :=
       [ nbind "name" (ndecl x)
       , nrequire (nnot (neqv name (nread ndHole)))
       , nrequire (nbranch (nis mode 0) defOk (nbranch (nis mode 1) thmOk opaqueOk))
-      , nrequire (ncall "tlean_nd_decl_group" [nfield x "all",name])
+      , nrequire (ncall "tlean_nd_decl_group" [nfield x "all",name,x,mode])
       , ncontext x, nscoped (nty x), nscoped (nexpr (nfield x "value"))
       , nbegin [name,nty x,nexpr (nfield x "value")], nparams x
       , nbind "mark" (nread K_ENEXT)
@@ -3723,6 +3726,64 @@ private def ndPositiveContainer : MLIRFunc :=
           (nbranch (neqv id (nread ndListName)) listOk arrayOk)),
         nput OFF_IND_POSITIVE id (nv "positive")]) (nc 0))
 
+/-- Read the numeric scope and the two hygiene markers backwards.
+    Every parent precedes its child in the checked name dictionary. -/
+private def ndGeneratedPath : MLIRFunc :=
+  let parent := fun (id : NX) => ndiv (nget ndNameKey id) (nc ndParentStride)
+  let component := fun (id : NX) => nrem (nget ndNameKey id) (nc ndParentStride)
+  let word := fun (id : NX) (s : String) =>
+    let pos := component id
+    nbranch (nlt pos (nread ndTextUsed))
+      (nnot (nmatch (nline (ndStoredByte pos)) (nword s))) (nc 0)
+  let number := fun (id : NX) => nnot (nlt (component id) (nc ndComponentBase))
+  let cur := nv "cur"
+  let next := nv "next"
+  let step := nseq
+    [ nbind "next" (parent cur)
+    , nbind "valid" (nall [nlt (nc 0) next,nlt next cur,
+        nlt (component cur) (nread ndTextUsed)])
+    , nbind "marker" (word cur "ndGenerated")
+    , nand (nv "valid") (nnot (nv "marker")) ]
+  let modules := nloop "modules" ["more","cur","size","found"]
+    [nc 1,nv "path",nc 0,nc 0]
+    [step,next,ninc (nv "size"),nall [nv "valid",nv "marker",nlt (nc 0) (nv "size"),
+      neqv next (nv "source")]] 3
+  nfunction "tlean_nd_generated_path" ["source","target"]
+    (nseq [nbind "hyg" (parent (nv "target")),
+      nbind "ctx" (parent (nv "hyg")),nbind "serial" (parent (nv "ctx")),
+      nbind "path" (parent (nv "serial")),
+      nbranch (nall [nlt (nc 0) (nv "source"),nlt (nv "source") (nv "path"),
+        number (nv "target"),word (nv "hyg") "ndHygiene",word (nv "ctx") "ndContextMarker",
+        number (nv "serial")]) modules (nc 0)])
+
+/-- Only a previously checked transparent definition with the identical
+    type, value and ordered universe parameters can supply the old name. -/
+private def ndDefinitionCopy : MLIRFunc :=
+  let x := nv "decl"
+  let old := nv "old"
+  let name := nv "name"
+  let ps := nfield x "levelParams"
+  let p := nv "param"
+  let cell := nv "cell"
+  let step := nseq
+    [ nbind "valid" (nall [nlt (nc 0) cell,neqv (nname p) (nget OFF_P_VAL cell),nok])
+    , nand (nv "valid") (nlt (nend p) (nend ps)) ]
+  let params := nloop "params" ["more","param","cell","good"]
+    [nval ps,ninc ps,nget OFF_C_UPARAMS old,nc 1]
+    [step,nend p,nget OFF_P_NEXT cell,nv "valid"] 3
+  let same := nseq
+    [ nbind "ty" (nget OFF_EXP_E_MAP (nty x))
+    , nbind "value" (nget OFF_EXP_E_MAP (nexpr (nfield x "value")))
+    , nbranch (nall [nlt (nc 0) (nv "ty"),nlt (nc 0) (nv "value"),
+        neqv (nv "ty") (nget OFF_C_TY old),neqv (nv "value") (nget OFF_C_VAL old),
+        ntag ps 4,neqv (nval ps) (nget OFF_C_NPARAMS old),
+        ncall "tlean_nd_generated_path" [nget ndSourceBase old,nget ndSourceBase name],nok])
+        (nseq [nbind "allParams" params,nall [nv "allParams",nnot (fun i => ([],Reg.proj "params" 2,i)),nok]])
+        (nc 0) ]
+  nfunction "tlean_nd_definition_copy" ["decl","old","name","mode"]
+    (nbranch (nall [nis (nv "mode") 0,nrange old 1 C_CAP,nrange name 1 C_CAP,
+      nnot (neqv old name),nis (nget OFF_C_DEF old) 2,nok]) same (nc 0))
+
 /-- Validate the all-list of an ordinary declaration. Names that occur
     only in this metadata confer no authority to reference a term. -/
 private def ndDeclarationGroup : MLIRFunc :=
@@ -3730,8 +3791,11 @@ private def ndDeclarationGroup : MLIRFunc :=
   let i := nv "element"
   let name := nv "name"
   let fresh := ninc (nread ndScopeId)
-  nfunction "tlean_nd_decl_group" ["xs","name"]
-    (nbranch (nshape xs 4 1) (nsingle xs name)
+  let single := nseq [nbind "old" (nname (ninc xs)),
+    nbranch (neqv (nv "old") name) (nc 1)
+      (ncall "tlean_nd_definition_copy" [nv "decl",nv "old",name,nv "mode"])]
+  nfunction "tlean_nd_decl_group" ["xs","name","decl","mode"]
+    (nbranch (nshape xs 4 1) single
       (nseq [nrequire (nand (ntag xs 4) (nrange (nval xs) 2 ndTokenBound)),
         nset ndScopeId fresh,
         neach "members" xs (nseq [nbind "id" (nname i),
@@ -6343,6 +6407,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndCertifyData
   , ndUnaryType
   , ndCertifyUnary
+  , ndGeneratedPath
+  , ndDefinitionCopy
   , ndDeclarationGroup
   , ndGroupNames
   , ndGroupLevels

@@ -215,6 +215,15 @@ if "$IRONTLA" -config specs/tla/SymbolSlots_Mutant.cfg specs/tla/SymbolSlots.tla
 fi
 
 check_tla_spec \
+  specs/tla/DeclarationCopy.cfg specs/tla/DeclarationCopy.tla \
+  specs/tla/DeclarationCopy_Mutant.cfg specs/tla/DeclarationCopy.tla
+if "$IRONTLA" -config specs/tla/DeclarationCopy_Mutant.cfg specs/tla/DeclarationCopy.tla >generated/declaration_copy_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ExactCopy is violated' generated/declaration_copy_mutant.log; then
+  echo "ERROR: mismatched copy was not detected" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/LetTrial.cfg specs/tla/LetTrial.tla \
   specs/tla/LetTrial_Mutant.cfg specs/tla/LetTrial.tla
 if "$IRONTLA" -config specs/tla/LetTrial_Mutant.cfg specs/tla/LetTrial.tla >generated/let_trial_mutant.log 2>&1 ||

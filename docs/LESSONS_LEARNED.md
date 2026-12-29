@@ -1485,3 +1485,7 @@ The prior field scan accepted a bare parameter but missed a value stored under a
 ## 2026-12-29 - Check the first parameter independently
 
 `StrictOrLazy` puts its recursive payload in the first branch. The field certificate proves that both parameters occur only in permitted positions. The occurrence check previously reached only the last one. Reuse the prefix traversal with field polarity on both arguments only for this certificate. The model distinguishes the first position and preserves the forbidden comparator of a map.
+
+## 2026-12-29 - A fresh definition can keep the original declaration list
+
+Copying a checked definition with a new generated name can preserve the original singleton group. Validating only membership rejects this export. Require the generated suffix, the same ordered level parameters and the exact original type and value before the ordinary declaration checks. The negative control for the body replaces it by a distinct expression that has the same type and reduces to the original. `DeclarationCopy` also checks that no copy can pass on metadata alone.

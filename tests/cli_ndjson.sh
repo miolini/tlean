@@ -22,6 +22,29 @@ cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
 cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
 
+cat > Copied.lean <<'LEAN'
+import Lean
+open Lean Elab Command
+universe u v
+
+def sourcePair (α : Type u) (β : Type v) (a : α) (b : β) := (a,b)
+
+def otherPair (α : Type u) (β : Type v) (a : α) (b : β) := id (a,b)
+
+run_cmd liftTermElabM do
+  let .defnInfo d ← getConstInfo ``sourcePair | throwError "expected definition"
+  let fresh ← mkFreshUserName d.name
+  addDecl <| .defnDecl { d with name := fresh }
+  let us := d.levelParams.map Level.param
+  let a := mkConst d.name us
+  let b := mkConst fresh us
+  let type ← Meta.mkEq a b
+  let value ← Meta.mkEqRefl a
+  addDecl <| .thmDecl { name := `copiedPair, levelParams := d.levelParams, type, value }
+LEAN
+lean -DwarningAsError=true -o Copied.olean Copied.lean
+leanexport Copied -- otherPair copiedPair > freshCopy.ndjson
+
 cat > Context.lean <<'LEAN'
 theorem proofInScope (h k : True) : h = k := rfl
 theorem dataInScope (a _b : Nat) : a = a := rfl
@@ -1342,6 +1365,29 @@ assert uses
 for use in uses:
     use["name"] = ids["NegativeFirst"]
 dump("negativeFirst", x)
+
+# A definitionally equal body is insufficient for generated group metadata.
+x = rows("freshCopy")
+ids = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+defs = [r["def"] for r in x if "def" in r]
+original = next(d for d in defs if d["name"] == ids["sourcePair"])
+other = next(d for d in defs if d["name"] == ids["otherPair"])
+alias = next(d for d in defs if d["all"] == [original["name"]] and d != original)
+assert alias["type"] == original["type"] == other["type"]
+assert alias["value"] == original["value"] != other["value"]
+alias["value"] = other["value"]
+dump("copyOtherBody", x)
+alias["value"] = original["value"]
+alias["levelParams"].reverse()
+dump("copyReverseLevels", x)
+alias["levelParams"].reverse()
+alias["all"] = [other["name"]]
+dump("copyOtherGroup", x)
+alias["all"] = [original["name"]]
+marker = next(r["str"] for r in x if r.get("str", {}).get("str") == "_hygCtx" and
+              r["in"] > original["name"])
+marker["str"] = "_changed"
+dump("copyOtherMarker", x)
 
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
@@ -3086,7 +3132,7 @@ for stage in "$@"; do
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       choicePair ChoiceTree hashMapNode wrappedData bothPackets etaPair etaPairRev \
-      mapTrees mapJson covStore bothFirst \
+      mapTrees mapJson covStore bothFirst freshCopy \
       indexClosed indexValue \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
@@ -3182,6 +3228,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       choice_negative choice_fields choice_result choice_duplicate badBagField badGraphField \
       negativePacket badPacketRec wrong_etaPair wrong_etaPairRev wrongIndexClosed \
       negativeMap badMapRec negativeDelay badStoreRec negativeFirst \
+      copyOtherBody copyReverseLevels copyOtherGroup copyOtherMarker \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
