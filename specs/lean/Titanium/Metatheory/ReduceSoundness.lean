@@ -305,6 +305,16 @@ theorem predecessorCongruence (v s : Nat) (pos : v ≠ 0) (arg : Expr)
     eq (wideMajor s v) (.app (.const s []) arg) ∧ (v-1)+1 = v :=
   ⟨app _ _ checked, by omega⟩
 
+theorem prefixCongruence (same : Nat → Expr → Expr → Bool) (eq : Expr → Expr → Prop)
+    (evidence : ∀ n a b, same n a b = true → eq a b)
+    (app : ∀ f g x y, eq f g → eq x y → eq (.app f x) (.app g y))
+    (fuel : Nat) (a b : Expr) (ok : comparePrefix same fuel a b = true) : eq a b := by
+  induction fuel generalizing a b with
+  | zero => contradiction
+  | succ n ih =>
+    cases a <;> cases b <;> simp only [comparePrefix, Bool.and_eq_true] at ok <;>
+      first | contradiction | exact evidence _ _ _ ok | exact app _ _ _ _ (ih _ _ ok.1) (evidence _ _ _ ok.2)
+
 theorem closedPowerStuck (original : Nat) :
     closedPowerResult original 0 true true = original := rfl
 

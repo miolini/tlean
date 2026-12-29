@@ -3133,14 +3133,21 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           (R "direct") ]
                                       (R "tryBeta")
                                       [ .ops
-                                      [ .callI64 (R "fe_f") "tlean_k_is_def_eq" [R "st", R "ra1", R "ra2", R "f1"]
-                                      , .cmpi64 (R "fe_f1") .eq (R "fe_f") (R "c1")
-                                      ]
-                                  , .ifI64 (R "fe_a") (R "fe_f1")
-                                      [ .ops [ .callI64 (R "fe_a1") "tlean_k_is_def_eq" [R "st", R "rb1", R "rb2", R "f1"] ] ]
-                                      (R "fe_a1")
-                                      []
-                                      (R "c0")
+                                          [ .cmpi64 (R "streamMode") .ugt (R "memo_limit") (R "c0")
+                                          , .andi1 (R "streamHead") (R "hasHead") (R "streamMode") ]
+                                      , .ifI64 (R "fe_f") (R "ra_eq") [] (R "c1")
+                                          [ .ifI64 (R "headTrial") (R "streamHead")
+                                              [ .ops [ .callI64 (R "prefix") "tlean_k_prefix" [R "st", R "ra1", R "ra2", R "f1"] ] ]
+                                              (R "prefix")
+                                              [ .ops [ .callI64 (R "ordinary") "tlean_k_is_def_eq" [R "st", R "ra1", R "ra2", R "f1"] ] ]
+                                              (R "ordinary") ]
+                                          (R "headTrial")
+                                      , .ops [ .cmpi64 (R "fe_f1") .eq (R "fe_f") (R "c1") ]
+                                      , .ifI64 (R "fe_a") (R "fe_f1")
+                                          [ .ops [ .callI64 (R "fe_a1") "tlean_k_is_def_eq" [R "st", R "rb1", R "rb2", R "f1"] ] ]
+                                          (R "fe_a1")
+                                          []
+                                          (R "c0")
                                       ] (R "fe_a")
                                   ]
                                   (R "congruent")

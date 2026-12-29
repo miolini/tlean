@@ -365,6 +365,26 @@ def tryApplicationCongruence (f g : Expr) (converted congruent : Bool) : Bool :=
   if converted || immediateBeta f || immediateBeta g then converted else congruent
 
 
+/-- Compare equal-length prefixes of two applications without
+    reducing partially applied definitions. Leaves and corresponding
+    arguments require the ordinary conversion judgment. -/
+def comparePrefix (same : Nat → Expr → Expr → Bool) : Nat → Expr → Expr → Bool
+  | 0, _, _ => false
+  | n+1, lhs, rhs =>
+    match lhs with
+    | .app f x =>
+      match rhs with
+      | .app g y => comparePrefix same n f g && same n x y
+      | .bvar _ | .sort _ | .const _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+      | .lit _ | .proj _ _ _ => false
+    | .const _ _ =>
+      match rhs with
+      | .const _ _ => same (n+1) lhs rhs
+      | .bvar _ | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+      | .lit _ | .proj _ _ _ => false
+    | .bvar _ | .sort _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+    | .lit _ | .proj _ _ _ => false
+
 /-- With two distinct constant heads, the arguments can affect which
     head reductions fire. Try conversion at the complete application
     before doing speculative congruence on a proper prefix. -/

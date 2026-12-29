@@ -2193,6 +2193,21 @@ private def kMeet : MLIRFunc :=
       nis (nget OFF_C_DEF older) 2,nlt (nc 0) (nget OFF_C_VAL newer),
       nlt (nc 0) (nget OFF_C_VAL older)]) run (nc 0))
 
+/-- Only apply congruence to the arguments of a proper prefix.
+    On a miss, conversion can normalize the complete application. -/
+private def kPrefix : MLIRFunc :=
+  let fuel := nv "fuel"
+  let x := nv "lhs"
+  let y := nv "rhs"
+  let less := nminus fuel 1
+  let pair := fun (tag : Nat) =>
+    nand (nis (nget OFF_E_TAG x) tag) (nis (nget OFF_E_TAG y) tag)
+  let matchedPrefix := ncall "tlean_k_prefix" [nget OFF_E_A x,nget OFF_E_A y,less]
+  let argument := ncall "tlean_k_is_def_eq" [nget OFF_E_B x,nget OFF_E_B y,less]
+  nfunction "tlean_k_prefix" ["lhs","rhs","fuel"]
+    (nbranch fuel (nbranch (pair 3) (nbranch matchedPrefix argument (nc 0))
+      (nbranch (pair 2) (ncall "tlean_k_is_def_eq" [x,y,fuel]) (nc 0))) (nc 0))
+
 /-- Contract an immediate lambda before unfolding an unrelated head. -/
 private def kBetaPair : MLIRFunc :=
   let left := nis (nget OFF_E_TAG (nget OFF_E_A (nv "e1"))) 4
@@ -3658,6 +3673,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kStructMajor
   , kMeet
   , kBetaPair
+  , kPrefix
   , ndLiteralValues
   , ndReadText
   , kSameLiteral

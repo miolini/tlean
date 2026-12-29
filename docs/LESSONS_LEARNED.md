@@ -1171,3 +1171,7 @@ A cached head from a short search stopped a later comparison of `UInt8.not_neg_o
 ## 2026-12-29 - Compare predecessors only at constructor demand
 
 Expanding a positive literal into a successor during conversion recreated the same literal during weak head reduction. Failed speculative comparisons allocated the same three nodes repeatedly. Match the other head first and use a strictly smaller literal only on a matching successor. The regression suite checks both orientations, wrong predecessors and an exported four-byte decoding theorem that exercises the conversion path.
+
+## 2026-12-29 - Keep reduction at the complete application
+
+A failed prefix comparison of integer sums unfolded subtraction under a binder and compared recursive tables at adjacent large indices. This exhausted the list pool. A constant-headed prefix now requires a comparison of the constants and every argument. On failure, reduce the full applications. The tests check an exported Int32 proof and change the first argument while leaving the last one identical.

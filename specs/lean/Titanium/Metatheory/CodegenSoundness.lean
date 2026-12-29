@@ -5786,6 +5786,17 @@ theorem literalConstructorLowering (v t h id levels z s : Nat) :
   rw [Bool.and_comm (id != 0 && levels == 0), Bool.and_comm (id != 0 && levels == 0)]
   simp only [Bool.and_assoc, Bool.and_left_comm, Bool.and_comm]
 
+theorem prefixLowering (same : Nat → Expr → Expr → Bool) (n : Nat) (f g x y : Expr) :
+    comparePrefix same (n+1) (.app f x) (.app g y) =
+      (if comparePrefix same n f g then same n x y else false) := by
+  simp only [comparePrefix]
+  cases comparePrefix same n f g <;> rfl
+
+theorem prefixLeafLowering (same : Nat → Expr → Expr → Bool) (n a b : Nat)
+    (u v : List Level) :
+    comparePrefix same (n+1) (.const a u) (.const b v) =
+      same (n+1) (.const a u) (.const b v) := rfl
+
 theorem nonzeroPowerLowering (original computed : Nat) (closed wide : Bool)
     (ok : computed ≠ 0) : closedPowerResult original computed closed wide = computed := by
   simp [closedPowerResult, ok]

@@ -128,6 +128,8 @@ def reorder (x y z : Nat) := fun (f : Nat → Nat → Nat → Nat) => f z x y
 theorem betaScoped (x y z : Nat) : reorder x y z = (fun f => f z x y) := rfl
 theorem betaDirect (x y z : Nat) (f : Nat → Nat → Nat → Nat) :
     (fun a b c => f b c a) x y z = f y z x := rfl
+def keepFirst (x _y : Nat) := x
+theorem equalPrefix (x y : Nat) : keepFirst (x + 0) y = keepFirst x y := rfl
 def ignoreHead (A B : Type) (_x : A) (y : B) := y
 theorem checkedArgs (a : Nat) (b : Bool) : ignoreHead Nat Bool a b = b := rfl
 def depFamily (A : Type) (P : A → Type) (x : A) (v : P x) := v
@@ -228,7 +230,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
-    checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
+    checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect \
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
@@ -253,6 +255,9 @@ leanexport Init.Data.Fin.Lemmas -- Fin.reverseInduction > finReverse.ndjson
 leanexport Init.Data.String.Decode -- \
     '_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₄_eq_some_iff_utf8EncodeChar_eq' > decodeFour.ndjson
 grep -Fq '"str":"assemble₄_eq_some_iff_utf8EncodeChar_eq"' decodeFour.ndjson
+leanexport Init.Data.SInt.Lemmas -- \
+    '_private.Init.Data.SInt.Lemmas.0.Int32.toISize_ne_minValue._proof_1_3' > intWidth.ndjson
+grep -Fq '"str":"_proof_1_3"' intWidth.ndjson
 leanexport Init.Data.UInt.Bitwise -- UInt8.not_neg_one > uint8Complement.ndjson
 grep -Fq '"str":"not_neg_one"' uint8Complement.ndjson
 leanexport Init.Data.Nat.Mod -- Nat.mul_lt_mul_left > natMulLt.ndjson
@@ -534,6 +539,18 @@ for case in ("betaScoped", "betaDirect"):
     assert terms[prior["arg"]]["bvar"] == terms[last["arg"]]["bvar"] + 1
     last["arg"] = prior["arg"]
     dump("wrong_" + case, x)
+
+# Mutate the first of two arguments and keep the last one the same.
+x = rows("equalPrefix")
+terms = {r["ie"]: r for r in x if "ie" in r}
+body = x[-1]["thm"]["type"]
+while "forallE" in terms[body]:
+    body = terms[body]["forallE"]["body"]
+rhs = terms[terms[body]["app"]["arg"]]["app"]
+first = terms[rhs["fn"]]["app"]
+assert terms[first["arg"]]["bvar"] == 1 and terms[rhs["arg"]]["bvar"] == 0
+first["arg"] = rhs["arg"]
+dump("wrong_equalPrefix", x)
 
 # The ignored argument must still be checked against its dependent
 # domain. Keep the returned value and equality proof unchanged.
@@ -1179,7 +1196,7 @@ for stage in "$@"; do
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
-      checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
+      checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect \
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
@@ -1188,7 +1205,7 @@ for stage in "$@"; do
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      intDivMod finReverse natMulLt uint8Complement decodeFour punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      intDivMod finReverse natMulLt uint8Complement decodeFour intWidth punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
@@ -1229,7 +1246,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset unbound_deep wrong_betaScoped wrong_betaDirect wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset unbound_deep wrong_betaScoped wrong_betaDirect wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do
