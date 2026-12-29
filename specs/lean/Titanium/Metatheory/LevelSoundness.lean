@@ -116,15 +116,23 @@ theorem eval_normalize (v : Nat → Nat) (l : Level) :
       · exact Nat.eq_of_beq_eq_true (by assumption)
       · rename_i nz
         exact (Nat.max_eq_right (le (fun h0 => nz (by rw [h0]; rfl)))).symm
-    cases h2 : Level.normalize l2 with
-    | zero =>
-      have : Level.eval v l2 = 0 := by rw [← ih2, h2]; rfl
-      simp only [Level.eval, this] <;> rfl
-    | succ k =>
-      simp only [Level.eval, eval_mkMax, ih1, ← ih2, h2] <;> rfl
-    | max _ _ => simp only [Level.eval, ih1, ← ih2, h2] <;> rfl
-    | imax _ _ => simp only [Level.eval, ih1, ← ih2, h2] <;> rfl
-    | param _ => simp only [Level.eval, ih1, ← ih2, h2] <;> rfl
+    split
+    · rename_i zero
+      have z : Level.eval v l2 = 0 := by rw [← ih2, level_beq_eq zero]; rfl
+      rw [eval_imax_zero_right v _ _ z]
+      rfl
+    split
+    · rename_i pos
+      have positive : 1 ≤ Level.eval v l2 := by
+        rw [← ih2]
+        exact eval_covers v _ _ pos
+      rw [eval_mkMax, ih1, ih2]
+      simp only [Level.eval]
+      split
+      · rename_i h
+        exact False.elim (Nat.ne_of_gt positive (Nat.eq_of_beq_eq_true h))
+      · rfl
+    simp only [Level.eval, ih1, ih2]
   | param _ => rfl
 
 theorem eval_boundedBy (v : Nat → Nat) (x upper : Level) (ok : x.boundedBy upper = true) :

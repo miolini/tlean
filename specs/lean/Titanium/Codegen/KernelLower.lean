@@ -955,9 +955,10 @@ def lowerKernelUNorm : MLIRFunc :=
                               []
                               (R "imb")
                               [ .ops
-                                  (stLoadArr (R "btg") OFF_U_TAG (R "imb") 40 ++
-                                   [ .cmpi64 (R "b_succ") .eq (R "btg") (R "c1") ])
-                              , .ifI64 (R "rim3") (R "b_succ")
+                                  [ .callI64 (R "oneU") "tlean_k_rebuild_level" [R "st", R "c1", R "c0", R "c0"]
+                                  , .callI64 (R "geOne") "tlean_k_u_covers" [R "st", R "imb", R "oneU", R "f1"]
+                                  , .cmpi64 (R "b_positive") .eq (R "geOne") (R "c1") ]
+                              , .ifI64 (R "rim3") (R "b_positive")
                                   [ .ops
                                       [ .callI64 (R "tmp_max") "tlean_k_rebuild_level" [R "st", R "c2", R "ima", R "imb"]
                                       , .callI64 (R "rim_norm") "tlean_k_u_norm" [R "st", R "tmp_max", R "f1"]

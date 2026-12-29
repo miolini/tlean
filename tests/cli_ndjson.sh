@@ -67,7 +67,7 @@ for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regr
   grep -q "\"str\":\"$n\"" "$n.ndjson"
   grep -Eq '^\{"(thm|def|opaque)"' "$n.ndjson"
 done
-for n in List.below Fin.noConfusion BitVec.noConfusion; do
+for n in List.below Fin.noConfusion BitVec.noConfusion DecidableRel; do
   leanexport Init.Prelude -- "$n" > "$n.ndjson"
   grep -q '"def"' "$n.ndjson"
   grep -Fq "\"str\":\"${n##*.}\"" "$n.ndjson"
@@ -395,7 +395,7 @@ for stage in "$@"; do
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
       renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
-      OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion repeat_big digit_limit \
+      OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
