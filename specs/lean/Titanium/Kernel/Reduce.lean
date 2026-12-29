@@ -195,6 +195,43 @@ def decimalPower (x : Nat) : Nat → Nat
 def canExpandMajor (constructors indices : Nat) (recursive prop eta : Bool) : Bool :=
   constructors == 1 && indices == 0 && !recursive && !prop && eta
 
+/-- A published recursor rule identifies its major's constructor.
+    Its owner must already have a structure certificate for this
+    constructor and the declared number of parameters. -/
+def auxiliaryEtaOwner (ctorKind ownerKind structureFlag registered ctor params stored : Nat) : Bool :=
+  ctorKind == 4 && ownerKind == 3 && structureFlag == 1 &&
+    registered == ctor && params + 1 == stored
+
+/-- An auxiliary recursor shares the outer family's telescope. The
+    neutral major's own type supplies the constructor parameters.
+    Replace the head at exactly the recorded depth. -/
+def auxiliaryMajorPrefix (owner ctor : Nat) : Nat → Expr → Option Expr
+  | 0, e =>
+    match e with
+    | .const id us => if id == owner then some (.const ctor us) else none
+    | .bvar _ => none
+    | .sort _ => none
+    | .app _ _ => none
+    | .lam _ _ => none
+    | .forallE _ _ => none
+    | .letE _ _ _ => none
+    | .lit _ => none
+    | .proj _ _ _ => none
+  | n+1, e =>
+    match e with
+    | .app f x =>
+      match auxiliaryMajorPrefix owner ctor n f with
+      | some prefixFn => some (.app prefixFn x)
+      | none => none
+    | .bvar _ => none
+    | .sort _ => none
+    | .const _ _ => none
+    | .lam _ _ => none
+    | .forallE _ _ => none
+    | .letE _ _ _ => none
+    | .lit _ => none
+    | .proj _ _ _ => none
+
 def majorFields (structureId : Nat) (major : Expr) (count : Nat) : List Expr :=
   (List.range count).map (fun i => Expr.proj structureId i major)
 

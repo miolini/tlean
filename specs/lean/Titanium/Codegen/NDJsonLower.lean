@@ -2862,6 +2862,38 @@ private def kHeadNode : MLIRFunc :=
     (nloop "head" ["go","e"] [nis (nget OFF_E_TAG (nv "expr")) 3,nv "expr"]
       [nseq [nbind "fn" (nget OFF_E_A e),nis (nget OFF_E_TAG (nv "fn")) 3],nv "fn"] 1)
 
+/-- A pending group has no published rule. For a published group,
+    use only an owner with a previously verified eta constructor. -/
+private def kAuxiliaryEta : MLIRFunc :=
+  let rule := nv "rule"
+  let ctor := nv "ctor"
+  let owner := nv "owner"
+  let ready := nall [nis (nget OFF_C_DEF ctor) 4,nis (nget OFF_C_DEF owner) 3,
+    nis (nget OFF_C_STRUCT owner) 1,neqv (nget OFF_C_CTORS owner) ctor,
+    neqv (ninc (nget OFF_C_IND_NP owner)) (nv "stored")]
+  let inspect := nseq
+    [ nbind "owner" (nget OFF_CTOR_OWNER ctor)
+    , nbranch (nrange owner 1 C_CAP) (nbranch ready owner (nc 0)) (nc 0) ]
+  nfunction "tlean_k_auxiliary_eta" ["rid","stored"]
+    (nseq [nbind "rule" (nget OFF_C_REC_RULES (nv "rid")),
+      nbranch (nrange rule 1 P_CAP)
+        (nseq [nbind "ctor" (nget OFF_P_VAL rule),
+          nbranch (nrange ctor 1 C_CAP) inspect (nc 0)]) (nc 0)])
+
+private def kAuxiliaryPrefix : MLIRFunc :=
+  let ty := nv "ty"
+  let count := nv "count"
+  let ctor := nv "ctor"
+  let owner := nv "owner"
+  let descend := nseq
+    [ nbind "left" (ncall "tlean_k_auxiliary_prefix"
+        [nget OFF_E_A ty,owner,ctor,nminus count 1])
+    , nbranch (nv "left") (kApp (nv "left") (nget OFF_E_B ty)) (nc 0) ]
+  let base := nbranch (nand (nis (nget OFF_E_TAG ty) 2) (neqv (nget OFF_E_A ty) owner))
+    (kNode 2 ctor (nget OFF_E_B ty)) (nc 0)
+  nfunction "tlean_k_auxiliary_prefix" ["ty","owner","ctor","count"]
+    (nbranch count (nbranch (nis (nget OFF_E_TAG ty) 3) descend (nc 0)) base)
+
 /-- Apply the original constructor to the parameters and to projections
     of the neutral major. The ordinary checked iota rule consumes the result.
     Existing constructors and terms of any other type are left alone. -/
@@ -2874,15 +2906,19 @@ private def kStructMajor : MLIRFunc :=
   let fuel := nv "fuel"
   let h := nv "head"
   let f := nv "fields"
-  let params := nloop "params" ["more","i","out","rest"]
+  let stored := nv "stored"
+  let ordinary := nloop "params" ["more","i","out","rest"]
     [nlt (nc 0) np,nc 0,kNode 2 ctor (nget OFF_E_B h),args]
     [ nlt (ninc (nv "i")) np,ninc (nv "i"),
       kApp (nv "out") (nget OFF_P_VAL (nv "rest")),nget OFF_P_NEXT (nv "rest") ] 2
+  let params := nbranch stored (ncall "tlean_k_auxiliary_prefix"
+    [nv "wh",owner,ctor,nminus stored 1]) ordinary
   let proj := ncall "tlean_k_alloc_e" [nc 9,owner,nv "j",major]
-  let expand := nseq
+  let project := nseq
     [ nbind "fields" (nget ndCtorFields ctor)
-    , nloop "project" ["again","j","acc"] [nlt (nc 0) f,nc 0,params]
+    , nloop "project" ["again","j","acc"] [nlt (nc 0) f,nc 0,nv "rebuilt"]
         [nlt (ninc (nv "j")) f,ninc (nv "j"),kApp (nv "acc") proj] 2 ]
+  let expand := nseq [nbind "rebuilt" params,nbranch (nv "rebuilt") project major]
   let mark := nseq
     [ nbind "trips" (nread K_WH_TRIPS)
     , nbranch (nlt (nv "trips") (nc typeMemoBase))
@@ -2897,7 +2933,9 @@ private def kStructMajor : MLIRFunc :=
     [ nbind "ctor" (nget OFF_C_CTORS owner)
     , nbranch (neqv (ncall "tlean_k_app_head" [major]) ctor) major neutral ]
   nfunction "tlean_k_struct_major" ["rid","np","args","major","fuel"]
-    (nseq [nbind "owner" (nget OFF_C_CTORS (nv "rid")),
+    (nseq [nbind "stored" (nget OFF_REC_MAJOR_PARAMS (nv "rid")),
+      nbind "owner" (nbranch stored (ncall "tlean_k_auxiliary_eta" [nv "rid",stored])
+        (nget OFF_C_CTORS (nv "rid"))),
       nbranch (nis (nget OFF_E_TAG major) wideNatTag) (ncall "tlean_k_wide_major" [major])
         (nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major])
           (nbranch (nlt owner (nc C_CAP)) known
@@ -6038,6 +6076,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , kEtaCandidate
   , kMissingEta
   , kHeadNode
+  , kAuxiliaryEta
+  , kAuxiliaryPrefix
   , kStructMajor
   , kOffsetApart
   , kPropositionOf

@@ -1465,3 +1465,7 @@ The nested fields in `Cedar.Spec.Value` use a list and a list of pairs behind di
 ## 2026-12-29 - Validate every payload in a polymorphic sum
 
 `Cedar.Validation.Qualified` stores its sole type parameter in either constructor. The monomorphic peer rule cannot justify a constructor with a universe argument. Compare the full result including that argument, track the parameter under successive binders and require every field to be a direct copy. `negativePacket` changes the final constructor to contain a function domain, after three matching constructors. `badPacketRec` changes the recursive equation independently.
+
+## 2026-12-29 - Recover auxiliary parameters from the major
+
+A nested recursor shares the outer parameters even when its own major is a product with two different parameters. `Cedar.Spec.Value._sizeOf_5_eq` requires the recursor on a neutral pair to compute through projections. Use the registered constructor from a published rule and preserve the full type application of the major. `auxiliaryPrefixParameters` proves the argument order for arbitrary spines. The tests compare in both directions and reject a substituted result.

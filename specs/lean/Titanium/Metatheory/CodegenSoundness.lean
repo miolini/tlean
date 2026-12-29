@@ -1457,6 +1457,42 @@ theorem checkedStructureMajor (ctors idx : Nat) (recFlag prop eta : Bool)
     ctors = 1 ∧ idx = 0 ∧ recFlag = false ∧ prop = false ∧ eta = true := by
   simpa [canExpandMajor, and_assoc] using accepted
 
+theorem lowerAuxiliaryEtaOwner (ctorKind ownerKind structureFlag registered ctor params stored : Nat) :
+    auxiliaryEtaOwner ctorKind ownerKind structureFlag registered ctor params stored = true ↔
+    ctorKind = 4 ∧ ownerKind = 3 ∧ structureFlag = 1 ∧ registered = ctor ∧ params + 1 = stored := by
+  simp [auxiliaryEtaOwner, and_assoc]
+
+theorem auxiliaryPrefixHead (owner ctor id : Nat) (us : List Level) :
+    auxiliaryMajorPrefix owner ctor 0 (.const id us) =
+      if id = owner then some (.const ctor us) else none := by
+  simp [auxiliaryMajorPrefix]
+
+theorem auxiliaryPrefixStep (owner ctor n : Nat) (f x : Expr) :
+    auxiliaryMajorPrefix owner ctor (n+1) (.app f x) =
+      (auxiliaryMajorPrefix owner ctor n f).map (fun g => Expr.app g x) := by
+  cases h : auxiliaryMajorPrefix owner ctor n f <;> simp [auxiliaryMajorPrefix, h]
+
+theorem auxiliaryPrefixSpine (owner ctor n : Nat) (x y : Expr) (args : List Expr)
+    (ok : auxiliaryMajorPrefix owner ctor n x = some y) :
+    auxiliaryMajorPrefix owner ctor (n + args.length) (mkAppList x args) =
+      some (mkAppList y args) := by
+  induction args generalizing n x y with
+  | nil => exact ok
+  | cons a xs ih =>
+    have step : auxiliaryMajorPrefix owner ctor (n+1) (.app x a) = some (.app y a) := by
+      rw [auxiliaryPrefixStep, ok]
+      rfl
+    have shift : n + (a :: xs).length = n + 1 + xs.length := by
+      rw [List.length_cons, Nat.add_assoc, Nat.add_comm 1]
+    rw [shift]
+    exact ih (n+1) (.app x a) (.app y a) step
+
+theorem auxiliaryPrefixParameters (owner ctor : Nat) (us : List Level) (args : List Expr) :
+    auxiliaryMajorPrefix owner ctor args.length (mkAppList (.const owner us) args) =
+      some (mkAppList (.const ctor us) args) := by
+  simpa using auxiliaryPrefixSpine owner ctor 0 (.const owner us) (.const ctor us) args
+    (by simp [auxiliaryPrefixHead])
+
 theorem majorFieldCount (owner count : Nat) (major : Expr) :
     (majorFields owner major count).length = count := by
   simp [majorFields]
