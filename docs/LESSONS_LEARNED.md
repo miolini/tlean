@@ -1513,3 +1513,7 @@ A structure eliminator can call field accessors instead of using primitive proje
 ## 2026-12-29 - Preserve congruence on a shared projection prefix
 
 Always unfolding records built by the same function caused `sameProducer` to reduce an expensive field before comparing its arguments. Keep congruence when a prefix is identical or the producer is unary. The new test changes the selected field of a shared multi-argument definition while retaining both record types. The kernel must reject the now unequal projections.
+
+## 2026-12-29 - Separate the motive universe from the inductive parameters
+
+Mutually recursive data can have indexed motives that quantify over a result universe even when the data types have no universe parameters. Reconstruct each recursive call with that universe and check every equation. Only modern propositional relations can omit their equations in this rule. The model tests both kinds. The CLI tests include a function field and change the elimination universe, recursive target, index count and number of equations.

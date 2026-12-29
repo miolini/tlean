@@ -550,6 +550,25 @@ def ndRelationPrefix (domains : List Kernel.Expr) (body : Kernel.Expr) : Kernel.
 def ndRelationMotive (owner params slot : Nat) (domains : List Kernel.Expr) : Kernel.Expr :=
   ndRelationPrefix domains (.forallE (ndRelationOwner owner params slot domains.length) (.sort .zero))
 
+/-- A non-nested mutual data block can add an elimination universe to
+    its recursors. Every indexed minor and computation rule is checked. -/
+def ndIndexedBlock (recursive : Bool) (direct motives params levels recLevels indices : Nat) : Bool :=
+  recursive && Nat.blt 1 direct && direct == motives && Nat.blt params 32 &&
+    levels == 0 && recLevels == 1 && Nat.blt 0 indices
+
+def ndIndexedHeader (modern recFlag imp large : Bool) (params indices : Nat) : Bool :=
+  recFlag && Nat.blt indices 32 && Nat.blt (params + indices) 33 &&
+    (!modern || (!imp && large))
+
+def ndIndexedMotive (owner params slot u : Nat) (domains : List Kernel.Expr) : Kernel.Expr :=
+  ndRelationPrefix domains
+    (.forallE (ndRelationOwner owner params slot domains.length) (.sort (.param u)))
+
+def ndIndexedCall (rid u shared fields field : Nat) (domains indices : List Kernel.Expr) : Kernel.Expr :=
+  ndRelationClose true domains
+    (.app (ndRelationAt (ndRelationVars (.const rid [.param u]) (fields + domains.length) shared) indices)
+      (ndRelationMajor fields 0 field domains.length))
+
 def ndRelationRule (minor fields : Nat) (calls : List Kernel.Expr) : Kernel.Expr :=
   calls.foldl Kernel.Expr.app (ndRelationVars (.bvar minor) 0 fields)
 

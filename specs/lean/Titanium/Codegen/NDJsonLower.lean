@@ -4312,7 +4312,8 @@ private def ndRelationFamilies : MLIRFunc :=
     , nbind "motive" (gChild (gTail (nread gFirst) (nadd (nread gParams) pos)) 5 0)
     , nbind "rest" (ncall "tlean_nd_relation_prefix" [nv "type",nv "motive",n,pos])
     , nbind "family" (gRelFamily owner pos n)
-    , nrequire (gSame (nv "rest") (kPi (nv "family") kProp))
+    , nrequire (gSame (nv "rest") (kPi (nv "family")
+        (nbranch (nread gPredicate) kProp (kSort (ncall "tlean_k_rebuild_level" [nc 4,nread gUParams,nc 0])))))
     , nput gOwner pos owner,nput gStart pos (nread gSum),nput gIndices pos n
     , nput gFamilies pos (nv "family"),nput gRec pos (nc 0)
     , nset gSum (nadd (nread gSum) (nget OFF_C_NUMCTORS owner)) ]
@@ -4361,8 +4362,10 @@ private def ndGroupHeader : MLIRFunc :=
   let ni := ncount t "numIndices"
   let relation := nall [ntag (nfield t "isRec") 6,nlt ni (nc 32),nlt (nadd (nread gParams) ni) (nc 33),
     nbranch (nread ndModern)
-      (nall [ntag (nfield t "isImpredicative") 6,ntag (nfield t "hasLargeElim") 5,
-        ntag (nfield t "hasProjections") 5]) (nc 1)]
+      (nbranch (nread gPredicate)
+        (nall [ntag (nfield t "isImpredicative") 6,ntag (nfield t "hasLargeElim") 5,
+          ntag (nfield t "hasProjections") 5])
+        (nand (ntag (nfield t "isImpredicative") 5) (ntag (nfield t "hasLargeElim") 6))) (nc 1)]
   let ty := nv "ty"
   let tail := nv "tail"
   nfunction "tlean_nd_group_header" ["ind"]
@@ -5042,8 +5045,11 @@ private def ndRelationClauseLower : MLIRFunc :=
   let motive := fun (which : NX) (extra : NX) =>
     gVar (nsub (nadd (nadd gap nf) extra) (ninc which))
   let bound := nadd (nsub nf field) prior
+  let recHead := nbranch (nread gPredicate) (kConst (nget gRec slot))
+    (kNode 2 (nget gRec slot) (ncall "tlean_k_pool_cons"
+      [ncall "tlean_k_rebuild_level" [nc 4,nread gUParams,nc 0],nc 0]))
   let funHead := nbranch rule
-    (gRelVars (kConst (nget gRec slot)) (nadd nf locals) shared) (motive slot (nadd prior locals))
+    (gRelVars recHead (nadd nf locals) shared) (motive slot (nadd prior locals))
   let major := gRelVars (gVar (nadd (nminus bound 1) locals)) (nc 0) locals
   let seen := nread gRelationSeen
   let low := nadd (nadd gap nf) (nadd prior locals)
@@ -5314,12 +5320,15 @@ private def ndReadGroup : MLIRFunc :=
     , nset gShared (nadd (nread gParams) (nadd (nread gMotives) (nread gMinors)))
     , nset gRelation (nall [ntag (nfield t "isRec") 6,nlt (nc 1) (nread gDirect),
         neqv (nread gDirect) (nread gMotives),nlt (nread gParams) (nc 32),
-        nshape (nread gLevels) 4 0,nshape (nfield r "levelParams") 4 0])
+        nshape (nread gLevels) 4 0,nor (nshape (nfield r "levelParams") 4 0)
+          (nand (nlt (nc 0) (ncount t "numIndices")) (nshape (nfield r "levelParams") 4 1))])
     , nset gRelationSeen (nc 0)
-    , nset gPredicate (nbranch (nread ndModern) (ntag (nfield t "hasLargeElim") 5) (nread gRelation))
+    , nset gPredicate (nbranch (nread ndModern) (ntag (nfield t "hasLargeElim") 5)
+        (nand (nread gRelation) (nshape (nfield r "levelParams") 4 0)))
     , nset gImp (nbranch (nand (nread ndModern) (nread gPredicate))
         (nget ndKind (nfield t "isImpredicative")) (nc 0))
-    , nbranch (nread gRelation) (nrequire (nread gPredicate)) (nc 0)
+    , nbranch (nread gRelation) (nrequire (neqv (nread gPredicate)
+        (nshape (nfield r "levelParams") 4 0))) (nc 0)
     , nset gUParams (nbranch (nread gPredicate) (nc 0) (nname (ninc (nfield r "levelParams"))))
     , nbranch (nread gPredicate) (nrequire (nand (nnot (nval (nread gLevels)))
         (nbranch gIndexed (nis (nread gMotives) 2)
@@ -5336,7 +5345,7 @@ private def ndReadGroup : MLIRFunc :=
     , nbranch nok (nbranch (nread gRelation) (ncall "tlean_nd_relation_families" [ts])
         (nbranch gIndexed (ncall "tlean_nd_witness_families" [])
           (ncall "tlean_nd_group_families" [nread gFirst]))) (nc 0)
-    , nbranch (nand (nread gPredicate) (nnot gSmallNested))
+    , nbranch (nor (nread gRelation) (nand (nread gPredicate) (nnot gSmallNested)))
         (nbranch (nread gRelation)
           (nseq [neach "relMinors" ts (ncall "tlean_nd_relation_minors" [x,i]),
             nrequire (nlt (nc 0) (nread gRelationSeen)),

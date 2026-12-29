@@ -577,6 +577,24 @@ theorem relatesSelf (A : Type u) (p : A → Prop) (x : Nat → A)
     (h : p (x 0)) : Relates A p x x := .intro x x h h
 
 mutual
+  inductive LayerA (α : Type) : Nat → Type where
+    | leaf (a : α) : LayerA α 0
+    | fork {n : Nat} : LayerB α n → LayerC α n → LayerA α (Nat.succ n)
+  inductive LayerB (α : Type) : Nat → Type where
+    | node {n : Nat} : LayerA α n → LayerB α n
+  inductive LayerC (α : Type) : Nat → Type where
+    | branch {n : Nat} : (Nat → LayerA α n) → LayerC α n
+end
+
+def layerOne (a : Nat) : LayerA Nat 1 :=
+  .fork (.node (.leaf a)) (.branch (fun _ => .leaf a))
+
+theorem layerScoreOne :
+  @LayerA.rec Nat (fun _ _ => Nat) (fun _ _ => Nat) (fun _ _ => Nat)
+    (fun x => x) (fun {_} _ _ a b => a + b) (fun {_} _ a => a)
+    (fun {_} _ f => f 0) 1 (layerOne 2) = 4 := rfl
+
+mutual
   inductive LeftSteps (n : Nat) : Nat → Prop where
     | base : LeftSteps n n
     | cross {m : Nat} : (∀ _ : Nat, RightSteps n m) → LeftSteps n m
@@ -1032,7 +1050,7 @@ def Nat.zeroTest (_a _b : Nat) : Bool := false
 theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
-for n in PairTree TwinTree Marked LeftSteps Relates; do
+for n in PairTree TwinTree Marked LeftSteps Relates LayerA; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -Fq "\"str\":\"$n\"" "$n.ndjson"
   grep -Fq '{"inductive":' "$n.ndjson"
@@ -1043,7 +1061,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       transportedProof transportedData \
       sharedPair sharedEq sharedLocal sharedDeep letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
-      pairCountOne wrapPair markedOne stepsCross relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
+      pairCountOne wrapPair markedOne stepsCross layerScoreOne relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev wideApply etaPair etaPairRev \
       indexClosed indexValue \
       opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
@@ -1732,6 +1750,28 @@ def relation_body(term, key, count):
 
 # In the last minor the second recursive field takes two arguments.
 # Swap equal-typed arguments while keeping the number of lambdas fixed.
+# Data motives carry the recursor universe and require every recursive call.
+x = rows("LayerA")
+block = x[-1]["inductive"]
+recIds = {r["name"] for r in block["recs"]}
+calls = [r["const"] for r in x if r.get("const", {}).get("name") in recIds]
+assert len(recIds) == len(calls) == 3
+assert len(calls[0]["us"]) == 1 and calls[0]["us"][0] != 0
+u = calls[0]["us"][0]
+calls[0]["us"][0] = 0
+dump("wrongLayerUniverse", x)
+calls[0]["us"][0] = u
+saved = calls[-1]["name"]
+calls[-1]["name"] = calls[0]["name"]
+dump("wrongLayerCall", x)
+calls[-1]["name"] = saved
+rec = next(r for r in block["recs"] if len(r["rules"]) == 2)
+last = rec["rules"].pop()
+dump("missingLayerRule", x)
+rec["rules"].append(last)
+block["types"][0]["numIndices"] += 1
+dump("wrongLayerIndex", x)
+
 data = rows("LeftSteps")
 terms = {r["ie"]: r for r in data if "ie" in r}
 group = data[-1]["inductive"]
@@ -3284,7 +3324,7 @@ for stage in "$@"; do
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev \
-      LeftSteps stepsCross Links38 Relates relatesSelf Related38 wideApply \
+      LayerA layerScoreOne LeftSteps stepsCross Links38 Relates relatesSelf Related38 wideApply \
       opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
       nestedProof nestedProofRev nestedData nestedDataRev \
       branchEmpty branchCons \
@@ -3352,6 +3392,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_wide_1 wrong_wide_2 wrong_wide_4 wrong_wide_target wrong_folded_projection \
       wrong_fold_1_Relates wrong_fold_3_Relates wrong_fold_argument_Relates \
       wrong_fold_1_Related38 wrong_fold_3_Related38 wrong_fold_argument_Related38 \
+      wrongLayerUniverse wrongLayerCall missingLayerRule wrongLayerIndex \
       wrong_steps_order wrong_steps_parameter wrong_steps_reflexive \
       wrong_steps_hyp_LeftSteps wrong_steps_hyp_Links38 \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \

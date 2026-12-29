@@ -3919,6 +3919,35 @@ theorem relationPrefixLowering (domains : List Expr) (body : Expr) :
     ndRelationPrefix domains body = domains.foldr Expr.forallE body := rfl
 
 open Titanium.Frontend in
+theorem lowerIndexedBlock (recursive : Bool) (direct motives params levels recLevels indices : Nat) :
+    ndIndexedBlock recursive direct motives params levels recLevels indices = true ↔
+      recursive = true ∧ 1 < direct ∧ direct = motives ∧ params < 32 ∧ levels = 0 ∧
+        recLevels = 1 ∧ 0 < indices := by
+  simp [ndIndexedBlock, Nat.blt_eq, and_assoc]
+
+open Titanium.Frontend in
+theorem lowerIndexedHeader (modern recFlag imp large : Bool) (params indices : Nat) :
+    ndIndexedHeader modern recFlag imp large params indices = true ↔
+      recFlag = true ∧ indices < 32 ∧ params + indices < 33 ∧
+        (modern = false ∨ (imp = false ∧ large = true)) := by
+  simp [ndIndexedHeader, Nat.blt_eq, and_assoc]
+
+open Titanium.Frontend in
+theorem lowerIndexedMotive (owner np slot u : Nat) (domains : List Expr) :
+    ndIndexedMotive owner np slot u domains =
+      domains.foldr Expr.forallE
+        (.forallE (ndRelationOwner owner np slot domains.length) (.sort (.param u))) := rfl
+
+open Titanium.Frontend in
+theorem lowerIndexedCall (rid u shared nf field : Nat) (ds args : List Expr) :
+    ndIndexedCall rid u shared nf field ds args =
+      ds.foldr Expr.lam
+        (.app (mkAppList (ndRelationVars (.const rid [.param u]) (nf + ds.length) shared)
+          args) (ndRelationMajor nf 0 field ds.length)) := by
+  rw [ndIndexedCall, relationAtLowering]
+  rfl
+
+open Titanium.Frontend in
 theorem relationMotiveLowering (owner np slot : Nat) (domains : List Expr) :
     ndRelationMotive owner np slot domains =
       domains.foldr Expr.forallE
