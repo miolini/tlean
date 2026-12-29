@@ -1239,3 +1239,7 @@ A long sequence of constructor applications can exceed the number of live binder
 ## 2026-12-29 - Resume bounded conversion only after progress
 
 Deep beta reductions can exceed a single head budget even when the declaration is small. Continue from a changed root when the counter advances and there is no kernel error. Compare the terms after the last pass. The negative control changes the target to a different local proposition.
+
+## 2026-12-29 - Keep the Arena build reproducible from a checkout
+
+A release checksum identifies one executable but leaves the build outside the Arena job. The Linux development shell pins the Lean toolchain through Elan and provides all four LLVM 23 tools through LLVM_BIN. The Arena can run the normal make build target and the resulting self-test with no per-release URL or digest in the command.

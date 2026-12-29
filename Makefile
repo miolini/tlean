@@ -4,6 +4,7 @@ ifeq ($(LLVM_BIN),)
 LLVM_BIN := $(patsubst %/,%,$(dir $(shell command -v mlir-opt 2>/dev/null)))
 endif
 IRONTLA ?= irontla
+TLEAN_IR_CLANG ?= $(LLVM_BIN)/clang
 PREFIX ?= /usr/local
 
 .PHONY: all build stage2 verify test audit install clean
@@ -20,7 +21,8 @@ build:
 	"$(LLVM_BIN)/mlir-translate" --mlir-to-llvmir generated/tlean_kernel.llvm.mlir -o generated/tlean_kernel.ll
 	"$(LLVM_BIN)/opt" -passes=verify generated/tlean_kernel.ll -o /dev/null
 	mkdir -p build
-	"$(LLVM_BIN)/clang" -O2 -Wno-override-module -Werror generated/tlean_kernel.ll -o build/tlean
+	"$(TLEAN_IR_CLANG)" -O2 -Wno-override-module -Werror -c generated/tlean_kernel.ll -o build/tlean.o
+	"$(LLVM_BIN)/clang" -Werror build/tlean.o -o build/tlean
 
 stage2: build
 	mkdir -p generated/stage2
@@ -31,7 +33,8 @@ stage2: build
 	  -o generated/stage2/tlean_kernel.llvm.mlir
 	"$(LLVM_BIN)/mlir-translate" --mlir-to-llvmir generated/stage2/tlean_kernel.llvm.mlir -o generated/stage2/tlean_kernel.ll
 	"$(LLVM_BIN)/opt" -passes=verify generated/stage2/tlean_kernel.ll -o /dev/null
-	"$(LLVM_BIN)/clang" -O2 -Wno-override-module -Werror generated/stage2/tlean_kernel.ll -o build/tlean_stage2
+	"$(TLEAN_IR_CLANG)" -O2 -Wno-override-module -Werror -c generated/stage2/tlean_kernel.ll -o build/tlean_stage2.o
+	"$(LLVM_BIN)/clang" -Werror build/tlean_stage2.o -o build/tlean_stage2
 
 verify:
 	LLVM_BIN="$(LLVM_BIN)" IRONTLA="$(IRONTLA)" bash tests/run_diff_tests.sh

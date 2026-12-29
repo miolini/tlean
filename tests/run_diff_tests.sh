@@ -325,7 +325,8 @@ echo "=== Gate 5 & 6: LLVM 23 verification, lowering & native binary ==="
 "$LLVM_BIN/mlir-translate" --mlir-to-llvmir generated/tlean_kernel.llvm.mlir -o generated/tlean_kernel.ll
 "$LLVM_BIN/opt" -passes=verify generated/tlean_kernel.ll -o /dev/null
 mkdir -p build
-"$LLVM_BIN/clang" -O2 -Wno-override-module -Werror generated/tlean_kernel.ll -o build/tlean
+"${TLEAN_IR_CLANG:-$LLVM_BIN/clang}" -O2 -Wno-override-module -Werror -c generated/tlean_kernel.ll -o build/tlean.o
+"$LLVM_BIN/clang" -Werror build/tlean.o -o build/tlean
 
 echo "=== Gate 7: Differential tests (build/tlean CLI & Official Lean 4) ==="
 run_expect_rc() {
@@ -2587,7 +2588,8 @@ cmp -s generated/tlean_kernel.mlir generated/stage2/tlean_kernel.mlir || {
   -o generated/stage2/tlean_kernel.llvm.mlir
 "$LLVM_BIN/mlir-translate" --mlir-to-llvmir generated/stage2/tlean_kernel.llvm.mlir -o generated/stage2/tlean_kernel.ll
 "$LLVM_BIN/opt" -passes=verify generated/stage2/tlean_kernel.ll -o /dev/null
-"$LLVM_BIN/clang" -O2 -Wno-override-module -Werror generated/stage2/tlean_kernel.ll -o build/tlean_stage2
+"${TLEAN_IR_CLANG:-$LLVM_BIN/clang}" -O2 -Wno-override-module -Werror -c generated/stage2/tlean_kernel.ll -o build/tlean_stage2.o
+"$LLVM_BIN/clang" -Werror build/tlean_stage2.o -o build/tlean_stage2
 run_expect_rc 0 env PATH="$CLEAN_PATH" ./build/tlean_stage2 --self-host . generated/stage3/tlean_kernel.mlir
 cmp -s generated/tlean_kernel.mlir generated/stage3/tlean_kernel.mlir || {
   echo "[FAIL] Stage 3 MLIR differs from Stage 1 MLIR"

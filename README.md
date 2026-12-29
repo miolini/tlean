@@ -67,7 +67,16 @@ The [Doppio benchmark](docs/BENCHMARK_DOPPIO.md) compares both checkers on the s
 
 ### Build and project documentation
 
-To build, rebuild, or test TitaniumLEAN on your own machine, you need official Lean, IronTLA, and LLVM installed. Full build instructions and project rules are kept in the repository documentation:
+On Linux (x86-64 or AArch64), build from a checkout with Nix flakes enabled.
+
+```sh
+nix develop --no-write-lock-file -c make build
+./build/tlean --self-test
+```
+
+`flake.lock` pins the packages providing Elan, Make, MLIR, and LLVM 23. Elan installs the official Lean version from [lean-toolchain](specs/lean/lean-toolchain) on first use. The build runs the Lean audit, emits MLIR, verifies the LLVM IR, and compiles `build/tlean` locally.
+
+The full `make verify` suite also needs IronTLA and Python 3. See the [contributor checklist](CONTRIBUTING.md) for the required checks.
 
 - [AGENTS.md](AGENTS.md) explains the project rules and required checks.
 - [docs/TRUST_MODEL.md](docs/TRUST_MODEL.md) explains what is proved, what is tested, and how to audit the project.
