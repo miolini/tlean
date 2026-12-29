@@ -1259,3 +1259,7 @@ A 3.2 export can omit all equations while retaining one minor premise per constr
 ## 2026-12-29 - Check impredicativity across the entire block
 
 The first predicate implementation checked the flag of each member separately. A local Arena run exposed a false acceptance when exactly one member was impredicative. Compare each Boolean with that of the first member before installing headers. `mixedImp0` and `mixedImp1` start from a valid block and flip exactly one flag.
+
+## 2026-12-29 - Check every member before granting nested positivity
+
+Being an inductive family with one parameter says nothing about variance. `Contra` stores a function whose domain uses its parameter. The unary checker requires either the parameter itself or a peer applied to the same variable. `negativeContainer` substitutes `Contra` into a nested argument. `wrongStem` changes the expected result of an actual nested reduction. The axiom audit also requires constructive tests for variable indices and heads. The derived expression equality instance introduces `Classical.choice`.

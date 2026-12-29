@@ -154,6 +154,59 @@ def inPositiveFamily (current group kind : Nat) : Bool :=
 def nestedFieldMode (active mode : Nat) (certified : Bool) : Nat :=
   if active != 0 && mode == 2 && certified then 2 else 1
 
+def unaryParameterIndex (depth : Nat) : Expr → Bool
+  | .bvar i => i == depth
+  | .sort _ => false
+  | .const _ _ => false
+  | .app _ _ => false
+  | .lam _ _ => false
+  | .forallE _ _ => false
+  | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
+
+/-- A unary first-order family can store the parameter itself or
+    another member of the block applied to that same parameter. No
+    other expression, including a function domain, has this permission. -/
+def unaryParameterField (member : Nat → Bool) (depth : Nat) (field : Expr) : Bool :=
+  match field with
+  | .bvar i => i == depth
+  | .app fn arg =>
+    match fn with
+    | .const head us => us.isEmpty && member head && unaryParameterIndex depth arg
+    | .bvar _ => false
+    | .sort _ => false
+    | .app _ _ => false
+    | .lam _ _ => false
+    | .forallE _ _ => false
+    | .letE _ _ _ => false
+    | .lit _ => false
+    | .proj _ _ _ => false
+  | .sort _ => false
+  | .const _ _ => false
+  | .lam _ _ => false
+  | .forallE _ _ => false
+  | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
+
+/-- The constructor result must preserve its single parameter. -/
+def unaryParameterBody (member : Nat → Bool) (owner depth : Nat) : Expr → Bool
+  | .forallE field body =>
+    unaryParameterField member depth field && unaryParameterBody member owner (depth+1) body
+  | .app fn arg => unaryParameterField (fun id => id == owner) depth (.app fn arg)
+  | .bvar _ => false
+  | .sort _ => false
+  | .const _ _ => false
+  | .lam _ _ => false
+  | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
+
+/-- Every member of a mutual block must meet the restriction before
+    any member can be used to justify nested positivity. -/
+def unaryBlock (ok : Nat → Bool) (owners : List Nat) : Bool := owners.all ok
+
 /-- The major of an auxiliary recursor can have its own number of
     parameters. Zero means use the ordinary recursor prefix. -/
 def majorParamCount (recParams stored : Nat) : Nat :=

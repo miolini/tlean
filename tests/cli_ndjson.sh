@@ -106,6 +106,29 @@ end
 inductive Tree (α : Type u) where
   | leaf : α → Tree α
   | node : List (Tree α) → Tree α
+inductive Parcel (α : Type) where
+  | wrap (x : α)
+inductive Stem where
+  | leaf
+  | node (child : Parcel Stem)
+theorem stemValue : @Stem.rec (fun _ => Nat) (fun _ => Nat)
+    10 (fun _ v => v + 1) (fun _ v => v) (.node (.wrap .leaf)) = 11 := rfl
+inductive NoPayload (α : Type) where
+inductive EmptyStem where
+  | leaf
+  | node (children : NoPayload EmptyStem)
+mutual
+  inductive ChainLeft (α : Type) where
+    | link (x : α) (tail : ChainRight α)
+  inductive ChainRight (α : Type) where
+    | nil
+    | link (x : α) (tail : ChainLeft α)
+end
+inductive BranchChain where
+  | leaf
+  | node (children : ChainRight BranchChain)
+inductive Contra (α : Type) where
+  | mk (f : α → α)
 inductive BranchArrow where
   | leaf : BranchArrow
   | branch : (Nat → Nat → List BranchArrow) → BranchArrow
@@ -351,7 +374,7 @@ def Nat.zeroTest (_a _b : Nat) : Bool := false
 theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
-for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
+for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
@@ -377,7 +400,8 @@ grep -q '"str":"AliasFn"' AliasCtor.ndjson
 # Reuse earlier definitions and re-enter open contexts after two large checks.
 leanexport Elementary -- foldListOffset chosenPair > scratchUse.ndjson
 leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope.ndjson
-for n in Tree Grove GroveA BranchArrow PredWitness ExposedField LargeCarrier; do
+leanexport Elementary -- Contra Stem > withContra.ndjson
+for n in EmptyStem BranchChain Tree Grove GroveA BranchArrow PredWitness ExposedField LargeCarrier; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
 done
@@ -580,6 +604,21 @@ for typ, body in ((inner["type"], target), (len(terms), inner["body"]),
     terms[len(terms)] = x[-2]
 root["type"] = len(terms) - 1
 dump("mutual_negative", x)
+# Use a type parameter in function domain position. Ordinary declarations
+# of Contra are valid, but its argument cannot justify nested recursion.
+x = rows("withContra")
+names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+terms = {r["ie"]: r for r in x if "ie" in r}
+node = x[-1]["inductive"]["ctors"][1]
+field = terms[node["type"]]["forallE"]["type"]
+assert terms[terms[field]["app"]["fn"]]["const"]["name"] == names["Parcel"]
+contra = next(k for k, r in terms.items() if r.get("const", {}).get("name") == names["Contra"])
+assert contra < field
+terms[field]["app"]["fn"] = contra
+dump("negativeContainer", x)
+x = rows("stemValue")
+next(r for r in x if r.get("natVal") == "11")["natVal"] = "12"
+dump("wrongStem", x)
 for case in ("nested_count", "wrong_motive", "same_rec", "other_rule", "no_equation",
              "rec_universe", "rec_field", "wrong_minor"):
     x = rows("Tree")
@@ -1577,7 +1616,7 @@ for stage in "$@"; do
     expect 1 "lane_bad$offset"
   done
   for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
-      Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
+      EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta \
@@ -1616,7 +1655,7 @@ for stage in "$@"; do
       ignored_field constant_major wrong_rec_name \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
-      mutual_order mutual_header mutual_negative shared_negative repeated_local nested_count wrong_motive same_rec \
+      mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \

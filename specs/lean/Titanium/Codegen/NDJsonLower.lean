@@ -991,6 +991,7 @@ private def ndReadInd : MLIRFunc :=
     , nbranch nok (ncall "tlean_nd_structure" [t,names,ninc rs]) (nc 0)
     , nbranch (nand nok (nor (neqv (ndecl t) (nread ndListName)) (neqv (ndecl t) (nread ndArrayName))))
         (ncall "tlean_nd_positive_container" [t,names]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_unary" [nv "types"]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
         (ncall "tlean_nd_logical" [t,names,nc 1]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndIff)))
@@ -3058,6 +3059,65 @@ private def ndBoundSpine : MLIRFunc :=
 private def loopValue (label : String) (index : Nat) : NX :=
   fun i => ([],Reg.proj label index,i)
 
+/-- Check one constructor of a closed unary container. The type
+    parameter moves under one binder per field. A peer application
+    must have this same parameter and no level arguments. -/
+private def ndUnaryCtor : MLIRFunc :=
+  let owner := nv "owner"
+  let ty := nget OFF_C_TY (nv "ctor")
+  let e := nv "e"
+  let field := nv "field"
+  let i := nv "i"
+  let nf := nget ndCtorFields (nv "ctor")
+  let fn := nv "fn"
+  let member := nget OFF_E_A fn
+  let app := nseq [nbind "fn" (nget OFF_E_A field),
+    nall [nis (nget OFF_E_TAG fn) 2,nnot (nget OFF_E_B fn),
+      nor (neqv member owner) (ncall "tlean_k_group_member" [member]),
+      gIsVar (nget OFF_E_B field) i]]
+  let step := nseq
+    [ nbind "field" (nget OFF_E_A e)
+    , nbind "matchField" (nbranch (nis (nget OFF_E_TAG field) 3) app (gIsVar field i))
+    , nand (nv "matchField") (nlt (ninc i) nf) ]
+  let checked := nloop "fields" ["more","e","i","valid"] [nf,nget OFF_E_B ty,nc 0,nc 1]
+    [step,nget OFF_E_B e,ninc i,nv "matchField"] 3
+  nfunction "tlean_nd_unary_ctor" ["owner","ctor","sort"]
+    (nseq [nbind "allFields" checked,
+      nall [nv "allFields",gSame (nget OFF_E_A ty) (nv "sort"),
+        gSame (loopValue "fields" 1) (kApp (kConst owner) (gVar nf))]])
+
+/-- Only the simple, nonindexed, monomorphic shape Sort u -> Sort u
+    is eligible here. Empty types satisfy the field check vacuously. -/
+private def ndUnaryType : MLIRFunc :=
+  let t := nv "ind"
+  let ty := gType t
+  let ids := nv "ids"
+  let i := nv "i"
+  let arg := nget OFF_E_A ty
+  let step := nseq
+    [ nbind "matches" (ncall "tlean_nd_unary_ctor" [ndecl t,nname (gAt ids i),arg])
+    , nand (nv "matches") (nlt (ninc i) (nval ids)) ]
+  let check := nloop "ctors" ["more","i","ok"] [nval ids,nc 0,nc 1]
+    [step,ninc i,nv "matches"] 2
+  let shape := nall [nshape (nfield t "levelParams") 4 0,nis (ncount t "numParams") 1,
+    nnot (ncount t "numIndices"),nnot (ncount t "numNested"),nis (nget OFF_E_TAG ty) 5]
+  nfunction "tlean_nd_unary_type" ["ind"]
+    (nbranch shape (nseq [nbind "ids" (nfield t "ctors"),
+      nbranch (nand (nis (nget OFF_E_TAG arg) 1) (gSame arg (nget OFF_E_B ty))) check (nc 0)]) (nc 0))
+
+/-- Failure to certify a block leaves it usable as ordinary data.
+    Do not publish a certificate for any peer before the last check. -/
+private def ndCertifyUnary : MLIRFunc :=
+  let ts := nv "types"
+  let t := nv "t"
+  let step := nseq
+    [ nbind "eligible" (ncall "tlean_nd_unary_type" [t])
+    , nand (nv "eligible") (nlt (nend t) (nend ts)) ]
+  let valid := nloop "members" ["more","t","ok"] [nc 1,ninc ts,nc 0]
+    [step,nend t,nv "eligible"] 2
+  nfunction "tlean_nd_certify_unary" ["types"]
+    (nbranch valid (neach "certify" ts (nput OFF_IND_POSITIVE (ndecl (nv "element")) (nc 1))) (nc 0))
+
 /-- The recursive hypothesis must call another recursor in the same
     group on a field, with the shared parameters and premises intact. -/
 private def ndRecursiveArg : MLIRFunc :=
@@ -3207,6 +3267,7 @@ private def ndReadGroup : MLIRFunc :=
     , neach "checkRules" rs (ncall "tlean_nd_group_rules" [x,pos])
     , nrequire (nnot (nread K_ERR))
     , neach "publish" rs publish
+    , nbranch nok (ncall "tlean_nd_certify_unary" [ts]) (nc 0)
     , nset K_GROUP (nc 0),nbranch nok nrecord (nc 0) ]
   nfunction "tlean_nd_group" ["types","ctors","recs"]
     (nbranch (nall [ntag ts 4,ntag cs 4,ntag rs 4,nrange (nval ts) 1 128,
@@ -3932,6 +3993,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , kGroupMember
   , kNestedArg
   , ndPositiveContainer
+  , ndUnaryCtor
+  , ndUnaryType
+  , ndCertifyUnary
   , ndDeclarationGroup
   , ndGroupNames
   , ndGroupLevels

@@ -141,6 +141,18 @@ theorem lowerRecursiveFieldCall (a b c d e : Bool) :
     a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true := by
   simp [recursiveFieldCall, and_assoc]
 
+theorem lowerUnaryField (member : Nat → Bool) (depth head i : Nat) (us : List Level) :
+    (us.isEmpty && member head && i == depth) =
+      unaryParameterField member depth (.app (.const head us) (.bvar i)) := rfl
+
+theorem lowerUnarySpine (member : Nat → Bool) (owner depth : Nat) (field body : Expr) :
+    (unaryParameterField member depth field && unaryParameterBody member owner (depth+1) body) =
+      unaryParameterBody member owner depth (.forallE field body) := rfl
+
+theorem lowerUnaryBlock (check : Nat → Bool) (id : Nat) (ids : List Nat) :
+    (check id && unaryBlock check ids) = unaryBlock check (id :: ids) := by
+  simp [unaryBlock]
+
 theorem lowerPredicateGroup (modern large : Bool) (params levels direct motives ctors : Nat)
     (h : Titanium.Frontend.ndPredicateGroup modern large params levels direct motives = true) :
     modern = true ∧ large = false ∧ params = 0 ∧ levels = 0 ∧ direct = motives ∧

@@ -234,6 +234,21 @@ theorem forwardHeaderIdentity (a b k x y : Nat)
     a ≠ 0 ∧ a = b ∧ k = 6 ∧ x = y := by
   simpa [pendingInductive, and_assoc] using ok
 
+theorem unaryNegativeField (member : Nat → Bool) (depth : Nat) (dom cod : Expr) :
+    unaryParameterField member depth (.forallE dom cod) = false := rfl
+
+theorem unaryMutualBarrier (check : Nat → Bool) (owners : List Nat)
+    (h : unaryBlock check owners = true) (id : Nat) (member : id ∈ owners) :
+    check id = true := (List.all_eq_true.mp h) id member
+
+theorem unaryParameterOnly (member : Nat → Bool) (owner depth head i : Nat)
+    (body : Expr) (ok : unaryParameterBody member owner depth
+      (.forallE (.app (.const head []) (.bvar i)) body) = true) :
+    member head = true ∧ i = depth ∧ unaryParameterBody member owner (depth+1) body = true := by
+  change ((true && member head && i == depth) &&
+    unaryParameterBody member owner (depth+1) body) = true at ok
+  simpa [and_assoc] using ok
+
 theorem nestedDomainForbidden (g : Nat) (p : Bool) :
     nestedFieldMode g 1 p = 1 := by simp [nestedFieldMode]
 
