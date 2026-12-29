@@ -2234,7 +2234,14 @@ private def kMeet : MLIRFunc :=
     [ nbind out (ncall "tlean_k_seek" [x,nc 96,goal])
     , nbranch (neqv (ncall "tlean_k_app_head" [nv out]) goal)
         (ncall "tlean_k_is_def_eq" [nv out,y,fuel]) (nc 0) ]
-  let run := nbranch (trial "left" s t older) (nc 1) (trial "right" t s newer)
+  let primitive := nany [neqv newer (nread K_NAT_ADD_CID),neqv newer (nread K_NAT_MUL_CID),
+    neqv newer (nread K_NAT_SUB_CID),neqv newer (nread K_NAT_DIV_CID),
+    neqv newer (nread K_NAT_MOD_CID),neqv newer (nread K_NAT_POW_CID),
+    neqv newer (nread K_NAT_BEQ_CID),neqv newer (nread K_NAT_BLE_CID),
+    neqv newer (nread K_NAT_SHL_CID),neqv newer (nread K_NAT_SHR_CID)]
+  let run := nbranch primitive
+    (nbranch (trial "back" t s newer) (nc 1) (trial "forward" s t older))
+    (nbranch (trial "left" s t older) (nc 1) (trial "right" t s newer))
   let branch := fun (res : String) (x : NX) (y : NX) (goal : NX) => nseq
     [ nbind res (ncall "tlean_k_seek_rec" [x,nc 96,nc C_CAP])
     , nbranch (nis (nget OFF_E_TAG (nv res)) 2)

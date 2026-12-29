@@ -303,6 +303,10 @@ theorem noTargetMemo (target fuel generation : Nat) (live : target ≠ 0) :
     keepWholeWHNF target fuel generation = false := by
   simp [keepWholeWHNF, live]
 
+theorem orderedSeekLowering (primitive recent earlier : Bool) :
+    orderedSeek primitive recent earlier = (recent || earlier) := by
+  cases primitive <;> cases recent <;> cases earlier <;> rfl
+
 theorem seekDirectionsLowering (recent earlier : Bool) :
     seekDirections recent earlier = (earlier || recent) := by
   cases recent <;> cases earlier <;> rfl

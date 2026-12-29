@@ -491,6 +491,12 @@ def keepWholeWHNF (target fuel generation : Nat) : Bool :=
 def seekDirections (recent earlier : Bool) : Bool :=
   if recent then true else earlier
 
+/-- When a recognized primitive would be opened first, search for it
+    in the other term before evaluating its arguments. On a miss retain
+    the original direction as a fallback. -/
+def orderedSeek (primitive recent earlier : Bool) : Bool :=
+  if primitive then seekDirections earlier recent else seekDirections recent earlier
+
 def alignedConversion (head target : Nat) (converts : Bool) : Bool :=
   target != 0 && head == target && converts
 

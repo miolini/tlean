@@ -226,6 +226,13 @@ set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
 theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
 theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
+def foldBranches : Nat → Nat → Nat
+  | 0, x => x
+  | n + 1, x => foldBranches n (x + x) + foldBranches n (x + x + 1)
+theorem foldedPrimitive : foldBranches 9 0 + 0 = Nat.add (foldBranches 9 0) 0 := by
+  let n := foldBranches 9 0
+  exact (show n + 0 = Nat.add n 0 from rfl)
+theorem openPrimitive (x y : Nat) : x + y = Nat.add x y := rfl
 theorem foldOffsets (x : Nat) : (x + 2) + 3 = x + 5 := rfl
 theorem unfoldOffsets (x : Nat) : x + 5 = (x + 2) + 3 := rfl
 theorem foldListOffset (x : Nat) : [2, x + 1, 1].sum = 2 + (x + (2 + 0)) := rfl
@@ -285,7 +292,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
-      foldOffsets unfoldOffsets foldListOffset rawOffsets \
+      foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -626,6 +633,18 @@ for case in ("dataFieldEq", "colorEq"):
 
 # Change the last argument of a telescope without changing the target.
 # An open application and one returning a lambda must both fail.
+# A primitive target still has to match both arguments.
+x = rows("openPrimitive")
+terms = {r["ie"]: r for r in x if "ie" in r}
+body = x[-1]["thm"]["type"]
+for _ in range(2):
+    body = terms[body]["forallE"]["body"]
+rhs = terms[terms[body]["app"]["arg"]]["app"]
+first = terms[rhs["fn"]]["app"]["arg"]
+assert terms[first]["bvar"] == 1 and terms[rhs["arg"]]["bvar"] == 0
+rhs["arg"] = first
+dump("wrong_openPrimitive", x)
+
 # Beta and zeta must still compare the substituted arguments.
 for case in ("letPair", "wrapLet"):
     x = rows(case)
@@ -1419,7 +1438,7 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
-      foldOffsets unfoldOffsets foldListOffset rawOffsets \
+      foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1469,7 +1488,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset unbound_deep wrong_betaScoped wrong_betaDirect wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

@@ -1223,3 +1223,7 @@ One side of the division loop equation was a let and the other was an applied la
 ## 2026-12-29 - Account for local arguments on grouped fields
 
 A recursive field can return a nested family after taking arguments. The recursive major then applies the field to local variables and the shared prefix starts above both fields and locals. Check the order, domains and universe arguments and retain full equation type checking. The mutation repeats a same-typed argument. Exact comparison caches a successful pair at its original generation and depth to avoid expanding both sides of a shared telescope.
+
+## 2026-12-29 - Target primitives before unfolding their arguments
+
+Declaration order can put natural addition after its type class projection. Trying that direction first evaluated both branches of a large computation. Search the projection for the registered primitive first and retain reverse conversion on a miss. The negative case repeats the first operand.
