@@ -4326,6 +4326,11 @@ def shPathResult (idx : Nat) : Nat := 299 + idx * 324
 
 def shPathBase (idx : Nat) : Nat := shPathResult idx + 1
 
+/-- A returned string may be incomplete after an evaluator failure.
+    Test the sticky error flag before opening the destination. -/
+def selfHostEmissionAllowed (resultTag errorFlag : Nat) : Bool :=
+  resultTag == EV_STR && errorFlag == 0
+
 /-- `@tlean_self_host(%root_dir, %out_mlir) -> i64` (`0` ok, `1` eval/audit error, `2` I/O error) -/
 def lowerSelfHost : MLIRFunc :=
   let emitHash := shHashBytes [101, 109, 105, 116, 75, 101, 114, 110, 101, 108, 77, 76, 73, 82]
@@ -4434,7 +4439,10 @@ def lowerSelfHost : MLIRFunc :=
                         [ .constI64 (R "ev_str") EV_STR
                         ] ++
                         eLoadField (R "res_k") E_VAL_OFF 3 (Reg.tmp (shPathResult specPaths.length)) 0 260 ++
-                        [ .cmpi64 (R "res_ok") .eq (R "res_k") (R "ev_str") ])
+                        eLoadH (R "evalError") EH_ERR 266 ++
+                        [ .cmpi64 (R "is_string") .eq (R "res_k") (R "ev_str")
+                        , .cmpi64 (R "is_clean") .eq (R "evalError") (R "c0")
+                        , .andi1 (R "res_ok") (R "is_string") (R "is_clean") ])
                    , .ifI64 (R "wr_rc") (R "res_ok")
                        [ .ops
                            [ .addrOf (R "p_wb") "str_wb"

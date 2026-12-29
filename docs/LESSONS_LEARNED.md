@@ -1109,3 +1109,7 @@ The self-host evaluator resolved a new private helper to the name of an existing
 ## 2026-12-29 - Check wide results independently
 
 A 64-bit platform size can be represented in Lean by the natural number 2^64. This exceeds the largest word even though many quotients and remainders fit. Test both sides of the word boundary, including truncation and zero divisors. A shared result literal can be the dividend itself. Give the altered result a separate expression index to avoid changing both the proposition and its witness.
+
+## 2026-12-29 - Propagate emission errors
+
+An interpolation error can leave a string value containing the rest of the output. The previous emitter accepted that string, so a later verification step had to detect the incomplete file. Check both the result tag and the sticky error flag before opening the output. The anti-quine gate now mutates one hash interpolation and requires exit code 1 and no output file.

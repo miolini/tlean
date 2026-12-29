@@ -3317,6 +3317,11 @@ theorem heap_ei_el_wh_caches_within_cap :
     OFF_ZK_GEN + ZK_CAP <= OFF_ZK_RES ∧
     OFF_ZK_RES + ZK_CAP <= K_HEAP_WORDS := by decide
 
+theorem selfHostEmissionGuard (resultTag errorFlag : Nat) :
+    selfHostEmissionAllowed resultTag errorFlag = true ↔
+    resultTag = EV_STR ∧ errorFlag = 0 := by
+  simp only [selfHostEmissionAllowed, Bool.and_eq_true, beq_iff_eq]
+
 /-- Self-host evaluator sub-arenas are pairwise disjoint and fit within `EBUF_WORDS`. -/
 theorem selfHostEvalArenaBounds :
     16 <= E_AST_OFF ∧

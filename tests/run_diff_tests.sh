@@ -2579,6 +2579,18 @@ if cmp -s generated/stage2/tlean_kernel.mlir "$TMP_AQ/out.mlir"; then
   rm -rf "$TMP_AQ"
   exit 1
 fi
+# A non-string interpolation sets EH_ERR. The evaluator can still return
+# the remaining text, but it must fail before opening a destination.
+SH_SRC="$TMP_AQ/specs/lean/Titanium/Codegen/MLIREmitter.lean"
+sed 's/{sha256Hex levelSpec}/{true}/' "$SH_SRC" > "$TMP_AQ/bad-emitter"
+grep -Fq '{true}' "$TMP_AQ/bad-emitter"
+mv "$TMP_AQ/bad-emitter" "$SH_SRC"
+run_expect_rc 1 env PATH="$CLEAN_PATH" ./build/tlean_stage2 --self-host "$TMP_AQ" "$TMP_AQ/incomplete.mlir"
+if test -e "$TMP_AQ/incomplete.mlir"; then
+  echo "[FAIL] Self-host wrote a file after an evaluator error"
+  rm -rf "$TMP_AQ"
+  exit 1
+fi
 rm -rf "$TMP_AQ"
 run_expect_rc 0 bash -c './build/tlean_stage2 --self-test | grep -q "\[tlean\] kernel self-test: OK"'
 run_expect_rc 0 bash -c './build/tlean_stage2 --audit-project specs/lean | grep -q "\[tlean\] project audit: OK"'
