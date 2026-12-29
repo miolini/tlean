@@ -881,4 +881,30 @@ def residueStep (acc base exponent divisor : Nat) : Nat × Nat × Nat :=
 def residueValue (acc base exponent divisor : Nat) : Nat :=
   acc * base ^ exponent % divisor
 
+/-- Replay the arguments outside a contracted lambda prefix in source order.
+    The contraction consumes innermost applications first. -/
+def spineBetaRest (fn : Expr) (used more : List Expr) : Option Expr :=
+  match batchBeta fn used.reverse with
+  | some body => some (mkAppList body more)
+  | none => none
+
+/-- A successful recursor step already reapplies the extra arguments.
+    The driver resumes on that result before entering the recursive evaluator. -/
+def spineIotaRest (step : Expr → Expr) (env : Env) (e : Expr) : Option Expr :=
+  reduceAppHead step env e
+
+def spineDriveStart (kind scope held fuel args params motives minors indices : Nat) : Bool :=
+  kind == 5 && scope == 1 && held == 0 && decide (96 < fuel) &&
+  decide (params + motives + minors + indices + 1 < args)
+
+def spineWork (fuel : Nat) : Nat := 8 * (fuel - 16)
+def spineChild (left : Nat) : Nat := (left - 1) / 8
+
+def driveSpine (step : Expr → Option Expr) : Nat → Expr → Expr
+  | 0, root => root
+  | n+1, root =>
+    match step root with
+    | none => root
+    | some term => driveSpine step n term
+
 end Titanium.Kernel

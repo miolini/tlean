@@ -2940,6 +2940,60 @@ theorem batchBetaSound (fn : Expr) (args : List Expr) (result : Expr)
       have step := ih (Expr.instantiateMany args 0 (.lam t body)) (by simp [batchBeta, prev])
       simpa [serialBeta, step, Expr.instantiateMany, h, spineCons] using ok
 
+theorem spineBetaRestLowering (fn : Expr) (used more : List Expr) (result : Expr)
+    (ok : spineBetaRest fn used more = some result) :
+    ∃ body, serialBeta fn used.reverse = some body ∧ result = mkAppList body more := by
+  unfold spineBetaRest at ok
+  cases h : batchBeta fn used.reverse with
+  | none => simp [h] at ok
+  | some body =>
+    exact ⟨body, batchBetaSound fn used.reverse body h, by simpa [h, eq_comm] using ok⟩
+
+theorem spineReplayOrder (e : Expr) (first rest : List Expr) :
+    mkAppList e (first ++ rest) = mkAppList (mkAppList e first) rest := by
+  induction first generalizing e with
+  | nil => rfl
+  | cons arg args ih => exact ih (.app e arg)
+
+theorem spineIotaRestLowering (step : Expr → Expr) (env : Env) (e result : Expr)
+    (ok : spineIotaRest step env e = some result) :
+    reduceAppHead step env e = some result := ok
+
+theorem spineDriveStartLowering (kind scope held fuel args params motives minors indices : Nat) :
+    spineDriveStart kind scope held fuel args params motives minors indices = true ↔
+      kind = 5 ∧ scope = 1 ∧ held = 0 ∧ 96 < fuel ∧
+        params + motives + minors + indices + 1 < args := by
+  simp [spineDriveStart, and_assoc]
+
+theorem spineDriveSkipMajor (scope fuel params motives minors indices : Nat) :
+    spineDriveStart 5 scope 0 fuel (params + motives + minors + indices + 1)
+      params motives minors indices = false := by
+  simp [spineDriveStart]
+
+theorem spineChildDepth (left fuel : Nat) (pos : 0 < left) (bound : left ≤ spineWork fuel) :
+    spineChild left + 16 < fuel ∧ left - 1 < left := by
+  unfold spineWork at bound
+  unfold spineChild
+  omega
+
+theorem spineBudgetWord (fuel : Nat) (limit : fuel < 2^32) :
+    spineWork fuel < 2^64 := by
+  unfold spineWork
+  omega
+
+theorem driveSpinePreserves (step : Expr → Option Expr) (related : Expr → Expr → Prop)
+    (refl : ∀ e, related e e)
+    (trans : ∀ x y z, related x y → related y z → related x z)
+    (single : ∀ x y, step x = some y → related x y) (n : Nat) (e : Expr) :
+    related e (driveSpine step n e) := by
+  induction n generalizing e with
+  | zero => exact refl e
+  | succ n ih =>
+    rw [driveSpine]
+    cases h : step e with
+    | none => exact refl e
+    | some next => exact trans e next _ (single e next h) (ih next)
+
 theorem neutralSpineWhnf (fuel : Nat) (env : Env) (e : Expr)
     (ok : neutralRoot env (spineRoot e)) : whnf fuel env e = e := by
   induction fuel generalizing e with
@@ -3656,7 +3710,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 43 ∧
+    selfHostSpecPaths.length = 44 ∧
+    selfHostSpecPaths[37]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 83, 112, 105, 110, 101, 82, 101, 112, 108, 97, 121, 46, 116, 108, 97] ∧
     selfHostSpecPaths[36]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 80, 97, 99, 107, 101, 100, 77, 97, 103, 110, 105, 116, 117, 100, 101, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[35]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 105, 116, 119, 105, 115, 101, 71, 97, 116, 101, 46, 116, 108, 97] ∧
     selfHostSpecPaths[34]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 109, 98, 83, 99, 114, 97, 116, 99, 104, 46, 116, 108, 97] ∧

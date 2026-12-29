@@ -186,6 +186,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/SpineReplay.cfg specs/tla/SpineReplay.tla \
+  specs/tla/SpineReplay_Mutant.cfg specs/tla/SpineReplay.tla
+if "$IRONTLA" -config specs/tla/SpineReplay_Mutant.cfg specs/tla/SpineReplay.tla >generated/spine_replay_mutant.log 2>&1 ||
+   ! grep -q 'Invariant OuterOrder is violated' generated/spine_replay_mutant.log; then
+  echo "ERROR: Reverse application order must violate OuterOrder" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/PackedMagnitudes.cfg specs/tla/PackedMagnitudes.tla \
   specs/tla/PackedMagnitudes_Mutant.cfg specs/tla/PackedMagnitudes.tla
 if "$IRONTLA" -config specs/tla/PackedMagnitudes_Mutant.cfg specs/tla/PackedMagnitudes.tla >generated/packed_mutant.log 2>&1 ||

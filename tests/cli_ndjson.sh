@@ -497,6 +497,21 @@ theorem packedFold : Nat.div 156927543384667019095894735580191660402558886111600
     1125899906842624 := rfl
 theorem packedRepeat : Nat.sub (Nat.add (Nat.shiftLeft 1 601) 1393796574908163946345982392040522594123785) 1393796574908163946345982392040522594123784 =
     8299031137761985917024815727382322302024892464484873799991314659381305622825816292799414097894207588576395773222601578364790302150823550615773749668227927374122363606803019047370753 := rfl
+noncomputable def spineOrder : Nat → Nat → Nat → Nat :=
+  Nat.rec (motive := fun _ => Nat → Nat → Nat)
+    (fun a b => Nat.add (Nat.mul 100 a) b) (fun _ ih a b => ih b a)
+noncomputable def spineForce (v : Nat) (f : Nat → Nat) : Nat :=
+  Nat.rec (motive := fun _ => Nat) (f 0) (fun n _ => f (Nat.succ n)) v
+noncomputable def spineCount : Nat → Nat → Nat :=
+  Nat.rec (motive := fun _ => Nat → Nat) (fun a => a)
+    (fun _ ih a => spineForce (Nat.add a 1) (fun b => ih b))
+theorem spineOdd : spineOrder 5 4 2 = 204 := rfl
+theorem spineEven : spineOrder 6 4 2 = 402 := rfl
+theorem spineBase : spineOrder 0 3 8 = 308 := rfl
+set_option maxHeartbeats 16000000 in
+theorem spineNested : Nat.mul 3 (spineCount 2400 7) = 7221 := by decide +kernel
+set_option maxHeartbeats 16000000 in
+theorem spineChain : Nat.mul 2 (spineCount 1300 (spineCount 1200 1)) = 5002 := by decide +kernel
 theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
 theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
 theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
@@ -545,6 +560,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       colXorWord colXorWide colXorRun colXorLeft colXorRight \
       packedCarry packedBack packedFirst packedMiddle packedLast \
       packedOdd packedEven packedPower packedFold packedRepeat \
+      spineOdd spineEven spineBase spineNested spineChain \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1473,6 +1489,8 @@ for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("packedMiddle", 0), ("packedLast", 0), ("packedOdd", 0),
                       ("packedEven", 0), ("packedPower", 0), ("packedFold", 0),
                       ("packedRepeat", 0),
+                      ("spineOdd", 402), ("spineEven", 204), ("spineBase", 803),
+                      ("spineNested", 7220), ("spineChain", 5001),
                       ("runShiftHigh", 37), ("carryAcross", 0), ("runLow", 2**64 + 3), ("runBorrow", 2**64),
                       ("runDecimal", 2**65-2), ("runBoundary", 3), ("runSaturate", 1),
                       ("runZero", 1), ("runProduct", 0), ("runPredecessor", 2),
@@ -1983,6 +2001,7 @@ for stage in "$@"; do
       colXorWord colXorWide colXorRun colXorLeft colXorRight \
       packedCarry packedBack packedFirst packedMiddle packedLast \
       packedOdd packedEven packedPower packedFold packedRepeat \
+      spineOdd spineEven spineBase spineNested spineChain \
       runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
       runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -2038,6 +2057,8 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_packedCarry wrong_packedBack wrong_packedFirst wrong_packedMiddle \
       wrong_packedLast wrong_packedOdd wrong_packedEven wrong_packedPower \
       wrong_packedFold wrong_packedRepeat \
+      wrong_spineOdd wrong_spineEven wrong_spineBase wrong_spineNested \
+      wrong_spineChain \
       wrong_runShiftHigh wrong_carryAcross wrong_runLow wrong_runBorrow wrong_runDecimal wrong_runBoundary wrong_runSaturate \
       wrong_runZero wrong_runProduct wrong_runPredecessor wrong_runEqual wrong_runCompare \
       wrong_entryEnd wrong_entryShort wrong_entryChanged wrong_entryAdded \

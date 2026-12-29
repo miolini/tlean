@@ -1315,3 +1315,7 @@ A matching operation name and truth table do not fix the worker equations. Check
 ## 2026-12-29 - Check all words when sharing packed natural values
 
 A run table can spend one slot per limb on irregular values. Store dense values as pairs and compare each occupied word before reusing a record. `magHashExamples` checks three pairs of distinct inputs that choose the same initial slot. The export tests change the first, middle and last pair separately. The `PackedMagnitudes` mutation omits the high word and violates `ExactValue`.
+
+## 2026-12-29 - Restrict iterative reduction to recursors with trailing arguments
+
+Evaluating a returned function one argument at a time used stack depth on each recursive call. A loop over every closed recursor also forced nested computations on the previous `blockedReduction` test. Require at least one argument after the major premise on entry. `spineDriveSkipMajor` checks this boundary. The swapped-argument cases distinguish replay order and `spineNested` exercises a 2,400-step computation under multiplication.

@@ -5145,8 +5145,8 @@ def lowerKernelReflMajor : MLIRFunc :=
   }
 
 /-- General iota reduction for registered `#REC` recursors. Returns reduced expr ID or `0`. -/
-private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
-  let self := if seek then "tlean_k_seek_rec" else "tlean_k_reduce_rec"
+private def lowerKernelReduceRecMode (seek step : Bool) : MLIRFunc :=
+  let self := if step then "tlean_k_iota" else if seek then "tlean_k_seek_rec" else "tlean_k_reduce_rec"
   let reduce := if seek then "tlean_k_seek" else "tlean_k_whnf"
   let extra := if seek then [R "held"] else []
   let params := if seek then [(R "held", MLIRType.i64)] else []
@@ -5375,8 +5375,9 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                            stLoadArr (R "bp3n") OFF_P_NEXT (R "bp3") 315 ++
                            [ .callI64 (R "nacc3") "tlean_k_rebuild" [R "st", R "c3", R "bacc3", R "arg3", R "c0"] ])
                           [R "bp3n", R "nacc3"]
-                      , .ops [ .callI64 (R "wres") reduce ([R "st", (.proj "ap3" 1), R "fuel"] ++ extra) ]
-                      ] (R "wres") [] (R "c0")
+                      , .ops (if step then [] else
+                                   [ .callI64 (R "wres") reduce ([R "st", (.proj "ap3" 1), R "fuel"] ++ extra) ])
+                      ] (if step then .proj "ap3" 1 else R "wres") [] (R "c0")
                   ] (R "r_hit") [] (R "c0")
               ] (R "r_ct") [] (R "c0")
           ] (R "r_maj") [] (R "c0")
@@ -5388,9 +5389,12 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
     retVal := R "res"
   }
 
-def lowerKernelReduceRec : MLIRFunc := lowerKernelReduceRecMode false
+def lowerKernelReduceRec : MLIRFunc := lowerKernelReduceRecMode false false
 
-def lowerKernelSeekRec : MLIRFunc := lowerKernelReduceRecMode true
+/-- Return the registered rule application before evaluating its result. -/
+def lowerKernelIota : MLIRFunc := lowerKernelReduceRecMode false true
+
+def lowerKernelSeekRec : MLIRFunc := lowerKernelReduceRecMode true false
 
 /-- `@tlean_k_reduce_nat(%st, %e, %fuel) -> i64` (`0` if not a binary Nat literal op) -/
 def lowerKernelReduceNat : MLIRFunc :=
@@ -5631,6 +5635,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelReflMajor
   , lowerKernelReduceRec
   , lowerKernelSeekRec
+  , lowerKernelIota
   ]
 
 end Titanium.Codegen

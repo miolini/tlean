@@ -4663,6 +4663,71 @@ private def kTailRun : MLIRFunc :=
     (nseq [nbind "root" (nget OFF_E_C proj),
       nbranch (nall [tag root 3,tag index 7,nlt (nc 7) (fn index)]) inspect (nc 0)])
 
+/-- Consume only the lambda prefix, then replay any outer arguments
+    in their original order. All indices refer to the input spine. -/
+private def kSpineBeta : MLIRFunc :=
+  let app := nv "app"
+  let arg := nv "arg"
+  let rem := nv "rem"
+  let rest := nv "rest"
+  let drop := fun (i : NX) => ncall "tlean_k_drop_args" [app,i]
+  let peel := nloop "peel" ["go","arg","rem"] [nc 1,nv "fn",nv "size"]
+    [ nseq [nbind "body" (nget OFF_E_B arg),
+        nand (nlt (nc 1) rem) (nis (nget OFF_E_TAG (nv "body")) 4)]
+    , nv "body",nminus rem 1 ] 1
+  let left := nv "left"
+  let replay := nloop "replay" ["again","acc","left"] [rest,nv "term",rest]
+    [nlt (nc 1) left,kApp (nv "acc") (nget OFF_E_B (drop (nminus left 1))),nminus left 1] 1
+  nfunction "tlean_k_spine_beta" ["app","fn","size"]
+    (nseq [nbind "tail" peel,nbind "rest" (loopValue "peel" 2),
+      nbind "term" (kDischarge (nv "tail") (drop rest) (nsub (nv "size") rest)),
+      nbranch nok replay (nc 0)])
+
+/-- One reduction of a closed application. A miss hands control back
+    to the ordinary weak-head evaluator. -/
+private def kSpineNext : MLIRFunc :=
+  let app := nv "app"
+  let fuel := nv "fuel"
+  let head := nv "head"
+  let parent := nget OFF_E_A (nv "node")
+  let gather := nloop "chain" ["more","node","seen"] [nc 1,app,nc 0]
+    [nand (nis (nget OFF_E_TAG parent) 3) (nlt (nv "seen") (nc 31)),
+     parent,ninc (nv "seen")] 1
+  let id := nv "id"
+  let kind := nv "kind"
+  let beta := fun (fn : NX) => ncall "tlean_k_spine_beta" [app,fn,nv "size"]
+  let unfoldFn := nseq [nbind "fn" (ncall "tlean_k_whnf" [head,fuel]),
+    nbranch (nis (nget OFF_E_TAG (nv "fn")) 4) (beta (nv "fn")) (nc 0)]
+  let constant := nseq [nbind "kind" (nget OFF_C_DEF id),
+    nbranch (nis kind 5) (ncall "tlean_k_iota" [app,fuel])
+      (nbranch (nand (nis kind 2) (nis (nget OFF_E_TAG (nget OFF_C_VAL id)) 4))
+        unfoldFn (nc 0))]
+  let inspect := nseq [nbind "head" gather,nbind "size" (loopValue "chain" 2),
+    nbind "tag" (nget OFF_E_TAG head),nbind "id" (nget OFF_E_A head),
+    nbranch (nis (nv "tag") 4) (beta head)
+      (nbranch (nand (nis (nv "tag") 2) (nlt id (nc C_CAP))) constant (nc 0))]
+  nfunction "tlean_k_spine_next" ["app","fuel"]
+    (nbranch (nis (nget OFF_E_TAG app) 3) inspect (nc 0))
+
+/-- Each turn can call the recursive evaluator at strictly smaller depth.
+    A depleted run must still report a budget event through k_whnf. -/
+private def kSpineDrive : MLIRFunc :=
+  let app := nv "app"
+  let term := nv "term"
+  let left := nv "left"
+  let next := nv "next"
+  let child := ndiv (nminus left 1) (nc 8)
+  let step := nseq [nbind "next" (ncall "tlean_k_spine_next" [term,child]),
+    nbind "progress" (nall [nlt (nc 0) next,nnot (neqv term next),nok]),
+    nand (nv "progress") (nlt (nc 1) left)]
+  let drive := nloop "drive" ["run","term","left"]
+    [nc 1,app,nmul (nminus (nv "fuel") 16) (nc 8)]
+    [step,nbranch (nv "progress") next term,nminus left 1] 1
+  nfunction "tlean_k_spine_drive" ["app","fuel"]
+    (nseq [nbind "result" drive,
+      nbranch (nand nok (nnot (neqv app (nv "result"))))
+        (ncall "tlean_k_whnf" [nv "result",ndiv (loopValue "drive" 2) (nc 8)]) (nc 0)])
+
 /-- A variable or a registered non-computing data head is already
     neutral. For a lambda telescope, discharge all arguments in one
     traversal. Zero delegates to ordinary weak-head reduction. -/
@@ -4698,11 +4763,15 @@ private def kContract : MLIRFunc :=
   let id := nv "id"
   let kind := nv "kind"
   let enough := nand (nlt (nc 1) size) (nlt size fuel)
+  let major := nadd (nadd (nadd (nget OFF_C_REC_NP id) (nget OFF_C_REC_NMOT id))
+    (nget OFF_C_REC_NMIN id)) (nget OFF_C_REC_NIDX id)
+  let closedRec := nbranch (nall [nis kind 5,nnot held,nlt (nc 96) fuel,
+    nis (ndiv (nget OFF_E_DEF app) (nc 4)) 1]) (nlt (ninc major) size) (nc 0)
   let constant := nseq
     [ nbind "kind" (nget OFF_C_DEF id)
     , nbranch (nor (nis kind 3) (nand (nis kind 4) (nnot (neqv id (nread K_NAT_SUCC_CID))))) (nc 2)
         (nbranch (nall [enough,nis kind 2,nis (nget OFF_E_TAG (nget OFF_C_VAL id)) 4])
-          (nc 1) (nc 0)) ]
+          (nc 1) (nbranch closedRec (nc 3) (nc 0))) ]
   nfunction "tlean_k_contract" ["app","fuel","held"]
     (nseq [nbind "head" gather,nbind "size" (loopValue "chain" 2),
       nbind "tag" (nget OFF_E_TAG head),nbind "id" (nget OFF_E_A head),
@@ -4712,7 +4781,8 @@ private def kContract : MLIRFunc :=
       nbranch (nall [nis (nv "tag") 9,nis size 1,
           nnot (nread K_CTX_LEN),nlt (nc 128) fuel])
         (ncall "tlean_k_tail_run" [head,nget OFF_E_B app,fuel,held])
-        (nbranch (nis (nv "mode") 2) app (nbranch (nv "mode") contract (nc 0)))])
+        (nbranch (nis (nv "mode") 3) (ncall "tlean_k_spine_drive" [app,fuel])
+        (nbranch (nis (nv "mode") 2) app (nbranch (nv "mode") contract (nc 0))))])
 
 /-- Successor of a maximum is a maximum of successors. On fuel
     exhaustion the undistributed successor has the same valuation. -/
@@ -5313,6 +5383,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , kRecoverSpine
   , kTailTrial
   , kTailRun
+  , kSpineBeta
+  , kSpineNext
+  , kSpineDrive
   , kContract
   , kPushSucc
   , kPackSort
