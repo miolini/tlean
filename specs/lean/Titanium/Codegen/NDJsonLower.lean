@@ -3189,6 +3189,30 @@ private def ndBoundSpine : MLIRFunc :=
 private def loopValue (label : String) (index : Nat) : NX :=
   fun i => ([],Reg.proj label index,i)
 
+/-- In a recursor spine the next argument is the major only after
+    all the parameters, motives, minors and indices. Inspect both
+    spines together. An incomplete match retains function-first order. -/
+private def kMajorFirst : MLIRFunc :=
+  let id := nv "owner"
+  let l := nv "l"
+  let r := nv "r"
+  let count := nv "count"
+  let arity := nadd (nadd (nadd (nget OFF_C_REC_NP id) (nget OFF_C_REC_NMOT id))
+    (nget OFF_C_REC_NMIN id)) (nget OFF_C_REC_NIDX id)
+  let step := nseq
+    [ nbind "pair" (nand (nis (nget OFF_E_TAG l) 3) (nis (nget OFF_E_TAG r) 3))
+    , nand (nv "pair") (nlt (nc 1) count) ]
+  let result := nloop "arguments" ["more","l","r","count"]
+    [arity,nv "lhs",nv "rhs",arity]
+    [step,nbranch (nv "pair") (nget OFF_E_A l) (nc 0),
+      nbranch (nv "pair") (nget OFF_E_A r) (nc 0),nminus count 1] 1
+  let inspect := nseq
+    [ nbind "left" result, nbind "right" (loopValue "arguments" 2)
+    , nall [nis (nget OFF_E_TAG (nv "left")) 2,nis (nget OFF_E_TAG (nv "right")) 2,
+        neqv (nget OFF_E_A (nv "left")) id,neqv (nget OFF_E_A (nv "right")) id] ]
+  nfunction "tlean_k_major_first" ["owner","lhs","rhs"]
+    (nbranch (nis (nget OFF_C_DEF id) 5) inspect (nc 0))
+
 /-- Check one constructor of a closed unary container. The type
     parameter moves under one binder per field. A peer application
     must have this same parameter and no level arguments. -/
@@ -4283,6 +4307,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kConversionHead
   , kBetaPair
   , kPrefix
+  , kMajorFirst
   , ndLiteralValues
   , ndReadText
   , kSameLiteral

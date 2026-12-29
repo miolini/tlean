@@ -1275,3 +1275,7 @@ A predicate recursor can omit every computation rule. Checking those rules alone
 ## 2026-12-29 - Keep positivity under a predicate lambda local to its carrier
 
 A witness constructor stores evidence at an index. Only a checked constructor of that form permits a recursive predicate argument. `negativeWitness` changes the positive body to a function with a recursive domain. `badWitnessHyp` and `badIndexHyp` change well-typed but necessary premises. `Duplex38` checks two fields and a different carrier and index type. The stage comparison also caught an unqualified name collision between specification and lowering functions. Use distinct names in modules consumed by the self-hosted emitter.
+
+## 2026-12-29 - Check the major before traversing a recursive branch
+
+A neutral Boolean recursor can have a recursive minor premise that contains the entire remaining loop. Comparing that premise first expanded hundreds of calls even when the two major arguments already differed. Check both application arities before changing the order. `wrongMajor` and `wrongMinor` each change one comparison. `selectedMajor` checks that reduction can still ignore the unselected branch.

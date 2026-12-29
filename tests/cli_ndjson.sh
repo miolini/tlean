@@ -334,6 +334,12 @@ theorem heldAddOffset : [offsetAnchor, 12345].sum = offsetAnchor + (12344 + 1) :
 def zeroAnchor : Nat := 0
 def zeroTimes (a b : Nat) : Nat := a * b
 theorem heldMulOffset : zeroTimes zeroAnchor 3 = zeroAnchor * 7 := rfl
+theorem openBranches (_other b : Bool) :
+    Bool.rec (motive := fun _ => Nat) 212 235 b =
+    Bool.rec (motive := fun _ => Nat) 212 (234 + 1) (id b) := rfl
+theorem selectedMajor (n m : Nat) :
+    Bool.rec (motive := fun _ => Nat) 212 n false =
+    Bool.rec (motive := fun _ => Nat) 212 m false := rfl
 theorem foldOffsets (x : Nat) : (x + 2) + 3 = x + 5 := rfl
 theorem unfoldOffsets (x : Nat) : x + 5 = (x + 2) + 3 := rfl
 theorem foldListOffset (x : Nat) : [2, x + 1, 1].sum = 2 + (x + (2 + 0)) := rfl
@@ -393,7 +399,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion projectionFirst projectionCost sameProducer \
-      heldAddOffset heldMulOffset foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
+      heldAddOffset heldMulOffset openBranches selectedMajor foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1124,6 +1130,18 @@ for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")
     body["body"] = next(i for i, row in terms.items() if row.get("bvar") == 1)
     dump("changed_" + op, x)
 
+# A changed major and a changed minor independently break congruence.
+x = rows("openBranches")
+terms = {r["ie"]: r for r in x if "ie" in r}
+eq = terms[terms[terms[x[-1]["thm"]["type"]]["forallE"]["body"]]["forallE"]["body"]]
+rhs = terms[eq["app"]["arg"]]["app"]
+assert terms[terms[rhs["arg"]]["app"]["arg"]]["bvar"] == 0
+terms[rhs["arg"]]["app"]["arg"] = next(i for i, r in terms.items() if r.get("bvar") == 1)
+dump("wrongMajor", x)
+x = rows("openBranches")
+next(r for r in x if r.get("natVal") == "234")["natVal"] = "233"
+dump("wrongMinor", x)
+
 # Offset addition cannot wrap. Mutate just the word literals.
 x = rows("heldAddOffset")
 next(r for r in x if r.get("natVal") == "12344")["natVal"] = "12343"
@@ -1686,7 +1704,7 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion projectionFirst projectionCost sameProducer \
-      heldAddOffset heldMulOffset foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
+      heldAddOffset heldMulOffset openBranches selectedMajor foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
@@ -1723,7 +1741,7 @@ for stage in "$@"; do
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
       wrong_uint8Complement wrong_uint64Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
-      wrongAnchor wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
+      wrongMajor wrongMinor wrongAnchor wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
       wrong_chosenPair wrong_scratchUse wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
       wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \

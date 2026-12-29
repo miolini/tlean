@@ -6092,6 +6092,19 @@ theorem orderMemberFallback (resolve : Expr → Expr) (same : Expr → Expr → 
 theorem applyMembershipOrder {α : Sort u} {S T : α → Prop}
     (le : ∀ ⦃x : α⦄, S x → T x) (x : α) (mem : S x) : T x := @le x mem
 
+theorem lowerCompareMajorFirst (s : Bool) (k p m n i l r : Nat) :
+    compareMajorFirst s k p m n i l r = true ↔
+    s = true ∧ k = 5 ∧ l = p + m + n + i ∧ r = p + m + n + i := by
+  simp [compareMajorFirst, and_assoc]
+
+theorem lowerOrderedCongruence (first f a : Bool) :
+    orderedCongruence first f a = (f && a) := by
+  cases first <;> cases f <;> cases a <;> rfl
+
+theorem orderedCongruenceRequiresBoth (first f a : Bool)
+    (ok : orderedCongruence first f a = true) : f = true ∧ a = true := by
+  simpa [lowerOrderedCongruence] using ok
+
 theorem distinctHeadsLowering (a b : Nat) (h : a ≠ b)
     (delta prefixes normalized : Bool) :
     wholeApplicationResult a b delta prefixes normalized = (delta || normalized) := by

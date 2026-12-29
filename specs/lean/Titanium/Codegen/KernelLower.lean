@@ -3159,10 +3159,20 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           (R "sumMatch") [] (R "c0")
                                       , .ops [ .cmpi64 (R "sameOffsets") .eq (R "offset") (R "c1") ]
                                       , .ifI64 (R "combined") (R "sameOffsets") [] (R "c1")
-                                          [ .ifI64 (R "fe_f") (R "ra_eq") [] (R "c1")
+                                          [ .ifI64 (R "majorOrder") (R "ra_eq") [] (R "c0")
+                                              [ .ifI64 (R "early") (R "streamHead")
+                                                  [ .ops [ .callI64 (R "readyMajor") "tlean_k_major_first"
+                                                      [R "st", R "leftHead", R "ra1", R "ra2"] ] ]
+                                                  (R "readyMajor") [] (R "c0") ] (R "early")
+                                          , .ops [ .cmpi64 (R "majorFirst") .eq (R "majorOrder") (R "c1") ]
+                                          , .ifI64 (R "fe_f") (R "ra_eq") [] (R "c1")
                                               [ .ifI64 (R "headTrial") (R "streamHead")
-                                                  [ .ops [ .callI64 (R "prefix") "tlean_k_prefix" [R "st", R "ra1", R "ra2", R "f1"] ] ]
-                                                  (R "prefix")
+                                                  [ .ifI64 (R "firstTest") (R "majorFirst")
+                                                      [ .ops [ .callI64 (R "majorEq") "tlean_k_is_def_eq"
+                                                          [R "st", R "rb1", R "rb2", R "f1"] ] ] (R "majorEq")
+                                                      [ .ops [ .callI64 (R "prefix") "tlean_k_prefix"
+                                                          [R "st", R "ra1", R "ra2", R "f1"] ] ] (R "prefix") ]
+                                                  (R "firstTest")
                                                   [ .ops [ .andi1 (R "mixedHead") (R "streamMode") (R "distinct") ]
                                                   , .ifI64 (R "ordinary") (R "mixedHead") [] (R "c0")
                                                       [ .ops [ .callI64 (R "partialEq") "tlean_k_is_def_eq"
@@ -3177,8 +3187,12 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                                  , .cmpi64 (R "inspectArg") .eq (R "preferBody") (R "c0")
                                                  , .andi1 (R "fe_f1") (R "sameFunction") (R "inspectArg") ]
                                           , .ifI64 (R "fe_a") (R "fe_f1")
-                                              [ .ops [ .callI64 (R "fe_a1") "tlean_k_is_def_eq" [R "st", R "rb1", R "rb2", R "f1"] ] ]
-                                              (R "fe_a1")
+                                              [ .ifI64 (R "secondTest") (R "majorFirst")
+                                                  [ .ops [ .callI64 (R "laterPrefix") "tlean_k_prefix"
+                                                      [R "st", R "ra1", R "ra2", R "f1"] ] ] (R "laterPrefix")
+                                                  [ .ops [ .callI64 (R "fe_a1") "tlean_k_is_def_eq"
+                                                      [R "st", R "rb1", R "rb2", R "f1"] ] ] (R "fe_a1") ]
+                                              (R "secondTest")
                                               []
                                               (R "c0")
                                           ] (R "fe_a")
@@ -3324,12 +3338,22 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                   ]
                                   (R "r_ca")
                                   [ .ifI64 (R "r_ap") (R "is_app")
-                                      [ .ops
-                                          [ .callI64 (R "ef") "tlean_k_is_def_eq" [R "st", R "a1", R "a2", R "f1"]
+                                      [ .ifI64 (R "order") (R "litStream")
+                                          [ .ops
+                                              [ .callI64 (R "recHead") "tlean_k_app_head" [R "st", R "a1"]
+                                              , .callI64 (R "aligned") "tlean_k_major_first" [R "st", R "recHead", R "a1", R "a2"] ] ]
+                                          (R "aligned") [] (R "c0")
+                                      , .ops
+                                          [ .cmpi64 (R "swap") .eq (R "order") (R "c1")
+                                          , .selectI64 (R "firstL") (R "swap") (R "b1") (R "a1")
+                                          , .selectI64 (R "firstR") (R "swap") (R "b2") (R "a2")
+                                          , .selectI64 (R "nextL") (R "swap") (R "a1") (R "b1")
+                                          , .selectI64 (R "nextR") (R "swap") (R "a2") (R "b2")
+                                          , .callI64 (R "ef") "tlean_k_is_def_eq" [R "st", R "firstL", R "firstR", R "f1"]
                                           , .cmpi64 (R "ef1") .eq (R "ef") (R "c1")
                                           ]
                                       , .ifI64 (R "eap") (R "ef1")
-                                          [ .ops [ .callI64 (R "ea") "tlean_k_is_def_eq" [R "st", R "b1", R "b2", R "f1"] ] ]
+                                          [ .ops [ .callI64 (R "ea") "tlean_k_is_def_eq" [R "st", R "nextL", R "nextR", R "f1"] ] ]
                                           (R "ea")
                                           []
                                           (R "c0")

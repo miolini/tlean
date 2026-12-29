@@ -435,6 +435,17 @@ def wholeApplicationFirst (left right : Nat) : Bool :=
 def wholeApplicationResult (left right : Nat) (converted prefixEq normalEq : Bool) : Bool :=
   converted || (!wholeApplicationFirst left right && prefixEq) || normalEq
 
+/-- A shared recursor with precisely its parameters, motives, minors
+    and indices still needs its major premise. An unequal major can
+    disprove congruence without forcing either recursive branch. -/
+def compareMajorFirst (stream : Bool) (kind params motives minors indices left right : Nat) :
+    Bool :=
+  let needed := params + motives + minors + indices
+  stream && kind == 5 && left == needed && right == needed
+
+def orderedCongruence (majorFirst functions arguments : Bool) : Bool :=
+  if majorFirst then arguments && functions else functions && arguments
+
 /-- A declaration-level conversion can encounter an entire nest of
     arithmetic case splits. Keep the ordinary source checker budget. -/
 def headReductionBudget (stream : Bool) : Nat :=
