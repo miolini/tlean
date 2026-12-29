@@ -33561,10 +33561,8 @@ def lowerSurfRetainDecl : MLIRFunc :=
              retainForward (.tmp 218) (.tmp 204) (R "a") 230 ++
              retainForward (.tmp 218) (.tmp 208) (R "b") 240 ++
              retainForward (.tmp 221) (.tmp 212) (R "c") 250 ++
-             readScopeCode (R "from") (R "savedScope") 400 ++
-             writeScopeCode (R "dst") (R "savedScope") 420 ++
-             readConstBound (R "from") (R "below") 440 ++
-             writeConstBound (R "dst") (R "below") 460 ++
+             stLoadSPArr (R "summary") OFF_E_DEF (R "from") 400 ++
+             stStoreSPArr OFF_E_DEF (R "dst") (R "summary") 420 ++
              stStoreSPArr OFF_E_TAG (R "dst") (.tmp 200) 260 ++
              stStoreSPArr OFF_E_A (R "dst") (R "a") 264 ++
              stStoreSPArr OFF_E_B (R "dst") (R "b") 268 ++

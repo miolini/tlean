@@ -894,7 +894,7 @@ theorem stringEdgeBounds (slot : Nat) (h : slot < STRING_EDGE_CAP) :
     OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP ≤ OFF_STRING_EDGE + slot ∧
     OFF_STRING_EDGE + slot < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 :=
   ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_STRING_EDGE)
-    (Nat.le_add_right _ E_SCOPE_WORDS), by decide⟩
+    (Nat.le_refl _), by decide⟩
 
 theorem stringKeyWidth (parent byte : Nat) (hp : parent ≤ STRING_EDGE_CAP) (hb : byte < 256) :
     0 < parent * 256 + byte + 1 ∧ parent * 256 + byte + 1 < 2^64 := by
@@ -3322,14 +3322,14 @@ theorem positivePowerNonzero (a n : Nat) (h : 0 < a) : a ^ n ≠ 0 :=
 theorem finalArgumentAssumption {α : Sort u} (p : α → Prop) (a : α)
     (q : Prop) (agreement : q = p a) (h : q) : p a := agreement ▸ h
 
-/-- A scope summary fits in the four bits assigned to each expression. -/
-theorem scopeCodeSmall (e : Expr) : e.scopeCode < 16 := by
-  have joined {x y : Nat} (a : x < 16) (b : y < 16) : Expr.scopeJoin x y < 16 := by
+/-- A scope summary fits in the 32 bits reserved in its arena entry. -/
+theorem scopeCodeSmall (e : Expr) : e.scopeCode < 4294967296 := by
+  have joined {x y : Nat} (a : x < 4294967296) (b : y < 4294967296) : Expr.scopeJoin x y < 4294967296 := by
     unfold Expr.scopeJoin
     split
     · omega
     · split <;> omega
-  have bound {x : Nat} (a : x < 16) : Expr.scopeBind x < 16 := by
+  have bound {x : Nat} (a : x < 4294967296) : Expr.scopeBind x < 4294967296 := by
     unfold Expr.scopeBind
     split <;> omega
   induction e with
@@ -3391,59 +3391,18 @@ theorem scopePreserves (e val : Expr) (delta cutoff : Nat)
     obtain ⟨xl, xi⟩ := ih cutoff h
     simp [Expr.lift, Expr.instantiate, xl, xi]
 
-/-- Updating one four-bit code preserves all lower and higher bits.
-    Both the shifted value and the resulting word fit unsigned i64. -/
-theorem scopeWordUpdate (word bits code : Nat) (hw : word < 2^64)
-    (hb : bits ≤ 60) (hc : code < 16) :
-    let prev := ((word >>> bits) % 16) <<< bits
-    let next := word - prev + (code <<< bits)
-    prev ≤ word ∧ next < 2^64 ∧ next % 2^bits = word % 2^bits ∧
-      (next >>> bits) % 16 = code ∧ (next >>> bits) / 16 = (word >>> bits) / 16 := by
-  dsimp only
-  simp only [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-  let r := 2^bits
-  let q := word / r
-  let lo := word % r
-  let next := word - q % 16 * r + code * r
-  have hr : 0 < r := Nat.pow_pos (by decide)
-  have current : word = lo + r * (q % 16 + 16 * (q / 16)) := by
-    have recQ := Nat.div_add_mod q 16
-    rw [Nat.add_comm (q % 16), recQ, Nat.add_comm]
-    exact (Nat.div_add_mod word r).symm
-  have splitWord : word = lo + (q % 16 * r + r * (16 * (q / 16))) := by
-    rw [current, Nat.mul_add, Nat.mul_comm r (q % 16)]
-  have prevFits : q % 16 * r ≤ word := by omega
-  have eqNext : lo + r * (code + 16 * (q / 16)) = next := by
-    rw [Nat.mul_add, Nat.mul_comm r code]
-    unfold next
-    omega
-  have loSmall : lo < r := Nat.mod_lt _ hr
-  obtain ⟨read, low⟩ := (Nat.div_mod_unique hr).2 ⟨eqNext, loSmall⟩
-  obtain ⟨high, field⟩ := (Nat.div_mod_unique (by decide : 0 < 16)).2
-    ⟨(rfl : code + 16 * (q / 16) = code + 16 * (q / 16)), hc⟩
-  have divides : r * 16 ∣ 2^64 := by
-    change 2^bits * 2^4 ∣ 2^64
-    rw [← Nat.pow_add]
-    exact Nat.pow_dvd_pow 2 (by omega)
-  obtain ⟨n, hn⟩ := divides
-  have room : q / 16 < n := by
-    unfold q
-    rw [Nat.div_div_eq_div_mul, Nat.div_lt_iff_lt_mul (Nat.mul_pos hr (by decide)),
-      Nat.mul_comm n, ← hn]
-    exact hw
-  have fits : next < 2^64 := by
-    rw [hn, Nat.mul_comm (r * 16), ← Nat.mul_assoc n r, Nat.mul_right_comm n r,
-        ← Nat.div_lt_iff_lt_mul hr, read]
-    omega
-  exact ⟨prevFits, fits, low, read.symm ▸ field, read.symm ▸ high⟩
+/-- Lower the scope and constant certificates into the slot's live
+    word. Both payloads fit and the low bit remains set. -/
+theorem scopeWordUpdate (code : Nat) (below : Bool) (small : code < 4294967296) :
+    let word := Expr.entrySummary code below
+    word = (code <<< 2) + (((if below then 1 else 0 : Nat) <<< 1) + 1) ∧
+    word < 2^64 ∧ word >>> 2 = code ∧ (word &&& 1) = 1 := by
+  cases below <;> simp [Expr.entrySummary, Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq] <;> omega
 
 theorem scopeStorageBounds {e : Nat} (he : e < E_CAP) :
-    OFF_STRING_EDGE + STRING_EDGE_CAP ≤ OFF_E_SCOPE + e / 16 ∧
-    OFF_E_SCOPE + e / 16 < K_HEAP_WORDS ∧ 4 * (e % 16) ≤ 60 ∧
-    K_HEAP_WORDS < 2^31 := by
-  have full : K_HEAP_WORDS < 2^31 := by decide
-  unfold K_HEAP_WORDS E_SCOPE_WORDS OFF_E_SCOPE at *
-  omega
+    OFF_E_C + e < OFF_E_DEF ∧ OFF_E_DEF + e < OFF_E_TY_CACHE ∧ K_HEAP_WORDS < 2^31 := by
+  have h := expressionSlotBounds e he
+  exact ⟨h.2.2.2.1, h.2.2.2.2.1, by decide⟩
 
 /-- A raw carrier lookup can take a head beta step before inspecting
     the constant. The substitution has exactly the kernel WHNF result. -/
@@ -3735,13 +3694,8 @@ theorem rewriteBinderTail (bits used j : Nat) :
   rw [Nat.mul_add, Nat.shiftRight_add]
 
 theorem constBoundStorage (e : Nat) (he : e < E_CAP) :
-    OFF_E_TAG + E_CAP ≤ OFF_E_BELOW + e / 64 ∧
-    OFF_E_BELOW + e / 64 < OFF_E_BELOW + E_BELOW_WORDS ∧
-    OFF_E_BELOW + E_BELOW_WORDS ≤ OFF_P_VAL ∧ e % 64 ≤ 63 ∧
-    C_CAP ≤ S_MVAR_BASE := by
-  unfold OFF_E_BELOW OFF_E_TAG E_BELOW_WORDS OFF_P_VAL C_CAP S_MVAR_BASE
-  unfold E_CAP at *
-  omega
+    OFF_E_DEF + e < OFF_E_TY_CACHE ∧ C_CAP ≤ S_MVAR_BASE :=
+  ⟨(scopeStorageBounds he).2.1, by decide⟩
 
 /-- The substitution may change any constant at or above the cutoff.
     Its action on a certified tree is independent of every assignment. -/
@@ -3796,50 +3750,14 @@ theorem groundUnificationPostpone (locals context depth : Nat) (a b : Expr)
   simp [Titanium.Frontend.groundUnification, Titanium.Frontend.directComparison,
     beq_eq_false_iff_ne.mpr h]
 
-/-- Writing one certificate preserves every other bit of the word. -/
-theorem constBoundWordUpdate (word bits code : Nat) (hw : word < 2^64)
-    (hb : bits ≤ 63) (hc : code < 2) :
-    let prev := ((word >>> bits) % 2) <<< bits
-    let next := word - prev + (code <<< bits)
-    prev ≤ word ∧ next < 2^64 ∧ next % 2^bits = word % 2^bits ∧
-      (next >>> bits) % 2 = code ∧ (next >>> bits) / 2 = (word >>> bits) / 2 := by
-  dsimp only
-  simp only [Nat.shiftRight_eq_div_pow, Nat.shiftLeft_eq]
-  let r := 2^bits
-  let q := word / r
-  let lo := word % r
-  let next := word - q % 2 * r + code * r
-  have hr : 0 < r := Nat.pow_pos (by decide)
-  have current : word = lo + r * (q % 2 + 2 * (q / 2)) := by
-    have recQ := Nat.div_add_mod q 2
-    rw [Nat.add_comm (q % 2), recQ, Nat.add_comm]
-    exact (Nat.div_add_mod word r).symm
-  have splitWord : word = lo + (q % 2 * r + r * (2 * (q / 2))) := by
-    rw [current, Nat.mul_add, Nat.mul_comm r (q % 2)]
-  have prevFits : q % 2 * r ≤ word := by omega
-  have eqNext : lo + r * (code + 2 * (q / 2)) = next := by
-    rw [Nat.mul_add, Nat.mul_comm r code]
-    unfold next
-    omega
-  have loSmall : lo < r := Nat.mod_lt _ hr
-  obtain ⟨read, low⟩ := (Nat.div_mod_unique hr).2 ⟨eqNext, loSmall⟩
-  obtain ⟨high, field⟩ := (Nat.div_mod_unique (by decide : 0 < 2)).2
-    ⟨(rfl : code + 2 * (q / 2) = code + 2 * (q / 2)), hc⟩
-  have divides : r * 2 ∣ 2^64 := by
-    change 2^bits * 2^1 ∣ 2^64
-    rw [← Nat.pow_add]
-    exact Nat.pow_dvd_pow 2 (by omega)
-  obtain ⟨n, hn⟩ := divides
-  have room : q / 2 < n := by
-    unfold q
-    rw [Nat.div_div_eq_div_mul, Nat.div_lt_iff_lt_mul (Nat.mul_pos hr (by decide)),
-      Nat.mul_comm n, ← hn]
-    exact hw
-  have fits : next < 2^64 := by
-    rw [hn, Nat.mul_comm (r * 2), ← Nat.mul_assoc n r, Nat.mul_right_comm n r,
-        ← Nat.div_lt_iff_lt_mul hr, read]
-    omega
-  exact ⟨prevFits, fits, low, read.symm ▸ field, read.symm ▸ high⟩
+/-- The constant certificate can be read independently of the scope.
+    A retained node copies the entire word. -/
+theorem constBoundWordUpdate (code : Nat) (below : Bool) :
+    ((Expr.entrySummary code below >>> 1) &&& 1) = (if below then 1 else 0) := by
+  cases below <;> simp [Expr.entrySummary, Nat.shiftRight_eq_div_pow] <;> omega
+
+theorem entrySummaryEmpty : (0 : Nat) >>> 2 = 0 ∧ ((0 : Nat) >>> 1 &&& 1) = 0 ∧
+    ((0 : Nat) &&& 1) = 0 := by decide
 
 /-- The polynomial closer returns a checked conversion through a common
     normal form. Either order of the closers preserves the original equality. -/

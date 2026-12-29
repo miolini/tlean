@@ -142,7 +142,7 @@ def constsIn (allowed : List Nat) (e : Expr) : Bool :=
   | .proj s _ e => Level.natInList s allowed && constsIn allowed e
 
 /-- Code 0 means the scope bound is unknown. A positive code c bounds every
-    loose index strictly below c - 1. Four bits store one code. -/
+    loose index strictly below c - 1. The bound fits 32 bits. -/
 def scopeJoin (a b : Nat) : Nat :=
   if a == 0 || b == 0 then 0 else if a < b then b else a
 
@@ -151,13 +151,19 @@ def scopeBind (code : Nat) : Nat :=
   if 1 < code then code - 1 else code
 
 def scopeCode : Expr → Nat
-  | .bvar i => if i < 14 then i + 2 else 0
+  | .bvar i => if i < 4294967294 then i + 2 else 0
   | .sort _ | .const _ _ | .lit _ => 1
   | .app f x => scopeJoin f.scopeCode x.scopeCode
   | .lam ty body | .forallE ty body => scopeJoin ty.scopeCode (scopeBind body.scopeCode)
   | .letE ty val body =>
     scopeJoin (scopeJoin ty.scopeCode val.scopeCode) (scopeBind body.scopeCode)
   | .proj _ _ e => e.scopeCode
+
+/-- A live arena entry uses one word for the live bit, the certificate
+    on constant identifiers and the bound on loose variables. Unallocated
+    words contain zero. Copying a retained expression copies the word. -/
+def entrySummary (scope : Nat) (below : Bool) : Nat :=
+  4 * scope + (if below then 2 else 0) + 1
 
 /-- All constant identifiers inside the term are strictly below a
     given bound. Projection metadata must respect the bound as well. -/

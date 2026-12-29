@@ -56,8 +56,6 @@ def OFF_U_DEF : Nat := OFF_U_B + U_CAP
 
 def E_CAP : Nat := 260046848
 def OFF_E_TAG : Nat := 96000000
-def OFF_E_BELOW : Nat := OFF_E_TAG + E_CAP
-def E_BELOW_WORDS : Nat := (E_CAP + 63) / 64
 def OFF_E_A : Nat := OFF_U_DEF + U_CAP
 def OFF_E_B : Nat := OFF_E_A + E_CAP
 def OFF_E_C : Nat := OFF_E_B + E_CAP
@@ -180,11 +178,7 @@ def OFF_LEVEL_REBUILD : Nat := OFF_E_TY_CACHE + E_CAP
 def LEVEL_REBUILD_CAP : Nat := 65536
 def OFF_STRING_EDGE : Nat := OFF_LEVEL_REBUILD + LEVEL_REBUILD_CAP
 def STRING_EDGE_CAP : Nat := 16777216
-/-- Sixteen four-bit scope summaries per word. Zero is conservative
-    and never authorizes an early return. -/
-def OFF_E_SCOPE : Nat := OFF_STRING_EDGE + STRING_EDGE_CAP
-def E_SCOPE_WORDS : Nat := (E_CAP + 15) / 16
-def K_HEAP_WORDS : Nat := OFF_E_SCOPE + E_SCOPE_WORDS
+def K_HEAP_WORDS : Nat := OFF_STRING_EDGE + STRING_EDGE_CAP
 
 private def stLoadConst (dst : Reg) (off : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) off
@@ -267,39 +261,18 @@ def lowerKernelAllocU : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Read the summary at an in-range expression slot. The quotient selects
-    the word. The remainder selects a four-bit field. -/
+/-- The two low bits record allocation and the constant certificate.
+    The remaining bits give the scope code. An unused word decodes to
+    zero for all three fields. -/
 def readScopeCode (e dst : Reg) (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
-  [ .constI64 (r 0) 16, .constI64 (r 1) 4
-  , .divui64 (r 2) e (r 0), .remui64 (r 3) e (r 0)
-  , .mulI64 (r 4) (r 3) (r 1) ] ++
-  stLoadArr (r 5) OFF_E_SCOPE (r 2) (n + 6) ++
-  [ .shrui64 (r 9) (r 5) (r 4), .remui64 dst (r 9) (r 0) ]
+  stLoadArr (r 0) OFF_E_DEF e (n + 1) ++
+  [ .constI64 (r 5) 2, .shrui64 dst (r 0) (r 5) ]
 
-/-- Replace the field even on arena reuse. Preserve the other fifteen. -/
-def writeScopeCode (e code : Reg) (n : Nat) : List MLIROp :=
-  let r (i : Nat) := Reg.tmp (n + i)
-  readScopeCode e (r 10) n ++
-  [ .shli64 (r 11) (r 10) (r 4), .shli64 (r 12) code (r 4)
-  , .subi64 (r 13) (r 5) (r 11), .addi64 (r 14) (r 13) (r 12) ] ++
-  stStoreArr OFF_E_SCOPE (r 2) (r 14) (n + 15)
-
-/-- The positive bit records Expr.constsBelow C_CAP. A zero bit makes
-    no claim. Always replace it on slot reuse. -/
 def readConstBound (e dst : Reg) (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
-  [ .constI64 (r 0) 64, .constI64 (r 1) 1
-  , .divui64 (r 2) e (r 0), .remui64 (r 3) e (r 0) ] ++
-  stLoadArr (r 4) OFF_E_BELOW (r 2) (n + 5) ++
-  [ .shrui64 (r 8) (r 4) (r 3), .andi64 dst (r 8) (r 1) ]
-
-def writeConstBound (e bit : Reg) (n : Nat) : List MLIROp :=
-  let r (i : Nat) := Reg.tmp (n + i)
-  readConstBound e (r 9) n ++
-  [ .shli64 (r 10) (r 9) (r 3), .shli64 (r 11) bit (r 3)
-  , .subi64 (r 12) (r 4) (r 10), .addi64 (r 13) (r 12) (r 11) ] ++
-  stStoreArr OFF_E_BELOW (r 2) (r 13) (n + 14)
+  stLoadArr (r 0) OFF_E_DEF e (n + 1) ++
+  [ .constI64 (r 5) 1, .shrui64 (r 6) (r 0) (r 5), .andi64 dst (r 6) (r 5) ]
 
 /-- Only earlier arena entries supply child summaries. This also guards
     payloads of literals and constants, which are not expression IDs. -/
@@ -339,7 +312,7 @@ private def allocateScopeCode : List MLIROp :=
   [ .constI64 (R "two") 2, .constI64 (R "three") 3
   , .constI64 (R "four") 4, .constI64 (R "five") 5
   , .constI64 (R "six") 6, .constI64 (R "seven") 7
-  , .constI64 (R "eight") 8, .constI64 (R "nine") 9, .constI64 (R "bound") 14
+  , .constI64 (R "eight") 8, .constI64 (R "nine") 9, .constI64 (R "bound") 4294967294
   , .cmpi64 (R "var") .eq (R "tag") (R "c0")
   , .cmpi64 (R "sort") .eq (R "tag") (R "c1")
   , .cmpi64 (R "const") .eq (R "tag") (R "two")
@@ -370,7 +343,6 @@ private def allocateScopeCode : List MLIROp :=
   , .selectI64 (R "plain") (R "proj") (R "cc") (R "atomic")
   , .selectI64 (R "composite") (R "app") (R "pair") (R "plain")
   , .selectI64 (R "code") (R "abstract") (R "nested") (R "composite") ] ++
-  writeScopeCode (R "id") (R "code") 180 ++
   [ .constI64 (R "constCap") C_CAP
   , .cmpi64 (R "inTable") .ult (R "a") (R "constCap")
   , .selectI64 (R "smallName") (R "inTable") (R "c1") (R "c0")
@@ -384,8 +356,12 @@ private def allocateScopeCode : List MLIROp :=
   , .andi64 (R "abcBelow") (R "abBelow") (R "cBelow")
   , .ori1 (R "both") (R "app") (R "binder")
   , .selectI64 (R "pairBelow") (R "both") (R "abBelow") (R "either")
-  , .selectI64 (R "below") (R "let") (R "abcBelow") (R "pairBelow") ] ++
-  writeConstBound (R "id") (R "below") 280
+  , .selectI64 (R "below") (R "let") (R "abcBelow") (R "pairBelow")
+  , .shli64 (R "hi") (R "code") (R "two")
+  , .shli64 (R "cert") (R "below") (R "c1")
+  , .addi64 (R "flags") (R "cert") (R "c1")
+  , .addi64 (R "summary") (R "hi") (R "flags") ] ++
+  stStoreArr OFF_E_DEF (R "id") (R "summary") 280
 
 /-- Test the premise of scopePreserves before entering either recursive
     walk. Unknown codes, invalid slots and large cutoffs use the normal path. -/
@@ -429,7 +405,6 @@ def lowerKernelAllocE : MLIRFunc :=
                stStoreArr OFF_E_A (R "id") (R "a") 40 ++
                stStoreArr OFF_E_B (R "id") (R "b") 50 ++
                stStoreArr OFF_E_C (R "id") (R "c") 60 ++
-               stStoreArr OFF_E_DEF (R "id") (R "c1") 70 ++
                allocateScopeCode)
           ]
           (R "id")
@@ -478,7 +453,8 @@ def lowerKernelRebuild : MLIRFunc :=
            stLoadArr (R "a0") OFF_E_A (R "safe") 50 ++
            stLoadArr (R "b0") OFF_E_B (R "safe") 60 ++
            stLoadArr (R "c0") OFF_E_C (R "safe") 70 ++
-           [ .cmpi64 (R "set") .eq (R "defined") (R "one")
+           [ .andi64 (R "liveBit") (R "defined") (R "one")
+           , .cmpi64 (R "set") .eq (R "liveBit") (R "one")
            , .cmpi64 (R "t1") .eq (R "t0") (R "tag")
            , .cmpi64 (R "a1") .eq (R "a0") (R "a")
            , .cmpi64 (R "b1") .eq (R "b0") (R "b")

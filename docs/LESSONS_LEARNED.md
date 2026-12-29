@@ -1073,3 +1073,7 @@ The nested List recursor for Syntax has no shared type parameter. Its major has 
 ## 2026-12-29 - Compare maxima below an impredicative maximum
 
 In `Trans.noConfusion` the same maximum appears in two orders under `imax`. Compare the two arguments separately in both directions. A test dropping one summand and a test changing the zero condition both require rejection.
+
+## 2026-12-29 - Keep the scope bound with the expression
+
+Long telescopes exceeded the four-bit scope code and repeatedly traversed unchanged children. The slot's live word has room for both certificates. Test a substitution through 17 binders and reject the adjacent variable. Check scope and identifier bounds on retained expressions and check both dropped-copy mutations.
