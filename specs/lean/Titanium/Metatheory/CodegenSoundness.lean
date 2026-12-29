@@ -236,6 +236,76 @@ theorem lowerUnarySpine (member : Nat → Bool) (owner depth : Nat) (field body 
     (unaryParameterField member depth field && unaryParameterBody member owner (depth+1) body) =
       unaryParameterBody member owner depth (.forallE field body) := rfl
 
+section
+open Titanium.Frontend
+
+theorem lowerDataHead (predicate : Bool) (kind mark arity : Nat) :
+    ndDataHead predicate kind mark arity = true ↔
+      predicate = false ∧ kind = 3 ∧ ((mark = 11 ∧ arity = 1) ∨ (mark = 12 ∧ arity = 2)) := by
+  simp [ndDataHead, ndUnaryDataCert, ndBinaryDataCert, and_assoc]
+
+theorem lowerDataShape (count levels params indices mark : Nat) (signature fields : Bool) :
+    ndDataShape count levels params indices mark signature fields = true ↔
+      count = 1 ∧ (params = 1 ∨ params = 2) ∧ (levels = 0 ∨ levels = params) ∧ indices = 0 ∧
+      mark = 0 ∧ signature = true ∧ fields = true := by
+  simp [ndDataShape, and_assoc]
+
+theorem lowerDataType (u v out : Level) (arity : Nat) :
+    ndDataType u v out arity = .forallE (.sort u)
+      (if arity == 2 then .forallE (.sort v) (.sort out) else .sort out) := rfl
+
+theorem lowerDataResult (head : Expr) (arity depth : Nat) :
+    ndDataResult head arity depth =
+      .app (if arity == 2 then .app head (.bvar (depth+1)) else head) (.bvar depth) := rfl
+
+theorem lowerDataUnary (kind arity mark : Nat) :
+    ndDataUnary kind arity mark = true ↔ kind = 3 ∧ arity = 1 ∧
+      (mark = 1 ∨ mark = 6 ∨ mark = 7 ∨ mark = 11) := by
+  simp [ndDataUnary, ndSingleListCert, ndUniformCert, ndUnaryDataCert, and_assoc, or_assoc]
+
+theorem lowerDataCtor (a b c : Bool) :
+    ndDataCtor a b c = true ↔ a = true ∧ b = true ∧ c = true := by
+  simp [ndDataCtor, and_assoc]
+
+variable (unary : Nat → Bool) (owner arity : Nat) (head : Expr)
+  (same : Expr → Expr → Bool) (fuel depth : Nat)
+
+theorem lowerDataLimit (field : Expr) :
+    ndDataField unary owner arity head same 0 depth field = false := by
+  simp [ndDataField]
+
+theorem lowerDataParam (index : Nat) :
+    ndDataField unary owner arity head same (fuel+1) depth (.bvar index) = true ↔
+      index = depth ∨ arity = 2 ∧ index = depth+1 := by
+  simp [ndDataField, ndDataParam]
+
+theorem lowerDataConst (id : Nat) (us : List Level) :
+    ndDataField unary owner arity head same (fuel+1) depth (.const id us) = true ↔
+      id ≠ owner := by
+  simp [ndDataField]
+
+theorem lowerDataDomain (dom body : Expr) :
+    ndDataField unary owner arity head same (fuel+1) depth (.forallE dom body) =
+      (ndDataClosed owner dom && ndDataField unary owner arity head same fuel (depth+1) body) := by
+  simp [ndDataField]
+
+theorem dataForbiddenDomain (index : Nat) (body : Expr) :
+    ndDataField unary owner arity head same (fuel+1) depth (.forallE (.bvar index) body) =
+      false := by
+  simp [ndDataField, ndDataClosed]
+
+theorem lowerDataNested (id : Nat) (us : List Level) (x : Expr) (prior : id ≠ owner) :
+    ndDataField unary owner arity head same (fuel+1) depth (.app (.const id us) x) =
+      (unary id && ndDataField unary owner arity head same fuel depth x) := by
+  simp [ndDataField, prior]
+
+theorem lowerDataSelf (us : List Level) (x : Expr) :
+    ndDataField unary owner arity head same (fuel+1) depth (.app (.const owner us) x) = true ↔
+      arity = 1 ∧ same (.const owner us) head = true ∧ same x (.bvar depth) = true := by
+  simp [ndDataField, and_assoc]
+
+end
+
 theorem lowerTreeParams (u v : Level) (dep : Bool) (body : Expr) :
     Titanium.Frontend.ndTreeParams u v dep body =
       .forallE (.sort (.succ u)) (.forallE

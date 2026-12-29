@@ -13,16 +13,18 @@ vars == <<eligible, familyOK, checked, variant, predicate, depth, domain,
 \* require a closed order, the previous certificate and the exact constructor.
 \* Depth counts arguments before the last one in a complete application.
 \* Domain flags any forbidden position, including key and comparator.
-LastCheck == IF variant = 3 \/ variant = 7 THEN 1
+\* Certificates 11 and 12 require all fields and the final result
+\* of every constructor. A single evidence bit represents that conjunction.
+LastCheck == IF variant = 3 \/ variant = 7 \/ variant >= 11 THEN 1
              ELSE IF variant = 6 \/ variant = 8 THEN 2 ELSE 3
-Prefix == IF variant = 6 \/ variant = 7 THEN 0
-          ELSE IF variant = 4 \/ variant >= 9 THEN 2 ELSE 1
+Prefix == IF variant = 6 \/ variant = 7 \/ variant = 11 THEN 0
+          ELSE IF variant = 4 \/ variant = 9 \/ variant = 10 THEN 2 ELSE 1
 Evidence == eligible /\ familyOK /\ (1..LastCheck \subseteq checked)
 Init ==
   /\ eligible \in BOOLEAN
   /\ familyOK \in BOOLEAN
   /\ checked \in SUBSET (1..3)
-  /\ variant \in 3..10
+  /\ variant \in 3..12
   /\ predicate \in BOOLEAN
   /\ depth \in 0..3
   /\ domain \in BOOLEAN
@@ -43,7 +45,7 @@ Inspect ==
   /\ UNCHANGED <<input, mark>>
 Next == Certify \/ Inspect \/ (pc = "done" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Next)
-ProductEvidence == mark \in 3..10 => (mark = variant /\ Evidence)
+ProductEvidence == mark \in 3..12 => (mark = variant /\ Evidence)
 PositiveOnly == allowed => ~domain /\ ~predicate /\ depth = Prefix /\ mark = variant
 ExactUse ==
   pc = "done" =>

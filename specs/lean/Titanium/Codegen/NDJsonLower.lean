@@ -1044,6 +1044,7 @@ private def ndReadInd : MLIRFunc :=
     , nbranch nok (ncall "tlean_nd_certify_map" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_list_wrapper" [t,names]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_uniform" [t,names]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_data" [nv "types"]) (nc 0)
     , nbranch (nand nok (nread ndModern)) (ncall "tlean_nd_certify_witness" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
         (ncall "tlean_nd_logical" [t,names,nc 1]) (nc 0)
@@ -3413,10 +3414,11 @@ private def gDataMark (owner : NX) (mark arity : Nat) : NX :=
 
 private def gUnaryHead (id : NX) : NX :=
   nor (nand (nis (nget OFF_C_DEF id) 3) (nis (nget OFF_IND_POSITIVE id) 1))
-    (nor (gDataMark id ndSingleListCert 1) (gDataMark id ndUniformCert 1))
+    (nany [gDataMark id ndSingleListCert 1,gDataMark id ndUniformCert 1,
+      gDataMark id ndUnaryDataCert 1])
 
 private def gBinaryHead (owner : NX) : NX :=
-  nor (gProduct owner) (gDataMark owner ndPairListCert 2)
+  nany [gProduct owner,gDataMark owner ndPairListCert 2,gDataMark owner ndBinaryDataCert 2]
 
 private def kNestedArg : MLIRFunc :=
   let fn := nv "fn"
@@ -4482,6 +4484,112 @@ private def ndUnaryCtor : MLIRFunc :=
       nall [nv "allFields",nis (nget OFF_E_TAG ty) 5,gSame (nget OFF_E_A ty) (nv "sort"),
         gSame (loopValue "fields" 1) (kApp head (gVar nf))]])
 
+private def ndDataFieldCheck : MLIRFunc :=
+  let owner := nv "owner"
+  let head := nv "head"
+  let arity := nv "arity"
+  let e := nv "field"
+  let depth := nv "depth"
+  let fuel := nv "fuel"
+  let a := nv "a"
+  let b := nv "b"
+  let id := nv "id"
+  let tag := nv "tag"
+  let recurse := fun (i : NX) =>
+    ncall "tlean_nd_data_field" [owner,head,arity,b,i,nminus fuel 1]
+  let unary := nseq
+    [ nbind "mark" (nget OFF_IND_POSITIVE id)
+    , nbranch (nall [nis (nget OFF_C_DEF id) 3,nis (nget OFF_C_IND_NP id) 1,
+        nany [nis (nv "mark") 1,nis (nv "mark") ndSingleListCert,
+          nis (nv "mark") ndUniformCert,nis (nv "mark") ndUnaryDataCert]])
+        (recurse depth) (nc 0) ]
+  let self := nall [nis arity 1,nExact a head,nExact b (gVar depth)]
+  let app := nbranch (nrange id 1 C_CAP) (nbranch (neqv id owner) self unary) (nc 0)
+  let closed := nand (nis (nget OFF_E_TAG a) 2) (nnot (neqv id owner))
+  let inspect := nseq
+    [ nbind "a" (nget OFF_E_A e),nbind "b" (nget OFF_E_B e)
+    , nbind "id" (nget OFF_E_A a)
+    , nbranch (nis tag 5) (nbranch closed (recurse (ninc depth)) (nc 0))
+        (nbranch (nis (nget OFF_E_TAG a) 2) app (nc 0)) ]
+  let index := nget OFF_E_A e
+  let parameter := nor (neqv index depth) (nand (nis arity 2) (neqv index (ninc depth)))
+  nfunction "tlean_nd_data_field" ["owner","head","arity","field","depth","fuel"]
+    (nbranch (nand (nlt (nc 0) fuel) (gChecked e))
+      (nseq [nbind "tag" (nget OFF_E_TAG e),
+        nbranch (nis tag 0) parameter (nbranch (nis tag 2) (nnot (neqv index owner))
+          (nbranch (nor (nis tag 3) (nis tag 5)) inspect (nc 0)))]) (nc 0))
+
+private def ndDataCtorCheck : MLIRFunc :=
+  let owner := nv "owner"
+  let head := nv "head"
+  let arity := nv "arity"
+  let ty := nget OFF_C_TY (nv "ctor")
+  let nf := nget ndCtorFields (nv "ctor")
+  let e := nv "e"
+  let i := nv "i"
+  let two := nis arity 2
+  let tail := nProbeChild ty 5 OFF_E_B
+  let first := nbranch two (nProbeChild tail 5 OFF_E_B) tail
+  let prefixOK := nand (nExact (nProbeChild ty 5 OFF_E_A) (nv "first"))
+    (nbranch two (nExact (nProbeChild tail 5 OFF_E_A) (nv "second")) (nc 1))
+  let step := nseq
+    [ nbind "validField" (nbranch (nis (nget OFF_E_TAG e) 5)
+        (ncall "tlean_nd_data_field" [owner,head,arity,nget OFF_E_A e,i,nc 48]) (nc 0))
+    , nand (nv "validField") (nlt (ninc i) nf) ]
+  let fields := nloop "fields" ["more","e","i","ok"] [nf,first,nc 0,nc 1]
+    [step,nget OFF_E_B e,ninc i,nv "validField"] 3
+  let expected := kApp (nbranch two (kApp head (gVar (ninc nf))) head) (gVar nf)
+  nfunction "tlean_nd_data_ctor" ["owner","head","arity","ctor","first","second"]
+    (nbranch prefixOK (nseq [nbind "valid" fields,
+      nand (nv "valid") (nExact (loopValue "fields" 1) expected)]) (nc 0))
+
+/-- A single checked data family may compose certified unary payloads.
+    Inspect every constructor before publishing any new certificate. -/
+private def ndCertifyData : MLIRFunc :=
+  let ts := nv "types"
+  let t := ninc ts
+  let id := ndecl t
+  let arity := nv "arity"
+  let two := nis arity 2
+  let ids := nv "ids"
+  let ls := nfield t "levelParams"
+  let mono := nshape ls 4 0
+  let u := nv "u"
+  let v := nv "v"
+  let su := nv "su"
+  let sv := nv "sv"
+  let first := nv "first"
+  let second := nv "second"
+  let head := nv "head"
+  let i := nv "i"
+  let step := nseq
+    [ nbind "matches" (ncall "tlean_nd_data_ctor"
+        [id,head,arity,nname (gAt ids i),first,second])
+    , nand (nv "matches") (nlt (ninc i) (nval ids)) ]
+  let check := nloop "ctors" ["more","i","ok"] [nval ids,nc 0,nc 1]
+    [step,ninc i,nv "matches"] 2
+  let mark := nbranch two (nc ndBinaryDataCert) (nc ndUnaryDataCert)
+  let us := nbranch mono (nc 0) (ncall "tlean_k_pool_cons" [u,
+    nbranch two (ncall "tlean_k_pool_cons" [v,nc 0]) (nc 0)])
+  let out := nbranch (nor mono (nnot two)) su (ncall "tlean_k_rebuild_level" [nc 2,su,sv])
+  let ty := kPi first (nbranch two (kPi second (kSort out)) (kSort out))
+  let inspect := nseq
+    [ nbind "ids" (nfield t "ctors")
+    , nbind "u" (nbranch mono (nc 0) (kParam ls 1))
+    , nbind "v" (nbranch (nor mono (nnot two)) (nc 0) (kParam ls 2))
+    , nbind "su" (ncall "tlean_k_rebuild_level" [nc 1,u,nc 0])
+    , nbind "sv" (ncall "tlean_k_rebuild_level" [nc 1,v,nc 0])
+    , nbind "first" (kSort su),nbind "second" (kSort sv)
+    , nbind "head" (kNode 2 id us)
+    , nbranch (nall [gChecked head,nExact (gType t) ty])
+        (nbranch (nall [check,nok,nnot (nread K_ERR)])
+          (nput OFF_IND_POSITIVE id mark) (nc 0)) (nc 0) ]
+  let eligible := nall [nor (nis arity 1) two,nor mono (neqv (nval ls) arity),
+    nnot (ncount t "numIndices"),nnot (nget OFF_IND_POSITIVE id)]
+  nfunction "tlean_nd_certify_data" ["types"]
+    (nbranch (nshape ts 4 1) (nseq [nbind "arity" (ncount t "numParams"),
+      nbranch eligible inspect (nc 0)]) (nc 0))
+
 /-- Check a single polymorphic family independently of the
     monomorphic mutual block rule. No peer applications are allowed. -/
 private def ndCertifyUniform : MLIRFunc :=
@@ -4977,6 +5085,7 @@ private def ndReadGroup : MLIRFunc :=
     , nrequire (nnot (nread K_ERR))
     , neach "publish" rs publish
     , nbranch nok (ncall "tlean_nd_certify_unary" [ts]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_certify_data" [ts]) (nc 0)
     , nset K_GROUP (nc 0),nbranch nok nrecord (nc 0) ]
   nfunction "tlean_nd_group" ["types","ctors","recs"]
     (nbranch (nall [ntag ts 4,ntag cs 4,ntag rs 4,nrange (nval ts) 1 128,
@@ -6229,6 +6338,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndCertifyListWrapper
   , ndUnaryCtor
   , ndCertifyUniform
+  , ndDataFieldCheck
+  , ndDataCtorCheck
+  , ndCertifyData
   , ndUnaryType
   , ndCertifyUnary
   , ndDeclarationGroup

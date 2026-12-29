@@ -256,6 +256,29 @@ inductive Dictionary where
   | atom
   | obj (d : MapData Nat Dictionary compare)
 
+inductive BranchData (α : Type u) where
+  | tree (children : Array (BranchData α))
+  | values (items : Array α)
+
+inductive StoreData (α : Type u) where
+  | mk (root : BranchData α) (tail : Array α) (size : Nat)
+
+inductive DelayedData (α : Type u) where
+  | mk (force : Unit → α)
+
+inductive ContraDelayed (α : Type u) where
+  | mk (force : α → α)
+
+inductive SeparatedData (α : Type u) (β : Type v) where
+  | first (x : Array α)
+  | second (y : Array β)
+
+inductive NestedStore where
+  | atom
+  | store (xs : StoreData NestedStore)
+  | later (xs : DelayedData NestedStore)
+  | side (xs : SeparatedData Nat NestedStore)
+
 inductive CellChoice (α : Type u) (β : Type v) (γ : Type w) where
   | both (a : α) (b : β)
   | next (c : γ)
@@ -979,6 +1002,7 @@ leanexport Elementary -- ContraChoice ChoiceUnary > choicePair.ndjson
 leanexport Elementary -- ChoiceTree > ChoiceTree.ndjson
 leanexport Elementary -- BadGraph BadBag NestedRecord > wrappedData.ndjson
 leanexport Elementary -- ContraPacket PacketTree > bothPackets.ndjson
+leanexport Elementary -- ContraDelayed NestedStore > covStore.ndjson
 leanexport Elementary -- NegativeMap Dictionary > mapTrees.ndjson
 leanexport Lean.Data.Json.Basic -- Lean.Json > mapJson.ndjson
 leanexport Lean.Data.PersistentHashMap -- Lean.PersistentHashMap.Node > hashMapNode.ndjson
@@ -1279,6 +1303,24 @@ ctor = tree["inductive"]["ctors"][0]["name"]
 aux = next(r for r in x[-1]["inductive"]["recs"] if r["rules"][0]["ctor"] == ctor)
 aux["rules"][0]["rhs"] = aux["rules"][1]["rhs"]
 dump("badMapRec", x)
+
+# Replace a delayed value by a function with a parameter in its domain.
+x = rows("covStore")
+ids = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+boundary = next(i for i, r in enumerate(x) if "inductive" in r and
+                r["inductive"]["types"][0]["name"] == ids["DelayedData"])
+uses = [r["const"] for r in x[boundary+1:] if r.get("const", {}).get("name") == ids["DelayedData"]]
+assert uses
+for use in uses:
+    use["name"] = ids["ContraDelayed"]
+dump("negativeDelay", x)
+x = rows("covStore")
+tree = next(r for r in x if "inductive" in r and
+            r["inductive"]["types"][0]["name"] == ids["BranchData"])
+ctor = tree["inductive"]["ctors"][0]["name"]
+aux = next(r for r in x[-1]["inductive"]["recs"] if r["rules"][0]["ctor"] == ctor)
+aux["rules"][0]["rhs"] = aux["rules"][1]["rhs"]
+dump("badStoreRec", x)
 
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
@@ -3023,7 +3065,7 @@ for stage in "$@"; do
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       choicePair ChoiceTree hashMapNode wrappedData bothPackets etaPair etaPairRev \
-      mapTrees mapJson \
+      mapTrees mapJson covStore \
       indexClosed indexValue \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
@@ -3118,7 +3160,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       binder_kind self_fn self_arg self_body self_type \
       choice_negative choice_fields choice_result choice_duplicate badBagField badGraphField \
       negativePacket badPacketRec wrong_etaPair wrong_etaPairRev wrongIndexClosed \
-      negativeMap badMapRec \
+      negativeMap badMapRec negativeDelay badStoreRec \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \

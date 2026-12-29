@@ -564,6 +564,75 @@ def ndWrapperUse (predicate : Bool) (kind mark params : Nat) : Bool :=
   !predicate && kind == 3 && ((mark == ndPairListCert && params == 2) ||
     (mark == ndSingleListCert && params == 1))
 
+/-- Certificates for one or two parameters checked in every field of
+    every constructor. The last parameter may occur under previously
+    certified unary types or to the right of a closed constant domain. -/
+def ndUnaryDataCert : Nat := 11
+def ndBinaryDataCert : Nat := 12
+
+def ndDataHead (predicate : Bool) (kind mark arity : Nat) : Bool :=
+  !predicate && kind == 3 &&
+    ((mark == ndUnaryDataCert && arity == 1) || (mark == ndBinaryDataCert && arity == 2))
+
+def ndDataShape (count levels params indices mark : Nat) (signature fields : Bool) : Bool :=
+  count == 1 && (params == 1 || params == 2) && (levels == 0 || levels == params) &&
+    indices == 0 && mark == 0 && signature && fields
+
+def ndDataParam (arity depth index : Nat) : Bool :=
+  index == depth || (arity == 2 && index == depth + 1)
+
+def ndDataType (u v out : Kernel.Level) (arity : Nat) : Kernel.Expr :=
+  .forallE (.sort u) (if arity == 2 then .forallE (.sort v) (.sort out) else .sort out)
+
+def ndDataResult (head : Kernel.Expr) (arity depth : Nat) : Kernel.Expr :=
+  .app (if arity == 2 then .app head (.bvar (depth+1)) else head) (.bvar depth)
+
+def ndDataClosed (owner : Nat) : Kernel.Expr → Bool
+  | .const id _ => !(id == owner)
+  | .bvar _ => false
+  | .sort _ => false
+  | .app _ _ => false
+  | .lam _ _ => false
+  | .forallE _ _ => false
+  | .letE _ _ _ => false
+  | .lit _ => false
+  | .proj _ _ _ => false
+
+def ndDataUnary (kind arity mark : Nat) : Bool :=
+  kind == 3 && arity == 1 &&
+    (mark == 1 || mark == ndSingleListCert || mark == ndUniformCert || mark == ndUnaryDataCert)
+
+def ndDataField (unary : Nat → Bool) (owner arity : Nat) (head : Kernel.Expr)
+    (same : Kernel.Expr → Kernel.Expr → Bool) : Nat → Nat → Kernel.Expr → Bool
+  | 0, _, _ => false
+  | fuel+1, depth, field =>
+    match field with
+    | .bvar i => ndDataParam arity depth i
+    | .const id _ => !(id == owner)
+    | .forallE dom body =>
+      ndDataClosed owner dom && ndDataField unary owner arity head same fuel (depth+1) body
+    | .app fn arg =>
+      match fn with
+      | .const id us =>
+        if id == owner then arity == 1 && same (.const id us) head && same arg (.bvar depth)
+        else unary id && ndDataField unary owner arity head same fuel depth arg
+      | .bvar _ => false
+      | .sort _ => false
+      | .app _ _ => false
+      | .lam _ _ => false
+      | .forallE _ _ => false
+      | .letE _ _ _ => false
+      | .lit _ => false
+      | .proj _ _ _ => false
+    | .sort _ => false
+    | .lam _ _ => false
+    | .letE _ _ _ => false
+    | .lit _ => false
+    | .proj _ _ _ => false
+
+def ndDataCtor (prefixOK fieldsOK exactResult : Bool) : Bool :=
+  prefixOK && fieldsOK && exactResult
+
 /-- Inspect a candidate application or binder without committing to
     its shape. A mismatch cannot publish a certificate. -/
 def ndProbeChild (tag needed slot : Nat) : Nat :=

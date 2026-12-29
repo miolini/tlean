@@ -1477,3 +1477,7 @@ A failed inference of the candidate constructor type left an equality recursor s
 ## 2026-12-29 - A positive parameter before the comparator
 
 The map value is the middle parameter. Reusing the last-argument rule would allow recursion in the comparator and reject a valid dictionary. Require the exact tree and both wrappers before splitting the fully applied map. The key and comparator are checked in forbidden mode. The tests cover three distinct type names, a contravariant value and a changed branch equation.
+
+## 2026-12-29 - Strictly positive fields under other containers
+
+The prior field scan accepted a bare parameter but missed a value stored under another checked unary container. The field scan now traverses only certified positions and codomains with closed constant domains. It verifies the parameter index at each binder depth and requires an exact result. `dataForbiddenDomain` excludes a parameter in the domain. The negative tests cover the domain and the recursor independently.
