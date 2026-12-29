@@ -1879,9 +1879,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                stStoreConst K_WH_TRIPS (R "tripNext") 9010) ]
           (R "e")
           [ .ops
-              ([ .cmpi64 (R "wf_lt32") .ult (R "fuel") (R "f32")
-               , .selectI64 (R "w_can_ci") (R "wf_lt32") (R "c0") cache
-               , .cmpi64 (R "w_can_c") .eq (R "w_can_ci") (R "c1")
+              ([ .cmpi64 (R "w_can_c") .eq cache (R "c1")
                , .constI64 (R "wh1") 2654435761
                , .constI64 (R "memo_full") WH_MASK
                , .constI64 (R "memo_base") K_EXPORT_MASK
@@ -3201,7 +3199,7 @@ def lowerKernelIsDefEq : MLIRFunc :=
                       (R "compared") [] (R "c1") ]
                   (R "literal")
                   [ .ops
-                      [ .constI64 (R "streamBudget") 1024
+                      [ .constI64 (R "streamBudget") 2048
                       , .selectI64 (R "budget") (R "litStream") (R "streamBudget") (R "f128")
                       , .callI64 (R "w1") "tlean_k_whnf" [R "st", R "e1", R "budget"]
                       , .callI64 (R "w2") "tlean_k_whnf" [R "st", R "e2", R "budget"]

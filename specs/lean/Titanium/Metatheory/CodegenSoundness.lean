@@ -264,6 +264,10 @@ theorem seekBranchLowering (kind : Nat) (checked : Bool) :
     seekBranch (kind == 2) checked = true ↔ kind = 2 ∧ checked = true := by
   simp [seekBranch]
 
+theorem positiveHeadCache (fuel generation : Nat) (alive : generation ≠ 0) :
+    keepWholeWHNF 0 fuel generation = true ↔ fuel ≠ 0 := by
+  simp [keepWholeWHNF, alive]
+
 theorem noTargetMemo (target fuel generation : Nat) (live : target ≠ 0) :
     keepWholeWHNF target fuel generation = false := by
   simp [keepWholeWHNF, live]
@@ -5967,7 +5971,7 @@ theorem nonzeroPowerLowering (original computed : Nat) (closed wide : Bool)
   simp [closedPowerResult, ok]
 
 theorem streamHeadBudget :
-    headReductionBudget true = 2 * exportExprFuel ∧ headReductionBudget false = 128 := by
+    headReductionBudget true = 4 * exportExprFuel ∧ headReductionBudget false = 128 := by
   decide
 
 theorem betaCompareLeft (ty body other : Expr) (congruent : Bool) :

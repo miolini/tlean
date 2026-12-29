@@ -1203,3 +1203,7 @@ A failed comparison of the left arguments can force a large common base. Expose 
 ## 2026-12-29 - Temporary slots in checked declarations
 
 A complete stream filled the expression arena while the failing declaration passed alone. Keep input nodes and reclaim only the temporary suffix allocated by a successful check. The next root must advance past all binder stamps. Advancing only the previous root can reuse a binder stamp on a recycled slot. `StreamRelease_Mutant.cfg` exposes this collision. `tests/cli_ndjson.sh` checks a stream with multiple releases, reuses earlier definitions under binders, then requires rejection of a changed last theorem.
+
+## 2026-12-29 - Retain small reduction budgets in the cache
+
+The `UInt64.not_neg_one` proof descends through 64 bit operations. A 1,024-step head budget stopped inside the recursion. Retry at a smaller budget repeated work below 32 because those results were never cached. Use 2,048 steps for stream conversion and memoize positive budgets with the same completion check at every depth. The CLI suite checks both word widths and changes only the target of each proof.

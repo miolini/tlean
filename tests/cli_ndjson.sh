@@ -287,6 +287,8 @@ leanexport Init.Data.SInt.Lemmas -- \
 grep -Fq '"str":"_proof_1_3"' intWidth.ndjson
 leanexport Init.Data.UInt.Bitwise -- UInt8.not_neg_one > uint8Complement.ndjson
 grep -Fq '"str":"not_neg_one"' uint8Complement.ndjson
+leanexport Init.Data.UInt.Bitwise -- UInt64.not_neg_one > uint64Complement.ndjson
+grep -Fq '"str":"not_neg_one"' uint64Complement.ndjson
 leanexport Init.Data.Nat.Mod -- Nat.mul_lt_mul_left > natMulLt.ndjson
 grep -Fq '"str":"emod_add_mul_ediv"' intDivMod.ndjson
 grep -Fq '"str":"reverseInduction"' finReverse.ndjson
@@ -802,17 +804,18 @@ for proof, source, target in (("evalFirstTest", "firstTest", "add"),
     theorem["type"] = ty["ie"]
     dump("forged_" + target, x + [ty, {"thm": theorem}])
 
-# The actual UInt8 equality must survive retries at a larger reduction
+# Both complement equalities must survive retries at a larger reduction
 # budget. The argument to complement is -1. Use its 1 on the RHS only.
-x = rows("uint8Complement")
-thm = x.pop()["thm"]
-terms = {r["ie"]: r for r in x if "ie" in r}
-lhs = terms[terms[thm["type"]]["app"]["fn"]]["app"]["arg"]
-one = terms[terms[lhs]["app"]["arg"]]["app"]["arg"]
-target = copy.deepcopy(terms[thm["type"]])
-target["app"]["arg"] = one
-target["ie"] = thm["type"] = len(terms)
-dump("wrong_uint8Complement", x + [target, {"thm": thm}])
+for case in ("uint8Complement", "uint64Complement"):
+    x = rows(case)
+    thm = x.pop()["thm"]
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    lhs = terms[terms[thm["type"]]["app"]["fn"]]["app"]["arg"]
+    one = terms[terms[lhs]["app"]["arg"]]["app"]["arg"]
+    target = copy.deepcopy(terms[thm["type"]])
+    target["app"]["arg"] = one
+    target["ie"] = thm["type"] = len(terms)
+    dump("wrong_" + case, x + [target, {"thm": thm}])
 
 # Replace both arguments to the application common to the proof and
 # type. The literal zero on the result side stays unchanged.
@@ -1334,7 +1337,7 @@ for stage in "$@"; do
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      intDivMod finReverse natMulLt uint8Complement decodeFour intWidth linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      intDivMod finReverse natMulLt uint8Complement uint64Complement decodeFour intWidth linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
@@ -1364,7 +1367,7 @@ for stage in "$@"; do
       wrong_bigDiv wrong_bigMod wrong_wideDiv wrong_wideMod wrong_wideSmall wrong_wideSub \
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
-      wrong_uint8Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
+      wrong_uint8Complement wrong_uint64Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
       wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
       wrong_chosenPair wrong_scratchUse wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \

@@ -421,7 +421,7 @@ def wholeApplicationResult (left right : Nat) (converted prefixEq normalEq : Boo
 /-- A declaration-level conversion can encounter an entire nest of
     arithmetic case splits. Keep the ordinary source checker budget. -/
 def headReductionBudget (stream : Bool) : Nat :=
-  if stream then 1024 else 128
+  if stream then 2048 else 128
 
 /-- A failed conversion is specific to the remaining search budget.
     Successful comparisons already have a witness, so their entries are
@@ -478,7 +478,7 @@ def seekBranch (isConstant checked : Bool) : Bool :=
   isConstant && checked
 
 def keepWholeWHNF (target fuel generation : Nat) : Bool :=
-  target == 0 && !(fuel < 32) && generation != 0
+  target == 0 && fuel != 0 && generation != 0
 
 /-- Try opening the more recent declaration first. It may already
     mention the earlier one in its body. A miss tries the reverse. -/
