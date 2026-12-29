@@ -304,6 +304,16 @@ private def joinScopeCodes (a b dst : Reg) (n : Nat) : List MLIROp :=
   , .selectI64 (r 4) (r 3) b a
   , .selectI64 dst (r 2) (R "c0") (r 4) ]
 
+/-- Lower Literal.natTag for scope, type inference and equality. Word
+    arithmetic continues to require tag 7 and never consumes an index. -/
+def wideNatTag : Nat := 10
+
+def lowerNatTag (tag seven dest : Reg) (i : Nat) : List MLIROp :=
+  [ .constI64 (.tmp i) wideNatTag
+  , .cmpi64 (.tmp (i+1)) .eq tag seven
+  , .cmpi64 (.tmp (i+2)) .eq tag (.tmp i)
+  , .ori1 dest (.tmp (i+1)) (.tmp (i+2)) ]
+
 /-- Lower Expr.scopeCode at the only expression allocation site. Binder
     domains and let values remain in the parent scope. -/
 private def allocateScopeCode : List MLIROp :=
@@ -320,9 +330,9 @@ private def allocateScopeCode : List MLIROp :=
   , .cmpi64 (R "app") .eq (R "tag") (R "three")
   , .cmpi64 (R "lam") .eq (R "tag") (R "four")
   , .cmpi64 (R "pi") .eq (R "tag") (R "five")
-  , .cmpi64 (R "let") .eq (R "tag") (R "six")
-  , .cmpi64 (R "nat") .eq (R "tag") (R "seven")
-  , .cmpi64 (R "str") .eq (R "tag") (R "eight")
+  , .cmpi64 (R "let") .eq (R "tag") (R "six") ] ++
+  lowerNatTag (R "tag") (R "seven") (R "nat") 16000 ++
+  [ .cmpi64 (R "str") .eq (R "tag") (R "eight")
   , .cmpi64 (R "proj") .eq (R "tag") (R "nine")
   , .ori1 (R "head") (R "sort") (R "const")
   , .ori1 (R "lit") (R "nat") (R "str")
@@ -777,6 +787,49 @@ def lowerKernelUSubst : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- A successful `Level.covers` witness implies a valuation bound. Failure
+    to find a witness leaves both summands in the normal form. -/
+def lowerKernelUCovers : MLIRFunc :=
+  { name := "tlean_k_u_covers"
+    params := [(R "st", .ptr), (R "upper", .i64), (R "x", .i64), (R "fuel", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+          , .cmpi64 (R "zero") .eq (R "x") (R "c0")
+          , .cmpi64 (R "same") .eq (R "x") (R "upper")
+          , .ori1 (R "trivial") (R "zero") (R "same")
+          , .cmpi64 (R "more") .ugt (R "fuel") (R "c0") ]
+      , .ifI64 (R "res") (R "trivial") [] (R "c1")
+          [ .ifI64 (R "attempt") (R "more")
+              [ .ops
+                  ([ .subi64 (R "f1") (R "fuel") (R "c1")
+                   , .callI64 (R "eq") "tlean_k_u_eq_rec" [R "st", R "upper", R "x", R "fuel"]
+                   , .cmpi64 (R "yes") .eq (R "eq") (R "c1") ] ++
+                   stLoadArr (R "tag") OFF_U_TAG (R "upper") 10 ++
+                   stLoadArr (R "a") OFF_U_A (R "upper") 20 ++
+                   stLoadArr (R "b") OFF_U_B (R "upper") 30 ++
+                   [ .cmpi64 (R "succ") .eq (R "tag") (R "c1")
+                   , .cmpi64 (R "max") .eq (R "tag") (R "c2")
+                   , .ori1 (R "step") (R "succ") (R "max") ])
+              , .ifI64 (R "answer") (R "yes") [] (R "c1")
+                  [ .ifI64 (R "nested") (R "step")
+                      [ .ops
+                          [ .callI64 (R "left") "tlean_k_u_covers" [R "st", R "a", R "x", R "f1"]
+                          , .cmpi64 (R "miss") .eq (R "left") (R "c0")
+                          , .andi1 (R "checkB") (R "max") (R "miss") ]
+                      , .ifI64 (R "side") (R "checkB")
+                          [ .ops [ .callI64 (R "right") "tlean_k_u_covers"
+                              [R "st", R "b", R "x", R "f1"] ] ]
+                          (R "right") [] (R "left") ]
+                      (R "side") [] (R "c0") ]
+                  (R "nested") ]
+              (R "answer") [] (R "c0") ]
+          (R "attempt") ]
+    retVal := R "res"
+  }
+
 /-- Normalize universe level `u` (`imax(_, 0)=0`, `max(0, x)=x`, `max(x, 0)=x`, `max(x, x)=x`, `imax(x, succ y)=max(x, succ y)`). -/
 def lowerKernelUNorm : MLIRFunc :=
   { name := "tlean_k_u_norm"
@@ -814,16 +867,15 @@ def lowerKernelUNorm : MLIRFunc :=
                   [ .ops
                       [ .callI64 (R "ma") "tlean_k_u_norm" [R "st", R "ua", R "f1"]
                       , .callI64 (R "mb") "tlean_k_u_norm" [R "st", R "ub", R "f1"]
-                      , .callI64 (R "meq") "tlean_k_u_eq_rec" [R "st", R "ma", R "mb", R "f1"]
-                      , .cmpi64 (R "ma0") .eq (R "ma") (R "c0")
-                      , .cmpi64 (R "mb0") .eq (R "mb") (R "c0")
-                      , .cmpi64 (R "mab") .eq (R "meq") (R "c1")
-                      , .ori1 (R "ret_mb") (R "ma0") (R "mab")
+                      , .callI64 (R "ba") "tlean_k_u_covers" [R "st", R "mb", R "ma", R "f1"]
+                      , .callI64 (R "ab") "tlean_k_u_covers" [R "st", R "ma", R "mb", R "f1"]
+                      , .cmpi64 (R "ret_mb") .eq (R "ba") (R "c1")
+                      , .cmpi64 (R "ret_ma") .eq (R "ab") (R "c1")
                       ]
                   , .ifI64 (R "rm") (R "ret_mb")
                       []
                       (R "mb")
-                      [ .ifI64 (R "rm2") (R "mb0")
+                      [ .ifI64 (R "rm2") (R "ret_ma")
                           []
                           (R "ma")
                           [ .ops
@@ -853,31 +905,33 @@ def lowerKernelUNorm : MLIRFunc :=
                   (R "rm")
                   [ .ifI64 (R "r_im") (R "is_imax")
                       [ .ops
-                          [ .callI64 (R "ima") "tlean_k_u_norm" [R "st", R "ua", R "f1"]
-                          , .callI64 (R "imb") "tlean_k_u_norm" [R "st", R "ub", R "f1"]
+                          [ .callI64 (R "imb") "tlean_k_u_norm" [R "st", R "ub", R "f1"]
                           , .cmpi64 (R "imb0") .eq (R "imb") (R "c0")
                           ]
                       , .ifI64 (R "rim") (R "imb0")
                           []
-                          (R "c0")
+                          (R "imb")
                           [ .ops
-                              (stLoadArr (R "btg") OFF_U_TAG (R "imb") 40 ++
-                               [ .cmpi64 (R "b_succ") .eq (R "btg") (R "c1") ])
-                          , .ifI64 (R "rim2") (R "b_succ")
-                              [ .ops [ .cmpi64 (R "ima0") .eq (R "ima") (R "c0") ]
-                              , .ifI64 (R "rim3") (R "ima0")
-                                  []
-                                  (R "imb")
+                              [ .callI64 (R "ima") "tlean_k_u_norm" [R "st", R "ua", R "f1"]
+                              , .callI64 (R "cover") "tlean_k_u_covers" [R "st", R "imb", R "ima", R "f1"]
+                              , .cmpi64 (R "covered") .eq (R "cover") (R "c1") ]
+                          , .ifI64 (R "rim2") (R "covered")
+                              []
+                              (R "imb")
+                              [ .ops
+                                  (stLoadArr (R "btg") OFF_U_TAG (R "imb") 40 ++
+                                   [ .cmpi64 (R "b_succ") .eq (R "btg") (R "c1") ])
+                              , .ifI64 (R "rim3") (R "b_succ")
                                   [ .ops
                                       [ .callI64 (R "tmp_max") "tlean_k_rebuild_level" [R "st", R "c2", R "ima", R "imb"]
                                       , .callI64 (R "rim_norm") "tlean_k_u_norm" [R "st", R "tmp_max", R "f1"]
                                       ]
                                   ]
                                   (R "rim_norm")
+                                  [ .ops [ .callI64 (R "rimk2") "tlean_k_rebuild_level" [R "st", R "c3", R "ima", R "imb"] ] ]
+                                  (R "rimk2")
                               ]
                               (R "rim3")
-                              [ .ops [ .callI64 (R "rimk2") "tlean_k_rebuild_level" [R "st", R "c3", R "ima", R "imb"] ] ]
-                              (R "rimk2")
                           ]
                           (R "rim2")
                       ]
@@ -891,7 +945,7 @@ def lowerKernelUNorm : MLIRFunc :=
           ]
           (R "r_s")
           []
-          (R "c0")
+          (R "u")
       ]
     retVal := R "res"
   }
@@ -983,7 +1037,51 @@ def lowerKernelUEqRec : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Public universe level equality: normalizes both sides then checks `tlean_k_u_eq_rec`. -/
+/-- Lower Level.boundedBy. A maximum on the left requires both bounds.
+    The recursive cases consume fuel, and exhaustion cannot establish a bound. -/
+def lowerKernelUBoundedBy : MLIRFunc :=
+  { name := "tlean_k_u_bounded_by"
+    params := [(R "st", .ptr), (R "x", .i64), (R "upper", .i64), (R "fuel", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+          , .cmpi64 (R "more") .ugt (R "fuel") (R "c0") ]
+      , .ifI64 (R "answer") (R "more")
+          [ .ops
+              ([ .subi64 (R "f") (R "fuel") (R "c1") ] ++
+               stLoadArr (R "tag") OFF_U_TAG (R "x") 10 ++
+               stLoadArr (R "a") OFF_U_A (R "x") 20 ++
+               [ .cmpi64 (R "max") .eq (R "tag") (R "c2") ])
+          , .ifI64 (R "step") (R "max")
+              [ .ops
+                  [ .callI64 (R "left") "tlean_k_u_bounded_by" [R "st", R "a", R "upper", R "f"]
+                  , .cmpi64 (R "ok") .eq (R "left") (R "c1") ]
+              , .ifI64 (R "both") (R "ok")
+                  [ .ops
+                      (stLoadArr (R "b") OFF_U_B (R "x") 30 ++
+                       [ .callI64 (R "right") "tlean_k_u_bounded_by" [R "st", R "b", R "upper", R "f"] ]) ]
+                  (R "right") [] (R "c0") ]
+              (R "both")
+              [ .ops
+                  (stLoadArr (R "tag2") OFF_U_TAG (R "upper") 40 ++
+                   [ .cmpi64 (R "sa") .eq (R "tag") (R "c1")
+                   , .cmpi64 (R "sb") .eq (R "tag2") (R "c1")
+                   , .andi1 (R "cancel") (R "sa") (R "sb") ])
+              , .ifI64 (R "atom") (R "cancel")
+                  [ .ops
+                      (stLoadArr (R "pred") OFF_U_A (R "upper") 50 ++
+                       [ .callI64 (R "smaller") "tlean_k_u_bounded_by" [R "st", R "a", R "pred", R "f"] ]) ]
+                  (R "smaller")
+                  [ .ops [ .callI64 (R "leaf") "tlean_k_u_covers" [R "st", R "upper", R "x", R "fuel"] ] ]
+                  (R "leaf") ]
+              (R "atom") ]
+          (R "step") [] (R "c0") ]
+    retVal := R "answer"
+  }
+
+/-- Normalize, try structural equality, then check both valuation bounds. -/
 def lowerKernelUEq : MLIRFunc :=
   { name := "tlean_k_u_eq"
     params := [(R "st", .ptr), (R "u1", .i64), (R "u2", .i64)]
@@ -991,13 +1089,21 @@ def lowerKernelUEq : MLIRFunc :=
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "f32") 32
+          [ .constI64 (R "f32") 32, .constI64 (R "one") 1, .constI64 (R "zero") 0
           , .callI64 (R "n1") "tlean_k_u_norm" [R "st", R "u1", R "f32"]
           , .callI64 (R "n2") "tlean_k_u_norm" [R "st", R "u2", R "f32"]
           , .callI64 (R "eq") "tlean_k_u_eq_rec" [R "st", R "n1", R "n2", R "f32"]
-          ]
+          , .cmpi64 (R "same") .eq (R "eq") (R "one") ]
+      , .ifI64 (R "result") (R "same") [] (R "one")
+          [ .ops
+              [ .callI64 (R "ab") "tlean_k_u_bounded_by" [R "st", R "n1", R "n2", R "f32"]
+              , .cmpi64 (R "le") .eq (R "ab") (R "one") ]
+          , .ifI64 (R "twoWay") (R "le")
+              [ .ops [ .callI64 (R "ba") "tlean_k_u_bounded_by" [R "st", R "n2", R "n1", R "f32"] ] ]
+              (R "ba") [] (R "zero") ]
+          (R "twoWay")
       ]
-    retVal := R "eq"
+    retVal := R "result"
   }
 
 /-- Lift De Bruijn indices `>= cutoff` by `delta` in expression `e`. -/
@@ -2605,18 +2711,18 @@ def lowerKernelIsDefEq : MLIRFunc :=
                    [ .cmpi64 (R "rteq") .eq (R "rt1") (R "rt2") ])
               , .ifI64 (R "fast_hit") (R "rteq")
                   [ .ops
+                      (lowerNatTag (R "rt1") (R "c7") (R "fr_nat") 16000 ++
                       [ .cmpi64 (R "fr_bv") .eq (R "rt1") (R "c0")
                       , .cmpi64 (R "fr_srt") .eq (R "rt1") (R "c1")
                       , .cmpi64 (R "fr_cst") .eq (R "rt1") (R "c2")
                       , .cmpi64 (R "fr_app") .eq (R "rt1") (R "c3")
-                      , .cmpi64 (R "fr_nat") .eq (R "rt1") (R "c7")
                       , .cmpi64 (R "fr_str") .eq (R "rt1") (R "c8")
                       , .cmpi64 (R "fr_pj") .eq (R "rt1") (R "c9")
                       , .ori1 (R "fr_lit") (R "fr_nat") (R "fr_str")
                       , .ori1 (R "fr_at") (R "fr_bv") (R "fr_lit")
                       , .cmpi64 (R "ra_eq") .eq (R "ra1") (R "ra2")
                       , .cmpi64 (R "rb_eq") .eq (R "rb1") (R "rb2")
-                      ]
+                      ])
                   , .ifI64 (R "fh_at") (R "fr_at")
                       [ .ops [ .selectI64 (R "fha") (R "ra_eq") (R "c1") (R "c0") ] ]
                       (R "fha")
@@ -2760,20 +2866,20 @@ def lowerKernelIsDefEq : MLIRFunc :=
                   , .ifI64 (R "r_str") (R "teq")
                       [ .ifI64 (R "r_str_in") (R "not_skip")
                           [ .ops
+                          (lowerNatTag (R "t1") (R "c7") (R "is_nat") 16010 ++
                           [ .cmpi64 (R "is_bv") .eq (R "t1") (R "c0")
                           , .cmpi64 (R "is_sort") .eq (R "t1") (R "c1")
                           , .cmpi64 (R "is_const") .eq (R "t1") (R "c2")
                           , .cmpi64 (R "is_app") .eq (R "t1") (R "c3")
                           , .cmpi64 (R "is_lam") .eq (R "t1") (R "c4")
                           , .cmpi64 (R "is_pi") .eq (R "t1") (R "c5")
-                          , .cmpi64 (R "is_nat") .eq (R "t1") (R "c7")
                           , .cmpi64 (R "is_str") .eq (R "t1") (R "c8")
                           , .cmpi64 (R "is_proj") .eq (R "t1") (R "c9")
                           , .ori1 (R "is_lit") (R "is_nat") (R "is_str")
                           , .ori1 (R "is_atom") (R "is_bv") (R "is_lit")
                           , .cmpi64 (R "aeq") .eq (R "a1") (R "a2")
                           , .cmpi64 (R "beq") .eq (R "b1") (R "b2")
-                          ]
+                          ])
                       , .ifI64 (R "r_at") (R "is_atom")
                           [ .ops [ .selectI64 (R "rat") (R "aeq") (R "c1") (R "c0") ] ]
                           (R "rat")
@@ -3198,6 +3304,7 @@ def lowerKernelInferType : MLIRFunc :=
                    stLoadArr (R "a") OFF_E_A (R "e") 20 ++
                    stLoadArr (R "b") OFF_E_B (R "e") 30 ++
                    stLoadArr (R "c") OFF_E_C (R "e") 40 ++
+                   lowerNatTag (R "tg") (R "c7") (R "is_nat") 16000 ++
                    [ .cmpi64 (R "is_bv") .eq (R "tg") (R "c0")
                    , .cmpi64 (R "is_sort") .eq (R "tg") (R "c1")
                    , .cmpi64 (R "is_const") .eq (R "tg") (R "c2")
@@ -3205,7 +3312,6 @@ def lowerKernelInferType : MLIRFunc :=
                    , .cmpi64 (R "is_lam") .eq (R "tg") (R "c4")
                    , .cmpi64 (R "is_pi") .eq (R "tg") (R "c5")
                    , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
-                   , .cmpi64 (R "is_nat") .eq (R "tg") (R "c7")
                    , .cmpi64 (R "is_str") .eq (R "tg") (R "c8")
                    , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9")
                    ])
@@ -3634,6 +3740,7 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                    stLoadArr (R "a") OFF_E_A (R "e") 20 ++
                    stLoadArr (R "b") OFF_E_B (R "e") 30 ++
                    stLoadArr (R "c") OFF_E_C (R "e") 40 ++
+                   lowerNatTag (R "tg") (R "c7") (R "is_nat") 16000 ++
                    [ .cmpi64 (R "is_bv") .eq (R "tg") (R "c0")
                    , .cmpi64 (R "is_sort") .eq (R "tg") (R "c1")
                    , .cmpi64 (R "is_const") .eq (R "tg") (R "c2")
@@ -3641,7 +3748,6 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                    , .cmpi64 (R "is_lam") .eq (R "tg") (R "c4")
                    , .cmpi64 (R "is_pi") .eq (R "tg") (R "c5")
                    , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
-                   , .cmpi64 (R "is_nat") .eq (R "tg") (R "c7")
                    , .cmpi64 (R "is_str") .eq (R "tg") (R "c8")
                    , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9")
                    ])
@@ -3954,10 +4060,11 @@ def lowerKernelInferTypeFast : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Check whether expression `e` mentions inductive `indCid` in a negative/non-strictly-positive position. -/
+/-- Return one for a violation of `positiveAt`, including exhausted fuel.
+    The mode distinguishes constructor binders from field binders. -/
 def lowerKernelHasNegOcc : MLIRFunc :=
   { name := "tlean_k_has_neg_occ"
-    params := [(R "st", .ptr), (R "indCid", .i64), (R "e", .i64), (R "neg", .i64), (R "fuel", .i64)]
+    params := [(R "st", .ptr), (R "indCid", .i64), (R "e", .i64), (R "mode", .i64), (R "fuel", .i64)]
     retTy := .i64
     ops := []
     stmts :=
@@ -3969,7 +4076,9 @@ def lowerKernelHasNegOcc : MLIRFunc :=
           , .constI64 (R "c5") 5
           , .cmpi64 (R "has_f") .ugt (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .ugt (R "e") (R "c0")
-          , .andi1 (R "go") (R "has_f") (R "ez")
+          , .andi1 (R "ready") (R "has_f") (R "ez")
+          , .cmpi64 (R "knownMode") .ult (R "mode") (R "c5")
+          , .andi1 (R "go") (R "ready") (R "knownMode")
           ]
       , .ifI64 (R "res") (R "go")
           [ .ops
@@ -3980,18 +4089,33 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                [ .cmpi64 (R "is_cst") .eq (R "tg") (R "c2")
                , .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
                , .cmpi64 (R "is_pi") .eq (R "tg") (R "c5")
-               , .cmpi64 (R "neg1") .eq (R "neg") (R "c1")
+               , .constI64 (R "c4") 4
+               , .cmpi64 (R "ctor") .eq (R "mode") (R "c0")
+               , .cmpi64 (R "neg1") .eq (R "mode") (R "c1")
+               , .cmpi64 (R "field") .eq (R "mode") (R "c2")
+               , .cmpi64 (R "head") .eq (R "mode") (R "c3")
+               , .ori1 (R "required") (R "ctor") (R "head")
                , .cmpi64 (R "hit") .eq (R "a") (R "indCid")
                , .andi1 (R "bad_cst") (R "is_cst") (R "hit")
-               , .andi1 (R "bad_here") (R "bad_cst") (R "neg1")
+               , .andi1 (R "forbidden") (R "bad_cst") (R "neg1")
+               , .andi1 (R "ctorPi") (R "ctor") (R "is_pi")
+               , .ori1 (R "allowedApp") (R "is_app") (R "bad_cst")
+               , .ori1 (R "allowedForm") (R "ctorPi") (R "allowedApp")
+               , .selectI64 (R "allowed") (R "allowedForm") (R "c1") (R "c0")
+               , .cmpi64 (R "invalidForm") .eq (R "allowed") (R "c0")
+               , .andi1 (R "wrongHead") (R "required") (R "invalidForm")
+               , .ori1 (R "bad_here") (R "wrongHead") (R "forbidden")
                ])
           , .ifI64 (R "r_here") (R "bad_here")
               []
               (R "c1")
               [ .ifI64 (R "r_pi") (R "is_pi")
                   [ .ops
-                      [ .callI64 (R "hd") "tlean_k_has_neg_occ" [R "st", R "indCid", R "a", R "c1", R "f1"]
-                      , .callI64 (R "hb") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "neg", R "f1"]
+                      [ .selectI64 (R "domMode") (R "ctor") (R "c2") (R "c1")
+                      , .selectI64 (R "tailMode") (R "field") (R "c2") (R "c1")
+                      , .selectI64 (R "bodyMode") (R "ctor") (R "c0") (R "tailMode")
+                      , .callI64 (R "hd") "tlean_k_has_neg_occ" [R "st", R "indCid", R "a", R "domMode", R "f1"]
+                      , .callI64 (R "hb") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "bodyMode", R "f1"]
                       , .cmpi64 (R "hd1") .eq (R "hd") (R "c1")
                       , .cmpi64 (R "hb1") .eq (R "hb") (R "c1")
                       , .ori1 (R "hdb") (R "hd1") (R "hb1")
@@ -4001,7 +4125,9 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                   (R "rpi")
                   [ .ifI64 (R "r_app") (R "is_app")
                       [ .ops
-                          [ .callI64 (R "hf") "tlean_k_has_neg_occ" [R "st", R "indCid", R "a", R "neg", R "f1"]
+                          [ .selectI64 (R "argHead") (R "neg1") (R "c1") (R "c4")
+                          , .selectI64 (R "fnMode") (R "required") (R "c3") (R "argHead")
+                          , .callI64 (R "hf") "tlean_k_has_neg_occ" [R "st", R "indCid", R "a", R "fnMode", R "f1"]
                           , .callI64 (R "ha") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "c1", R "f1"]
                           , .cmpi64 (R "hf1") .eq (R "hf") (R "c1")
                           , .cmpi64 (R "ha1") .eq (R "ha") (R "c1")
@@ -4803,8 +4929,10 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelPoolNth
   , lowerKernelUIsZero
   , lowerKernelUSubst
+  , lowerKernelUCovers
   , lowerKernelUNorm
   , lowerKernelUEqRec
+  , lowerKernelUBoundedBy
   , lowerKernelUEq
   , lowerKernelELift
   , lowerKernelEInst

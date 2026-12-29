@@ -8,6 +8,11 @@ inductive Literal where
   | strVal : List Nat → Literal
   deriving Repr
 
+/-- Tag 7 carries an unsigned word. Tag 10 carries an interned decimal
+    literal. Both are natural numbers. Only the former supports the
+    word arithmetic reduction rules. -/
+def Literal.natTag (tag : Nat) : Bool := tag == 7 || tag == 10
+
 private def listNatEqb (xs ys : List Nat) : Bool :=
   match xs with
   | [] =>

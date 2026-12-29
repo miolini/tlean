@@ -1,0 +1,148 @@
+import Titanium.Frontend.NDJson
+
+namespace Titanium.Metatheory
+open Titanium.Frontend
+
+theorem ndWordCutoff (a d : Nat) (hd : d < 10) :
+    ndFitsWord a d = true ↔ a * 10 + d < 18446744073709551616 := by
+  simp only [ndFitsWord, Bool.or_eq_true, Bool.and_eq_true, Nat.blt_eq]
+  constructor
+  · rintro (h | ⟨h, ht⟩)
+    · have bound := Nat.mul_le_mul_right 10 (Nat.succ_le_iff.mpr h)
+      rw [Nat.succ_mul] at bound
+      exact Nat.lt_trans (Nat.lt_of_lt_of_le (Nat.add_lt_add_left hd _) bound) (by decide)
+    · rw [Nat.eq_of_beq_eq_true h]
+      exact Nat.add_lt_add_left ht _
+  · intro h
+    rcases Nat.lt_or_ge a 1844674407370955161 with lt | ge
+    · exact .inl lt
+    rcases Nat.lt_or_ge 1844674407370955161 a with gt | le
+    · have bound := Nat.mul_le_mul_right 10 (Nat.succ_le_iff.mpr gt)
+      exact (Nat.not_lt_of_ge (Nat.le_trans (by decide : 18446744073709551616 ≤
+        1844674407370955162 * 10) (Nat.le_trans bound (Nat.le_add_right _ d))) h).elim
+    · rw [Nat.le_antisymm le ge] at h ⊢
+      change 1844674407370955161 * 10 + d < 1844674407370955161 * 10 + 6 at h
+      exact .inr ⟨rfl, Nat.lt_of_add_lt_add_left h⟩
+
+theorem ndDecimalEdge (p q d e : Nat) (hd : d < 10) (he : e < 10)
+    (h : ndDecimalKey p d = ndDecimalKey q e) : p = q ∧ d = e := by
+  unfold ndDecimalKey at h
+  have base := Nat.add_right_cancel h
+  have heq := congrArg (fun n => n % 10) base
+  change (p * 10 + d) % 10 = (q * 10 + e) % 10 at heq
+  rw [Nat.mul_comm p, Nat.mul_comm q, Nat.mul_add_mod, Nat.mul_add_mod,
+    Nat.mod_eq_of_lt hd, Nat.mod_eq_of_lt he] at heq
+  rw [heq] at base
+  exact ⟨Nat.mul_right_cancel (by decide : 0 < 10) (Nat.add_right_cancel base), heq⟩
+
+theorem ndSpellsUnique (table : Nat → Nat) (slot : Nat) (xs ys : List Nat)
+    (hx : ndSpells table slot xs) (hy : ndSpells table slot ys) : xs = ys := by
+  induction xs generalizing slot ys with
+  | nil =>
+    cases ys with
+    | nil => rfl
+    | cons y ys => exact (hy.1 hx).elim
+  | cons x xs ih =>
+    cases ys with
+    | nil => exact (hx.1 hy).elim
+    | cons y ys =>
+      obtain ⟨_, hd, p, hp, hxs⟩ := hx
+      obtain ⟨_, he, q, hq, hys⟩ := hy
+      obtain ⟨rfl, rfl⟩ := ndDecimalEdge p q x y hd he (hp.symm.trans hq)
+      rw [ih _ _ hxs hys]
+
+theorem ndDecimalRegion :
+    93000000 + ndNameBound ≤ 95100000 ∧ 95100000 + ndDecimalSlots ≤ 96000000 := by
+  decide
+
+theorem ndEqScoped (eq u : Nat) :
+    ndDeclScoped [u] (ndEqType u) (ndReflType eq u) = true := by
+  simp [ndDeclScoped, ndEqType, ndReflType, Kernel.Expr.levelParamsIn,
+    Kernel.Expr.listLevelParamsIn, Kernel.Level.paramsIn, Kernel.Level.natListUnique,
+    Kernel.Level.natInList]
+
+theorem ndReflResult (eq u : Nat) (a b : Kernel.Expr)
+    (h : ndReflType eq u = .forallE (.sort (.param u)) (.forallE (.bvar 0)
+      (.app (.app (.app (.const eq [.param u]) (.bvar 1)) a) b))) : a = b := by
+  simp [ndReflType] at h
+  exact h.1.symm.trans h.2
+
+theorem ndVisitKeyInjective (g h i j : Nat) (hi : i < 4294967296) (hj : j < 4294967296)
+    (ok : ndVisitKey g i = ndVisitKey h j) : g = h ∧ i = j := by
+  unfold ndVisitKey at ok
+  omega
+
+theorem ndVisitKeyFits (g i : Nat) (hg : g < 4294967296) (hi : i < 4294967296) :
+    ndVisitKey g i < 18446744073709551616 := by
+  unfold ndVisitKey
+  omega
+
+theorem ndScopedValue (params : List Nat) (ty value : Kernel.Expr)
+    (ok : ndDeclScoped params ty value = true) :
+    Kernel.Level.natListUnique params = true ∧
+    Kernel.Expr.levelParamsIn params ty = true ∧ Kernel.Expr.levelParamsIn params value = true := by
+  simpa [ndDeclScoped, and_assoc] using ok
+
+theorem ndMinorsRetained (p m n f : Nat) :
+    ndRuleArity p m n f = ndCtorArity p f + m + n := by
+  unfold ndRuleArity ndCtorArity
+  omega
+
+theorem ndSlotInjective (i j : Nat) (h : ndExprSlot i = ndExprSlot j) : i = j :=
+  Nat.succ.inj h
+
+theorem ndRefEarlier (n i slot : Nat) (ok : ndExprRef n i = some slot) :
+    i < n ∧ i < ndExprBound ∧ slot = i + 1 := by
+  unfold ndExprRef at ok
+  split at ok
+  · rename_i h
+    simp only [Bool.and_eq_true, Nat.blt_eq] at h
+    exact ⟨h.1, h.2, (Option.some.inj ok).symm⟩
+  · contradiction
+
+theorem ndMetadataEarlier (next i dst src : Nat)
+    (ok : ndMetadataRef next i = some (dst, src)) :
+    src < dst ∧ src = ndExprSlot i ∧ dst = ndExprSlot next := by
+  unfold ndMetadataRef at ok
+  cases h : ndExprRef next i <;> simp [h] at ok
+  obtain ⟨hlt, _, rfl⟩ := ndRefEarlier _ _ _ h
+  obtain ⟨rfl, rfl⟩ := ok
+  exact ⟨Nat.succ_lt_succ hlt, rfl, rfl⟩
+
+theorem ndNatRequiresSignature (p i u c : Nat) (s z n : Bool)
+    (ok : ndNatSignature p i u c s z n = true) :
+    p = 0 ∧ i = 0 ∧ u = 0 ∧ c = 2 ∧ s ∧ z ∧ n := by
+  simp [ndNatSignature, and_assoc] at ok
+  exact ok
+
+theorem ndDefinitionPreservesBody (n name ty body : Nat) (params tokens : List Nat)
+    (ok : ndDefinition n name ty body params = some tokens) :
+    ty < n ∧ body < n ∧ tokens = name :: (ty+1) :: (body+1) :: params := by
+  unfold ndDefinition at ok
+  cases ht : ndExprRef n ty <;> cases hv : ndExprRef n body <;>
+    simp [ht, hv] at ok
+  obtain ⟨ht', _, rfl⟩ := ndRefEarlier _ _ _ ht
+  obtain ⟨hv', _, rfl⟩ := ndRefEarlier _ _ _ hv
+  exact ⟨ht', hv', ok.symm⟩
+
+theorem ndFailureSticky (s : NDStream) (h : s.failed = true) (a b c d : Bool) :
+    ndStep s a b c d = s := by
+  cases s
+  simp_all [ndStep]
+
+theorem ndRejectBadBody (s : NDStream) (a c : Bool) :
+    ndAccept (ndStep s a true c false) = false := by
+  simp [ndStep, ndAccept]
+
+theorem ndAcceptedDeclWasChecked (s : NDStream) (a c d : Bool)
+    (ok : ndAccept (ndStep s a true c d) = true) :
+    s.header = true ∧ a = false ∧ c = true ∧ d = true ∧
+    (ndStep s a true c d).committed = s.committed + 1 := by
+  unfold ndStep at *
+  split at ok
+  · simp [ndAccept] at ok
+  · rename_i h
+    simp at h
+    cases a <;> cases hs : s.header <;> simp_all
+
+end Titanium.Metatheory

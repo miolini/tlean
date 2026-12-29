@@ -984,6 +984,103 @@ theorem nestedOccurrenceGuards (name p i : Nat) (a b c : Expr) :
     occursConst name (.proj p i c) = (p == name || occursConst name c) := by
   exact ⟨rfl, rfl, rfl⟩
 
+/-- A recursive field can mention the inductive directly. A binder
+    inside that field places its domain in the occurrence-free context. -/
+theorem constructorModes (name : Nat) (dom body : Expr) :
+    positiveAt name 0 (.forallE dom body) =
+      (positiveAt name 2 dom && positiveAt name 0 body) ∧
+    positiveAt name 2 (.forallE dom body) =
+      (positiveAt name 1 dom && positiveAt name 2 body) ∧
+    positiveAt name 4 (.forallE dom body) =
+      (positiveAt name 1 dom && positiveAt name 1 body) := by
+  simp [positiveAt, isStrictlyPositive, isStrictlyPositiveArg, isValidIndApp, occursConst]
+
+theorem constructorApplicationModes (name : Nat) (fn arg : Expr) :
+    positiveAt name 0 (.app fn arg) =
+      (positiveAt name 3 fn && positiveAt name 1 arg) ∧
+    positiveAt name 3 (.app fn arg) =
+      (positiveAt name 3 fn && positiveAt name 1 arg) ∧
+    positiveAt name 2 (.app fn arg) =
+      (positiveAt name 4 fn && positiveAt name 1 arg) ∧
+    positiveAt name 4 (.app fn arg) =
+      (positiveAt name 4 fn && positiveAt name 1 arg) := by
+  cases hf : occursConst name fn <;> cases ha : occursConst name arg <;>
+    simp [positiveAt, isStrictlyPositive, isStrictlyPositiveArg, isValidIndApp,
+      occursConst, hf, ha]
+
+theorem nativeNaturalTag (t : Nat) :
+    Literal.natTag t = true ↔ t = 7 ∨ t = wideNatTag := by
+  simp only [Literal.natTag, wideNatTag, Bool.or_eq_true, beq_iff_eq]
+
+private def probeNaturalTag (tag : Int) : Int :=
+  let fn : MLIRFunc :=
+    { name := "probe_nat_tag"
+      params := [(.named "t", .i64)]
+      retTy := .i64
+      ops := [.constI64 (.named "seven") 7] ++
+        lowerNatTag (.named "t") (.named "seven") (.named "match") 0 ++
+        [.constI64 (.named "zero") 0, .constI64 (.named "one") 1,
+         .selectI64 (.named "hit") (.named "match") (.named "one") (.named "zero")]
+      retVal := .named "hit" }
+  (evalFuncStatefulMem 2 1 [] fn [tag] [] []).1
+
+theorem generatedNaturalTags :
+    probeNaturalTag 7 = 1 ∧ probeNaturalTag 10 = 1 ∧
+    probeNaturalTag 8 = 0 ∧ probeNaturalTag 9 = 0 ∧ probeNaturalTag 11 = 0 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private def probeLevelBound (upper x fuel : Int) : Int :=
+  let mem := [(Reg.named "__heap", [(OFF_U_TAG + 1, 4), (OFF_U_A + 1, 11),
+    (OFF_U_TAG + 2, 1), (OFF_U_A + 2, 0), (OFF_U_TAG + 3, 2),
+    (OFF_U_A + 3, 2), (OFF_U_B + 3, 1), (OFF_U_TAG + 4, 4), (OFF_U_A + 4, 12)])]
+  let env := [lowerKernelUCovers, lowerKernelUEqRec].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 6 2 env lowerKernelUCovers [0, upper, x, fuel] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 5000000 in
+theorem generatedLevelBounds :
+    probeLevelBound 3 1 4 = 1 ∧ probeLevelBound 3 2 4 = 1 ∧
+    probeLevelBound 3 4 4 = 0 ∧ probeLevelBound 1 3 4 = 0 ∧
+    probeLevelBound 3 1 0 = 0 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+private def probeSummands (x upper fuel : Int) : Int :=
+  let mem := [(Reg.named "__heap", [(OFF_U_TAG + 1, 4), (OFF_U_A + 1, 11),
+    (OFF_U_TAG + 2, 4), (OFF_U_A + 2, 12), (OFF_U_TAG + 3, 2),
+    (OFF_U_A + 3, 1), (OFF_U_B + 3, 2), (OFF_U_TAG + 4, 2),
+    (OFF_U_A + 4, 2), (OFF_U_B + 4, 1), (OFF_U_TAG + 5, 1), (OFF_U_A + 5, 3),
+    (OFF_U_TAG + 6, 1), (OFF_U_A + 6, 4)])]
+  let env := [lowerKernelUBoundedBy, lowerKernelUCovers, lowerKernelUEqRec].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 9 2 env lowerKernelUBoundedBy [0, x, upper, fuel] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 5000000 in
+theorem generatedSummandBounds :
+    probeSummands 5 6 6 = 1 ∧ probeSummands 3 1 6 = 0 ∧
+    probeSummands 1 3 6 = 1 ∧ probeSummands 3 4 0 = 0 := by
+  exact ⟨rfl, rfl, rfl, rfl⟩
+
+private def probeConstructor (dom result mode : Int) : Int :=
+  let mem := [(Reg.named "__heap", [(OFF_E_TAG + 1, 5), (OFF_E_A + 1, dom),
+    (OFF_E_B + 1, result), (OFF_E_TAG + 2, 2), (OFF_E_A + 2, 11),
+    (OFF_E_TAG + 3, 1), (OFF_E_TAG + 4, 5), (OFF_E_A + 4, 2), (OFF_E_B + 4, 3),
+    (OFF_E_TAG + 5, 3), (OFF_E_A + 5, 2), (OFF_E_B + 5, 3),
+    (OFF_E_TAG + 6, 3), (OFF_E_A + 6, 3), (OFF_E_B + 6, 2)])]
+  let fn := lowerKernelHasNegOcc
+  (evalFuncStatefulMem 5 2 [(fn.name, fn)] fn [0, 11, 1, mode, 4] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 5000000 in
+theorem generatedConstructorGuards :
+    probeConstructor 2 2 0 = 0 ∧
+    probeConstructor 2 2 2 = 1 ∧
+    probeConstructor 4 2 0 = 1 ∧
+    probeConstructor 3 3 0 = 1 ∧
+    probeConstructor 5 5 0 = 0 ∧
+    probeConstructor 6 2 0 = 1 ∧
+    probeConstructor 2 6 0 = 1 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
 private def probeNestedOccurrence (tag a b c fuel : Int) : Int :=
   let mem := [(Reg.named "__heap", [(OFF_E_TAG + 1, tag), (OFF_E_A + 1, a),
     (OFF_E_B + 1, b), (OFF_E_C + 1, c), (OFF_E_TAG + 2, 2), (OFF_E_A + 2, 11),

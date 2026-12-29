@@ -214,6 +214,16 @@ check_tla_spec \
   specs/tla/ElaboratorSafety.cfg specs/tla/ElaboratorSafety.tla \
   specs/tla/ElaboratorSafety_Mutant.cfg specs/tla/ElaboratorSafety_Mutant.tla
 
+check_tla_spec \
+  specs/tla/NDJsonStream.cfg specs/tla/NDJsonStream.tla \
+  specs/tla/NDJsonStream_Mutant.cfg specs/tla/NDJsonStream.tla
+
+if "$IRONTLA" -config specs/tla/NDJsonStream_Mutant.cfg specs/tla/NDJsonStream.tla > generated/ndjson_mutant.log 2>&1 ||
+   ! grep -q 'Invariant Acceptance is violated' generated/ndjson_mutant.log; then
+  echo "ERROR: the stream mutant must accept a previously failed input" >&2
+  exit 1
+fi
+
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
 H1="$(shasum -a 256 generated/tlean_kernel.mlir | awk '{print $1}')"
@@ -233,7 +243,8 @@ while IFS= read -r line; do
   fi
   echo "[OK] Verified Spec-SHA256: $spec_path ($spec_hash)"
 done < <(grep '^// Spec-SHA256:' generated/tlean_kernel.mlir)
-for spec in specs/lean/Titanium/Kernel/*.lean specs/tla/*.tla; do
+for spec in specs/lean/Titanium/Kernel/*.lean specs/tla/*.tla \
+  specs/lean/Titanium/Frontend/NDJson.lean specs/lean/Titanium/Codegen/NDJsonLower.lean; do
   case "$spec" in
     *_Mutant.tla) continue ;;
   esac
@@ -242,7 +253,7 @@ for spec in specs/lean/Titanium/Kernel/*.lean specs/tla/*.tla; do
     exit 1
   fi
 done
-echo "[OK] Provenance completeness verified for all Kernel Lean and non-mutant TLA+ specs."
+echo "[OK] Provenance verified for kernel, NDJSON and non-mutant TLA+ specs."
 echo "[OK] Deterministic MLIR SHA-256: $H1"
 python3 -c '
 import sys
@@ -1116,7 +1127,7 @@ run_expect_rc 0 ./build/tlean -I tests/imports tests/imports/import_main.lean
 run_expect_rc 1 bash -c './build/tlean tests/imports/import_missing.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean tests/imports/import_cycle_a.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean --check-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "\[tlean\] olean check: OK"'
-run_expect_rc 0 bash -c './build/tlean --inspect-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "ver=4 .*consts=87"'
+run_expect_rc 0 bash -c './build/tlean --inspect-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "ver=4 .*consts=99 ax=0 def=78 thm=14 ind=1 ctor=5 rec=1"'
 run_expect_rc 0 bash -c './build/tlean --verify-olean-kernel specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "\[tlean\] olean kernel verify: OK"'
 run_expect_rc 1 bash -c './build/tlean --check-olean tests/positive/kernel_typecheck.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean --inspect-olean tests/positive/kernel_typecheck.lean >/dev/null'
@@ -2599,7 +2610,7 @@ fi
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_missing.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 tests/imports/import_cycle_a.lean >/dev/null'
 run_expect_rc 0 bash -c './build/tlean_stage2 --check-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "\[tlean\] olean check: OK"'
-run_expect_rc 0 bash -c './build/tlean_stage2 --inspect-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "ver=4 .*consts=87"'
+run_expect_rc 0 bash -c './build/tlean_stage2 --inspect-olean specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "ver=4 .*consts=99 ax=0 def=78 thm=14 ind=1 ctor=5 rec=1"'
 run_expect_rc 0 bash -c './build/tlean_stage2 --verify-olean-kernel specs/lean/.lake/build/lib/lean/Titanium/Kernel/Level.olean | grep -q "\[tlean\] olean kernel verify: OK"'
 run_expect_rc 1 bash -c './build/tlean_stage2 --check-olean tests/positive/kernel_typecheck.lean >/dev/null'
 run_expect_rc 1 bash -c './build/tlean_stage2 --inspect-olean tests/positive/kernel_typecheck.lean >/dev/null'
@@ -2619,5 +2630,7 @@ if [ -f data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean/Mathlib/N
   run_expect_rc 0 bash -c 'LEAN_PATH=data/riemann_proof/.lake/packages/mathlib/.lake/build/lib/lean:data/riemann_proof/.lake/packages/batteries/.lake/build/lib/lean ./build/tlean_stage2 --stdin <<< "import Mathlib.Init" >/dev/null'
 fi
 echo "[OK] Stage 1 == Stage 2 == Stage 3 bit-for-bit parity (no lean/lake in PATH), anti-quine mutation check, and Stage 2 execution tests passed."
+
+bash tests/cli_ndjson.sh tlean tlean_stage2
 
 echo "=== ALL SDD GATES PASSED ==="

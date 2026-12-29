@@ -1,0 +1,135 @@
+import Titanium.Kernel.Expr
+
+namespace Titanium.Frontend
+
+/-!
+The Lean export format numbers names and levels from one, reserving zero
+for the anonymous name and level zero. Expressions start at zero. The
+native export environment reserves expression slot zero, so translate
+both definitions and references. A reference must precede its use.
+-/
+
+def ndLineBound : Nat := 1048576
+def ndNodeBound : Nat := 65536
+def ndDepthBound : Nat := 64
+def ndExprBound : Nat := 2097151
+def ndNameBound : Nat := 2097152
+def ndLevelBound : Nat := 524288
+def ndTokenBound : Nat := 4096
+
+/-- Larger naturals use a stream-local table of decimal prefixes. Slot
+    zero is the empty prefix. Each occupied slot stores its exact edge,
+    so an open-addressing collision does not identify two literals. -/
+def ndDecimalSlots : Nat := 524288
+def ndDecimalDigits : Nat := 4096
+def ndDecimalKey (parent digit : Nat) : Nat := parent * 10 + digit + 1
+def ndFitsWord (acc digit : Nat) : Bool :=
+  Nat.blt acc 1844674407370955161 || (acc == 1844674407370955161 && Nat.blt digit 6)
+
+/-- Digits are listed from last to first, following the parents. -/
+def ndSpells (table : Nat → Nat) (slot : Nat) : List Nat → Prop
+  | [] => slot = 0
+  | d :: ds => slot ≠ 0 ∧ d < 10 ∧ ∃ parent,
+      table slot = ndDecimalKey parent d ∧ ndSpells table parent ds
+
+/-- The visited tables are reused across declarations. The generation
+    and full node index distinguish collisions in the direct-mapped table. -/
+def ndVisitKey (generation node : Nat) : Nat := generation * 4294967296 + node
+
+def ndDeclScoped (params : List Nat) (ty value : Kernel.Expr) : Bool :=
+  Kernel.Level.natListUnique params && Kernel.Expr.levelParamsIn params ty &&
+    Kernel.Expr.levelParamsIn params value
+
+def ndCtorArity (params fields : Nat) : Nat := params + fields
+def ndRuleArity (params motives minors fields : Nat) : Nat :=
+  params + motives + minors + fields
+
+def ndVersions : List String := ["3.0.0", "3.1.0", "3.2.0"]
+
+/-- Keywords are matched against complete decoded strings. They are never
+    identified by a hash or by the first characters of a name. -/
+def ndKeywords : List String :=
+  [ "meta", "exporter", "format", "lean", "version", "githash", "name"
+  , "in", "num", "str", "pre", "i", "il", "succ", "max", "imax", "param"
+  , "ie", "bvar", "sort", "const", "us", "app", "fn", "arg", "lam", "forallE"
+  , "type", "body", "binderInfo", "default", "implicit", "strictImplicit"
+  , "instImplicit", "letE", "value", "nondep", "proj", "typeName", "idx"
+  , "struct", "natVal", "strVal", "mdata", "expr", "data", "def", "thm"
+  , "opaque", "levelParams", "isUnsafe", "all", "hints", "safety", "safe"
+  , "regular", "abbrev", "axiom", "quot", "kind", "ctor", "lift", "ind"
+  , "inductive", "types", "ctors", "recs", "numParams", "numIndices"
+  , "numNested", "isRec", "isReflexive", "induct", "cidx", "numFields"
+  , "hasEta", "hasLargeElim", "hasProjections", "isImpredicative", "isK"
+  , "numMotives", "numMinors", "rules", "nfields", "rhs", "k", "Nat"
+  , "true", "false", "null", "String", "zero", "add", "mul", "sub", "pow"
+  , "div", "mod", "beq", "ble", "Eq", "refl", "Bool", "rec"
+  ]
+
+def ndExprSlot (i : Nat) : Nat := i + 1
+
+def ndExprRef (next i : Nat) : Option Nat :=
+  if Nat.blt i next && Nat.blt i ndExprBound then some (ndExprSlot i) else none
+
+/-- Metadata does not affect the type or value of an expression. A metadata
+    node has its own fresh index and shares the previously checked term. -/
+def ndMetadataRef (next i : Nat) : Option (Nat × Nat) :=
+  match ndExprRef next i with
+  | some slot => some (ndExprSlot next, slot)
+  | none => none
+
+/-- Lean 4.38 exports five flags in place of isReflexive. These are
+    descriptive fields. A flag cannot grant an elimination rule. -/
+def ndInductiveFields (v32 : Bool) : Nat := if v32 then 15 else 11
+
+/-- Version 3.2 omits computation rules for minor premises if the
+    inductive does not have large elimination. The minor count stays. -/
+def ndRuleCount (modern largeElim : Bool) (ctors : Nat) : Nat :=
+  if modern && !largeElim then 0 else ctors
+
+/-- Nat literals use the built-in interpretation only after kernel
+    admission of the unparameterized zero and unary successor signature. -/
+def ndNatSignature (params indices levels constructors : Nat)
+    (isType zeroIsNat succIsNatToNat : Bool) : Bool :=
+  params == 0 && indices == 0 && levels == 0 && constructors == 2 &&
+    isType && zeroIsNat && succIsNatToNat
+
+/-- The primitive equality reduction requires the admitted Eq type and
+    nullary reflexivity constructor, including the universe argument.
+    A declaration name or the exported k flag alone cannot enable it. -/
+def ndEqType (u : Nat) : Kernel.Expr :=
+  .forallE (.sort (.param u)) (.forallE (.bvar 0) (.forallE (.bvar 1) (.sort .zero)))
+
+def ndReflType (eq u : Nat) : Kernel.Expr :=
+  .forallE (.sort (.param u)) (.forallE (.bvar 0)
+    (.app (.app (.app (.const eq [.param u]) (.bvar 1)) (.bvar 0)) (.bvar 0)))
+
+/-- Each checked declaration is represented by its name, type slot, body
+    slot and universe parameters, in the order consumed by the kernel. -/
+def ndDefinition (next name ty value : Nat) (params : List Nat) : Option (List Nat) :=
+  match ndExprRef next ty with
+  | none => none
+  | some t =>
+    match ndExprRef next value with
+    | none => none
+    | some v => some (name :: t :: v :: params)
+
+/-- A failed parse or kernel check is sticky. No declarations are committed
+    after a failure. No header, or a header without a declaration, is not
+    a successful proof check. -/
+structure NDStream where
+  header : Bool
+  failed : Bool
+  committed : Nat
+
+def ndStart : NDStream := ⟨false, false, 0⟩
+
+def ndStep (st : NDStream) (isHeader isDecl wellFormed checked : Bool) : NDStream :=
+  if st.failed || !wellFormed || (isHeader == st.header) || (isDecl && (!checked || isHeader)) then
+    { st with failed := true }
+  else
+    ⟨true, false, if isDecl then st.committed + 1 else st.committed⟩
+
+def ndAccept (st : NDStream) : Bool :=
+  st.header && !st.failed && Nat.blt 0 st.committed
+
+end Titanium.Frontend

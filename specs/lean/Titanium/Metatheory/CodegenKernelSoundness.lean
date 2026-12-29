@@ -8,7 +8,8 @@ open Titanium.Codegen
 private abbrev R := Reg.named
 
 def uNormFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUNorm].map (fun f => (f.name, f))
+  [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUNorm,
+    lowerKernelUCovers, lowerKernelUEqRec].map (fun f => (f.name, f))
 
 def uEqFnEnv : List (String × MLIRFunc) :=
   [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUEqRec].map (fun f => (f.name, f))
@@ -292,7 +293,8 @@ set_option maxHeartbeats 800000 in
 /-- `@tlean_k_u_eq`: `imax 1 1` normalizes and compares equal to `1` (`succ 0`). -/
 theorem eval_tlean_k_u_eq_imax_1_1 :
     let uEqEnv : List (String × MLIRFunc) :=
-      [lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUNorm, lowerKernelUEqRec, lowerKernelUEq].map (fun f => (f.name, f))
+      [lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUCovers,
+        lowerKernelUNorm, lowerKernelUEqRec, lowerKernelUBoundedBy, lowerKernelUEq].map (fun f => (f.name, f))
     let initMem : List (Reg × List (Nat × Int)) :=
       [ (R "__heap",
           [ (K_UNEXT, 3)

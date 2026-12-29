@@ -50,6 +50,19 @@ TLean accepts this proof silently. The shell prints `0` for the exit code. To ch
 | `1` | TLean rejected the proof. For example, trying to prove `(0 : Nat) = 1` with `rfl` prints `[tlean] error: lean check rejected`. |
 | `2` | Usage or I/O error. Missing arguments print the usage line. For a missing `.lean` file, TLean prints `[tlean] error: cannot open file` and the supplied path on the next line. `-q` and `--quiet` suppress both lines. |
 
+### Check an exported proof
+
+`--check-export` detects legacy text and Lean NDJSON for both files and stdin. To try the pinned Lean exporter from the repository root, run the following in Bash or Zsh.
+
+```sh
+set -o pipefail
+toolchain=$(cd specs/lean && lean --print-prefix)
+LEAN_SYSROOT="$toolchain" "$toolchain/bin/leanexport" Init.Prelude -- Eq.symm \
+  | ./build/tlean --check-export -
+```
+
+For an existing file, use `./build/tlean --check-export proof.ndjson`. An accepted export returns zero. A malformed, unsupported, or rejected export returns one. Usage and I/O errors return two. See [supported export records and limits](docs/NDJSON.md) before checking a library.
+
 ### Build and project documentation
 
 To build, rebuild, or test TitaniumLEAN on your own machine, you need official Lean, IronTLA, and LLVM installed. Full build instructions and project rules are kept in the repository documentation:

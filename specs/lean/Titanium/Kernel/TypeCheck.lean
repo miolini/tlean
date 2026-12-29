@@ -209,7 +209,7 @@ def kernelStep (fuel : Nat) (env : Env) :
         | .sort u1 =>
           match w2 with
           | .bvar _ => false
-          | .sort u2 => Level.eqb (Level.normalize u1) (Level.normalize u2)
+          | .sort u2 => Level.equivalent u1 u2
           | .const _ _ => false
           | .app _ _ => false
           | .lam _ _ => false

@@ -80,10 +80,13 @@ def main (args : List String) : IO UInt32 := do
   let tlaAliasSpec ← IO.FS.readFile "specs/tla/BindingAlias.tla"
   let tlaLevelCellSpec ← IO.FS.readFile "specs/tla/LevelListReuse.tla"
   let tlaTypeMemoSpec ← IO.FS.readFile "specs/tla/TypeMemoLifetime.tla"
+  let ndFrontendSpec ← IO.FS.readFile "specs/lean/Titanium/Frontend/NDJson.lean"
+  let ndLowerSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/NDJsonLower.lean"
+  let ndStreamSpec ← IO.FS.readFile "specs/tla/NDJsonStream.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0
@@ -167,6 +170,8 @@ def main (args : List String) : IO UInt32 := do
   verifyExportFixture "tests/export/reject_nested_neg_ind.export" 1
   verifyExportFixture "tests/export/reject_bad_beta_def.export" 1
   verifyExportFixture "tests/export/valid_rec_iota.export" 0
+  verifyExportFixture "tests/export/valid_recursive_nat.export" 0
+  verifyExportFixture "tests/export/reject_wrong_ind_result.export" 1
   verifyExportFixture "tests/export/reject_rec_bad_ctor.export" 1
   verifyLeanFixture "tests/positive/kernel_typecheck.lean" 0
   verifyLeanFixture "tests/positive/inductive_and_prop_irrel.lean" 0
@@ -177,5 +182,5 @@ def main (args : List String) : IO UInt32 := do
   verifyLeanFixture "tests/negative/bad_positivity_and_elim.lean" 1
   verifyLeanFixture "tests/negative/bad_universe_and_dup.lean" 1
   verifyLeanFixture "tests/negative/bad_tactic_and_if.lean" 1
-  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 43 .export + 9 .lean parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
+  IO.println s!"[tlean-emit] Wrote generated/tlean_kernel.mlir + 6 .tkbc + 21 .tebc tests + verified 45 .export + 9 .lean parity checks (Level.lean={Titanium.Codegen.sha256Hex levelSpec})"
   pure 0

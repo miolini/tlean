@@ -9,6 +9,12 @@ open Titanium.Kernel
 theorem eval_imax_zero (v : Nat → Nat) (l : Level) :
     Level.eval v (.imax l .zero) = 0 := rfl
 
+/-- Once the second argument evaluates to zero, the first argument
+    cannot change the result. This also covers a reduced second argument. -/
+theorem eval_imax_zero_right (v : Nat → Nat) (a b : Level)
+    (h : Level.eval v b = 0) : Level.eval v (.imax a b) = 0 := by
+  simp only [Level.eval, h] <;> rfl
+
 /-- Universe `max` evaluation is commutative. -/
 theorem eval_max_comm (v : Nat → Nat) (l1 l2 : Level) :
     Level.eval v (.max l1 l2) = Level.eval v (.max l2 l1) := by
@@ -42,29 +48,45 @@ private theorem level_beq_eq {a b : Level} (h : Level.eqb a b = true) : a = b :=
     | _ => cases h
   | param x =>
     cases b with
-    | param y => exact congrArg Level.param (beq_iff_eq.mp h)
+    | param y => exact congrArg Level.param (Nat.eq_of_beq_eq_true h)
     | _ => cases h
 
 private theorem isZero_eq_zero {l : Level} (h : l.isZero = true) : l = .zero := by
   cases l <;> first | rfl | cases h
+
+/-- Coverage only removes a summand bounded under every valuation. -/
+theorem eval_covers (v : Nat → Nat) (upper x : Level) (ok : Level.covers upper x = true) :
+    Level.eval v x ≤ Level.eval v upper := by
+  have base (a : Level) (h : x.isZero = true ∨ a.eqb x = true) :
+      Level.eval v x ≤ Level.eval v a := by
+    rcases h with z | e
+    · rw [isZero_eq_zero z]
+      exact Nat.zero_le _
+    · rw [level_beq_eq e]
+      exact Nat.le_refl _
+  induction upper with
+  | succ a ih =>
+    simp only [Level.covers, Bool.or_eq_true] at ok
+    exact ok.elim (base _) (fun h => Nat.le.step (ih h))
+  | max a b iha ihb =>
+    simp only [Level.covers, Bool.or_eq_true] at ok
+    rcases ok with h | ha | hb
+    · exact base _ h
+    · exact Nat.le_trans (iha ha) (Nat.le_max_left _ _)
+    · exact Nat.le_trans (ihb hb) (Nat.le_max_right _ _)
+  | _ =>
+    simp [Level.covers] at ok
+    all_goals exact base _ ok
 
 /-- Helper: `mkMax` preserves semantic evaluation. -/
 theorem eval_mkMax (v : Nat → Nat) (n1 n2 : Level) :
     Level.eval v (Level.mkMax n1 n2) = Nat.max (Level.eval v n1) (Level.eval v n2) := by
   unfold Level.mkMax
   split
-  · rename_i h1
-    rw [isZero_eq_zero h1]
-    simp [Level.eval]
+  · exact (Nat.max_eq_right (eval_covers v _ _ (by assumption))).symm
   · split
-    · rename_i h2
-      rw [isZero_eq_zero h2]
-      simp [Level.eval]
-    · split
-      · rename_i h3
-        rw [level_beq_eq h3]
-        simp
-      · rfl
+    · exact (Nat.max_eq_left (eval_covers v _ _ (by assumption))).symm
+    · rfl
 
 /-- `Level.normalize` preserves semantic evaluation for every valuation `v`. -/
 theorem eval_normalize (v : Nat → Nat) (l : Level) :
@@ -76,16 +98,44 @@ theorem eval_normalize (v : Nat → Nat) (l : Level) :
     simp [Level.normalize, Level.eval, eval_mkMax, ih1, ih2]
   | imax l1 l2 ih1 ih2 =>
     simp [Level.normalize]
+    split
+    · rename_i h
+      have le := eval_covers v _ _ h
+      rw [ih1, ih2] at le
+      simp only [ih2, Level.eval, Nat.max_eq_right le]
+      split
+      · exact Nat.eq_of_beq_eq_true (by assumption)
+      · rfl
     cases h2 : Level.normalize l2 with
     | zero =>
       have : Level.eval v l2 = 0 := by rw [← ih2, h2]; rfl
-      simp [Level.eval, this]
+      simp only [Level.eval, this] <;> rfl
     | succ k =>
-      simp [Level.eval, eval_mkMax, ih1, ← ih2, h2]
-    | max _ _ => simp [Level.eval, ih1, ← ih2, h2]
-    | imax _ _ => simp [Level.eval, ih1, ← ih2, h2]
-    | param _ => simp [Level.eval, ih1, ← ih2, h2]
+      simp only [Level.eval, eval_mkMax, ih1, ← ih2, h2] <;> rfl
+    | max _ _ => simp only [Level.eval, ih1, ← ih2, h2] <;> rfl
+    | imax _ _ => simp only [Level.eval, ih1, ← ih2, h2] <;> rfl
+    | param _ => simp only [Level.eval, ih1, ← ih2, h2] <;> rfl
   | param _ => rfl
+
+theorem eval_boundedBy (v : Nat → Nat) (x upper : Level) (ok : x.boundedBy upper = true) :
+    x.eval v ≤ upper.eval v := by
+  induction x generalizing upper with
+  | max l r hl hr =>
+    simp only [Level.boundedBy, Bool.and_eq_true] at ok
+    exact Nat.max_le.mpr ⟨hl _ ok.1, hr _ ok.2⟩
+  | succ l ih =>
+    cases upper with
+    | succ r => exact Nat.succ_le_succ (ih r ok)
+    | _ => exact eval_covers v _ _ ok
+  | _ => exact eval_covers v _ _ ok
+
+theorem eval_equivalent (v : Nat → Nat) (x y : Level) (ok : x.equivalent y = true) :
+    x.eval v = y.eval v := by
+  simp only [Level.equivalent, Bool.or_eq_true, Bool.and_eq_true] at ok
+  rw [← eval_normalize v x, ← eval_normalize v y]
+  rcases ok with same | ⟨a, b⟩
+  · rw [level_beq_eq same]
+  · exact Nat.le_antisymm (eval_boundedBy v _ _ a) (eval_boundedBy v _ _ b)
 
 /-- `Env.addDecl` always rejects duplicate declaration names. -/
 theorem addDecl_rejects_dup (env : Env) (d : Decl) (h : env.contains d.name = true) :

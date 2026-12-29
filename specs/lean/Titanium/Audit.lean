@@ -19,6 +19,7 @@ import Titanium.Metatheory.CodegenKernelSoundness
 import Titanium.Frontend.Export
 import Titanium.Frontend.Surface
 import Titanium.Metatheory.ExportSoundness
+import Titanium.Metatheory.NDJsonSoundness
 import Titanium.Metatheory.SurfaceSoundness
 import Titanium.Codegen.SelfHost
 import Titanium.Metatheory.SelfHostSoundness

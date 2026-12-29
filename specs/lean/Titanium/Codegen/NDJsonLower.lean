@@ -1,0 +1,1059 @@
+import Titanium.Codegen.ExportLower
+import Titanium.Frontend.NDJson
+
+namespace Titanium.Codegen
+open Titanium.Frontend
+
+/-!
+Structured expressions for the streaming NDJSON reader. Each builder
+threads a fresh SSA register index through typed MLIR statements. Binding
+a result evaluates it once, including calls that advance the input.
+-/
+private abbrev NX := Nat → List MLIRStmt × Reg × Nat
+
+private def nv (name : String) : NX :=
+  fun i => ([], Reg.named name, i)
+
+private def nc (n : Nat) : NX :=
+  fun i => ([.ops [.constI64 (.tmp i) n]], Reg.tmp i, i + 1)
+
+private def nb (op : Reg → Reg → Reg → MLIROp) (x y : NX) : NX :=
+  fun i =>
+    let a := x i
+    let b := y a.2.2
+    let r := Reg.tmp b.2.2
+    (a.1 ++ b.1 ++ [.ops [op r a.2.1 b.2.1]], r, b.2.2 + 1)
+
+private def nadd (x y : NX) : NX := nb MLIROp.addi64 x y
+private def nsub (x y : NX) : NX := nb MLIROp.subi64 x y
+private def nmul (x y : NX) : NX := nb MLIROp.mulI64 x y
+private def nand (x y : NX) : NX := nb MLIROp.andi64 x y
+private def nor (x y : NX) : NX := nb MLIROp.ori64 x y
+
+private def ncmp (p : CmpPred) (x y : NX) : NX :=
+  fun i =>
+    let a := x i
+    let b := y a.2.2
+    let n := b.2.2
+    (a.1 ++ b.1 ++ [.ops
+        [ .cmpi64 (.tmp n) p a.2.1 b.2.1
+        , .constI64 (.tmp (n+1)) 1, .constI64 (.tmp (n+2)) 0
+        , .selectI64 (.tmp (n+3)) (.tmp n) (.tmp (n+1)) (.tmp (n+2)) ]],
+     Reg.tmp (n+3), n+4)
+
+private def neqv (x y : NX) : NX := ncmp .eq x y
+private def nlt (x y : NX) : NX := ncmp .ult x y
+private def nis (x : NX) (n : Nat) : NX := neqv x (nc n)
+private def nnot (x : NX) : NX := nis x 0
+private def ninc (x : NX) : NX := nadd x (nc 1)
+private def nrange (x : NX) (lo hi : Nat) : NX :=
+  nand (nnot (nlt x (nc lo))) (nlt x (nc hi))
+
+private def nall (xs : List NX) : NX := xs.foldl nand (nc 1)
+private def nany (xs : List NX) : NX := xs.foldl nor (nc 0)
+
+private def nbranch (test yes no : NX) : NX :=
+  fun i =>
+    let a := test i
+    let n := a.2.2
+    let y := yes (n+2)
+    let z := no y.2.2
+    let r := Reg.tmp z.2.2
+    (a.1 ++
+       [ .ops [.constI64 (.tmp n) 0, .cmpi64 (.tmp (n+1)) .ugt a.2.1 (.tmp n)]
+       , .ifI64 r (.tmp (n+1)) y.1 y.2.1 z.1 z.2.1 ],
+     r, z.2.2 + 1)
+
+private def nargs (xs : List NX) (start : Nat) : List MLIRStmt × List Reg × Nat :=
+  xs.foldl (fun acc x =>
+    let a := x acc.2.2
+    (acc.1 ++ a.1, acc.2.1 ++ [a.2.1], a.2.2)) ([], [], start)
+
+private def ncall (fn : String) (xs : List NX) : NX :=
+  fun i =>
+    let a := nargs xs i
+    let r := Reg.tmp a.2.2
+    (a.1 ++ [.ops [.callI64 r fn ([Reg.named "st"] ++ a.2.1)]], r, a.2.2 + 1)
+
+private def nseq (xs : List NX) : NX :=
+  fun i => xs.foldl (fun acc x =>
+    let a := x acc.2.2
+    (acc.1 ++ a.1, a.2.1, a.2.2)) ([], Reg.named "st", i)
+
+private def nbind (name : String) (x : NX) : NX :=
+  fun i =>
+    let a := x i
+    let t := Reg.tmp a.2.2
+    (a.1 ++ [.ops [.constI64 t 0, .addi64 (.named name) a.2.1 t]], Reg.named name, a.2.2 + 1)
+
+/-- The first state register is the continuation flag. Loop results are
+    projected only after the final transition has completed. -/
+private def nloop (label : String) (names : List String) (init step : List NX) (out : Nat) : NX :=
+  fun i =>
+    let a := nargs init i
+    let n := a.2.2
+    let params := (List.range names.length).map (fun k => Reg.tmp (n+k))
+    let next := n + names.length
+    let b := nargs step (next+2)
+    (a.1 ++
+       [ .whileStmts label a.2.1 params
+           [.constI64 (.tmp next) 0, .cmpi64 (.tmp (next+1)) .ugt (.tmp n) (.tmp next)]
+           (.tmp (next+1)) (names.map Reg.named) b.1 b.2.1 ],
+     Reg.proj label out, b.2.2)
+
+private def nget (base : Nat) (x : NX) : NX :=
+  fun i =>
+    let a := nadd (nc base) x i
+    let n := a.2.2
+    (a.1 ++ [.ops [.gepI64 (.tmp n) (.named "st") a.2.1, .loadI64Ptr (.tmp (n+1)) (.tmp n)]],
+     Reg.tmp (n+1), n+2)
+
+private def nput (base : Nat) (x y : NX) : NX :=
+  fun i =>
+    let a := nadd (nc base) x i
+    let b := y a.2.2
+    let n := b.2.2
+    (a.1 ++ b.1 ++ [.ops [.gepI64 (.tmp n) (.named "st") a.2.1, .storeI64Ptr b.2.1 (.tmp n)]],
+     b.2.1, n+1)
+
+private def nread (slot : Nat) : NX := nget slot (nc 0)
+private def nset (slot : Nat) (v : NX) : NX := nput slot (nc 0) v
+
+private def nfunction (name : String) (args : List String) (body : NX) : MLIRFunc :=
+  let a := body 0
+  { name := name
+    params := [(Reg.named "st", .ptr)] ++ args.map (fun k => (Reg.named k, MLIRType.i64))
+    retTy := .i64
+    ops := []
+    stmts := a.1
+    retVal := a.2.1 }
+
+def ndJsonGlobals : List GlobalStr :=
+  [ { sym := "ndErrorPrefix", text := "[tlean] NDJSON line " }
+  , { sym := "ndNoDecl", text := "[tlean] NDJSON contains no checked declaration" } ] ++
+  ndKeywords.map (fun key => {sym := key, text := key}) ++
+    ((["nd30", "nd31", "nd32"].zip ndVersions).map (fun (sym, v) => {sym := sym, text := v}))
+
+/-- Scratch for one NDJSON record. All offsets are words relative to the
+    export heap. Byte cursors are relative to the line buffer. -/
+private def ndFailed : Nat := 83000000
+private def ndEqName : Nat := 83000001
+private def ndCursor : Nat := 83000002
+private def ndFree : Nat := 83000003
+private def ndHeader : Nat := 83000004
+private def ndCommitted : Nat := 83000005
+private def ndNames : Nat := 83000006
+private def ndLevels : Nat := 83000007
+private def ndExprs : Nat := 83000008
+private def ndTokens : Nat := 83000009
+private def ndModern : Nat := 83000010
+private def ndNatName : Nat := 83000011
+private def ndZeroName : Nat := 83000012
+private def ndSuccName : Nat := 83000013
+private def ndReflName : Nat := 83000015
+private def ndLineWord : Nat := 83000016
+private def ndKind : Nat := 83200000
+private def ndValue : Nat := 83300000
+private def ndEnd : Nat := 83400000
+private def ndKey : Nat := 83500000
+
+private def nfail : NX := nseq [nset ndFailed (nc 1), nc 0]
+private def nok : NX := nnot (nread ndFailed)
+private def nrequire (test : NX) : NX := nbranch test (nc 1) nfail
+
+private def nline (pos : NX) : NX := nb MLIROp.gepI8 (nv "st") (nadd (nc (ndLineWord*8)) pos)
+private def nchar (pos : NX) : NX :=
+  fun i =>
+    let a := nline pos i
+    let n := a.2.2
+    (a.1 ++ [.ops [.loadI8Ptr (.tmp n) a.2.1, .extui8to64 (.tmp (n+1)) (.tmp n)]],
+     Reg.tmp (n+1), n+2)
+
+private def nwrite (pos ch : NX) : NX :=
+  fun i =>
+    let a := nline pos i
+    let b := ch a.2.2
+    let n := b.2.2
+    (a.1 ++ b.1 ++ [.ops [.trunci64to8 (.tmp n) b.2.1, .storeI8Ptr (.tmp n) a.2.1]],
+     b.2.1, n+1)
+
+private def nword (key : String) : NX :=
+  fun i => ([.ops [.addrOf (.tmp i) key]], Reg.tmp i, i+1)
+
+private def nmatch (lhs rhs : NX) : NX :=
+  fun i =>
+    let a := lhs i
+    let b := rhs a.2.2
+    let n := b.2.2
+    (a.1 ++ b.1 ++ [.ops
+        [ .callExtern (.tmp n) "strcmp" [a.2.1, b.2.1] [.ptr, .ptr] .i32
+        , .extsi32to64 (.tmp (n+1)) (.tmp n) ]], Reg.tmp (n+1), n+2)
+
+private def ndLookup : MLIRFunc :=
+  let node := nv "node"
+  let pos := nv "pos"
+  let limit := nget ndEnd node
+  let body := nloop "find" ["go","pos","result"]
+    [nlt (ninc node) limit, ninc node, nc 0]
+    [ nseq [nbind "matched" (nnot (nmatch (nline (nget ndKey pos)) (nv "key"))),
+            nbind "next" (nget ndEnd pos),
+            nand (nnot (nv "matched")) (nlt (nv "next") limit)]
+    , nv "next", nbranch (nv "matched") pos (nc 0) ] 2
+  let a := body 0
+  { name := "tlean_nd_find"
+    params := [(Reg.named "st", .ptr), (Reg.named "node", .i64), (Reg.named "key", .ptr)]
+    retTy := .i64
+    ops := []
+    stmts := a.1
+    retVal := a.2.1 }
+
+private def ndiv (x y : NX) : NX := nb MLIROp.divui64 x y
+private def nrem (x y : NX) : NX := nb MLIROp.remui64 x y
+private def nplus (x : NX) (n : Nat) : NX := nadd x (nc n)
+private def nminus (x : NX) (n : Nat) : NX := nsub x (nc n)
+private def ncur : NX := nread ndCursor
+private def nbyte : NX := nchar ncur
+private def nmove (x : NX) : NX := nset ndCursor x
+private def nskip : NX := ncall "tlean_nd_skip" []
+private def nadvance : NX := nseq [nmove (ninc ncur), nskip]
+private def nspace (x : NX) : NX := nany [nis x 32, nis x 9, nis x 13]
+private def ntag (x : NX) (t : Nat) : NX := nis (nget ndKind x) t
+private def nval (x : NX) : NX := nget ndValue x
+private def nend (x : NX) : NX := nget ndEnd x
+private def ntext (x : NX) : NX := nline (nval x)
+private def nfield (x : NX) (key : String) : NX :=
+  ncall "tlean_nd_find" [x, nword key]
+
+private def ndSkipSpace : MLIRFunc :=
+  nfunction "tlean_nd_skip" []
+    (nmove (nloop "ws" ["more","p"] [nc 1, ncur]
+      [nbind "space" (nspace (nchar (nv "p"))), nadd (nv "p") (nv "space")] 1))
+
+/-- Stop before a digit that would overflow. Only a quoted natural literal
+    can continue in the decimal prefix table. Numeric indices must fit. -/
+private def ndReadNumber : MLIRFunc :=
+  let p := nv "at"
+  let v := nv "acc"
+  let d := nv "digit"
+  nfunction "tlean_nd_number" ["start","literal"]
+    (nseq
+      [ nbind "first" (nchar (nv "start"))
+      , nrequire (nrange (nv "first") 48 58)
+      , nrequire (nnot (nand (nis (nv "first") 48) (nrange (nchar (ninc (nv "start"))) 48 58)))
+      , nloop "digits" ["go","at","acc"] [nok, nv "start", nc 0]
+          [ nseq
+              [ nbind "ch" (nchar p), nbind "digit" (nminus (nv "ch") 48)
+              , nbind "take" (nrange (nv "ch") 48 58)
+              , nmove p
+              , nbind "fits" (nor (nlt v (nc 1844674407370955161))
+                  (nand (nis v 1844674407370955161) (nlt d (nc 6))))
+              , nrequire (nany [nnot (nv "take"),nv "fits",nv "literal"])
+              , nbind "advance" (nall [nok,nv "take",nv "fits"]), nv "advance" ]
+          , ninc p, nbranch (nv "advance") (nadd (nmul v (nc 10)) d) v ] 2 ])
+
+private def ndHex4 : MLIRFunc :=
+  let c := nv "byte"
+  let lc := nor c (nc 32)
+  let digit := nbranch (nrange c 48 58) (nminus c 48)
+    (nbranch (nrange lc 97 103) (nminus lc 87) nfail)
+  nfunction "tlean_nd_hex" ["p"]
+    (nloop "hex" ["go","i","x"] [nc 1,nc 0,nc 0]
+      [ nseq [nbind "byte" (nchar (nadd (nv "p") (nv "i"))), nlt (nv "i") (nc 3)]
+      , ninc (nv "i"), nadd (nmul (nv "x") (nc 16)) digit ] 2)
+
+private def ndEscapeCode : MLIRFunc :=
+  let c := nv "esc"
+  let p := nv "p"
+  let u := nv "u"
+  let low := nv "low"
+  let pair := nseq
+    [ nrequire (nand (nis (nchar (nplus p 5)) 92) (nis (nchar (nplus p 6)) 117))
+    , nbind "low" (ncall "tlean_nd_hex" [nplus p 7])
+    , nrequire (nrange low 56320 57344)
+    , nmove (nplus p 11)
+    , nadd (nplus (nmul (nminus u 55296) (nc 1024)) 65536) (nminus low 56320) ]
+  let unicode := nseq
+    [ nbind "u" (ncall "tlean_nd_hex" [ninc p])
+    , nmove (nplus p 5)
+    , nbranch (nrange u 55296 56320) pair
+        (nbranch (nany [nnot u, nrange u 56320 57344]) nfail u) ]
+  nfunction "tlean_nd_escape" ["p"]
+    (nseq
+      [ nbind "esc" (nchar p), nmove (ninc p)
+      , nbranch (nany [nis c 34, nis c 47, nis c 92]) c
+          (nbranch (nis c 117) unicode
+            (nbranch (nis c 98) (nc 8)
+              (nbranch (nis c 102) (nc 12)
+                (nbranch (nis c 110) (nc 10)
+                  (nbranch (nis c 114) (nc 13)
+                    (nbranch (nis c 116) (nc 9) nfail)))))) ])
+
+private def ndDecodeUtf8 : MLIRFunc :=
+  let p := nv "p"
+  let c := nv "c"
+  let b := nv "b"
+  let part := fun (x : NX) => nrange x 128 192
+  let add := fun (v : NX) (x : NX) => nadd (nmul v (nc 64)) (nminus x 128)
+  nfunction "tlean_nd_utf8" ["p","c"]
+    (nseq
+      [ nbind "b" (nchar (ninc p)), nrequire (nand (nrange c 194 245) (part b))
+      , nbranch (nlt c (nc 224))
+          (nseq [nmove (nplus p 2), add (nminus c 192) b])
+          (nseq
+            [ nbind "third" (nchar (nplus p 2)), nrequire (part (nv "third"))
+            , nbranch (nlt c (nc 240))
+                (nseq [nmove (nplus p 3), nbind "t" (add (add (nminus c 224) b) (nv "third")),
+                  nrequire (nand (nnot (nlt (nv "t") (nc 2048))) (nnot (nrange (nv "t") 55296 57344))), nv "t"])
+                (nseq [nmove (nplus p 4), nbind "f" (nchar (nplus p 3)), nrequire (part (nv "f")),
+                  nbind "v" (add (add (add (nminus c 240) b) (nv "third")) (nv "f")),
+                  nrequire (nrange (nv "v") 65536 1114112), nv "v"]) ]) ])
+
+private def ndEncodeUtf8 : MLIRFunc :=
+  let dst := nv "dst"
+  let u := nv "u"
+  let cont := fun (i : Nat) (divisor : Nat) =>
+    nwrite (nplus dst i) (nplus (nrem (ndiv u (nc divisor)) (nc 64)) 128)
+  nfunction "tlean_nd_put_utf8" ["dst","u"]
+    (nbranch (nlt u (nc 128))
+      (nseq [nwrite dst u, ninc dst])
+      (nbranch (nlt u (nc 2048))
+        (nseq [nwrite dst (nplus (ndiv u (nc 64)) 192), cont 1 1, nplus dst 2])
+        (nbranch (nlt u (nc 65536))
+          (nseq [nwrite dst (nplus (ndiv u (nc 4096)) 224), cont 1 64, cont 2 1, nplus dst 3])
+          (nseq [nwrite dst (nplus (ndiv u (nc 262144)) 240), cont 1 4096, cont 2 64,
+            cont 3 1, nplus dst 4]))))
+
+/-- Unescape into the consumed part of the buffer. A surrogate pair
+    produces one scalar. A zero byte cannot represent part of a key. -/
+private def ndReadString : MLIRFunc :=
+  let c := nv "ch"
+  let p := nv "at"
+  let dst := nv "dst"
+  let ordinary := nseq [nmove (ninc p), nwrite dst c, ninc dst]
+  let special := nseq
+    [ nbind "scalar" (nbranch (nis c 92) (ncall "tlean_nd_escape" [ninc p])
+        (ncall "tlean_nd_utf8" [p,c]))
+    , nbranch nok (ncall "tlean_nd_put_utf8" [dst,nv "scalar"]) dst ]
+  nfunction "tlean_nd_string" []
+    (nseq
+      [ nrequire (nis nbyte 34), nbind "start" (ninc ncur), nmove (nv "start")
+      , nloop "chars" ["more","dst"] [nok, nv "start"]
+          [ nseq [nbind "at" ncur, nbind "ch" (nchar p), nrequire (nnot (nlt c (nc 32))),
+              nbind "copy" (nand nok (nnot (nis c 34))), nv "copy"]
+          , nbranch (nv "copy") (nbranch (nor (nis c 92) (nnot (nlt c (nc 128)))) special ordinary)
+              (nseq [nwrite dst (nc 0), nmove (ninc p), dst]) ] 1
+      , nv "start" ])
+
+private def nfixed (codes : List Nat) (tag : Nat) : NX :=
+  nseq [nrequire (nall ((codes.zip (List.range codes.length)).map
+    (fun (c,i) => nis (nchar (nplus ncur i)) c))),
+    nmove (nplus ncur codes.length), nc tag]
+
+private def ndMembers : MLIRFunc :=
+  let obj := nv "obj"
+  let node := nv "node"
+  let close := nv "close"
+  let readKey := nseq
+    [ nbind "keypos" (ncall "tlean_nd_string" [])
+    , nrequire (nnot (ncall "tlean_nd_find" [node,nline (nv "keypos")]))
+    , nskip, nrequire (nis nbyte 58), nadvance, nv "keypos" ]
+  let readNext := nseq
+    [ nbind "key" (nbranch obj readKey (nc 0))
+    , nbranch nok (ncall "tlean_nd_parse" [ninc (nv "depth"),nv "key"]) (nc 0)
+    , nput ndEnd node (nread ndFree)
+    , nskip, nbind "sep" nbyte
+    , nrequire (nor (nis (nv "sep") 44) (neqv (nv "sep") close))
+    , nbranch nok nadvance (nc 0)
+    , nand nok (nis (nv "sep") 44) ]
+  nfunction "tlean_nd_members" ["node","depth","obj"]
+    (nseq [nbind "close" (nbranch obj (nc 125) (nc 93)), nadvance,
+      nbranch (neqv nbyte close) (nseq [nadvance, nc 0])
+        (nloop "items" ["go","count"] [nc 1,nc 0] [readNext, ninc (nv "count")] 1)])
+
+private def ndParse : MLIRFunc :=
+  let c := nv "c"
+  let node := nv "node"
+  let store := fun (k : Nat) (v : NX) => nseq [nput ndKind node (nc k), nput ndValue node v]
+  let compound := fun (k : Nat) (obj : Nat) => store k (ncall "tlean_nd_members" [node,nv "depth",nc obj])
+  let simple := nbranch (nis c 34) (store 2 (ncall "tlean_nd_string" []))
+    (nbranch (nrange c 48 58) (store 1 (ncall "tlean_nd_number" [ncur,nc 0]))
+      (nput ndKind node
+        (nbranch (nis c 102) (nfixed [102,97,108,115,101] 5)
+          (nbranch (nis c 116) (nfixed [116,114,117,101] 6)
+            (nbranch (nis c 110) (nfixed [110,117,108,108] 7) nfail)))))
+  nfunction "tlean_nd_parse" ["depth","key"]
+    (nseq
+      [ nbind "node" (nread ndFree)
+      , nbranch (nall [nok, nlt node (nc ndNodeBound), nlt (nv "depth") (nc ndDepthBound)])
+          (nseq [nset ndFree (ninc node), nput ndEnd node (ninc node),
+            nput ndKey node (nv "key"), nput ndValue node (nc 0), nbind "c" nbyte,
+            nbranch (nis c 123) (compound 3 1) (nbranch (nis c 91) (compound 4 0) simple), node])
+          nfail ])
+
+private def nshape (x : NX) (kind count : Nat) : NX :=
+  nand (ntag x kind) (nis (nval x) count)
+
+private def nbool (x : NX) : NX := nrange (nget ndKind x) 5 7
+private def nwordIs (x : NX) (s : String) : NX :=
+  nbranch (ntag x 2) (nnot (nmatch (ntext x) (nword s))) (nc 0)
+
+private def ndUnsigned : MLIRFunc :=
+  let x := nv "x"
+  nfunction "tlean_nd_uint" ["x","lower","limit","bias"]
+    (nbranch (nall [ntag x 1,nnot (nlt (nval x) (nv "lower")),nlt (nval x) (nv "limit")])
+      (nadd (nval x) (nv "bias")) nfail)
+
+private def nref (node : NX) (lo : Nat) (limit : NX) (bias : Nat) : NX :=
+  ncall "tlean_nd_uint" [node,nc lo,limit,nc bias]
+private def nname (node : NX) : NX := nref node 1 (nread ndNames) 0
+private def nbinder (node : NX) : NX := nref node 0 (nread ndNames) 0
+private def nlevel (node : NX) : NX := nref node 0 (nread ndLevels) 0
+private def nexpr (node : NX) : NX := nref node 0 (nread ndExprs) 1
+private def nsmall (node : NX) : NX := nref node 0 (nc ndTokenBound) 0
+private def ncount (obj : NX) (key : String) : NX := nsmall (nfield obj key)
+private def nty (obj : NX) : NX := nexpr (nfield obj "type")
+private def ndecl (obj : NX) : NX := nname (nfield obj "name")
+
+private def neach (label : String) (xs : NX) (body : NX) : NX :=
+  let e := nv "element"
+  nloop label ["more","element","index"]
+    [nand nok (nlt (ninc xs) (nend xs)), ninc xs, nc 0]
+    [ nseq [body, nand nok (nlt (nend e) (nend xs))]
+    , nend e, ninc (nv "index") ] 2
+
+private def ndPushToken : MLIRFunc :=
+  let i := nread ndTokens
+  nfunction "tlean_nd_push" ["value"]
+    (nbranch (nlt i (nc ndTokenBound))
+      (nseq [nput OFF_EXP_TOK i (nv "value"), nset ndTokens (ninc i)]) nfail)
+
+private def npush (v : NX) : NX := ncall "tlean_nd_push" [v]
+private def nbegin (xs : List NX) : NX := nseq ([nset ndTokens (nc 0)] ++ xs.map npush)
+
+/-- This is the only declaration sink. It reuses the original type and
+    value checks, returning failure on malformed rows and kernel errors. -/
+private def ndCommitTokens : MLIRFunc :=
+  nfunction "tlean_nd_commit" ["tag","position","word"]
+    (nbranch nok
+      (nseq [nbind "rc" (ncall "tlean_exp_process_line"
+                [nv "tag",nread ndTokens,nc 1,nc 0,nv "position",nv "word"]),
+        nrequire (nand (nnot (nv "rc")) (nnot (nread K_ERR)))])
+      (nc 0))
+
+private def ncommit (tag pos : Nat) : NX := ncall "tlean_nd_commit" [nc tag,nc pos,nc 0]
+private def nrow (tag : Nat) (xs : List NX) : NX := nseq [nbegin xs, ncommit tag 1]
+private def nrecord : NX := nset ndCommitted (ninc (nread ndCommitted))
+
+private def ndArray : MLIRFunc :=
+  let a := nv "a"
+  let e := nv "element"
+  nfunction "tlean_nd_array" ["a","levels"]
+    (nseq [nrequire (ntag a 4),
+      neach "members" a (npush (nbranch (nv "levels") (nlevel e) (nname e)))])
+
+private def nparams (x : NX) : NX := ncall "tlean_nd_array" [nfield x "levelParams",nc 0]
+
+private def ndMetadata : MLIRFunc :=
+  let m := nv "m"
+  let v := nv "v"
+  nfunction "tlean_nd_metadata" ["m"]
+    (nseq
+      [ nbind "v" (nfield (nfield m "format") "version")
+      , nrequire (nall [ntag m 3,ntag (nfield m "format") 3,
+          nany [nwordIs v "nd30", nwordIs v "nd31", nwordIs v "nd32"]])
+      , nset ndModern (nwordIs v "nd32")
+      , nset ndHeader (nc 1), nset ndNames (nc 1), nset ndLevels (nc 1) ])
+
+/-- The table rejects a repeated name, including equivalent escape
+    spellings. A fingerprint collision also fails closed. -/
+private def ndCheckName : MLIRFunc :=
+  let slot := nv "slot"
+  let mask := nc 4194303
+  let key := nv "key"
+  let c := nv "ch"
+  let pos := nv "at"
+  let mix := fun (a : NX) (b : NX) => nadd (nmul a (nc 1000003)) b
+  let digest := nloop "bytes" ["step","at","h"] [nc 1,nv "start",nv "seed"]
+    [ nseq [nbind "ch" (nchar pos),nlt (nc 0) c]
+    , ninc pos, mix (nv "h") c ] 2
+  nfunction "tlean_nd_unique" ["parent","start","number"]
+    (nseq
+      [ nbind "seed" (mix (nv "parent") (nc 65537))
+      , nbind "raw" (nbranch (nv "start") digest
+          (mix (nplus (nv "seed") 1) (nv "number")))
+      , nbind "key" (nbranch (nv "raw") (nv "raw") (nc 1))
+      , nloop "probe" ["step2","slot","left"]
+          [nc 1, nand key mask, nc 4096]
+          [ nseq
+              [ nbind "prior" (nget 84000000 slot)
+              , nrequire (nnot (neqv (nv "prior") key))
+              , nbranch (nv "prior")
+                  (nseq [nrequire (nlt (nc 1) (nv "left")),nok])
+                  (nseq [nput 84000000 slot key,nc 0]) ]
+          , nand (ninc slot) mask, nminus (nv "left") 1 ] 0 ])
+
+private def ndReadName : MLIRFunc :=
+  let root := nv "root"
+  let name := nv "name"
+  let parent := nv "parent"
+  let str := nv "str"
+  let text := nv "text"
+  let obj := nv "obj"
+  let stringName := nseq
+    [ nbind "text" (nfield str "str"), nrequire (ntag text 2)
+    , nbranch nok (ncall "tlean_nd_unique" [parent,nval text,nc 0]) (nc 0)
+    , nrow 467 [name,parent]
+    , nbranch (nnot parent)
+        (nseq [nbranch (nwordIs text "Nat") (nset ndNatName name) (nc 0),
+          nbranch (nwordIs text "Eq") (nset ndEqName name) (nc 0)])
+        (nbranch (neqv parent (nread ndNatName))
+          (nseq [nbranch (nwordIs text "zero") (nset ndZeroName name) (nc 0),
+            nbranch (nwordIs text "succ") (nset ndSuccName name) (nc 0)])
+          (nbranch (nand (neqv parent (nread ndEqName)) (nwordIs text "refl"))
+            (nset ndReflName name) (nc 0))) ]
+  let numName := nseq
+    [ nbind "num" (nref (nfield obj "i") 0 (nc 4294967296) 0)
+    , ncall "tlean_nd_unique" [parent,nc 0,nv "num"], nrow 457 [name,parent,nv "num"] ]
+  nfunction "tlean_nd_name" ["root"]
+    (nseq
+      [ nbind "name" (nref (nfield root "in") 1 (nc ndNameBound) 0)
+      , nrequire (neqv name (nread ndNames))
+      , nbind "str" (nfield root "str")
+      , nbind "obj" (nbranch str str (nfield root "num"))
+      , nrequire (nshape obj 3 2)
+      , nbind "parent" (nbinder (nfield obj "pre"))
+      , nbranch nok (nbranch str stringName numName) (nc 0)
+      , nset ndNames (ninc name) ])
+
+private def ncase (obj : NX) (pairs : List (String × NX)) : NX :=
+  pairs.foldl (fun rest p => nbranch (nfield obj p.1) p.2 rest) nfail
+
+private def ndReadLevel : MLIRFunc :=
+  let root := nv "root"
+  let id := nv "id"
+  let pair := fun (field : String) (tag : Nat) =>
+    nseq [nbind "pair" (nfield root field), nrequire (nshape (nv "pair") 4 2),
+      nrow tag [id,nlevel (ninc (nv "pair")),nlevel (nend (ninc (nv "pair")))]]
+  nfunction "tlean_nd_level" ["root"]
+    (nseq
+      [ nbind "id" (nref (nfield root "il") 1 (nc ndLevelBound) 0)
+      , nrequire (neqv id (nread ndLevels))
+      , ncase root
+          [ ("succ",nrow 691 [id,nlevel (nfield root "succ")])
+          , ("param",nrow 688 [id,nname (nfield root "param")])
+          , ("max",pair "max" 685), ("imax",pair "imax" 21805) ]
+      , nset ndLevels (ninc id) ])
+
+private def ndReadBinder : MLIRFunc :=
+  let x := nv "x"
+  let b := nv "info"
+  let info := nbranch (nwordIs b "default") (nc 0)
+    (nbranch (nwordIs b "implicit") (nc 1)
+      (nbranch (nwordIs b "strictImplicit") (nc 2)
+        (nbranch (nwordIs b "instImplicit") (nc 3) nfail)))
+  nfunction "tlean_nd_binder" ["id","x","op"]
+    (nseq
+      [ nrequire (nshape x 3 4), nbind "info" (nfield x "binderInfo")
+      , nbegin [nv "id",info,nbinder (nfield x "name"),nty x,nexpr (nfield x "body")]
+      , ncall "tlean_nd_commit" [nv "op",nc 1,nc 0] ])
+
+private def ndReadExpr : MLIRFunc :=
+  let root := nv "root"
+  let id := nv "id"
+  let src := nv "src"
+  let x := nv "x"
+  let sub := fun (key : String) (count : Nat) (body : NX) =>
+    nseq [nbind "x" (nfield root key),nrequire (nshape x 3 count),body]
+  let literal := nseq
+    [ nbind "str" (nfield root "natVal"),nrequire (ntag (nv "str") 2)
+    , nrequire (nlt (nc 0) (nread K_NAT_CID))
+    , nbranch nok
+        (nseq [nbind "digits" (nval (nv "str")),
+          nbind "num" (ncall "tlean_nd_number" [nv "digits",nc 1]),
+          nbranch (nnot nbyte) (nrow 174 [id,nv "num"])
+            (nbranch (nand nok (nrange nbyte 48 58))
+              (ncall "tlean_nd_wide" [id,nv "digits"]) nfail)]) (nc 0) ]
+  nfunction "tlean_nd_expr" ["root"]
+    (nseq
+      [ nbind "src" (nref (nfield root "ie") 0 (nc ndExprBound) 0)
+      , nrequire (neqv src (nread ndExprs)), nbind "id" (ninc src)
+      , ncase root
+          [ ("mdata", sub "mdata" 2
+              (nseq [nrequire (ntag (nfield x "data") 3),
+                nbind "prior" (nexpr (nfield x "expr")),
+                nrequire (nand (nis (nget OFF_EXP_E_DEF (nv "prior")) 1)
+                  (nnot (nget OFF_EXP_E_DEF id))),
+                nbranch nok (nseq [nput OFF_EXP_E_MAP id (nget OFF_EXP_E_MAP (nv "prior")),
+                  nput OFF_EXP_E_DEF id (nc 1)]) (nc 0)]))
+          , ("natVal", literal)
+          , ("proj", sub "proj" 3 (nrow 170
+              [id,nname (nfield x "typeName"),ncount x "idx",nexpr (nfield x "struct")]))
+          , ("letE", sub "letE" 5
+              (nseq [nrequire (nbool (nfield x "nondep")),
+                nrow 186 [id,nbinder (nfield x "name"),nty x,nexpr (nfield x "value"),nexpr (nfield x "body")]]))
+          , ("forallE", ncall "tlean_nd_binder" [id,nfield root "forallE",nc 176])
+          , ("lam", ncall "tlean_nd_binder" [id,nfield root "lam",nc 172])
+          , ("sort", nrow 179 [id,nlevel (nfield root "sort")])
+          , ("bvar", nrow 182 [id,nsmall (nfield root "bvar")])
+          , ("const", sub "const" 2 (nseq [nbegin [id,ndecl x],
+              ncall "tlean_nd_array" [nfield x "us",nc 1], ncommit 163 1]))
+          , ("app", sub "app" 2 (nrow 161 [id,nexpr (nfield x "fn"),nexpr (nfield x "arg")])) ]
+      , nset ndExprs id ])
+
+private def nsingle (xs value : NX) : NX :=
+  nbranch (nshape xs 4 1) (neqv (nname (ninc xs)) value) (nc 0)
+
+/-- The allowed universe names and the DAG visitation cache are private
+    to one declaration. The cache keys include the entire kernel index.
+    A collision causes recomputation. -/
+private def ndScopeId : Nat := 83000014
+private def ndAllowed : Nat := 88200000
+private def ndVisited : Nat := 90300000
+private def ndVisitedLevel : Nat := 92400000
+private def ndCtorFields : Nat := 93000000
+
+private def ndContext : MLIRFunc :=
+  let params := nv "params"
+  let id := nv "id"
+  let bump := ninc (nread ndScopeId)
+  nfunction "tlean_nd_context" ["obj"]
+    (nseq
+      [ nbind "params" (nfield (nv "obj") "levelParams")
+      , nrequire (nand (ntag params 4) (nlt (nval params) (nc ndTokenBound)))
+      , nset ndScopeId bump
+      , neach "declParams" params (nseq
+          [ nbind "id" (nname (nv "element"))
+          , nrequire (nnot (neqv (nget ndAllowed id) (nread ndScopeId)))
+          , nput ndAllowed id (nread ndScopeId) ]) ])
+
+private def ndVisit (table mask : Nat) (term fuel body : NX) : NX :=
+  let slot := nand term (nc mask)
+  let key := nadd (nmul (nread ndScopeId) (nc 4294967296)) term
+  nbranch (nor (nnot nok) (neqv (nget table slot) key)) (nc 0)
+    (nbranch fuel (nseq [body,nbranch nok (nput table slot key) (nc 0)]) nfail)
+
+private def ndScopeLevel : MLIRFunc :=
+  let u := nv "u"
+  let tag := nv "tag"
+  let a := nv "a"
+  let down := fun (child : NX) =>
+    ncall "tlean_nd_scope_level" [child,nminus (nv "fuel") 1]
+  let body := nseq
+    [ nbind "tag" (nget OFF_U_TAG u), nbind "a" (nget OFF_U_A u)
+    , nbranch (nis tag 4)
+        (nrequire (neqv (nget ndAllowed a) (nread ndScopeId)))
+        (nseq [nbranch tag (down a) (nc 0),
+          nbranch (nrange tag 2 4) (down (nget OFF_U_B u)) (nc 0)]) ]
+  nfunction "tlean_nd_scope_level" ["u","fuel"]
+    (ndVisit ndVisitedLevel 524287 u (nv "fuel") body)
+
+private def ndScopeExpr : MLIRFunc :=
+  let e := nv "e"
+  let tag := nv "tag"
+  let a := nv "a"
+  let b := nv "b"
+  let cell := nv "cell"
+  let down := fun (child : NX) =>
+    ncall "tlean_nd_scope" [child,nminus (nv "fuel") 1]
+  let level := fun (u : NX) => ncall "tlean_nd_scope_level" [u,nc 256]
+  let us := nloop "levels" ["active","cell"] [b,b]
+    [ nseq [level (nget OFF_P_VAL cell),nbind "rest" (nget OFF_P_NEXT cell),
+        nbranch nok (nv "rest") (nc 0)], nv "rest" ] 0
+  let body := nseq
+    [ nbind "tag" (nget OFF_E_TAG e)
+    , nbind "a" (nget OFF_E_A e), nbind "b" (nget OFF_E_B e)
+    , nbranch (nis tag 1) (level a) (nc 0)
+    , nbranch (nis tag 2) us (nc 0)
+    , nbranch (nrange tag 3 7) (nseq [down a,down b]) (nc 0)
+    , nbranch (nor (nis tag 6) (nis tag 9)) (down (nget OFF_E_C e)) (nc 0) ]
+  nfunction "tlean_nd_scope" ["e","fuel"]
+    (ndVisit ndVisited 2097151 e (nv "fuel") body)
+
+private def ncontext (obj : NX) : NX := ncall "tlean_nd_context" [obj]
+private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc 256]
+
+private def ndSpine : MLIRFunc :=
+  let e := nv "e"
+  let seen := nv "seen"
+  let more := nv "more"
+  nfunction "tlean_nd_spine" ["slot","want"]
+    (nloop "binders" ["active","e","seen"] [nc 1,nget OFF_EXP_E_MAP (nv "slot"),nc 0]
+      [ nseq [nbind "more" (neqv (nget OFF_E_TAG e) (nv "want")), more]
+      , nbranch more (nget OFF_E_B e) (nc 0), nadd seen more ] 2)
+
+private def nspine (slot : NX) (kind : Nat) : NX := ncall "tlean_nd_spine" [slot,nc kind]
+
+private def ndReadDecl : MLIRFunc :=
+  let x := nv "x"
+  let name := nv "name"
+  let mode := nv "mode"
+  let hints := nv "hints"
+  let defOk := nseq
+    [ nbind "hints" (nfield x "hints")
+    , nall [nshape x 3 7, nwordIs (nfield x "safety") "safe",
+        nany [nwordIs hints "opaque", nwordIs hints "abbrev",
+          nand (nshape hints 3 1) (ntag (nfield hints "regular") 1)]] ]
+  let thmOk := nshape x 3 5
+  let opaqueOk := nand (nshape x 3 6) (ntag (nfield x "isUnsafe") 5)
+  let checkProp := nseq
+    [ nbind "typeId" (nget OFF_C_TY name)
+    , nbind "sort" (ncall "tlean_k_infer_type" [nv "typeId",nc 256])
+    , nbind "wh" (ncall "tlean_k_whnf" [nv "sort",nc 256])
+    , nrequire (nall [nis (nget OFF_E_TAG (nv "wh")) 1,
+        ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"),nc 256], nnot (nread K_ERR)]) ]
+  nfunction "tlean_nd_decl" ["x","mode"]
+    (nseq
+      [ nbind "name" (ndecl x)
+      , nrequire (nbranch (nis mode 0) defOk (nbranch (nis mode 1) thmOk opaqueOk))
+      , nrequire (nsingle (nfield x "all") name)
+      , ncontext x, nscoped (nty x), nscoped (nexpr (nfield x "value"))
+      , nbegin [name,nty x,nexpr (nfield x "value")], nparams x
+      , ncommit 4262 0
+      , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
+      , nbranch (nand nok (nlt (nc 0) mode)) (nput OFF_C_VAL name (nc 0)) (nc 0)
+      , nbranch nok nrecord (nc 0) ])
+
+private def ndReadCtor : MLIRFunc :=
+  let x := nv "x"
+  let t := nv "ind"
+  let i := nv "ctorIndex"
+  let params := nv "params"
+  let arg := nv "element"
+  nfunction "tlean_nd_ctor" ["x","ind","ctorIndex","list"]
+    (nseq
+      [ nbind "params" (nfield x "levelParams")
+      , nbind "cname" (ndecl x)
+      , nrequire (nall [nshape x 3 8, ntag (nfield x "isUnsafe") 5,
+          neqv (ncount x "cidx") i, neqv (nname (nfield x "induct")) (ndecl t),
+          neqv (ncount x "numParams") (ncount t "numParams"),
+          neqv (nname (ninc (nadd (nv "list") i))) (nv "cname"),
+          ntag params 4, neqv (nval params) (nval (nfield t "levelParams"))])
+      , nbind "fields" (ncount x "numFields")
+      , nrequire (neqv (nspine (nty x) 5) (nadd (ncount t "numParams") (nv "fields")))
+      , nput ndCtorFields (nv "cname") (nv "fields"), nscoped (nty x)
+      , neach "paramsLoop" params
+          (nrequire (neqv (nname arg) (nname (ninc (nadd (nfield t "levelParams") (nv "index"))))))
+      , npush (nv "cname"), npush (nty x) ])
+
+private def ndReadRec : MLIRFunc :=
+  let x := nv "x"
+  let t := nv "ind"
+  let rules := nv "rules"
+  let r := nv "element"
+  let i := nv "index"
+  let noRules := nand (nread ndModern) (ntag (nfield t "hasLargeElim") 5)
+  let expected := nbranch noRules (nc 0) (nval (nv "list"))
+  let shared := nadd (ncount x "numParams") (nadd (ncount x "numMotives") (ncount x "numMinors"))
+  let one := nseq
+    [ nrequire (nshape r 3 3)
+    , nbind "ctor" (nname (nfield r "ctor"))
+    , nrequire (neqv (nv "ctor") (nname (ninc (nadd (nv "list") i))))
+    , nbind "nf" (ncount r "nfields"), nbind "rhs" (nexpr (nfield r "rhs"))
+    , nrequire (neqv (nv "nf") (nget ndCtorFields (nv "ctor")))
+    , nrequire (neqv (nspine (nv "rhs") 4) (nadd shared (nv "nf")))
+    , nscoped (nv "rhs"), npush (nv "ctor"), npush (nv "nf"), npush (nv "rhs") ]
+  let checkRule := nseq
+    [ nbind "expr" (nget OFF_EXP_E_MAP (nexpr (nfield r "rhs")))
+    , nbind "inferred" (ncall "tlean_k_infer_type" [nv "expr",nc 256])
+    , nrequire (nand (nlt (nc 0) (nv "inferred")) (nnot (nread K_ERR))) ]
+  nfunction "tlean_nd_rec" ["x","ind","list"]
+    (nseq
+      [ nbind "rules" (nfield x "rules")
+      , nrequire (nall [nshape x 3 11, ntag (nfield x "isUnsafe") 5, nbool (nfield x "k"),
+          nsingle (nfield x "all") (ndecl t), ntag rules 4,
+          neqv (nval rules) expected, nis (ncount x "numMotives") 1,
+          neqv (ncount x "numMinors") (nval (nv "list")), neqv (ncount x "numParams") (ncount t "numParams"),
+          neqv (ncount x "numIndices") (ncount t "numIndices")])
+      , ncontext x, nscoped (nty x)
+      , nrequire (neqv (nspine (nty x) 5) (ninc (nadd shared (ncount x "numIndices"))))
+      , nbegin [ndecl x,nty x,ncount x "numParams",ncount x "numIndices",
+          ncount x "numMotives",ncount x "numMinors",nval rules]
+      , neach "ruleLoop" rules one, nparams x, ncommit 18595 0
+      , neach "checkRules" rules checkRule ])
+
+private def ndReadInd : MLIRFunc :=
+  let block := nv "block"
+  let t := nv "ind"
+  let cs := nv "ctors"
+  let names := nv "ids"
+  let rs := nv "recs"
+  let modern := nall
+    [ nshape t 3 (ndInductiveFields true), nbool (nfield t "hasEta")
+    , nbool (nfield t "hasLargeElim"), nbool (nfield t "hasProjections")
+    , nbool (nfield t "isImpredicative"), nbool (nfield t "isK")
+    , neqv (nget ndKind (nfield t "isK")) (nget ndKind (nfield (ninc rs) "k")) ]
+  let older := nand (nshape t 3 (ndInductiveFields false)) (nbool (nfield t "isReflexive"))
+  let checked := nseq
+    [ nbind "ind" (ninc (nv "types")), nbind "ids" (nfield t "ctors")
+    , nrequire (nall [nbranch (nread ndModern) modern older,
+        ntag (nfield t "isUnsafe") 5, nbool (nfield t "isRec"),
+        nis (ncount t "numNested") 0, nsingle (nfield t "all") (ndecl t),
+        ntag (nfield t "levelParams") 4, ntag names 4, neqv (nval cs) (nval names)])
+    , ncontext t, nscoped (nty t)
+    , nrequire (neqv (nspine (nty t) 5) (nadd (ncount t "numParams") (ncount t "numIndices")))
+    , nbegin [ncount t "numParams",ndecl t,nty t,nval cs]
+    , neach "ctorLoop" cs (ncall "tlean_nd_ctor" [nv "element",t,nv "index",names])
+    , nparams t, ncommit 9668 0
+    , nbranch nok (ncall "tlean_nd_rec" [ninc rs,t,names]) (nc 0)
+    , nbranch (nand nok (neqv (ndecl t) (nread ndNatName)))
+        (ncall "tlean_nd_nat" [t,names]) (nc 0)
+    , nbranch (nand nok (neqv (ndecl t) (nread ndEqName)))
+        (ncall "tlean_nd_eq" [t,names,ninc rs]) (nc 0)
+    , nbranch nok nrecord (nc 0) ]
+  nfunction "tlean_nd_ind" ["block"]
+    (nseq [nbind "types" (nfield block "types"), nbind "ctors" (nfield block "ctors"),
+      nbind "recs" (nfield block "recs"),
+      nbranch (nall [nshape block 3 3,nshape (nv "types") 4 1,
+        ntag cs 4,nshape rs 4 1]) checked nfail])
+
+private def ndRecord : MLIRFunc :=
+  let root := nc 1
+  let decls := ncase root
+    [ ("def",ncall "tlean_nd_decl" [nfield root "def",nc 0])
+    , ("thm",ncall "tlean_nd_decl" [nfield root "thm",nc 1])
+    , ("opaque",ncall "tlean_nd_decl" [nfield root "opaque",nc 2])
+    , ("inductive",ncall "tlean_nd_ind" [nfield root "inductive"]) ]
+  let terms := ncase root
+    [ ("in", ncall "tlean_nd_name" [root])
+    , ("il", ncall "tlean_nd_level" [root])
+    , ("ie", ncall "tlean_nd_expr" [root]) ]
+  nfunction "tlean_nd_record" []
+    (nbranch (nread ndHeader)
+       (nbranch (nshape root 3 1) decls (nbranch (nshape root 3 2) terms nfail))
+       (nbranch (nshape root 3 1) (ncall "tlean_nd_metadata" [nfield root "meta"]) nfail))
+
+private def ndLine : MLIRFunc :=
+  let len := nv "len"
+  nfunction "tlean_nd_line" ["len"]
+    (nseq
+      [ nmove (nc 0), nset ndFree (nc 1)
+      , nput ndKind (nc 0) (nc 0), nput ndValue (nc 0) (nc 0), nput ndEnd (nc 0) (nc 0)
+      , nloop "pad" ["more","index"] [nc 1,nc 0]
+          [nseq [nwrite (nadd len (nv "index")) (nc 0), nlt (nv "index") (nc 15)],
+           ninc (nv "index")] 1
+      , nskip, ncall "tlean_nd_parse" [nc 0,nc 0], nskip
+      , nrequire (neqv ncur len)
+      , nbranch nok (ncall "tlean_nd_record" []) (nc 0)
+      , nok ])
+
+private def ndPuts (str : NX) : NX :=
+  fun i =>
+    let a := str i
+    let n := a.2.2
+    (a.1 ++ [.ops [.callExtern (.tmp n) "puts" [a.2.1] [.ptr] .i32,
+                    .constI64 (.tmp (n+1)) 1]], Reg.tmp (n+1), n+2)
+
+/-- A rejected row is no longer live. Use its buffer for the line number
+    and diagnostic. Even the largest machine word takes at most 20 digits. -/
+private def ndReportLine : MLIRFunc :=
+  let v := nv "v"
+  let i := nv "i"
+  let pos := nv "pos"
+  let digit := nplus (nrem v (nc 10)) 48
+  let first := nloop "decimal" ["v","endAt"] [nv "line",nc 64]
+    [ nseq [nwrite (nminus (nv "endAt") 1) digit,ndiv v (nc 10)]
+    , nminus (nv "endAt") 1 ] 1
+  let copy := fun (k : Nat) =>
+    ([MLIRStmt.ops [.addrOf (.tmp k) "ndErrorPrefix",
+      .gepI8 (.tmp (k+1)) (.tmp k) (.named "i"), .loadI8Ptr (.tmp (k+2)) (.tmp (k+1)),
+      .extui8to64 (.tmp (k+3)) (.tmp (k+2))]], Reg.tmp (k+3), k+4)
+  nfunction "tlean_nd_report" ["line"]
+    (nseq
+      [ nwrite (nc 64) (nc 0), nbind "pos" (nminus first 20)
+      , nloop "prefix" ["more","i"] [nc 1,nc 0]
+          [nseq [nwrite (nadd pos i) copy,nlt i (nc 19)],ninc i] 1
+      , ndPuts (nline pos) ])
+
+private def ndReadStream : MLIRFunc :=
+  let ch := nv "ch"
+  let len := nv "len"
+  let endLine := nv "endLine"
+  let eof := nv "eof"
+  let line := nbranch (nand eof (nnot len)) (nc 1) (ncall "tlean_nd_line" [len])
+  let append := nbranch (nlt len (nc ndLineBound)) (nwrite len ch) nfail
+  let step := nseq
+    [ nbind "eof" (nis ch 18446744073709551615)
+    , nbind "endLine" (nor eof (nis ch 10))
+    , nbranch endLine line append
+    , nbind "again" (nand nok (nnot eof)) ]
+  let read := fun (i : Nat) =>
+    ([MLIRStmt.ops [.callI64 (.tmp i) "tlean_exp_get" [.named "fp",.named "use_stdin"]]],Reg.tmp i,i+1)
+  let body := nseq
+    [ nbind "atLine" (nloop "lines" ["more","ch","len","row"] [nc 1,nc 123,nc 0,nc 1]
+        [step,nbranch (nv "again") read (nc 0),nbranch endLine (nc 0) (ninc len),
+         nadd (nv "row") (nand endLine (nv "again"))] 3)
+    , nbranch nok
+        (nbranch (nand (nread ndHeader) (nlt (nc 0) (nread ndCommitted)))
+          (nc 0) (ndPuts (nword "ndNoDecl")))
+        (ncall "tlean_nd_report" [nv "atLine"]) ]
+  let a := body 0
+  { name := "tlean_nd_stream"
+    params := [(Reg.named "st", .ptr), (Reg.named "fp", .ptr), (Reg.named "use_stdin", .i64)]
+    retTy := .i64
+    ops := []
+    stmts := a.1
+    retVal := a.2.1 }
+
+/-- Bind literal reduction to the admitted Nat signature. A matching name
+    alone cannot enable the kernel's primitive reduction rules. -/
+private def ndCheckNat : MLIRFunc :=
+  let t := nv "ind"
+  let ids := nv "ids"
+  let nat := nread ndNatName
+  let zero := nread ndZeroName
+  let succ := nread ndSuccName
+  let sort := nv "sort"
+  let arrow := nv "arrow"
+  let isNat := fun (e : NX) => nall
+    [nis (nget OFF_E_TAG e) 2, neqv (nget OFF_E_A e) nat, nnot (nget OFF_E_B e)]
+  let typeOne := nbranch (nis (nget OFF_E_TAG sort) 1)
+    (nseq [nbind "level" (nget OFF_E_A sort),
+      nand (nis (nget OFF_U_TAG (nv "level")) 1) (nnot (nget OFF_U_A (nv "level")))]) (nc 0)
+  let unary := nbranch (nis (nget OFF_E_TAG arrow) 5)
+    (nand (isNat (nget OFF_E_A arrow)) (isNat (nget OFF_E_B arrow))) (nc 0)
+  nfunction "tlean_nd_nat" ["ind","ids"]
+    (nseq
+      [ nrequire (nall [nshape ids 4 2, nshape (nfield t "levelParams") 4 0,
+          nis (ncount t "numParams") 0, nis (ncount t "numIndices") 0,
+          ntag (nfield t "isRec") 6])
+      , nbranch nok
+          (nseq [nbind "sort" (nget OFF_C_TY nat), nbind "arrow" (nget OFF_C_TY succ),
+            nrequire (nall [neqv (nname (ninc ids)) zero, neqv (nname (nplus ids 2)) succ,
+              typeOne, isNat (nget OFF_C_TY zero), unary])]) (nc 0)
+      , nbranch nok
+          (nseq [nset K_NAT_CID nat,nset K_NAT_ZERO_CID zero,nset K_NAT_SUCC_CID succ]) (nc 0) ])
+
+/-- Project an expression field only after matching the expected tag.
+    The failure branch never interprets a literal or an index as a node. -/
+private def ndExprChild : MLIRFunc :=
+  let e := nv "e"
+  nfunction "tlean_nd_child" ["e","expected","right"]
+    (nbranch (neqv (nget OFF_E_TAG e) (nv "expected"))
+      (nbranch (nv "right") (nget OFF_E_B e) (nget OFF_E_A e)) nfail)
+
+/-- Match ndEqType and ndReflType after the kernel accepts the inductive
+    and recursor. Keep K_EQ_REFL_CID unset on any mismatch. -/
+private def ndCheckEq : MLIRFunc :=
+  let t := nv "ind"
+  let ids := nv "ids"
+  let eq := nread ndEqName
+  let refl := nread ndReflName
+  let params := nfield t "levelParams"
+  let left := fun (e : NX) (tag : Nat) => ncall "tlean_nd_child" [e,nc tag,nc 0]
+  let right := fun (e : NX) (tag : Nat) => ncall "tlean_nd_child" [e,nc tag,nc 1]
+  let param := fun (l : NX) => nand (nis (nget OFF_U_TAG l) 4) (neqv (nget OFF_U_A l) (nv "u"))
+  let binders := fun (e : NX) => nall
+    [param (left (left e 5) 1), nnot (left (left (right e 5) 5) 0)]
+  let tailTy := nv "tailTy"
+  let rr := nv "result"
+  let head := nv "head"
+  let levels := nv "levels"
+  let check := nseq
+    [ nbind "u" (nname (ninc params)), nbind "eqTy" (nget OFF_C_TY eq)
+    , nbind "reflTy" (nget OFF_C_TY refl)
+    , nrequire (nall [neqv (nname (ninc ids)) refl, nnot (nget ndCtorFields refl),
+        binders (nv "eqTy"), binders (nv "reflTy")])
+    , nbind "tailTy" (right (right (nv "eqTy") 5) 5)
+    , nrequire (nand (nis (left (left tailTy 5) 0) 1) (nnot (left (right tailTy 5) 1)))
+    , nbind "result" (right (right (nv "reflTy") 5) 5)
+    , nbind "head" (left (left (left rr 3) 3) 3)
+    , nbind "levels" (right head 2)
+    , nrequire (nall [neqv (left head 2) eq, param (nget OFF_P_VAL levels),
+        nnot (nget OFF_P_NEXT levels), nis (left (right (left (left rr 3) 3) 3) 0) 1,
+        nnot (left (right (left rr 3) 3) 0), nnot (left (right rr 3) 0)]) ]
+  nfunction "tlean_nd_eq" ["ind","ids","recursor"]
+    (nseq
+      [ nrequire (nall [nshape ids 4 1, nshape params 4 1, nlt (nc 0) refl,
+          nis (ncount t "numParams") 2, nis (ncount t "numIndices") 1,
+          ntag (nfield t "isRec") 5, ntag (nfield (nv "recursor") "k") 6])
+      , nbranch nok check (nc 0)
+      , nbranch nok (nset K_EQ_REFL_CID refl) (nc 0) ])
+
+/-- Use an immutable table of exact (parent, digit) edges. A hash
+    selects only the initial probe, never the equality decision. -/
+private def ndDigitTable : Nat := 95100000
+
+private def ndDigitStep : MLIRFunc :=
+  let slot := nv "slot"
+  let key := nv "key"
+  let old := nv "old"
+  let mask := nc (ndDecimalSlots - 1)
+  let first := nand (ndiv (nmul key (nc 2654435761)) (nc 8192)) mask
+  let step := nseq
+    [ nbind "old" (nget ndDigitTable slot)
+    , nbranch old (nc 0) (nput ndDigitTable slot key)
+    , nbind "miss" (nand (nlt (nc 0) old) (nnot (neqv old key)))
+    , nrequire (nor (nnot (nv "miss")) (nlt (nc 1) (nv "left")))
+    , nand nok (nv "miss") ]
+  nfunction "tlean_nd_digit_step" ["parent","digit"]
+    (nseq
+      [ nbind "key" (ninc (nadd (nmul (nv "parent") (nc 10)) (nv "digit")))
+      , nbind "slotId" (nloop "edge" ["more","slot","left"] [nc 1,first,nc 4096]
+          [step,nbranch (nv "miss") (nand (ninc slot) mask) slot,nminus (nv "left") 1] 1)
+      , nbranch nok (ninc (nv "slotId")) (nc 0) ])
+
+/-- The literal already exceeded the word range. Re-read all digits,
+    then allocate a separate tag so the word reducer cannot use this ID. -/
+private def ndWideLiteral : MLIRFunc :=
+  let start := nv "start"
+  let id := nv "id"
+  let p := nv "p"
+  let c := nv "ch"
+  let step := nseq
+    [ nbind "ch" (nchar p)
+    , nrequire (nor (nnot c) (nand (nrange c 48 58) (nlt (nsub p start) (nc ndDecimalDigits))))
+    , nbind "more" (nand nok (nlt (nc 0) c)), nv "more" ]
+  let intern := nloop "intern" ["go","p","parent"] [nc 1,start,nc 0]
+    [ step, ninc p, nbranch (nv "more")
+        (ncall "tlean_nd_digit_step" [nv "parent",nminus c 48]) (nv "parent") ] 2
+  let install := nseq
+    [ nbind "expr" (ncall "tlean_k_alloc_e" [nc wideNatTag,nv "number",nc 0,nc 0])
+    , nrequire (nand (nlt (nc 0) (nv "expr")) (nnot (nread K_ERR)))
+    , nbranch nok (nseq [nput OFF_EXP_E_MAP id (nv "expr"),nput OFF_EXP_E_DEF id (nc 1)]) (nc 0) ]
+  nfunction "tlean_nd_wide" ["id","start"]
+    (nseq
+      [ nbind "number" intern
+      , nrequire (nall [nlt (nc 0) (nv "number"), nnot (nget OFF_EXP_E_DEF id),
+          nlt (nc 0) (nread K_NAT_CID)])
+      , nbranch nok install (nc 0) ])
+
+def ndJsonFuncs : List MLIRFunc :=
+  [ ndLookup
+  , ndSkipSpace
+  , ndReadNumber
+  , ndHex4
+  , ndEscapeCode
+  , ndDecodeUtf8
+  , ndEncodeUtf8
+  , ndReadString
+  , ndMembers
+  , ndParse
+  , ndUnsigned
+  , ndPushToken
+  , ndCommitTokens
+  , ndArray
+  , ndMetadata
+  , ndCheckName
+  , ndReadName
+  , ndReadLevel
+  , ndReadBinder
+  , ndReadExpr
+  , ndReadDecl
+  , ndReadCtor
+  , ndReadRec
+  , ndReadInd
+  , ndRecord
+  , ndLine
+  , ndReadStream
+  , ndCheckNat
+  , ndContext
+  , ndScopeLevel
+  , ndScopeExpr
+  , ndSpine
+  , ndReportLine
+  , ndExprChild
+  , ndCheckEq
+  , ndDigitStep
+  , ndWideLiteral ]
+
+end Titanium.Codegen

@@ -67,6 +67,18 @@ def isStrictlyPositive (indName : Nat) : Expr → Bool
   | .proj _ _ _ => false
   | .forallE dom body => isStrictlyPositiveArg indName dom && isStrictlyPositive indName body
 
+/-- Traversal contexts for the positivity lowering. Only the head of a
+    constructor result must be the inductive constant. The head of a
+    field application may also be independent of the inductive. -/
+def positiveAt (indName mode : Nat) (e : Expr) : Bool :=
+  match mode with
+  | 0 => isStrictlyPositive indName e
+  | 1 => !occursConst indName e
+  | 2 => isStrictlyPositiveArg indName e
+  | 3 => isValidIndApp indName e
+  | 4 => !occursConst indName e || isValidIndApp indName e
+  | _ => false
+
 /-- Large-elimination guard: `Prop` inductives may only eliminate into `Type` when
     0-constructor (`False`) or 1-constructor with all `Prop` fields (`True`/`Eq`/`And`). -/
 def allowLargeElim (isPropInd : Bool) (ctors : List CtorInfo) (targetLevel : Level) : Bool :=

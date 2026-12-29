@@ -1,0 +1,50 @@
+# Checking Lean NDJSON exports
+
+Use the same native command for both Lean NDJSON and the legacy text format.
+
+```sh
+./build/tlean --check-export proof.ndjson
+./build/tlean --check-export - < proof.ndjson
+```
+
+The checker reads one stream, even on a pipe. The first nonblank byte of the first line selects the reader. A left brace selects NDJSON. The filename and extension do not affect selection. An NDJSON stream needs a `meta.format.version` header and at least one checked declaration. Write one JSON object per line. CRLF and a final line without a newline are supported.
+
+| Exit | Meaning |
+| --- | --- |
+| 0 | The checker accepted the stream. |
+| 1 | A record is malformed, unsupported, or failed checking. A line number locates the first rejected record. A header without any checked declarations gets a separate diagnostic. |
+| 2 | Incorrect usage, a file I/O error, or failure to allocate the export arena. |
+
+A nonzero exit by itself says nothing about whether a proposition is true. Do not interpret an unsupported export as a counterexample.
+
+## Coverage
+
+The reader recognizes format versions `3.0.0`, `3.1.0` and `3.2.0`. The older versions use the `isReflexive` form of the inductive record. Version 3.2 uses `hasEta`, `hasLargeElim`, `hasProjections`, `isImpredicative` and `isK`. The new format can omit computation rules when large elimination is unavailable. The reader checks the minor premise count independently. See the [Lean 3.1 export format](https://github.com/leanprover/lean4export/blob/master/format_ndjson.md), [Lean 4.38 export writer](https://github.com/leanprover/lean4/blob/v4.38.0-rc1/src/LeanExport/Scan/Writer.lean) and [recursor construction](https://github.com/leanprover/lean4/blob/v4.38.0-rc1/src/kernel/inductive.cpp#L693-L700).
+
+| Records | Supported forms |
+| --- | --- |
+| Names | Hierarchical string and numeric components, UTF-8 and JSON escapes. |
+| Universes | Zero, parameters, successors, maxima and impredicative maxima. |
+| Expressions | Bound variables, sorts, constants, applications, lambdas, dependent function types, lets, projections, natural number literals and metadata wrappers. Metadata shares the earlier term. |
+| Declarations | Individual safe definitions, theorems and opaque declarations with bodies. The reader checks theorem types are propositions. Theorems and opaque declarations stay opaque to later reduction. |
+| Inductives | One type, its constructors and one recursor per block, with zero nested types. Recursive fields must satisfy positivity. |
+
+External axioms, quotient declarations, mutual or nested inductive blocks, unsafe declarations, string literals and byte array literals are outside this subset. A complete standard library export can contain such records. The existing kernel also has bounded reduction and inference. This command does not establish acceptance of every official Lean module or independent soundness of the entire checker.
+
+## Bounds and validation
+
+* Name and level indices start at one. Zero denotes the anonymous name or level zero. Expression indices start at zero. All three sequences are dense. A reference must point to an earlier table entry.
+* The reader allows at most 1 MiB per record, 65,535 value nodes and 64 nesting levels. It rejects duplicate keys and malformed UTF-8. A NUL character in a decoded string is unsupported.
+* Each stream supports up to 2,097,151 names, 524,287 nonzero levels and 2,097,151 expression entries. Numeric name components fit 32 bits. Each lowered row has at most 4,096 numeric tokens. Binder indices and count fields are below 4,096.
+* The `natVal` field is a canonical decimal string of up to 4,096 digits. Larger-than-word literals use a table with 524,288 slots for distinct decimal prefixes. A full table or an exhausted search rejects the input. The checker compares these literals exactly. Native arithmetic reductions still require unsigned 64-bit operands and a result that fits. A proof requiring arithmetic beyond this range can fail.
+* Name fingerprints enforce uniqueness. A collision or an exhausted probe budget rejects the input. The existing kernel reserves roughly 16 GiB of virtual address space and touches memory as needed. Resident memory depends on the workload and the operating system.
+
+The reader passes declarations to the existing native export checker. It validates parameter scope, declaration shapes and reference bounds. It registers the primitive natural number and equality constructors only after checking the inductive block and matching its signature. Equality conversion can regroup universe maxima when the checker establishes a bound in both directions.
+
+[PROVED: Lean 4] The indexing, stream, signature, universe and positivity lemmas are listed in the [traceability matrix](TRACEABILITY.md). These lemmas do not prove equivalence of the entire reader with the official exporter. The independent Stage 0 `tlean-emit --check-export-spec` command remains a reference for legacy text only.
+
+## Regression tests
+
+Run `make verify` from the repository root. For a focused rerun after both stages are built, run `bash tests/cli_ndjson.sh tlean tlean_stage2`. The suite produces fresh exports with the pinned Lean toolchain, then exercises valid and mutated inputs over files and stdin. The tests also exercise legacy exports and both inductive layouts. The version 3.0 fixture uses a synthetic header on the common subset.
+
+`tests/ndjson/Or38.ndjson` is the unmodified Lean 4.38.0-rc1 export of `theorem ifOr (P Q : Prop) (p : P) : P ∨ Q := Or.inl p` from a module named `Examples`, selected with `leanexport Examples -- ifOr`. It has two minor premises and no computation rules. Its SHA-256 is `735fbadf404b625db46f4db15e115e4478533a18a5e8af128fd53c2cce6f12fe`.

@@ -751,20 +751,31 @@ def lowerExportFullLine : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Stream checker over `fp` (or stdin if `use_stdin == 1`) backed by `@tlean_k_*`.
-    Returns `0` accept, `1` reject, `2` I/O error (`ferror`). -/
-def lowerExportFullStream : MLIRFunc :=
-  { name := "tlean_check_export_full_stream"
+/-- Read one signed byte or EOF without seeking. Both readers work on pipes. -/
+def lowerExportGet : MLIRFunc :=
+  { name := "tlean_exp_get"
     params := [(R "fp", .ptr), (R "use_stdin", .i64)]
     retTy := .i64
     ops := []
     stmts :=
+      [ .ops [.constI64 (R "one") 1, .cmpi64 (R "input") .eq (R "use_stdin") (R "one")]
+      , .ifI64 (R "ch") (R "input")
+          [.ops [.callExternI32 (R "gc") "getchar", .extsi32to64 (R "gs") (R "gc")]]
+          (R "gs")
+          [.ops [.callExtern (R "fc") "fgetc" [R "fp"] [.ptr] .i32, .extsi32to64 (R "fs") (R "fc")]]
+          (R "fs")
+      ]
+    retVal := R "ch" }
+
+/-- The legacy token stream starts with the already consumed first byte. -/
+def lowerExportLegacyStream : MLIRFunc :=
+  { name := "tlean_exp_legacy"
+    params := [(R "st", .ptr), (R "fp", .ptr), (R "use_stdin", .i64), (R "first", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
       [ .ops
-          ([ .constI64 (R "sz") K_HEAP_WORDS
-           , .constI64 (R "c8") 8
-           , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
-           , .callI64 (R "init") "tlean_k_init" [R "st"]
-           , .constI64 (R "c0") 0
+          [ .constI64 (R "c0") 0
            , .constI64 (R "c1") 1
            , .constI64 (R "c2") 2
            , .constI64 (R "c9") 9
@@ -788,30 +799,15 @@ def lowerExportFullStream : MLIRFunc :=
            , .constI64 (R "c4096") 4096
            , .constI64 (R "c467") 467
            , .constI64 (R "tcap") EXP_TOK_CAP
-           ] ++
-           stStoreArrE OFF_EXP_U_DEF (R "c0") (R "c1") 10 ++
-           [ .cmpi64 (R "us1") .eq (R "use_stdin") (R "c1") ])
+           ]
       -- State: in_tag, tag_code, line_tag, cur_num, has_num, ntok, past_l0, bad_ch, seen_dot, tag_pos, ns_word, err, done
       , .whileStmts "ex"
-          [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0"]
-          [ R "c_it", R "c_tc", R "c_lt", R "c_cn", R "c_hn", R "c_nt", R "c_pl0", R "c_bc", R "c_sd", R "c_tp", R "c_nsw", R "c_err", R "c_done" ]
+          [R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "c0", R "first"]
+          [ R "c_it", R "c_tc", R "c_lt", R "c_cn", R "c_hn", R "c_nt", R "c_pl0", R "c_bc", R "c_sd", R "c_tp", R "c_nsw", R "c_err", R "c_done", R "c_ch" ]
           [ .cmpi64 (R "ndone") .eq (R "c_done") (R "c0") ]
           (R "ndone")
-          [ R "in_tag", R "tag_code", R "line_tag", R "cur_num", R "has_num", R "ntok", R "past_l0", R "bad_ch", R "seen_dot", R "tag_pos", R "ns_word", R "err", R "done" ]
-          [ .ifI64 (R "ch_i64") (R "us1")
-              [ .ops
-                  [ .callExternI32 (R "gc_s") "getchar"
-                  , .extsi32to64 (R "gc64") (R "gc_s")
-                  ]
-              ]
-              (R "gc64")
-              [ .ops
-                  [ .callExtern (R "fg_f") "fgetc" [R "fp"] [.ptr] .i32
-                  , .extsi32to64 (R "fg64") (R "fg_f")
-                  ]
-              ]
-              (R "fg64")
-          , .ops
+          [ R "in_tag", R "tag_code", R "line_tag", R "cur_num", R "has_num", R "ntok", R "past_l0", R "bad_ch", R "seen_dot", R "tag_pos", R "ns_word", R "err", R "done", R "ch_i64" ]
+          [ .ops
               ([ .cmpi64 (R "is_eof") .slt (R "ch_i64") (R "c0")
               , .cmpi64 (R "is_nl") .eq (R "ch_i64") (R "c10")
               , .cmpi64 (R "is_cr") .eq (R "ch_i64") (R "c13")
@@ -952,24 +948,76 @@ def lowerExportFullStream : MLIRFunc :=
               , .selectI64 (R "sd_next") (R "is_eol") (R "c0") (R "seen_dot_mid")
               , .selectI64 (R "tp_next") (R "is_eol") (R "c0") (R "tp_mid")
               ]
+          , .ops [.cmpi64 (R "want") .eq (R "done_next") (R "c0")]
+          , .ifI64 (R "nch") (R "want")
+              [.ops [.callI64 (R "nextbyte") "tlean_exp_get" [R "fp",R "use_stdin"]]]
+              (R "nextbyte") [] (R "c0")
           ]
           [ R "it_next", R "tc_next", R "lt_next", R "cn_next", R "hn_next", R "nt_next"
-          , R "pl0_next", R "bc_next", R "sd_next", R "tp_next", R "nsw_next", R "err_next", R "done_next"
+          , R "pl0_next", R "bc_next", R "sd_next", R "tp_next", R "nsw_next", R "err_next", R "done_next", R "nch"
           ]
-      , .ops [ .callVoidExtern "free" [R "st"] [.ptr] ]
-      , .ifI64 (R "final_rc") (R "us1")
-          []
-          (.proj "ex" 11)
-          [ .ops
-              [ .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
-              , .constI32 (R "rc0") 0
-              , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
-              , .selectI64 (R "fout") (R "fe_ok") (.proj "ex" 11) (R "c2")
-              ]
-          ]
-          (R "fout")
       ]
-    retVal := R "final_rc"
+    retVal := .proj "ex" 11
+  }
+
+/-- Select NDJSON on the first nonblank opening brace. An invalid NDJSON
+    document cannot fall back to the legacy checker. -/
+def lowerExportFullStream : MLIRFunc :=
+  { name := "tlean_check_export_full_stream"
+    params := [(R "fp", .ptr), (R "use_stdin", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c9") 9
+          , .constI64 (R "c13") 13
+          , .constI64 (R "c32") 32
+          , .constI64 (R "brace") 123
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .nullPtr (R "null")
+          , .ptrNe (R "alloc") (R "st") (R "null")
+          , .cmpi64 (R "us1") .eq (R "use_stdin") (R "c1")
+          ]
+      , .ifI64 (R "checked") (R "alloc")
+          [ .ops
+              ([ .callI64 (R "init") "tlean_k_init" [R "st"] ] ++
+               stStoreArrE OFF_EXP_U_DEF (R "c0") (R "c1") 10)
+          , .whileI64 "look" [R "c1",R "c0"] [R "more",R "last"]
+              [.cmpi64 (R "reading") .eq (R "more") (R "c1")] (R "reading")
+              [R "was_space",R "prev"]
+              [ .callI64 (R "ch") "tlean_exp_get" [R "fp",R "use_stdin"]
+              , .cmpi64 (R "space") .eq (R "ch") (R "c32")
+              , .cmpi64 (R "tab") .eq (R "ch") (R "c9")
+              , .cmpi64 (R "cr") .eq (R "ch") (R "c13")
+              , .ori1 (R "blank") (R "space") (R "tab")
+              , .ori1 (R "white") (R "blank") (R "cr")
+              , .selectI64 (R "again") (R "white") (R "c1") (R "c0") ]
+              [R "again",R "ch"]
+          , .ops [.cmpi64 (R "json") .eq (.proj "look" 1) (R "brace")]
+          , .ifI64 (R "result") (R "json")
+              [.ops [.callI64 (R "jr") "tlean_nd_stream" [R "st",R "fp",R "use_stdin"]]]
+              (R "jr")
+              [.ops [.callI64 (R "lr") "tlean_exp_legacy" [R "st",R "fp",R "use_stdin",.proj "look" 1]]]
+              (R "lr")
+          , .ops [.callVoidExtern "free" [R "st"] [.ptr]]
+          , .ifI64 (R "final_rc") (R "us1")
+              [] (R "result")
+              [ .ops
+                  [ .callExtern (R "fe") "ferror" [R "fp"] [.ptr] .i32
+                  , .constI32 (R "rc0") 0
+                  , .cmpi32 (R "fe_ok") .eq (R "fe") (R "rc0")
+                  , .selectI64 (R "fout") (R "fe_ok") (R "result") (R "c2")
+                  ]
+              ] (R "fout")
+          ] (R "final_rc")
+          [] (R "c2")
+      ]
+    retVal := R "checked"
   }
 
 /-- Check a `.export` file via `@tlean_check_export_full_stream`. -/
@@ -1015,6 +1063,8 @@ def lowerExportFullStdin : MLIRFunc :=
 
 def exportLowerFuncs : List MLIRFunc :=
   [ lowerExportFullLine
+  , lowerExportGet
+  , lowerExportLegacyStream
   , lowerExportFullStream
   , lowerExportFullFile
   , lowerExportFullStdin

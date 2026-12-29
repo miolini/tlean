@@ -71,11 +71,19 @@ def isZero : Level → Bool
   | .imax _ _ => false
   | .param _ => false
 
+/-- A sufficient witness for `x <= upper`. Lean exports can contain
+    `max u (max 1 u)` and equivalent nested maxima. -/
+def covers (upper x : Level) : Bool :=
+  x.isZero || eqb upper x ||
+    match upper with
+    | .max a b => covers a x || covers b x
+    | .succ a => covers a x
+    | .zero | .param _ | .imax _ _ => false
+
 /-- Smart constructor for `max` on already-normalized levels. -/
 def mkMax (n1 n2 : Level) : Level :=
-  if n1.isZero then n2
-  else if n2.isZero then n1
-  else if eqb n1 n2 then n1
+  if covers n2 n1 then n2
+  else if covers n1 n2 then n1
   else .max n1 n2
 
 /-- Constructive normalizer preserving semantic universe level valuation. -/
@@ -86,13 +94,31 @@ def normalize : Level → Level
   | .imax l1 l2 =>
     let n1 := normalize l1
     let n2 := normalize l2
-    match n2 with
+    if covers n2 n1 then n2 else match n2 with
     | .zero => .zero
     | .succ _ => mkMax n1 n2
     | .max _ _ => .imax n1 n2
     | .imax _ _ => .imax n1 n2
     | .param _ => .imax n1 n2
   | .param id => .param id
+
+/-- To compare two differently grouped maxima, bound every summand of
+    the lower expression. Equal successor offsets can be cancelled. -/
+def boundedBy (x upper : Level) : Bool :=
+  match x with
+  | .max l r => boundedBy l upper && boundedBy r upper
+  | .succ l =>
+    match upper with
+    | .succ r => boundedBy l r
+    | .zero | .max _ _ | .imax _ _ | .param _ => covers upper x
+  | .zero | .imax _ _ | .param _ => covers upper x
+
+/-- Two successful bounds suffice for universe conversion. A one-way
+    inequality never equates different levels. -/
+def equivalent (x y : Level) : Bool :=
+  let a := normalize x
+  let b := normalize y
+  eqb a b || (boundedBy a b && boundedBy b a)
 
 /-- Look up a universe parameter `id` in parallel lists `params` and `args` (0 axioms). -/
 def lookupLevelParam (params : List Nat) (args : List Level) (id : Nat) : Option Level :=

@@ -219,7 +219,7 @@ def whnf (fuel : Nat) (env : Env) (e : Expr) : Expr :=
       | .lit _ => .app fn' arg
       | .proj _ _ _ => .app fn' arg
 
-/-- Structural equality on lists of universe levels after normalization. -/
+/-- Compare universe arguments using the same conversion as sorts. -/
 def listLevelEqb (xs ys : List Level) : Bool :=
   match xs with
   | [] =>
@@ -229,7 +229,7 @@ def listLevelEqb (xs ys : List Level) : Bool :=
   | x :: xr =>
     match ys with
     | [] => false
-    | y :: yr => Level.eqb (Level.normalize x) (Level.normalize y) && listLevelEqb xr yr
+    | y :: yr => Level.equivalent x y && listLevelEqb xr yr
 
 /-- Only the registered equality constructor with no stored fields may
     participate in proof-irrelevant equality elimination. -/

@@ -997,3 +997,29 @@ Inserting a hidden pair after parsing the continuation used a lift with depth 12
 ### Budget for the proof term after elaboration
 
 Each `have` may add a lambda and an application. A long continuation can parse successfully and still exhaust a shorter kernel traversal at declaration closure. Cover both explicit proof blocks and lists of rewrites. Change their final conclusions to check rejection after the entire continuation.
+
+## 2026-12-28 - Check exported bodies and version-specific inductives
+
+### Require a checked declaration before reporting success
+
+An exporter can emit a header and exit zero after a missing declaration. An expression ID of zero is also legitimate in NDJSON. Translate every expression definition and reference by the same offset. Check the header, the body and the final declaration count separately. The stream mutant clears a previous error and must fail `Acceptance`. Gate 7 covers a valid theorem, a wrong body, an empty stream after a header, a repeated header and a late parse error.
+
+### Track the context of a recursive occurrence
+
+Treating every function domain as a forbidden position rejects the type of a successor constructor. The constructor telescope, field types, and the domains inside field types have different positivity requirements. `generatedConstructorGuards` checks direct recursion, a negative field and a result with the wrong head. The 3.2 export tests keep minor premise counts separate from the number of computation rules.
+
+### Test universe equivalence across exporters
+
+A change in the nesting of a maximum can expose a missing conversion. `Level.covers` gives a sufficient bound for removing a redundant operand. The metatheory checks the rule for every valuation. `generatedLevelBounds` includes unrelated parameters and exhausted fuel to guard against overly broad reductions.
+
+### Require the primitive signature before enabling equality reduction
+
+The standalone export of `eq_of_heq` needs the registered reflexivity constructor. A different inductive can have the same arities and the same recursor flag. The reader checks the universe parameter, the domains, the result index and both arguments of the constructor result before registration. The regression suite exports an inductive with a proposition as its index and renames it to `Eq`. The original must check. The renamed copy must fail.
+
+### Compare maxima in both directions
+
+The exporter and the checker can group the same three-level maximum differently. A structural comparison with one swap misses this case. `Level.boundedBy` checks every summand, and `eval_equivalent` proves the two bounds imply the same natural number under every valuation. Gate 7 drops a summand on each side separately. Both mutations must fail.
+
+### Separate the width of a literal from the width of a table reference
+
+The first natural number above the word range occurs in both standard library exports. Retain the numeric overflow check on every index. Once a quoted literal overflows, re-read the entire decimal string into an exact prefix table. A separate tag keeps its identifier out of word arithmetic. Gate 7 repeats the same value under a new expression index and compares it with a neighbor, zero and a different number with the same low word. It also checks both sides of the decimal length limit.
