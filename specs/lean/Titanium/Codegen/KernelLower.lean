@@ -3604,20 +3604,22 @@ def readTypeMemo : List MLIROp :=
   [ .constI64 (R "radix") typeMemoBase
   , .constI64 (R "scopeOne") 1
   , .cmpi64 (R "plainStream") .ugt (R "typeStream") (R "c0")
-  , .cmpi64 (R "unreleased") .eq (R "savedEpoch") (R "c0")
-  , .andi1 (R "streamEpoch") (R "plainStream") (R "unreleased")
+  , .cmpi64 (R "rootScope") .eq (R "m_ctx") (R "c0")
+  , .cmpi64 (R "pastRoot") .ugt (R "currentBinder") (R "savedEpoch")
   , .cmpi64 (R "exprInCap") .ult (R "e") (R "ecap")
   , .selectI64 (R "safeExpr") (R "exprInCap") (R "e") (R "c0") ] ++
   readScopeCode (R "safeExpr") (R "scopeAtExpr") 8340 ++
   [ .cmpi64 (R "closedTerm") .eq (R "scopeAtExpr") (R "scopeOne")
-  , .selectI64 (R "expressionStamp") (R "closedTerm") (R "c0") (R "currentBinder")
-  , .selectI64 (R "epoch") (R "streamEpoch") (R "expressionStamp") (R "savedEpoch")
+  , .ori1 (R "sharedStamp") (R "closedTerm") (R "rootScope")
+  , .selectI64 (R "expressionStamp") (R "sharedStamp") (R "savedEpoch") (R "currentBinder")
+  , .selectI64 (R "epoch") (R "plainStream") (R "expressionStamp") (R "savedEpoch")
   , .cmpi64 (R "active") .ult (R "epoch") (R "radix")
   , .cmpi64 (R "m_c0") .eq (R "m_ctx") (R "c0")
   , .cmpi64 (R "m_ntc0") .eq (R "m_ntc") (R "c0")
   , .cmpi64 (R "m_eb") .ult (R "e") (R "ecap")
   , .cmpi64 (R "m_live") .ult (R "e") (R "typeLimit")
-  , .andi1 (R "tagged") (R "streamEpoch") (R "ctxUsable")
+  , .andi1 (R "freshBinder") (R "pastRoot") (R "ctxUsable")
+  , .andi1 (R "tagged") (R "plainStream") (R "freshBinder")
   , .ori1 (R "memoScope") (R "m_c0") (R "tagged")
   , .andi1 (R "localOk") (R "memoScope") (R "m_ntc0")
   , .andi1 (R "withinArena") (R "m_eb") (R "m_live")

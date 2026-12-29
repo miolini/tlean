@@ -1778,6 +1778,33 @@ theorem typeMemoAfterRelease (old epoch limit id : Nat)
   exact ite_eq_right (fun same =>
     Nat.ne_of_lt newer ((typeMemoGeneration old id hi).symm.trans same.2.1))
 
+theorem retainedStreamRoots (mark stop ty value depth gen : Nat)
+    (ok : Titanium.Frontend.ndCanRelease mark stop ty value depth gen = true) :
+    0 < ty ∧ ty < mark ∧ value < mark ∧ depth = 0 ∧
+    mark < stop ∧ gen + 1 ≤ typeMemoBase := by
+  simp [Titanium.Frontend.ndCanRelease, Nat.blt_eq] at ok
+  omega
+
+theorem releasePreservesStreamInput (mark stop ty value depth gen root : Nat)
+    (prior : root < mark) (live : mark ≤ stop) :
+    root < Titanium.Frontend.ndAfterCheck mark stop ty value depth gen := by
+  unfold Titanium.Frontend.ndAfterCheck
+  split <;> omega
+
+theorem releaseStreamTypeStamp (epoch top high id limit : Nat) (root closed : Bool)
+    (base : epoch ≤ high) (binder : top ≤ high)
+    (active : streamStamp epoch top root closed < typeMemoBase) (bound : id < typeMemoBase) :
+    typeMemoRead (binderAdvance high) limit
+      (typeMemoEncode (streamStamp epoch top root closed) id) = none := by
+  apply typeMemoAfterRelease _ high _ id _ active bound
+  unfold streamStamp
+  split <;> assumption
+
+theorem streamStampLowering (epoch top : Nat) (root closed : Bool) :
+    streamStamp epoch top root closed =
+    (if closed || root then epoch else top) := by
+  cases root <;> cases closed <;> rfl
+
 theorem typeMemoForwardsMiss (epoch limit dst : Nat) (h : dst ≤ E_CAP) :
     typeMemoRead (typeMemoAdvance epoch) limit dst = none := by
   have bound : dst < typeMemoBase := Nat.lt_of_le_of_lt h (by decide)

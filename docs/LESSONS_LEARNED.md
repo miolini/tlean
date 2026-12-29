@@ -1199,3 +1199,7 @@ A recursor rule can return an application whose head is already present on the o
 ## 2026-12-29 - Conversion of successive offsets
 
 A failed comparison of the left arguments can force a large common base. Expose registered addition and compare the concrete successor counts on the right before ordinary congruence. `tests/cli_ndjson.sh` checks both orientations, a folded list, distinct offsets and a counterexample to machine-word wrapping.
+
+## 2026-12-29 - Temporary slots in checked declarations
+
+A complete stream filled the expression arena while the failing declaration passed alone. Keep input nodes and reclaim only the temporary suffix allocated by a successful check. The next root must advance past all binder stamps. Advancing only the previous root can reuse a binder stamp on a recycled slot. `StreamRelease_Mutant.cfg` exposes this collision. `tests/cli_ndjson.sh` checks a stream with multiple releases, reuses earlier definitions under binders, then requires rejection of a changed last theorem.

@@ -41,6 +41,19 @@ def ndMemoCapacity (expressions : Nat) : Nat :=
   if Nat.blt expressions 4096 then ndMemoSmall else
     if Nat.blt expressions 65536 then ndMemoMedium else ndMemoLarge
 
+/-- An export declaration uses only previously stored type and body
+    roots. Roll back the temporary expression suffix after a large check.
+    Leave the level and parameter pools in place. -/
+def ndScratchLimit : Nat := 256
+
+def ndCanRelease (mark stop ty value depth generation : Nat) : Bool :=
+  Nat.blt 0 mark && Nat.blt (mark + ndScratchLimit) stop &&
+  Nat.blt 0 ty && Nat.blt ty mark && Nat.blt value mark &&
+  depth == 0 && Nat.blt generation Titanium.Kernel.typeMemoBase
+
+def ndAfterCheck (mark stop ty value depth generation : Nat) : Nat :=
+  if ndCanRelease mark stop ty value depth generation then mark else stop
+
 /-- String components point to immutable, NUL-terminated UTF-8 in the
     export heap. The numeric component range is disjoint. -/
 def ndComponentBase : Nat := 4294967296

@@ -268,6 +268,8 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
 done
 leanexport Elementary -- arrowTy AliasRec AliasFn > AliasCtor.ndjson
 grep -q '"str":"AliasFn"' AliasCtor.ndjson
+# Reuse earlier definitions and re-enter open contexts after two large checks.
+leanexport Elementary -- foldListOffset chosenPair > scratchUse.ndjson
 leanexport Elementary -- telescopeProof telescopeData telescopeOther > telescope.ndjson
 for n in Tree Grove GroveA PredWitness ExposedField LargeCarrier; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -858,21 +860,22 @@ for row in x:
 dump("wrappedOffsets", x)
 
 # A selected application has to agree at every argument.
-x = rows("chosenPair")
-terms = {r["ie"]: r for r in x if "ie" in r}
-body = x[-1]["thm"]["type"]
-for _ in range(2):
-    body = terms[body]["forallE"]["body"]
-target = terms[body]["app"]
-selected = terms[target["arg"]]["app"]
-# Replace b + a by the other branch a + b. The same head cannot justify rfl.
-major = terms[terms[target["fn"]]["app"]["arg"]]["app"]
-branches = terms[major["fn"]]["app"]
-other = terms[branches["fn"]]["app"]["arg"]
-assert terms[other]["app"]["arg"] != selected["arg"]
-assert terms[terms[other]["app"]["fn"]]["app"]["fn"] == terms[selected["fn"]]["app"]["fn"]
-target["arg"] = other
-dump("wrong_chosenPair", x)
+for case in ("chosenPair", "scratchUse"):
+    x = rows(case)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    body = x[-1]["thm"]["type"]
+    for _ in range(2):
+        body = terms[body]["forallE"]["body"]
+    target = terms[body]["app"]
+    selected = terms[target["arg"]]["app"]
+    # Replace b + a by the other branch a + b. The same head cannot justify rfl.
+    major = terms[terms[target["fn"]]["app"]["arg"]]["app"]
+    branches = terms[major["fn"]]["app"]
+    other = terms[branches["fn"]]["app"]["arg"]
+    assert terms[other]["app"]["arg"] != selected["arg"]
+    assert terms[terms[other]["app"]["fn"]]["app"]["fn"] == terms[selected["fn"]]["app"]["fn"]
+    target["arg"] = other
+    dump("wrong_" + case, x)
 
 # A projected tail and a sum with the same head can differ in one argument.
 x = rows("foldValues")
@@ -1312,7 +1315,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in largeMap lastExpression wordToken wordTokenName AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -1363,7 +1366,7 @@ for stage in "$@"; do
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
       wrong_uint8Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
       wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
-      wrong_chosenPair wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
+      wrong_chosenPair wrong_scratchUse wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
       wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       wrong_emptyShift wrong_hugeShift \

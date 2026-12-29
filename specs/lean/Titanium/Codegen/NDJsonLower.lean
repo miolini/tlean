@@ -3,6 +3,7 @@ import Titanium.Frontend.NDJson
 
 namespace Titanium.Codegen
 open Titanium.Frontend
+open Titanium.Kernel
 
 /-!
 Structured expressions for the streaming NDJSON reader. Each builder
@@ -826,6 +827,29 @@ private def ndSpine : MLIRFunc :=
 
 private def nspine (slot : NX) (kind : Nat) : NX := ncall "tlean_nd_spine" [slot,nc kind]
 
+/-- Roll back only complete, successful declaration checks. Its roots
+    must predate this allocation interval. The new root stamp is strictly
+    newer than every binder installed in this or an earlier interval. -/
+private def ndReleaseScratch : MLIRFunc :=
+  let mark := nv "mark"
+  let name := nv "name"
+  let stop := nread K_ENEXT
+  let gen := nread K_SU_GEN
+  let ty := nget OFF_C_TY name
+  let val := nget OFF_C_VAL name
+  let high := nread K_BINDER_NEXT
+  let limit := nc typeMemoBase
+  let fresh := nbranch (nlt high limit) (ninc high) limit
+  let advance := nseq
+    [ nbind "fresh" fresh, nset K_TYPE_EPOCH (nv "fresh")
+    , nset K_BINDER_NEXT (nv "fresh"), nset K_SU_GEN (ninc gen)
+    , nset K_ENEXT mark ]
+  let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
+    nnot (nread K_CTX_LEN),nlt gen limit,nnot (nread K_ERR)]
+  nfunction "tlean_nd_release" ["name","mark"]
+    (nbranch (nall [nlt (nc 0) mark,nlt (nplus mark ndScratchLimit) stop,nrange name 1 C_CAP])
+      (nbranch eligible advance (nc 0)) (nc 0))
+
 private def ndReadDecl : MLIRFunc :=
   let x := nv "x"
   let name := nv "name"
@@ -852,11 +876,12 @@ private def ndReadDecl : MLIRFunc :=
       , nrequire (ncall "tlean_nd_decl_group" [nfield x "all",name])
       , ncontext x, nscoped (nty x), nscoped (nexpr (nfield x "value"))
       , nbegin [name,nty x,nexpr (nfield x "value")], nparams x
+      , nbind "mark" (nread K_ENEXT)
       , ncommit 4262 0
       , nbranch (nand nok (nis mode 0)) (ncall "tlean_nd_register_op" [name]) (nc 0)
       , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
       , nbranch (nand nok (nlt (nc 0) mode)) (nput OFF_C_VAL name (nc 0)) (nc 0)
-      , nbranch nok nrecord (nc 0) ])
+      , nbranch nok (nseq [ncall "tlean_nd_release" [name,nv "mark"],nrecord]) (nc 0) ])
 
 private def ndReadCtor : MLIRFunc :=
   let x := nv "x"
@@ -3712,6 +3737,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndReadLevel
   , ndReadBinder
   , ndReadExpr
+  , ndReleaseScratch
   , ndReadDecl
   , ndReadCtor
   , ndPrimaryRec

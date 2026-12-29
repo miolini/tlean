@@ -186,6 +186,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/StreamRelease.cfg specs/tla/StreamRelease.tla \
+  specs/tla/StreamRelease_Mutant.cfg specs/tla/StreamRelease.tla
+if "$IRONTLA" -config specs/tla/StreamRelease_Mutant.cfg specs/tla/StreamRelease.tla >generated/release_mutant.log 2>&1 ||
+   ! grep -q 'Invariant NoReleasedHit is violated' generated/release_mutant.log; then
+  echo "ERROR: using a previous binder stamp after release must violate NoReleasedHit" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/HeadBudget.cfg specs/tla/HeadBudget.tla \
   specs/tla/HeadBudget_Mutant.cfg specs/tla/HeadBudget.tla
 

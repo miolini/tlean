@@ -416,10 +416,14 @@ def binderUsable (depth top : Nat) : Bool :=
 def conversionKey (generation depth top : Nat) : Nat :=
   generation * typeMemoBase + binderKey depth top
 
-/-- Only the immutable stream uses the context tag as a type stamp.
-    Its root has epoch zero. Released arenas retain the epoch protocol. -/
+/-- A stream root and every binder take distinct stamps from one
+    monotone supply. Releasing scratch nodes advances past all of them. -/
+def streamStamp (epoch top : Nat) (root closed : Bool) : Nat :=
+  if root || closed then epoch else top
+
+/-- Before the first release the root stamp is zero. -/
 def streamTypeKey (root closed : Bool) (top : Nat) : Nat :=
-  if root || closed then 0 else top
+  streamStamp 0 top root closed
 
 /-- Empty-context definitional equality alias (0 axioms). -/
 def isDefEq (fuel : Nat) (env : Env) (e1 e2 : Expr) : Bool :=
