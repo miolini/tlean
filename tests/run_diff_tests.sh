@@ -190,6 +190,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/LiteralZero.cfg specs/tla/LiteralZero.tla \
+  specs/tla/LiteralZero_Mutant.cfg specs/tla/LiteralZero.tla
+if "$IRONTLA" -config specs/tla/LiteralZero_Mutant.cfg specs/tla/LiteralZero.tla >generated/literal_zero_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ExactText is violated' generated/literal_zero_mutant.log; then
+  echo "ERROR: Literal comparison stopped at an embedded zero" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/BranchTrial.cfg specs/tla/BranchTrial.tla \
   specs/tla/BranchTrial_Mutant.cfg specs/tla/BranchTrial.tla
 if "$IRONTLA" -config specs/tla/BranchTrial_Mutant.cfg specs/tla/BranchTrial.tla >generated/branch_trial_mutant.log 2>&1 ||

@@ -65,6 +65,23 @@ set_option maxRecDepth 32768 in
 set_option maxHeartbeats 4000000 in
 def fullContext := fullContextFunction
 open Lean in
+run_cmd do
+  for (str, value) in [("mark", 1), ("mark\x00a", 2), ("mark\x00b", 3), ("markÿa", 4)] do
+    Lean.Elab.Command.liftCoreM <| Lean.addDecl (.defnDecl {
+      name := .str .anonymous str
+      levelParams := []
+      type := mkConst ``Nat
+      value := mkNatLit value
+      hints := .abbrev
+      safety := .safe })
+open Lean in
+elab "markedSum" : term => do
+  let mut total := mkNatLit 0
+  for str in ["mark", "mark\x00a", "mark\x00b", "markÿa"] do
+    total := mkApp2 (mkConst ``Nat.add) total (mkConst (.str .anonymous str))
+  return total
+theorem nulNameSum : markedSum = 10 := rfl
+open Lean in
 elab "longApplication" : term => do
   let mut body := mkNatLit 0
   for _ in [:10000] do
@@ -120,6 +137,8 @@ leanexport Occurrence -- deepContext > deepContext.ndjson
 grep -Fq '"str":"deepContext"' deepContext.ndjson
 leanexport Occurrence -- fullContext > fullContext.ndjson
 grep -Fq '"bvar":8191' fullContext.ndjson
+leanexport Occurrence -- nulNameSum > nulNameSum.ndjson
+grep -Fq '"str":"nulNameSum"' nulNameSum.ndjson
 leanexport Occurrence -- deepSteps > deepSteps.ndjson
 grep -Fq '"str":"deepSteps"' deepSteps.ndjson
 for name in deepSum erasedEq discardLarge; do
@@ -232,6 +251,10 @@ theorem markerEta (α : Type) (x y : Marker α) : x = y := rfl
 theorem fieldEta (x : DataField) : DataField.mk x.payload = x := rfl
 theorem dataFieldEq (x _y : DataField) : x = x := rfl
 theorem colorEq (x _y : ColorTag) : x = x := rfl
+theorem nulOnly : "\x00" = "\x00" := rfl
+theorem nulMiddle : "A\x00Bÿ😀\x00" = "A\x00Bÿ😀\x00" := rfl
+theorem nulLeading : "\x00\x00A" = "\x00\x00A" := rfl
+theorem nulExpansion : "\x00" = String.ofList [Char.ofNat 0] := rfl
 theorem unicodeRefl : "αλ😀" = "αλ😀" := rfl
 theorem emptyRefl : "" = "" := rfl
 theorem decideString : ("abc" : String) = "abc" := by decide
@@ -582,6 +605,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       transportedProof transportedData \
       branchEmpty branchCons \
       lambdaDomainEq \
+      nulOnly nulLeading nulMiddle nulExpansion \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -1286,6 +1310,51 @@ body = terms[x[-1]["thm"]["value"]]["lam"]["body"]
 assert other != terms[body]["app"]["arg"]
 terms[body]["app"]["arg"] = other
 dump("distinct_opaque", x)
+
+# Compare distinct literal records. Differences after an embedded
+# zero, repeated zeros and the Unicode scalar 255 must remain visible.
+for source, expected, altered in (
+        ("nulOnly", "\0", "ÿ"),
+        ("nulLeading", "\0\0A", "\0A"),
+        ("nulMiddle", "A\0Bÿ😀\0", "A\0Cÿ😀\0")):
+    data = rows(source)
+    terms = [r for r in data if "ie" in r]
+    proof = terms[data[-1]["thm"]["value"]]["app"]
+    assert terms[proof["arg"]]["strVal"] == expected
+    index = len(terms)
+    data.insert(-1, {"ie": index, "strVal": expected})
+    data.insert(-1, {"ie": index + 1, "app": {"fn": proof["fn"], "arg": index}})
+    data[-1]["thm"]["value"] = index + 1
+    dump("dup_" + source, data, ensure_ascii=True)
+    data[-3]["strVal"] = altered
+    dump("wrong_" + source, data, ensure_ascii=True)
+
+# Raw bytes are still validated before unescaping. A zero escape
+# cannot truncate a key or a name used by the declaration reader.
+raw_nul = Path("nulOnly.ndjson").read_bytes()
+assert b"\\u0000" in raw_nul
+Path("wrong_nulRaw.ndjson").write_bytes(raw_nul.replace(b"\\u0000", b"\0", 1))
+Path("wrong_nulByte.ndjson").write_bytes(raw_nul.replace(b"\\u0000", b"\xff", 1))
+Path("wrong_nulKey.ndjson").write_bytes(raw_nul.replace(b'"strVal":', b'"strVal\\u0000":', 1))
+nul_name = rows("nulOnly")
+name = next(r["str"] for r in nul_name if r.get("str", {}).get("str") == "nulOnly")
+name["str"] += "\0"
+dump("nulName", nul_name)
+
+# A zero within a name is part of the component. The suffix,
+# the plain prefix and the scalar 255 all remain distinguishable.
+names = rows("nulNameSum")
+parts = [r["str"] for r in names if r.get("str", {}).get("str", "").startswith("mark")]
+assert [r["str"] for r in parts] == ["mark", "mark\0a", "mark\0b", "markÿa"]
+parts[2]["str"] = parts[1]["str"]
+dump("wrong_nulAlias", names)
+names = rows("nulNameSum")
+ids = {r["str"]["str"]: r["in"] for r in names if "in" in r and "str" in r}
+uses = [r["const"] for r in names if r.get("const", {}).get("name") == ids["mark\0b"]]
+assert len(uses) == 1
+uses[0]["name"] = ids["mark\0a"]
+dump("wrong_nulSum", names)
+
 
 for source, field, correct, wrong in (
         ("unicodeRefl", "strVal", "αλ😀", "αλ😁"),
@@ -2127,6 +2196,7 @@ for stage in "$@"; do
       transportedProof transportedData \
       branchEmpty branchCons \
       lambdaDomainEq \
+      nulOnly nulLeading nulMiddle nulExpansion \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
@@ -2159,6 +2229,8 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
       intDivMod finReverse natMulLt uint8Complement uint64Complement decodeFour intWidth sortRun linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      nulName nulNameSum \
+      dup_nulOnly dup_nulLeading dup_nulMiddle \
       long_unicodeRefl long_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
@@ -2226,6 +2298,8 @@ wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       unsafe_Classical.choice unsafe_propext unsafe_Quot.sound unsafe_Missing \
       mistyped_Classical.choice mistyped_propext mistyped_Quot.sound mistyped_Missing \
       wrong_long_unicodeRefl wrong_long_Bytes38 \
+      wrong_nulOnly wrong_nulLeading wrong_nulMiddle \
+      wrong_nulRaw wrong_nulByte wrong_nulKey wrong_nulAlias wrong_nulSum \
       wrong_unicodeRefl wrong_Bytes38 wrong_sort_Quot38 wrong_sort_Quot.sound \
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \

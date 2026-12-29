@@ -1365,3 +1365,7 @@ The first trial used the same control path for a successful comparison and a bet
 ## 2026-12-29 - Share the domain check for both binder forms
 
 The Lean specification checked domains for both lambdas and dependent function types. The native lambda path only compared bodies. Both now use the dependent function path after verifying matching tags. [PROVED: Lean 4] `equalBindersLowering` recovers the original conjunction and `equalBindersEvidence` requires both comparisons. [DIFF-TESTED: Lean 4] A natural-number domain alias works in the exported equality. Replacing it with `Bool` fails without changing the identity body.
+
+## 2026-12-29 - Preserve embedded zero in decoded literals
+
+An escaped zero in a string literal collided with the scratch buffer terminator. Use an internal marker outside UTF-8 and restore the scalar before constructing the checked list. [PROVED: Lean 4] The byte encoding is injective on 0 through 244 and has no internal terminator. [MODEL-CHECKED: IronTLA] `LiteralZero` detects truncation. [DIFF-TESTED: Lean 4] The tests include an explicit `Char.ofNat 0` expansion, repeated zeros, a change following a zero, invalid raw bytes and a zero inside a key. Official Lean exports a plain name, two names that differ only after zero and another with scalar 255. A duplicate component and an incorrect sum both fail.

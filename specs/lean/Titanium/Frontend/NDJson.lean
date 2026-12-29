@@ -79,7 +79,7 @@ def ndCanRelease (mark stop ty value depth generation : Nat) : Bool :=
 def ndAfterCheck (mark stop ty value depth generation : Nat) : Nat :=
   if ndCanRelease mark stop ty value depth generation then mark else stop
 
-/-- String components point to immutable, NUL-terminated UTF-8 in the
+/-- String components point to immutable, zero-terminated encoded text in the
     export heap. The numeric component range is disjoint. -/
 def ndComponentBase : Nat := 4294967296
 def ndParentStride : Nat := 8589934592
@@ -251,6 +251,22 @@ def ndLiteralList (nil cons convert : Titanium.Kernel.Expr) (values : List Nat) 
 the final String or ByteArray application. Each step gets its own
 bounded call to the ordinary type checker. -/
 def ndLiteralFuel : Nat := 512
+
+/-- The decoder compacts string data into a zero-terminated buffer.
+255 never occurs in UTF-8. Only an escaped zero in a string literal
+or name component may use this internal byte after validation. -/
+def ndZeroMarker : Nat := 255
+def ndZeroAllowed (key : Nat) (value component : Bool) : Bool :=
+  Nat.blt 0 key && (value || component)
+
+def ndCompactByte (payload : Bool) (byte : Nat) : Option Nat :=
+  if byte == 0 then
+    if payload then some ndZeroMarker else none
+  else if Nat.blt byte 245 then some byte else none
+
+def ndRestoreByte (byte : Nat) : Nat :=
+  if byte == ndZeroMarker then 0 else byte
+
 
 def ndCheckedList (check : Titanium.Kernel.Expr → Bool)
     (nil cons convert : Titanium.Kernel.Expr) : List Nat → Option Titanium.Kernel.Expr

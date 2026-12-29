@@ -1062,6 +1062,45 @@ theorem literalListCons (nil cons convert : Expr) (x : Nat) (xs : List Nat) :
         (Titanium.Frontend.ndLiteralList nil cons convert xs) := by
   simp [Titanium.Frontend.ndLiteralList]
 
+theorem compactByteLowering (literal : Bool) (byte : Nat) (valid : byte ≤ 244) :
+    Titanium.Frontend.ndCompactByte literal byte =
+      (if byte = 0 then
+        if literal then some Titanium.Frontend.ndZeroMarker else none
+       else some byte) := by
+  simp [Titanium.Frontend.ndCompactByte, Nat.blt_eq, show byte < 245 by omega]
+
+theorem compactByteRoundTrip (byte : Nat) (valid : byte ≤ 244) :
+    ∃ out, Titanium.Frontend.ndCompactByte true byte = some out ∧
+      0 < out ∧ out < 256 ∧ Titanium.Frontend.ndRestoreByte out = byte := by
+  rw [compactByteLowering true byte valid]
+  by_cases zero : byte = 0
+  · subst byte
+    exact ⟨255, by decide, by decide, by decide, by decide⟩
+  · refine ⟨byte, ite_eq_right zero, by omega, by omega, ?_⟩
+    simp [Titanium.Frontend.ndRestoreByte, Titanium.Frontend.ndZeroMarker,
+      show byte ≠ 255 by omega]
+
+theorem compactByteSeparation :
+    Titanium.Frontend.ndCompactByte false 0 = none ∧
+    Titanium.Frontend.ndCompactByte true 255 = none ∧
+    Titanium.Frontend.ndRestoreByte Titanium.Frontend.ndZeroMarker = 0 := by decide
+
+theorem compactByteInjective (a b out : Nat) (ha : a ≤ 244) (hb : b ≤ 244)
+    (left : Titanium.Frontend.ndCompactByte true a = some out)
+    (right : Titanium.Frontend.ndCompactByte true b = some out) : a = b := by
+  obtain ⟨x, hx, _, _, ax⟩ := compactByteRoundTrip a ha
+  obtain ⟨y, hy, _, _, byy⟩ := compactByteRoundTrip b hb
+  have ex : x = out := Option.some.inj (hx.symm.trans left)
+  have ey : y = out := Option.some.inj (hy.symm.trans right)
+  subst x
+  subst y
+  exact ax.symm.trans byy
+
+theorem compactFieldLowering (key : Nat) (value component : Bool) :
+    Titanium.Frontend.ndZeroAllowed key value component = true ↔
+    0 < key ∧ (value = true ∨ component = true) := by
+  simp [Titanium.Frontend.ndZeroAllowed, Nat.blt_eq]
+
 theorem literalCheckedExact (test : Expr → Bool) (nil cons convert : Expr)
     (xs : List Nat) (out : Expr)
     (accepted : Titanium.Frontend.ndCheckedList test nil cons convert xs = some out) :
@@ -3888,7 +3927,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 49 ∧
+    selfHostSpecPaths.length = 50 ∧
+    selfHostSpecPaths[43]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 116, 101, 114, 97, 108, 90, 101, 114, 111, 46, 116, 108, 97] ∧
     selfHostSpecPaths[42]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 114, 97, 110, 99, 104, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[41]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 80, 114, 111, 111, 102, 84, 114, 105, 97, 108, 46, 116, 108, 97] ∧
     selfHostSpecPaths[40]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 76, 105, 116, 101, 114, 97, 108, 83, 117, 102, 102, 105, 120, 46, 116, 108, 97] ∧

@@ -278,7 +278,7 @@ private def ndEscapeCode : MLIRFunc :=
     [ nbind "u" (ncall "tlean_nd_hex" [ninc p])
     , nmove (nplus p 5)
     , nbranch (nrange u 55296 56320) pair
-        (nbranch (nany [nnot u, nrange u 56320 57344]) nfail u) ]
+        (nbranch (nrange u 56320 57344) nfail u) ]
   nfunction "tlean_nd_escape" ["p"]
     (nseq
       [ nbind "esc" (nchar p), nmove (ninc p)
@@ -332,11 +332,16 @@ private def ndReadString : MLIRFunc :=
   let p := nv "at"
   let dst := nv "dst"
   let ordinary := nseq [nmove (ninc p), nwrite dst c, ninc dst]
+  let isField := fun (s : String) => nnot (nmatch (nline (nv "key")) (nword s))
+  let zero := nbranch (nand (nlt (nc 0) (nv "key"))
+      (nor (isField "strVal") (isField "str")))
+    (nseq [nwrite dst (nc ndZeroMarker),ninc dst]) nfail
   let special := nseq
     [ nbind "scalar" (nbranch (nis c 92) (ncall "tlean_nd_escape" [ninc p])
         (ncall "tlean_nd_utf8" [p,c]))
-    , nbranch nok (ncall "tlean_nd_put_utf8" [dst,nv "scalar"]) dst ]
-  nfunction "tlean_nd_string" []
+    , nbranch nok (nbranch (nv "scalar")
+        (ncall "tlean_nd_put_utf8" [dst,nv "scalar"]) zero) dst ]
+  nfunction "tlean_nd_string" ["key"]
     (nseq
       [ nrequire (nis nbyte 34), nbind "start" (ninc ncur), nmove (nv "start")
       , nloop "chars" ["more","dst"] [nok, nv "start"]
@@ -356,7 +361,7 @@ private def ndMembers : MLIRFunc :=
   let node := nv "node"
   let close := nv "close"
   let readKey := nseq
-    [ nbind "keypos" (ncall "tlean_nd_string" [])
+    [ nbind "keypos" (ncall "tlean_nd_string" [nc 0])
     , nrequire (nnot (ncall "tlean_nd_find" [node,nline (nv "keypos")]))
     , nskip, nrequire (nis nbyte 58), nadvance, nv "keypos" ]
   let readNext := nseq
@@ -377,7 +382,7 @@ private def ndParse : MLIRFunc :=
   let node := nv "node"
   let store := fun (k : Nat) (v : NX) => nseq [nput ndKind node (nc k), nput ndValue node v]
   let compound := fun (k : Nat) (obj : Nat) => store k (ncall "tlean_nd_members" [node,nv "depth",nc obj])
-  let simple := nbranch (nis c 34) (store 2 (ncall "tlean_nd_string" []))
+  let simple := nbranch (nis c 34) (store 2 (ncall "tlean_nd_string" [nv "key"]))
     (nbranch (nrange c 48 58) (store 1 (ncall "tlean_nd_number" [ncur,nc 0]))
       (nput ndKind node
         (nbranch (nis c 102) (nfixed [102,97,108,115,101] 5)
@@ -3123,8 +3128,9 @@ private def ndLiteralValues : MLIRFunc :=
   let byte := nseq
     [ nbind "hi" (ndLowerNibble c), nbind "lo" (ndLowerNibble (nchar (ninc p)))
     , nmove (nplus p 2), nadd (nmul (nv "hi") (nc 16)) (nv "lo") ]
-  let unicode := nbranch (nlt c (nc 128)) (nseq [nmove (ninc p),c])
-    (ncall "tlean_nd_utf8" [p,c])
+  let unicode := nbranch (nis c ndZeroMarker) (nseq [nmove (ninc p),nc 0])
+    (nbranch (nlt c (nc 128)) (nseq [nmove (ninc p),c])
+      (ncall "tlean_nd_utf8" [p,c]))
   let step := nseq
     [ nbind "p" ncur,nbind "ch" (nchar p)
     , nbind "point" (nbranch (nv "bytes") byte unicode)
