@@ -1952,6 +1952,17 @@ theorem spineAtIndex (i : Nat) (args : List Expr) :
   | nil => simp [Expr.spineAt]
   | cons a rest ih => cases i <;> simp [Expr.spineAt, Nat.beq_eq, ih]
 
+theorem spineOutsideReuse (args : List Expr) (depth idx id next cap t a b c : Nat)
+    (outside : depth + args.length ≤ idx) (defined : Bool)
+    (hit : reduceNodeHit id next cap defined 0 (idx - args.length) 0 0 t a b c = true) :
+    0 < id ∧ id < next ∧ id < cap ∧ defined = true ∧
+    (t, b, c) = (0, 0, 0) ∧ Expr.lookupArgument args depth idx = Expr.bvar a := by
+  simp only [reduceNodeHit, Bool.and_eq_true, decide_eq_true_eq, beq_iff_eq] at hit
+  obtain ⟨⟨⟨⟨pos, live⟩, bound⟩, active⟩, ⟨⟨⟨rfl, rfl⟩, rfl⟩, rfl⟩⟩ := hit
+  refine ⟨pos, live, bound, active, rfl, ?_⟩
+  have noneAt : args[idx-depth]? = none := List.getElem?_eq_none (by omega)
+  simp [Expr.lookupArgument, spineAtIndex, noneAt, show ¬ idx < depth by omega]
+
 theorem spineVariable (args : List Expr) (arg : Expr) (d i : Nat) :
     Expr.lookupArgument (arg :: args) d i =
       Expr.instantiate arg d (Expr.lookupArgument args (d+1) i) := by
@@ -6009,6 +6020,21 @@ theorem nonzeroPowerLowering (original computed : Nat) (closed wide : Bool)
 theorem streamHeadBudget :
     headReductionBudget true = 4 * exportExprFuel ∧ headReductionBudget false = 128 := by
   decide
+
+theorem betaBeforeLet (env : Env) (ty body arg dom value rest : Expr)
+    (compare : Expr → Expr → Bool) (fuel : Nat) :
+    compare (whnf (fuel + 2) env (.app (.lam ty body) arg)) (.letE dom value rest) =
+      compare (whnf (fuel + 1) env (Expr.instantiate arg 0 body)) (.letE dom value rest) := by
+  rw [constructorFieldBeta]
+
+theorem compareLetBodiesLowering (env : Env) (t₁ v₁ b₁ t₂ v₂ b₂ : Expr)
+    (compare : Expr → Expr → Bool) (fuel : Nat) :
+    compare (whnf (fuel + 1) env (.letE t₁ v₁ b₁)) (whnf (fuel + 1) env (.letE t₂ v₂ b₂)) =
+      compareLetBodies (fun x y => compare (whnf fuel env x) (whnf fuel env y)) v₁ b₁ v₂ b₂ := rfl
+
+theorem compareLetBodiesEvidence (compare : Expr → Expr → Bool) (v₁ b₁ v₂ b₂ : Expr)
+    (ok : compareLetBodies compare v₁ b₁ v₂ b₂ = true) :
+    compare (Expr.instantiate v₁ 0 b₁) (Expr.instantiate v₂ 0 b₂) = true := ok
 
 theorem betaCompareLeft (ty body other : Expr) (congruent : Bool) :
     tryApplicationCongruence (.lam ty body) other false congruent = false := rfl

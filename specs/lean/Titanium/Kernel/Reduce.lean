@@ -389,6 +389,12 @@ def tryApplicationCongruence (f g : Expr) (converted congruent : Bool) : Bool :=
   if converted || immediateBeta f || immediateBeta g then converted else congruent
 
 
+/-- Expose one let on each side and compare the instantiated bodies
+    before reducing their heads any further. -/
+def compareLetBodies (compare : Expr → Expr → Bool)
+    (v₁ b₁ v₂ b₂ : Expr) : Bool :=
+  compare (Expr.instantiate v₁ 0 b₁) (Expr.instantiate v₂ 0 b₂)
+
 /-- Compare equal-length prefixes of two applications without
     reducing partially applied definitions. Leaves and corresponding
     arguments require the ordinary conversion judgment. -/

@@ -2257,9 +2257,12 @@ private def kFrozen : MLIRFunc :=
     [ nbind "application" (nbranch app lhs rhs)
     , nbind "binding" (nbranch app rhs lhs)
     , nbind "kind" (nget OFF_E_TAG (nv "binding"))
-    , nbranch (nor (nis (nv "kind") 9) (nis (nv "kind") 6))
-        (nseq [nbind "goalId" (ncall "tlean_k_app_head" [nv "application"]),
-          nbranch (nrange goalId 1 C_CAP) trialApp (nc 0)]) (nc 0) ]
+    , nbranch (nand (nis (nv "kind") 6)
+        (nis (nget OFF_E_TAG (nget OFF_E_A (nv "application"))) 4))
+        (ncall "tlean_k_beta_pair" [nv "application",nv "binding",nminus (nv "fuel") 1])
+        (nbranch (nor (nis (nv "kind") 9) (nis (nv "kind") 6))
+          (nseq [nbind "goalId" (ncall "tlean_k_app_head" [nv "application"]),
+            nbranch (nrange goalId 1 C_CAP) trialApp (nc 0)]) (nc 0)) ]
   nfunction "tlean_k_frozen" ["lhs","rhs","fuel"]
     (nbranch (nlt (nc 1) (nv "fuel"))
       (nbranch (nor left (nis (nget OFF_E_TAG rhs) 2)) findHeld
@@ -3207,13 +3210,14 @@ private def kSpineVariable : MLIRFunc :=
   let depth := nv "depth"
   let count := nv "count"
   let arg := nv "arg"
+  let outside := ncall "tlean_k_rebuild" [nc 0,nsub index count,nc 0,nc 0]
   let bound := nseq
     [ nbind "entry" (ncall "tlean_k_drop_args" [nv "root",nsub index depth])
     , nbind "arg" (nget OFF_E_B (nv "entry"))
     , nbranch depth (ncall "tlean_k_e_lift" [arg,nc 0,depth,nv "fuel"]) arg ]
   nfunction "tlean_k_spine_var" ["expr","index","root","depth","count","fuel"]
     (nbranch (nlt index depth) (nv "expr")
-      (nbranch (nlt (nsub index depth) count) bound (gVar (nsub index count))))
+      (nbranch (nlt (nsub index depth) count) bound outside))
 
 private def kDischarge (expr root count : NX) : NX :=
   nbranch count

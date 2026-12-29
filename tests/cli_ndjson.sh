@@ -143,6 +143,14 @@ def passArrow (A : Sort u) (x : A) : A := x
 theorem hiddenProof (P : Nat → Prop) (x : Nat) (f g : ∀ a, P a) :
     passArrow (∀ a, P a) f x = passArrow (∀ a, P a) g x := rfl
 def reorder (x y z : Nat) := fun (f : Nat → Nat → Nat → Nat) => f z x y
+theorem letPair (x y : Nat) (f : Nat → Nat → Nat) :
+    (let a := x
+     f a y) = (let b := y
+               f x b) := rfl
+theorem wrapLet (x y : Nat) (f : Nat → Nat → Nat) :
+    (let a := x
+     f a y) = (fun t => let b := t
+                        f x b) y := rfl
 theorem betaScoped (x y z : Nat) : reorder x y z = (fun f => f z x y) := rfl
 theorem betaDirect (x y z : Nat) (f : Nat → Nat → Nat → Nat) :
     (fun a b c => f b c a) x y z = f y z x := rfl
@@ -269,7 +277,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
-    checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect \
+    checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect letPair wrapLet \
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
@@ -591,6 +599,24 @@ for case in ("dataFieldEq", "colorEq"):
 
 # Change the last argument of a telescope without changing the target.
 # An open application and one returning a lambda must both fail.
+# Beta and zeta must still compare the substituted arguments.
+for case in ("letPair", "wrapLet"):
+    x = rows(case)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    body = x[-1]["thm"]["type"]
+    for _ in range(3):
+        body = terms[body]["forallE"]["body"]
+    eq = terms[body]["app"]
+    left = terms[terms[eq["fn"]]["app"]["arg"]]["letE"]
+    right = terms[eq["arg"]]
+    if case == "letPair":
+        assert right["letE"]["value"] != left["value"]
+        right["letE"]["value"] = left["value"]
+    else:
+        assert right["app"]["arg"] != left["value"]
+        right["app"]["arg"] = left["value"]
+    dump("wrong_" + case, x)
+
 for case in ("betaScoped", "betaDirect"):
     x = rows(case)
     terms = {r["ie"]: r for r in x if "ie" in r}
@@ -1361,7 +1387,7 @@ for stage in "$@"; do
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       divRefl remRefl divLarge remLarge divZero remZero divSmall remSmall zeroMod modOpen \
       bigDiv bigMod wideDiv wideMod wideSmall wideSub wideModZero wideDivZero \
-      checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect \
+      checkedArgs dependentArgs revealedTail splitArgs equalPrefix betaScoped betaDirect letPair wrapLet \
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
@@ -1416,7 +1442,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset unbound_deep wrong_betaScoped wrong_betaDirect wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset unbound_deep wrong_betaScoped wrong_betaDirect wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

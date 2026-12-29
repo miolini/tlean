@@ -3179,8 +3179,20 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           (R "c0")
                                       ]
                                       (R "fh_pj1")
-                                      []
-                                      (R "c0")
+                                      [ .ops [ .constI64 (R "letTag") 6
+                                             , .cmpi64 (R "letPair") .eq (R "rt1") (R "letTag")
+                                             , .cmpi64 (R "letStream") .ugt (R "memo_limit") (R "c0")
+                                             , .andi1 (R "pairTrial") (R "letPair") (R "letStream") ]
+                                      , .ifI64 (R "zeta") (R "pairTrial")
+                                          [ .ops
+                                              [ .callI64 (R "bodyLeft") "tlean_k_e_inst"
+                                                  [R "st", R "rc1", R "rb1", R "c0", R "f512"]
+                                              , .callI64 (R "bodyRight") "tlean_k_e_inst"
+                                                  [R "st", R "rc2", R "rb2", R "c0", R "f512"]
+                                              , .callI64 (R "bodyEq") "tlean_k_is_def_eq"
+                                                  [R "st", R "bodyLeft", R "bodyRight", R "f1"] ] ]
+                                          (R "bodyEq") [] (R "c0") ]
+                                      (R "zeta")
                                   ]
                                   (R "fh_pj")
                               ]

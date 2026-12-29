@@ -1215,3 +1215,7 @@ In `mergeSortTR₂.run._mutual.eq_def`, comparing a partially applied recursor a
 ## 2026-12-29 - Reuse checks on shared constructor domains
 
 Repeated conjunctions can represent a binary tree with two edges to one node at each level. The positivity traversal and the field sort check both expanded the shared subtrees. Reuse absence of recursive constants only for the same visit, negative mode, expression and remaining depth. Push ordinary stamped binders when checking fields. The fixture builds 36 shared levels in official Lean and moves the family from a direct field into a negative position in the rejection test.
+
+## 2026-12-29 - Expose paired let bodies before forcing definitions
+
+One side of the division loop equation was a let and the other was an applied lambda returning a let. Forcing either side to weak head form unfolded the loop. Contract the immediate lambda first and instantiate both let bodies before comparing again. Variables outside a discharged argument spine keep their adjusted index through exact live-node reuse. The two negative tests change a let value and a lambda argument independently.
