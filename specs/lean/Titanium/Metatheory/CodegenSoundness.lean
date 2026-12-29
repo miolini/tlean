@@ -382,7 +382,154 @@ theorem exportProjectionLowering (requested : Bool) :
 
 theorem exportHeapFlagsLowering :
     Titanium.Frontend.ndMapFlags = 16418 ∧ Titanium.Frontend.ndMapProtection = 3 ∧
-      K_HEAP_WORDS * 8 < 2^64 := by decide
+      EXPORT_HEAP_WORDS * 8 < 2^64 := by decide
+
+theorem magnitudeColumns :
+    K_HEAP_WORDS ≤ MAG_A ∧ MAG_A + limbLimit < MAG_B ∧ MAG_B + limbLimit < MAG_C ∧
+    MAG_C + limbLimit < MAG_D ∧ MAG_D + limbLimit < MAG_P ∧ MAG_P + limbLimit < MAG_N ∧
+    MAG_N + limbLimit < OFF_MAG_KEY ∧ OFF_MAG_KEY + limbRunSlots ≤ OFF_MAG_PARENT ∧
+    OFF_MAG_PARENT + limbRunSlots ≤ EXPORT_HEAP_WORDS ∧ EXPORT_HEAP_WORDS < 2^31 := by decide
+
+theorem limbCodeLowering (id : Nat) (live : 0 < id) (inside : id ≤ limbRunSlots) :
+    Titanium.Frontend.ndDecimalSlots < limbCode Titanium.Frontend.ndDecimalSlots id ∧
+    limbCode Titanium.Frontend.ndDecimalSlots id - Titanium.Frontend.ndDecimalSlots = id ∧
+    limbCode Titanium.Frontend.ndDecimalSlots id < 2^32 := by
+  unfold limbCode Titanium.Frontend.ndDecimalSlots
+  unfold limbRunSlots at inside
+  omega
+
+theorem limbRunLowering (prefixId prior a b x y : Nat)
+    (hx : x < limbRadix) (hy : y < limbRadix) :
+    limbRunHit prior (limbRunKey a x) prefixId b y = true ↔
+      prior = prefixId ∧ a = b ∧ x = y := by
+  simp [limbRunHit, limbRunKey]
+  unfold limbRadix at *
+  omega
+
+theorem limbRunWordBound (stop x : Nat) (hs : 0 < stop) (hb : stop ≤ limbLimit)
+    (hx : x < limbRadix) :
+    0 < limbRunKey stop x ∧ limbRunKey stop x < 2^64 ∧
+    limbRunKey stop x / limbRadix = stop ∧ limbRunKey stop x % limbRadix = x := by
+  unfold limbRunKey
+  unfold limbLimit at hb
+  unfold limbRadix at *
+  omega
+
+theorem limbRunLength (xs : List Nat) (stop digit : Nat) (h : xs.length ≤ stop) :
+    (limbRunExtend xs stop digit).length = stop := by
+  simp [limbRunExtend]
+  omega
+
+theorem limbAppend (xs ys : List Nat) :
+    limbValue (xs ++ ys) = limbValue xs + limbRadix ^ xs.length * limbValue ys := by
+  induction xs with
+  | nil => simp [limbValue]
+  | cons a rest ih =>
+    simp [limbValue, ih, Nat.pow_succ, Nat.mul_add]
+    ac_rfl
+
+theorem limbRunValue (xs : List Nat) (stop digit : Nat) :
+    limbValue (limbRunExtend xs stop digit) =
+      limbValue xs + limbRadix ^ xs.length *
+        limbValue (List.replicate (stop - xs.length) digit) :=
+  limbAppend _ _
+
+theorem limbSplitLowering (n : Nat) :
+    (limbSplit n).1 + limbRadix * (limbSplit n).2 = n ∧
+    (limbSplit n).1 < limbRadix := by
+  exact ⟨Nat.mod_add_div _ _, Nat.mod_lt _ (by decide)⟩
+
+theorem limbProductWord (x y z c : Nat) (hx : x < limbRadix) (hy : y < limbRadix)
+    (hz : z < limbRadix) (hc : c < limbRadix) :
+    x*y + z + c < 2^64 ∧ (limbProduct x y z c).2 < limbRadix ∧
+    (limbProduct x y z c).1 + limbRadix * (limbProduct x y z c).2 = x*y + z + c := by
+  refine ⟨?_, ?_, (limbSplitLowering _).1⟩ <;>
+    have p := Nat.mul_le_mul (show x ≤ limbRadix-1 by omega) (show y ≤ limbRadix-1 by omega) <;>
+    simp only [limbProduct, limbSplit, limbRadix] at * <;> omega
+
+theorem limbScaleLowering (x y c : Nat) (hx : x < limbRadix) (hy : y < limbRadix)
+    (hc : c < limbRadix) :
+    x*y + c < 2^64 ∧ (limbScale x y c).2 < limbRadix ∧
+    (limbScale x y c).1 + limbRadix * (limbScale x y c).2 = x*y + c := by
+  simpa [limbScale, limbProduct] using limbProductWord x y 0 c hx hy (by decide) hc
+
+theorem limbLinearLowering (sub : Bool) (x y c : Nat) (hx : x < limbRadix)
+    (hy : y < limbRadix) (hc : c ≤ 1) :
+    (limbLinear sub x y c).2 ≤ 1 ∧
+    (limbLinear sub x y c).1 + limbRadix * (limbLinear sub x y c).2 +
+      (if sub then y else 0) = x + c + (if sub then limbRadix - 1 else y) := by
+  cases sub <;> simp [limbLinear, limbSplit, limbRadix] at * <;> omega
+
+theorem limbMultiplierLowering (d c : Nat) (hd : d < limbRadix) (hc : c ≤ 1) :
+    (limbMultiplier d c).1 + limbRadix * (limbMultiplier d c).2.2 =
+      d + c + (limbMultiplier d c).2.1 ∧
+    (limbMultiplier d c).2.2 ≤ 1 ∧ (limbMultiplier d c).1 < limbRadix ∧
+    (limbMultiplier d c).2.1 ≤ 1 := by
+  unfold limbMultiplier
+  split <;> unfold limbRadix at * <;> simp <;> omega
+
+theorem limbShiftPairLowering (x y factor split : Nat)
+    (digit : x < limbRadix) (adjacent : y < limbRadix)
+    (positive : 0 < factor) (other : 0 < split) (radix : limbRadix = split * factor) :
+    limbShiftPair true x y factor = (x * factor) % limbRadix + y / split ∧
+    limbShiftPair false x y factor = x / factor + y % factor * split ∧
+    limbShiftPair true x y factor < limbRadix ∧ limbShiftPair false x y factor < limbRadix := by
+  have part : limbRadix / factor = split := by rw [radix, Nat.mul_div_cancel _ positive]
+  have lo : y / split < factor := by
+    rw [Nat.div_lt_iff_lt_mul other, Nat.mul_comm]; exact radix ▸ adjacent
+  have hi : x / factor < split := (Nat.div_lt_iff_lt_mul positive).2 (radix ▸ digit)
+  have hf : factor ≤ limbRadix := by rw [radix]; exact Nat.le_mul_of_pos_left _ other
+  have hs : split ≤ limbRadix := by rw [radix]; exact Nat.le_mul_of_pos_right _ positive
+  simp only [limbShiftPair, part, Bool.false_eq_true, ↓reduceIte, true_and]
+  constructor
+  · have h := Nat.mul_le_mul_right factor (show x % split ≤ split - 1 from
+      Nat.le_sub_one_of_lt (Nat.mod_lt _ other))
+    rw [Nat.sub_mul, Nat.one_mul, ← radix] at h
+    have z : x * factor % limbRadix = x % split * factor := by
+      rw [radix, Nat.mul_mod_mul_right]
+    omega
+  · have h := Nat.mul_le_mul_right split (show y % factor ≤ factor - 1 from
+      Nat.le_sub_one_of_lt (Nat.mod_lt _ positive))
+    rw [Nat.sub_mul, Nat.one_mul, Nat.mul_comm factor, ← radix] at h
+    omega
+
+theorem limbDispatchLowering (a b x y plus times succ : Bool) :
+    limbArithmetic a b x y plus times succ = true ↔
+      a = true ∨ b = true ∨ ((plus = true ∨ times = true ∨ succ = true) ∧
+        (x = true ∨ y = true)) := by
+  simp [limbArithmetic, or_assoc]
+
+theorem limbRebaseLowering (radix scale x c : Nat) (rx : x < radix)
+    (cs : c < scale) (r : radix ≤ limbRadix) (s : scale ≤ limbRadix) :
+    x * scale + c < 2^64 ∧ (limbRebase radix scale x c).1 < radix ∧
+    (limbRebase radix scale x c).2 < scale ∧
+    (limbRebase radix scale x c).1 + radix * (limbRebase radix scale x c).2 =
+      x * scale + c := by
+  have h : x * scale + c < radix * scale := by
+    have z := Nat.mul_le_mul_right scale rx
+    rw [Nat.succ_mul] at z
+    omega
+  have p : 0 < radix := Nat.lt_of_le_of_lt (Nat.zero_le _) rx
+  exact ⟨Nat.lt_of_lt_of_le h (Nat.le_trans (Nat.mul_le_mul r s)
+    (by decide +kernel : limbRadix * limbRadix ≤ 2^64)), Nat.mod_lt _ p,
+    (Nat.div_lt_iff_lt_mul p).2 (by rw [Nat.mul_comm scale]; exact h),
+    Nat.mod_add_div _ _⟩
+
+theorem limbConversionRanges :
+    10^Titanium.Frontend.ndDecimalDigits ≤ limbRadix^426 ∧
+    limbRadix^426 < 10^4104 ∧
+    limbRadix^2 = 2^64 ∧ 4104 < 10000 := by decide +kernel
+
+theorem limbShiftSizeLowering (len skip top split : Nat) :
+    limbShiftSize len skip top split =
+      (if top < split then len + skip else len + skip + 1) := by
+  unfold limbShiftSize
+  split <;> simp
+
+theorem limbRunDropLast (xs : List Nat) :
+    limbValue (xs ++ [0]) = limbValue xs := by
+  rw [limbAppend]
+  simp [limbValue]
 
 theorem exportMappingLowering (address : Nat) :
     Titanium.Frontend.ndMappingLive address = true ↔
@@ -3217,6 +3364,11 @@ theorem evalFuncStateful_call_mutates_heap :
 end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
+theorem magnitudeProvenance :
+    selfHostSpecPaths.length = 40 ∧
+    selfHostSpecPaths[33]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 77, 97, 103, 110, 105, 116, 117, 100, 101, 82, 117, 110, 115, 46, 116, 108, 97] := by
+  decide
+
 theorem selfHostSpecPathsFit :
     (selfHostSpecPaths.all (fun path => decide (path.length ≤ 64)) = true) ∧
     2048 + selfHostSpecPaths.length * 64 ≤ selfHostPathEnd := by

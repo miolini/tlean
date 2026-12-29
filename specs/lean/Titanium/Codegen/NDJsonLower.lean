@@ -1224,7 +1224,7 @@ private def ndSparsePages : MLIRFunc :=
                   , .remui64 (r "part") (r "addr") (r "size")
                   , .subi64 (r "skip") (r "size") (r "part")
                   , .gepI8 (r "start") (r "st") (r "skip")
-                  , .constI64 (r "bytes") (ndPageBytes (K_HEAP_WORDS * 8))
+                  , .constI64 (r "bytes") (ndPageBytes (EXPORT_HEAP_WORDS * 8))
                   , .constI32 (r "noHuge") 15
                   , .callExtern (r "rc") "madvise" [r "start",r "bytes",r "noHuge"]
                       [.ptr,.i64,.i32] .i32
@@ -1822,6 +1822,296 @@ private def kPowerRemainder : MLIRFunc :=
       nbranch (nall [nlt (nc 0) (nread K_EXPORT_MASK),nlt (nc 0) power,
         nlt (nc 0) (nread K_NAT_MOD_CID),nlt (nc 0) fuel]) start (nc 0)])
 
+/-- Each nonzero code extends an immutable chain with the exclusive
+    end of a run and its exact base-2^32 digit. Probing compares both
+    stored words. Insertion is the only write to a vacant slot. -/
+private def kMagStep : MLIRFunc :=
+  let slot := nv "slot"
+  let key := nv "key"
+  let prior := nv "prior"
+  let old := nv "old"
+  let mask := nc (limbRunSlots - 1)
+  let fold := nb MLIROp.xori64 (nmul prior (nc 2246822519))
+    (nb MLIROp.xori64 (nv "digit") (nmul (nv "stop") (nc 3266489917)))
+  let first := nand (ndiv (nmul fold (nc 2654435761)) (nc 4294967296)) mask
+  let insert := nseq [nput OFF_MAG_PARENT slot prior,nput OFF_MAG_KEY slot key,nc 0]
+  let step := nseq
+    [ nbind "old" (nget OFF_MAG_KEY slot)
+    , nbind "miss" (nbranch old (nnot (nand (neqv key old)
+        (neqv prior (nget OFF_MAG_PARENT slot)))) insert)
+    , nrequire (nor (nnot (nv "miss")) (nlt (nc 1) (nv "left")))
+    , nand nok (nv "miss") ]
+  let probe := nloop "find" ["more","slot","left"] [nok,first,nc 4096]
+    [step,nbranch (nv "miss") (nand (ninc slot) mask) slot,nminus (nv "left") 1] 1
+  nfunction "tlean_k_mag_step" ["prior","stop","digit"]
+    (nseq
+      [ nrequire (nall [nrange (nv "stop") 1 (limbLimit+1),
+          nlt (nv "digit") (nc limbRadix),nlt prior (nc (limbRunSlots+1))])
+      , nbind "key" (nadd (nmul (nv "stop") (nc limbRadix)) (nv "digit"))
+      , nbind "at" probe,nbranch nok (ninc (nv "at")) (nc 0) ])
+
+/-- Strip only high zero columns. Keep one column even for zero. -/
+private def kMagTrim : MLIRFunc :=
+  let index := nv "i"
+  let nonzero := nlt (nc 0) (kRead (nv "buf") index)
+  let trim := nloop "trim" ["run","i"] [nc 1,nv "count"]
+    [ nseq [nbind "keep" (nor (nis index 1) nonzero),nnot (nv "keep")]
+    , nbranch (nv "keep") index (nminus index 1) ] 1
+  nfunction "tlean_k_mag_trim" ["buf","count"]
+    (nseq [nrequire (nrange (nv "count") 1 (limbLimit+1)),
+      nbranch nok (kFinish (nv "buf") trim) (nc 0)])
+
+/-- A block of scratch columns can be initialized to a single digit. -/
+private def kMagFill : MLIRFunc :=
+  let i := nv "i"
+  let fill := nloop "fill" ["go","i"] [nlt (nv "start") (nv "stop"),nv "start"]
+    [nseq [kWrite (nv "buf") (ninc i) (nv "digit"),nlt (ninc i) (nv "stop")],ninc i] 1
+  nfunction "tlean_k_mag_fill" ["buf","start","stop","digit"] fill
+
+/-- Horner conversion for bounded decimal input and for results small
+    enough to have a canonical decimal code. A multiply-add fits one
+    word. The last carry can occupy more than one destination digit. -/
+private def kMagRebase : MLIRFunc :=
+  let src := nv "src"
+  let dst := nv "dst"
+  let radix := nv "radix"
+  let i := nv "i"
+  let j := nv "j"
+  let carry := nv "carry"
+  let cur := nv "cur"
+  let emit := nseq
+    [ nbind "cur" (nadd (nmul (kDigit dst (ninc j)) (nv "scale")) carry)
+    , nrequire (nlt j (nv "limit"))
+    , nbranch nok (kWrite dst (ninc j) (nrem cur radix)) (nc 0)
+    , nbind "next" (ndiv cur radix)
+    , nand nok (nor (nlt (ninc j) (kLen dst)) (nlt (nc 0) (nv "next"))) ]
+  let adjust := nloop "adjust" ["go","j","carry"] [nc 1,nc 0,kRead src i]
+    [emit,ninc j,nv "next"] 1
+  let update := nseq [nbind "length" adjust,kFinish dst (nv "length"),nand nok (nlt (nc 1) i)]
+  let scan := nloop "scan" ["more","i"] [nok,kLen src] [update,nminus i 1] 1
+  nfunction "tlean_k_mag_rebase" ["src","dst","scale","radix","limit"]
+    (nseq [kSingle dst (nc 0),scan,nbranch nok dst (nc 0)])
+
+/-- Decode each run in reverse, keeping every write within its
+    strictly decreasing endpoint. The last endpoint is the length. -/
+private def kMagRead : MLIRFunc :=
+  let dst := nv "dst"
+  let id := nv "id"
+  let endOf := fun (e : NX) => ndiv (nget OFF_MAG_KEY (nminus e 1)) (nc limbRadix)
+  let key := nv "key"
+  let p := nv "parent"
+  let stop := nv "stop"
+  let start := nv "start"
+  let step := nseq
+    [ nbind "key" (nget OFF_MAG_KEY (nminus id 1))
+    , nbind "parent" (nget OFF_MAG_PARENT (nminus id 1))
+    , nbind "stop" (ndiv key (nc limbRadix))
+    , nrequire (nlt p (nc (limbRunSlots+1)))
+    , nbind "start" (nbranch (nand nok (nlt (nc 0) p)) (endOf p) (nc 0))
+    , nrequire (nall [nlt start stop,nlt stop (nc (limbLimit+1)),
+        nor (nnot p) (nlt (nc 0) start)])
+    , nbranch nok (ncall "tlean_k_mag_fill" [dst,start,stop,nrem key (nc limbRadix)]) (nc 0)
+    , nand nok (nlt (nc 0) p) ]
+  let runs := nloop "runs" ["run","id"] [nc 1,nv "code"] [step,p] 1
+  nfunction "tlean_k_mag_read" ["code","dst"]
+    (nseq [nrequire (nrange (nv "code") 1 (limbRunSlots+1)),
+      nbranch nok (nseq [runs,nbranch nok (kFinish dst (endOf (nv "code"))) (nc 0)]) (nc 0)])
+
+private def kMagLarge (x : NX) : NX :=
+  nand (nis (nget OFF_E_TAG x) wideNatTag) (nlt (nc ndDecimalSlots) (nget OFF_E_A x))
+
+private def kMagOpen : MLIRFunc :=
+  let e := nv "e"
+  let dst := nv "dst"
+  let v := nv "v"
+  let word := nseq
+    [ kWrite dst (nc 1) (nrem v (nc limbRadix))
+    , nbranch (nlt v (nc limbRadix)) (kFinish dst (nc 1))
+        (nseq [kWrite dst (nc 2) (ndiv v (nc limbRadix)),kFinish dst (nc 2)]) ]
+  let decimal := nseq
+    [ ncall "tlean_k_wide_expand" [e,nc kDigitsD]
+    , ncall "tlean_k_mag_rebase" [nc kDigitsD,dst,nc 10,nc limbRadix,nc 426] ]
+  nfunction "tlean_k_mag_open" ["e","dst"]
+    (nseq [nbind "v" (nget OFF_E_A e),nbranch (nis (nget OFF_E_TAG e) 7) word
+      (nbranch (kMagLarge e)
+        (ncall "tlean_k_mag_read" [nminus v ndDecimalSlots,dst]) decimal)])
+
+/-- A normalized column vector has exactly one encoding. Preserve the
+    word and decimal representations over their entire original ranges. -/
+private def kMagClose : MLIRFunc :=
+  let src := nv "src"
+  let i := nv "i"
+  let digit := nv "digit"
+  let stop := nv "stop"
+  let push := nseq
+    [ nbind "digit" (kRead src i)
+    , nbind "stop" (nor (neqv i (kLen src)) (nnot (neqv digit (kDigit src (ninc i)))))
+    , nbind "next" (nbranch stop (ncall "tlean_k_mag_step" [nv "parent",i,digit]) (nv "parent"))
+    , nand nok (nlt i (kLen src)) ]
+  let runs := nloop "runs" ["run","i","parent"] [nok,nc 1,nc 0]
+    [push,ninc i,nv "next"] 2
+  let encoded := nseq [nbind "code" runs,nbranch nok
+    (kNode wideNatTag (nplus (nv "code") ndDecimalSlots) (nc 0)) (nc 0)]
+  let decimal := nseq
+    [ ncall "tlean_k_mag_rebase" [src,nc kDigitsD,nc limbRadix,nc 10,nc 4104]
+    , nlt (kLen (nc kDigitsD)) (nc (ndDecimalDigits+1)) ]
+  let word := kWord (nadd (kRead src (nc 1)) (nmul (kDigit src (nc 2)) (nc limbRadix)))
+  nfunction "tlean_k_mag_close" ["src"]
+    (nseq [nrequire (nrange (kLen src) 1 (limbLimit+1)),
+      nbranch nok (nbranch (nlt (kLen src) (nc 3)) word
+        (nseq [nbind "useDec" (nbranch (nlt (kLen src) (nc 427)) decimal (nc 0)),
+          nbranch nok (nbranch (nv "useDec") (ncall "tlean_k_wide_encode" [nc kDigitsD])
+            encoded) (nc 0)])) (nc 0)])
+
+/-- Signed choice is encoded by the initial carry and by complementing
+    the right columns. A negative natural subtraction saturates at zero. -/
+private def kMagLinear : MLIRFunc :=
+  let x := nv "x"
+  let y := nv "y"
+  let dst := nv "dst"
+  let sub := nv "sub"
+  let i := nv "i"
+  let len := nv "length"
+  let carry := nv "carry"
+  let radix := nc limbRadix
+  let col := nseq
+    [ nbind "rhs" (kDigit y i)
+    , nbind "addend" (nbranch sub (nsub (nc (limbRadix-1)) (nv "rhs")) (nv "rhs"))
+    , nbind "total" (nadd (nadd (kDigit x i) (nv "addend")) carry)
+    , kWrite dst i (nrem (nv "total") radix)
+    , nlt i len ]
+  let sum := nloop "linear" ["more","i","carry"] [nc 1,nc 1,sub]
+    [col,ninc i,ndiv (nv "total") radix] 2
+  let extend := nseq [nrequire (nlt len (nc limbLimit)),
+    nbranch nok (kWrite dst (ninc len) (nc 1)) (nc 0),ninc len]
+  let finish := nseq
+    [ nbind "extra" (nand (nnot sub) (nv "last"))
+    , nbind "used" (nbranch (nv "extra") extend len)
+    , nbranch nok (ncall "tlean_k_mag_trim" [dst,nv "used"]) (nc 0) ]
+  nfunction "tlean_k_mag_linear" ["x","y","dst","sub"]
+    (nseq [nbind "length" (nbranch (nlt (kLen x) (kLen y)) (kLen y) (kLen x)),
+      nbind "last" sum,nbranch (nand sub (nnot (nv "last"))) (kSingle dst (nc 0)) finish])
+
+/-- Add a whole shifted row of partial products. Each intermediate
+    sum is at most (2^32-1)^2 + 2*(2^32-1). The final carry goes
+    into the untouched column following the row. -/
+private def kMagRow : MLIRFunc :=
+  let src := nv "src"
+  let dst := nv "dst"
+  let i := nv "i"
+  let offset := nv "offset"
+  let atCol := nadd i offset
+  let col := nseq
+    [ nbind "prod" (nmul (kRead src i) (nv "scale"))
+    , nbind "sum" (nadd (nv "prod") (nadd (kRead dst atCol) (nv "carry")))
+    , kWrite dst atCol (nrem (nv "sum") (nc limbRadix)),nlt i (kLen src) ]
+  let row := nloop "row" ["more","i","carry"] [nc 1,nc 1,nc 0]
+    [col,ninc i,ndiv (nv "sum") (nc limbRadix)] 2
+  nfunction "tlean_k_mag_row" ["src","dst","scale","offset"]
+    (nseq [nbind "last" row,kWrite dst (ninc (nadd (kLen src) offset)) (nv "last")])
+
+/-- Accumulate positive and negative rows independently. An all-ones
+    column followed by another all-ones column needs no interior row.
+    Scratch P and N are distinct from all operands and the destination. -/
+private def kMagMul : MLIRFunc :=
+  let a := nv "a"
+  let b := nv "b"
+  let p := nc MAG_P
+  let q := nc MAG_N
+  let i := nv "i"
+  let x := nv "x"
+  let size := nv "size"
+  let add := fun (dst : NX) (k : NX) =>
+    ncall "tlean_k_mag_row" [b,dst,k,nminus i 1]
+  let step := nseq
+    [ nbind "x" (nadd (kDigit a i) (nv "carry"))
+    , nbind "small" (nlt x (nc (limbRadix-1)))
+    , nbranch (nv "small") (nbranch x (add p x) (nc 0))
+        (nbranch (nis x (limbRadix-1)) (add q (nc 1)) (nc 0))
+    , nlt i (ninc (kLen a)) ]
+  let rows := nloop "rows" ["more","i","carry"] [nc 1,nc 1,nc 0]
+    [step,ninc i,nnot (nv "small")] 2
+  let zero := fun (dst : NX) =>
+    nseq [ncall "tlean_k_mag_fill" [dst,nc 0,size,nc 0],kFinish dst size]
+  let work := nseq
+    [ zero p,zero q,rows
+    , ncall "tlean_k_mag_linear" [p,q,nv "dst",nc 1] ]
+  nfunction "tlean_k_mag_mul" ["a","b","dst"]
+    (nseq [nbind "size" (ninc (nadd (kLen a) (kLen b))),
+      nrequire (nlt size (nc (limbLimit+1))),nbranch nok work (nc 0)])
+
+/-- Write a shift as a whole-column offset and a residual factor in
+    1..2^31. A right shift beyond the complete magnitude gives zero. -/
+private def kMagShift : MLIRFunc :=
+  let x := nc MAG_A
+  let out := nc MAG_C
+  let n := nv "amount"
+  let left := nv "left"
+  let skip := nv "skip"
+  let factor := nv "factor"
+  let split := nv "split"
+  let i := nv "i"
+  let j := nv "j"
+  let size := nv "size"
+  let up := nseq
+    [ nbind "j" (nsub i skip)
+    , nbind "prior" (nbranch (nlt (nc 1) j) (kDigit x (nminus j 1)) (nc 0))
+    , nadd (nrem (nmul (kDigit x j) factor) (nc limbRadix)) (ndiv (nv "prior") split) ]
+  let down := nseq
+    [ nbind "from" (nadd i skip)
+    , nadd (ndiv (kDigit x (nv "from")) factor)
+        (nmul (nrem (kDigit x (ninc (nv "from"))) factor) split) ]
+  let step := nseq
+    [ kWrite out i (nbranch left (nbranch (nlt skip i) up (nc 0)) down)
+    , nlt i size ]
+  let scan := nloop "shift" ["more","i"] [nc 1,nc 1] [step,ninc i] 1
+  let write := nseq
+    [ nbind "grow" (nnot (nlt (kRead x (kLen x)) split))
+    , nbind "size" (nbranch left (nadd (nadd (kLen x) skip) (nv "grow")) (nsub (kLen x) skip))
+    , nrequire (nlt size (nc (limbLimit+1)))
+    , nbranch nok (nseq [scan,ncall "tlean_k_mag_trim" [out,size],
+        ncall "tlean_k_mag_close" [out]]) (nc 0) ]
+  nfunction "tlean_k_mag_shift" ["value","amount","left"]
+    (nseq
+      [ ncall "tlean_k_mag_open" [nv "value",x]
+      , nbind "skip" (ndiv n (nc 32))
+      , nbind "factor" (nb MLIROp.shli64 (nc 1) (nrem n (nc 32)))
+      , nbind "split" (ndiv (nc limbRadix) factor)
+      , nbranch nok (nbranch (nor left (nlt skip (kLen x))) write (kWord (nc 0))) (nc 0) ])
+
+private def kMagOp : MLIRFunc :=
+  let op := nv "op"
+  let x := nv "x"
+  let y := nv "y"
+  let isOp := fun (slot : Nat) => neqv op (nread slot)
+  let a := nc MAG_A
+  let b := nc MAG_B
+  let c := nc MAG_C
+  let compare := nseq
+    [ nbind "order" (ncall "tlean_k_wide_cmp" [a,b])
+    , nbind "test" (nbranch (isOp K_NAT_BEQ_CID) (nnot (nv "order")) (nlt (nv "order") (nc 2)))
+    , kConst (nbranch (nv "test") (nread K_BOOL_TRUE_CID) (nread K_BOOL_FALSE_CID)) ]
+  let linear := ncall "tlean_k_mag_linear" [a,b,c,isOp K_NAT_SUB_CID]
+  let compute := nbranch (isOp K_NAT_MUL_CID) (ncall "tlean_k_mag_mul" [a,b,c])
+    (nbranch (nany [nnot y,isOp K_NAT_ADD_CID,isOp K_NAT_SUB_CID]) linear (nc 0))
+  let arithmetic := nseq [nbind "out" compute,
+    nbranch (nand nok (nlt (nc 0) (nv "out")))
+      (ncall "tlean_k_mag_close" [nv "out"]) (nc 0)]
+  nfunction "tlean_k_mag_op" ["op","x","y"]
+    (nseq [ncall "tlean_k_mag_open" [x,a]
+      , nbranch y (ncall "tlean_k_mag_open" [y,b]) (kSingle b (nc 1))
+      , nbranch nok (nbranch (nor (isOp K_NAT_BEQ_CID) (isOp K_NAT_BLE_CID))
+          compare arithmetic) (nc 0) ])
+
+private def kMagMajor : MLIRFunc :=
+  let a := nc MAG_A
+  let b := nc MAG_B
+  let c := nc MAG_C
+  nfunction "tlean_k_mag_major" ["major","succ"]
+    (nseq [ncall "tlean_k_mag_open" [nv "major",a],kSingle b (nc 1),
+      nbranch nok (ncall "tlean_k_mag_linear" [a,b,c,nc 1]) (nc 0),
+      nbranch nok (kApp (kConst (nv "succ")) (ncall "tlean_k_mag_close" [c])) (nc 0)])
+
 /-- A checked wide literal has no word representation. Recover a
     constructor major only at recursor demand. -/
 private def kWideMajor : MLIRFunc :=
@@ -1836,7 +2126,9 @@ private def kWideMajor : MLIRFunc :=
         (kApp (kConst succ) (ncall "tlean_k_wide_encode" [nv "pred"])) (nv "major") ]
   nfunction "tlean_k_wide_major" ["major"]
     (nseq [nbind "succ" (nread K_NAT_SUCC_CID),
-      nbranch (nlt (nc 0) succ) expand (nv "major")])
+      nbranch (nlt (nc 0) succ)
+        (nbranch (kMagLarge (nv "major")) (ncall "tlean_k_mag_major" [nv "major",succ])
+          expand) (nv "major")])
 
 /-- Run only after word reduction fails. Do not interpret a table ID as
     a word or an open term as a literal. The zero RHS denotes successor. -/
@@ -1877,14 +2169,18 @@ private def kWideOp : MLIRFunc :=
         compare arithmetic) (nc 0) ]
   nfunction "tlean_k_wide_op" ["op","x","y"]
     (nbranch (nread K_EXPORT_MASK)
-      (nbranch (nall [nok,nlt (nc 0) op,literal x,nor succ (literal y)]) wide (nc 0))
+      (nbranch (nall [nok,nlt (nc 0) op,literal x,nor succ (literal y)])
+        (nbranch (nany [kMagLarge x,kMagLarge y,
+            nand (nany [isOp K_NAT_MUL_CID,isOp K_NAT_ADD_CID,succ])
+              (nor (nis (nget OFF_E_TAG x) wideNatTag) (nis (nget OFF_E_TAG y) wideNatTag))])
+          (ncall "tlean_k_mag_op" [op,x,y]) wide) (nc 0))
       (nc 0))
 
 def kShiftLimit : Nat := 13607
 
-/-- Both arguments have been checked by type inference. Normalize
-    before using the decimal scratch buffers. Larger left shifts stay
-    folded when their result cannot fit the literal table. -/
+/-- Normalize both arguments before entering the scratch columns.
+    A shift count past the representable width cannot materialize a
+    nonzero left shift. A right shift of that size is always zero. -/
 private def kShift : MLIRFunc :=
   let left := nv "left"
   let fuel := nv "fuel"
@@ -1895,14 +2191,8 @@ private def kShift : MLIRFunc :=
   let word := fun (e : NX) => nis (nget OFF_E_TAG e) 7
   let literal := fun (e : NX) => nor (word e) (nis (nget OFF_E_TAG e) wideNatTag)
   let wh := fun (e : NX) => ncall "tlean_k_whnf" [e,fuel]
-  let huge := nor (nnot (word y)) (nnot (nlt n (nc kShiftLimit)))
-  let a := nc kDigitsA
-  let big := nseq
-    [ kSingle a (nc 2)
-    , nbind "factor" (ncall "tlean_k_wide_pow" [a,n])
-    , nbranch nok (ncall "tlean_k_wide_op"
-        [nbranch left (nread K_NAT_MUL_CID) (nread K_NAT_DIV_CID),
-         x,ncall "tlean_k_wide_encode" [nv "factor"]]) (nc 0) ]
+  let huge := nor (nnot (word y)) (nnot (nlt n (nc (limbLimit * 32))))
+  let big := ncall "tlean_k_mag_shift" [x,n,left]
   let width := nloop "width" ["run","i","z"] [nlt (nc 0) n,n,nc 1]
     [nlt (nc 1) (nv "i"),nminus (nv "i") 1,nmul (nv "z") (nc 2)] 2
   let d := nv "d"
@@ -4356,6 +4646,19 @@ def ndJsonFuncs : List MLIRFunc :=
   , kWideSub
   , kQuotDigit
   , kWideDivMod
+  , kMagStep
+  , kMagTrim
+  , kMagFill
+  , kMagRebase
+  , kMagRead
+  , kMagOpen
+  , kMagClose
+  , kMagLinear
+  , kMagRow
+  , kMagMul
+  , kMagShift
+  , kMagOp
+  , kMagMajor
   , kWideOp
   , kShift
   , kWideMajor

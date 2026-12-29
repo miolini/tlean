@@ -186,6 +186,15 @@ if "$IRONTLA" -config specs/tla/LevelListReuse_Mutant.cfg specs/tla/LevelListReu
 fi
 
 check_tla_spec \
+  specs/tla/MagnitudeRuns.cfg specs/tla/MagnitudeRuns.tla \
+  specs/tla/MagnitudeRuns_Mutant.cfg specs/tla/MagnitudeRuns.tla
+if "$IRONTLA" -config specs/tla/MagnitudeRuns_Mutant.cfg specs/tla/MagnitudeRuns.tla >generated/magnitude_mutant.log 2>&1 ||
+   ! grep -q 'Invariant ExactHit is violated' generated/magnitude_mutant.log; then
+  echo "ERROR: matching a different limb must violate ExactHit" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/StreamRelease.cfg specs/tla/StreamRelease.tla \
   specs/tla/StreamRelease_Mutant.cfg specs/tla/StreamRelease.tla
 if "$IRONTLA" -config specs/tla/StreamRelease_Mutant.cfg specs/tla/StreamRelease.tla >generated/release_mutant.log 2>&1 ||

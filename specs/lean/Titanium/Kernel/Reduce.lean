@@ -19,6 +19,59 @@ def decimalValue : List Nat → Nat
   | [] => 0
   | d :: ds => d + 10 * decimalValue ds
 
+/-- Little-endian columns for natural arithmetic beyond the decimal
+    literal limit. A run records its exclusive end and repeated limb.
+    Zero has a one-column representation in scratch space. -/
+def limbRadix : Nat := 4294967296
+def limbLimit : Nat := 1048576
+def limbRunSlots : Nat := 4194304
+
+def limbValue : List Nat → Nat
+  | [] => 0
+  | d :: ds => d + limbRadix * limbValue ds
+
+def limbRunKey (stop digit : Nat) : Nat := stop * limbRadix + digit
+
+def limbRunHit (prev key parent stop digit : Nat) : Bool :=
+  prev == parent && key == limbRunKey stop digit
+
+def limbRunExtend (earlier : List Nat) (stop digit : Nat) : List Nat :=
+  earlier ++ List.replicate (stop - earlier.length) digit
+
+def limbSplit (total : Nat) : Nat × Nat := (total % limbRadix, total / limbRadix)
+
+def limbScale (digit factor carry : Nat) : Nat × Nat :=
+  limbSplit (digit * factor + carry)
+
+def limbProduct (x y stored carry : Nat) : Nat × Nat :=
+  limbSplit (x * y + stored + carry)
+
+def limbLinear (sub : Bool) (x y carry : Nat) : Nat × Nat :=
+  limbSplit (x + (if sub then limbRadix - 1 - y else y) + carry)
+
+def limbShiftPair (left : Bool) (x adjacent factor : Nat) : Nat :=
+  if left then (x * factor) % limbRadix + adjacent / (limbRadix / factor)
+  else x / factor + adjacent % factor * (limbRadix / factor)
+
+/-- A maximal column can be represented as a carry and one
+    subtraction. An incoming carry across a run of maximal columns
+    then contributes zero to the product at every interior column. -/
+def limbMultiplier (digit carry : Nat) : Nat × Nat × Nat :=
+  if digit + carry < limbRadix - 1 then (digit + carry, 0, 0)
+  else (0, limbRadix - (digit + carry), 1)
+
+def limbArithmetic (largeX largeY wideX wideY add mul succ : Bool) : Bool :=
+  largeX || largeY || ((add || mul || succ) && (wideX || wideY))
+
+def limbRebase (radix scale x carry : Nat) : Nat × Nat :=
+  ((x * scale + carry) % radix, (x * scale + carry) / radix)
+
+def limbShiftSize (length skip top split : Nat) : Nat :=
+  length + skip + (if top < split then 0 else 1)
+
+
+def limbCode (slots id : Nat) : Nat := slots + id
+
 def decimalColumn (x y stored carry : Nat) : Nat × Nat :=
   let total := x * y + stored + carry
   (total % 10, total / 10)

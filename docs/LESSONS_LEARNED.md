@@ -1299,3 +1299,7 @@ A small input can generate millions of nodes during reduction. Collisions in the
 ## 2026-12-29 - Check the recurrence before advancing a projected worker
 
 Reducing each step of a structural lookup independently repeated the traversal during targeted head reduction. A symbolic trial is valid only for the same closed worker, projection, constructor prefix, tail and predecessor. A list update can look like a cell before head reduction. Scanning for a run of eight registered constructor applications first avoids testing that shape. `entryChanged` halves its predecessor and `entryAdded` changes the result. Mutations reject the answers that would have followed from treating those functions as ordinary lookups.
+
+## 2026-12-29 - Carry across the decimal input limit
+
+A shift and a multiplication can produce far more digits than a literal in the input. A sum can cross the same boundary even when both operands still fit. Use the limb reducer before a wide successor, sum or product. Reuse a run only after comparing its parent, endpoint and limb. The `carryAcross` control adds two copies of `2^13606`, shifts by 13,607 and checks both the correct result and an altered result. `MagnitudeRuns` drops the limb comparison in the mutation test.

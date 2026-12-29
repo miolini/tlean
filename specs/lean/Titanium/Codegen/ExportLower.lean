@@ -1,10 +1,24 @@
 import Titanium.Codegen.KernelLower
 import Titanium.Frontend.NDJson
+import Titanium.Kernel.Reduce
 
 namespace Titanium.Codegen
 open Titanium.Frontend
+open Titanium.Kernel
 
 private abbrev R := Reg.named
+
+/-- Six scratch columns followed by exact run keys and their parents.
+    This suffix is allocated only by the streaming export entry point. -/
+def MAG_A : Nat := K_HEAP_WORDS
+def MAG_B : Nat := MAG_A + (limbLimit + 1)
+def MAG_C : Nat := MAG_B + (limbLimit + 1)
+def MAG_D : Nat := MAG_C + (limbLimit + 1)
+def MAG_P : Nat := MAG_D + (limbLimit + 1)
+def MAG_N : Nat := MAG_P + (limbLimit + 1)
+def OFF_MAG_KEY : Nat := MAG_N + (limbLimit + 1)
+def OFF_MAG_PARENT : Nat := OFF_MAG_KEY + limbRunSlots
+def EXPORT_HEAP_WORDS : Nat := OFF_MAG_PARENT + limbRunSlots
 
 def EXP_U_CAP : Nat := 524288
 def EXP_CAP : Nat := 134217728
@@ -1072,7 +1086,7 @@ def lowerExportFullStream : MLIRFunc :=
           [ .constI64 (R "zero") 0
           , .constI64 (R "one") 1
           , .constI64 (R "error") 2
-          , .constI64 (R "bytes") (K_HEAP_WORDS * 8)
+          , .constI64 (R "bytes") (EXPORT_HEAP_WORDS * 8)
           , .callI64 (R "host") "tlean_export_linux" []
           , .cmpi64 (R "linux") .eq (R "host") (R "one") ]
       , .ifI64 (R "verdict") (R "linux")

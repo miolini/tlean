@@ -411,6 +411,27 @@ theorem entryShort : selectEntry entries 22 = 919 := rfl
 theorem entryChanged : selectChanged entries 15 = 8 := rfl
 theorem entryAdded : selectAdded entries 15 = 72 := rfl
 theorem entryOpen (i : Nat) : selectEntry [1,2,3,4,i,6,7,8,i,10,i,12,i,14,15,16] 12 = i := rfl
+theorem runShiftHigh : Nat.shiftRight (Nat.shiftLeft 19 33150) 33149 = 38 := rfl
+theorem carryAcross : Nat.shiftRight (Nat.add (Nat.shiftLeft 1 13606) (Nat.shiftLeft 1 13606)) 13607 = 1 := rfl
+theorem runLow : Nat.sub (Nat.add (Nat.shiftLeft 1 41001) 18446744073709551618)
+    (Nat.shiftLeft 1 41001) = 18446744073709551618 := rfl
+theorem runBorrow : Nat.shiftRight (Nat.sub (Nat.shiftLeft 1 33150) 1) 33086 =
+    18446744073709551615 := rfl
+theorem runDecimal : Nat.shiftRight (Nat.sub (Nat.shiftLeft 1 33150) 1) 33085 =
+    36893488147419103231 := rfl
+theorem runBoundary : Nat.shiftRight (Nat.sub (Nat.shiftLeft 1 13607)
+    (Nat.shiftLeft 1 13606)) 13604 = 4 := rfl
+theorem runSaturate : Nat.sub (Nat.shiftLeft 7 35000) (Nat.shiftLeft 1 35003) = 0 := rfl
+theorem runZero : Nat.shiftRight (Nat.shiftLeft 1 41001) 41002 = 0 := rfl
+set_option shiftLeft.threshold 104002 in
+theorem runProduct : Nat.sub
+    (Nat.mul (Nat.sub (Nat.shiftLeft 1 60001) 1) (Nat.sub (Nat.shiftLeft 1 44000) 1))
+    (Nat.sub (Nat.sub (Nat.shiftLeft 1 104001) (Nat.shiftLeft 1 60001))
+      (Nat.shiftLeft 1 44000)) = 1 := rfl
+theorem runPredecessor : Nat.shiftRight (earlierNat (Nat.shiftLeft 1 45000)) 44998 = 3 := rfl
+theorem runEqual : Nat.beq (Nat.shiftLeft 3 50000)
+    (Nat.add (Nat.shiftLeft 1 50000) (Nat.shiftLeft 1 50001)) = true := rfl
+theorem runCompare : Nat.ble (Nat.shiftLeft 1 45000) (Nat.shiftLeft 2 44998) = false := rfl
 theorem shiftedWord : Nat.shiftLeft 9 2 = 36 := rfl
 theorem unshiftedWord : Nat.shiftRight 37 2 = 9 := rfl
 theorem shiftedWide : Nat.shiftLeft 3 64 = 55340232221128654848 := rfl
@@ -449,6 +470,8 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       entryEnd entryShort entryChanged entryAdded entryOpen \
+      runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
+      runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
@@ -1275,11 +1298,27 @@ nat_type = terms[terms[ty["fn"]]["app"]["fn"]]["app"]["arg"]
 terms[ty["arg"]]["app"]["arg"] = nat_type
 dump("illTypedDropped", x)
 
+# Opposite Boolean result with the original large operands and proof.
+for source, expected, other in (("runEqual", "true", "false"), ("runCompare", "false", "true")):
+    x = rows(source)
+    names = {r["in"]: r["str"] for r in x if "in" in r and "str" in r}
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    ty = terms[x[-1]["thm"]["type"]]["app"]
+    name = names[terms[ty["arg"]]["const"]["name"]]
+    assert name["str"] == expected
+    rhs = next(i for i, s in names.items() if s == {"pre": name["pre"], "str": other})
+    ty["arg"] = next(i for i, t in terms.items() if t.get("const", {}).get("name") == rhs)
+    assert ty["arg"] < x[-1]["thm"]["type"]
+    dump("wrong_" + source, x)
+
 # Change only the final result of the theorem, even if its literal
 # is shared with the expression under test. Keep the proof unchanged.
 for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("oneLargePow", 0), ("zeroLargePow", 1),
                       ("nextAtTwo", 8), ("twoSteps", 1), ("twoStepsSymm", 3), ("zeroStep", 1), ("manySteps", 1234568),
+                      ("runShiftHigh", 37), ("carryAcross", 0), ("runLow", 2**64 + 3), ("runBorrow", 2**64),
+                      ("runDecimal", 2**65-2), ("runBoundary", 3), ("runSaturate", 1),
+                      ("runZero", 1), ("runProduct", 0), ("runPredecessor", 2),
                       ("entryEnd", 8), ("entryShort", 1), ("entryChanged", 27), ("entryAdded", 27),
                       ("shiftedWord", 37), ("unshiftedWord", 8),
                       ("shiftedWide", 0), ("unshiftedWide", 4),
@@ -1775,6 +1814,8 @@ for stage in "$@"; do
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       entryEnd entryShort entryChanged entryAdded entryOpen \
+      runShiftHigh carryAcross runLow runBorrow runDecimal runBoundary runSaturate \
+      runZero runProduct runPredecessor runEqual runCompare \
 shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
@@ -1812,6 +1853,8 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrongMajor wrongMinor wrongAnchor wrong_foldOffsets wrong_unfoldOffsets wrong_rawOffsets wrappedOffsets \
       wrong_chosenPair wrong_scratchUse wrong_foldValues wrong_takeLeft wrong_takeRight illTypedDropped \
       wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
+      wrong_runShiftHigh wrong_carryAcross wrong_runLow wrong_runBorrow wrong_runDecimal wrong_runBoundary wrong_runSaturate \
+      wrong_runZero wrong_runProduct wrong_runPredecessor wrong_runEqual wrong_runCompare \
       wrong_entryEnd wrong_entryShort wrong_entryChanged wrong_entryAdded \
 wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       wrong_emptyShift wrong_hugeShift \
