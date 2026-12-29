@@ -168,6 +168,27 @@ theorem lowerUnaryBlock (check : Nat → Bool) (id : Nat) (ids : List Nat) :
     (check id && unaryBlock check ids) = unaryBlock check (id :: ids) := by
   simp [unaryBlock]
 
+theorem lowerNestedSmall (np levels direct motives : Nat) :
+    Titanium.Frontend.ndNestedSmall np levels direct motives = true ↔
+    np = 0 ∧ levels = 0 ∧ direct = 1 ∧ direct < motives := by
+  simp [Titanium.Frontend.ndNestedSmall, Nat.blt_eq, and_assoc]
+
+theorem lowerSmallHyp (depth fields ordinal family : Nat)
+    (i : ordinal < fields) (j : family < depth) :
+    Titanium.Frontend.ndSmallHyp depth fields ordinal family =
+      Expr.app (.bvar (depth - (family+1) + fields + ordinal))
+        (.bvar (fields + ordinal - (ordinal+1))) := by
+  unfold Titanium.Frontend.ndSmallHyp
+  rw [show depth + fields + ordinal - (family+1) = depth - (family+1) + fields + ordinal by omega,
+      show fields + ordinal - (ordinal+1) = fields - 1 by omega]
+
+theorem lowerSmallResult (depth fields family : Nat) (major : Expr)
+    (j : family < depth) :
+    Titanium.Frontend.ndSmallResult depth fields family major =
+      Expr.app (.bvar (depth - (family+1) + 2 * fields)) major := by
+  unfold Titanium.Frontend.ndSmallResult
+  rw [show depth + (fields+fields) - (family+1) = depth - (family+1) + 2 * fields by omega]
+
 theorem lowerPredicateGroup (modern large : Bool) (params levels direct motives ctors : Nat)
     (h : Titanium.Frontend.ndPredicateGroup modern large params levels direct motives = true) :
     modern = true ∧ large = false ∧ params = 0 ∧ levels = 0 ∧ direct = motives ∧

@@ -2869,6 +2869,8 @@ private def ndFeatures : MLIRFunc :=
           (nbranch large (kSort (kParam levels 1)) kProp))
       , nrequire (nnot (nread K_ERR)) ])
 
+private def gSmallNested : NX := nand (nread gPredicate) (nis (nread gDirect) 1)
+
 private def ndGroupHeader : MLIRFunc :=
   let t := nv "ind"
   let id := ndecl t
@@ -2876,7 +2878,8 @@ private def ndGroupHeader : MLIRFunc :=
   let modern := nall [nshape t 3 (ndInductiveFields true),ntag (nfield t "hasEta") 5,
     nbranch (nread gPredicate)
       (nall [ntag (nfield t "hasLargeElim") 5,nbool (nfield t "isImpredicative"),
-        neqv (nget ndKind (nfield t "isImpredicative")) (nread gImp),ntag (nfield t "isRec") 5])
+        neqv (nget ndKind (nfield t "isImpredicative")) (nread gImp),
+        nbranch gSmallNested (ntag (nfield t "isRec") 6) (ntag (nfield t "isRec") 5)])
       (nand (ntag (nfield t "hasLargeElim") 6) (ntag (nfield t "isImpredicative") 5)),
     nbool (nfield t "hasProjections"),ntag (nfield t "isK") 5,
     nor (ntag (nfield t "hasProjections") 5)
@@ -2896,7 +2899,8 @@ private def ndGroupHeader : MLIRFunc :=
       , nrequire (ncall "tlean_nd_group_levels" [nfield t "levelParams",nc 0])
       , nbind "ty" (gType t), nbind "tail" (gTail ty (nread gParams))
       , nrequire (nis (nget OFF_E_TAG tail) 1)
-      , nbranch nok (nseq [nrequire (nbranch (nread gPredicate) (gSame tail kProp)
+      , nbranch nok (nseq [nrequire (nbranch (nread gPredicate)
+          (nor (gSame tail kProp) (nall [gSmallNested,nis (nread gImp) 5,gSame tail (kSort kOne)]))
           (nis (nget OFF_U_TAG (nget OFF_E_A tail)) 1)),
           nbind "inferred" (gInfer ty),nrequire (gChecked (nv "inferred"))]) (nc 0) ])
 
@@ -2919,8 +2923,9 @@ private def ndGroupCtors : MLIRFunc :=
   let member := nseq
     [ nrequire (nlt i (nval names))
     , nbranch nok (ncall "tlean_nd_ctor" [x,t,i,names]) (nc 0)
-    , nbranch (nread gPredicate) (nrequire (nand (nnot (ncount x "numFields"))
-        (gSame (gType x) (kConst (ndecl t))))) (nc 0)
+    , nbranch (nand nok (nread gPredicate)) (nrequire (nand
+        (nor gSmallNested (nnot (ncount x "numFields")))
+        (gSame (gTail (gType x) (ncount x "numFields")) (kConst (ndecl t))))) (nc 0)
     , nset gLocal (ninc i), nset gTotal (ninc (nread gTotal)) ]
   nfunction "tlean_nd_group_ctors" ["ind","ctors"]
     (nseq
@@ -2967,7 +2972,9 @@ private def ndGroupFamilies : MLIRFunc :=
     [ nbind "head" (ncall "tlean_nd_bound_spine" [family,i,nread gParams])
     , nand (neqv owner (nget gBlockIds i)) (ncall "tlean_nd_group_universes" [nv "head",nc 0]) ]
   let nested := nall [nis (nget OFF_IND_POSITIVE owner) 1,nis (nget OFF_C_IND_NP owner) 1,
-    nis (nget OFF_E_TAG family) 3,nis (nget OFF_E_TAG (gChild family 3 0)) 2]
+    nis (nget OFF_E_TAG family) 3,nis (nget OFF_E_TAG (gChild family 3 0)) 2,
+    nbranch gSmallNested (nand (nnot (nget OFF_C_NPARAMS owner))
+      (gSame family (kApp (kConst owner) (kConst (nread K_GROUP))))) (nc 1)]
   let step := nseq
     [ nrequire (nis (nget OFF_E_TAG ptr) 5)
     , nbind "motive" (gChild ptr 5 0),nrequire (nis (nget OFF_E_TAG motive) 5)
@@ -3261,6 +3268,92 @@ private def ndGroupRules : MLIRFunc :=
       (ncall "tlean_nd_group_equation" [nv "pos",nv "element",nv "index"]))
 
 
+/-- The domain of a recursive field must be one of the complete
+    closed families in this block. Return the position plus one, or
+    zero if there is no exact match. -/
+private def ndSmallFamily : MLIRFunc :=
+  let i := nv "i"
+  let step := nseq
+    [ nbind "matched" (gSame (nv "domain") (nget gFamilies i))
+    , nand (nnot (nv "matched")) (nlt (ninc i) (nread gMotives)) ]
+  nfunction "tlean_nd_small_family" ["domain"]
+    (nloop "choices" ["more","i","pos"] [nc 1,nc 0,nc 0]
+      [step,ninc i,nbranch (nv "matched") (ninc i) (nc 0)] 2)
+
+/-- Check each field and its corresponding recursive premise against
+    the instantiated constructor. The i-th hypothesis is under all
+    fields and the i previous hypotheses. -/
+private def ndSmallFields : MLIRFunc :=
+  let i := nv "i"
+  let ty := nv "ty"
+  let minor := nv "minor"
+  let hyp := nv "hyp"
+  let nf := nv "nf"
+  let close := nget gFamilies (nv "pos")
+  let initial := nget OFF_C_TY (nv "ctor")
+  let opened := nbranch (nv "pos")
+    (ncall "tlean_k_e_inst" [gChild initial 5 1,gChild close 3 1,nc 0,nc streamTermDepth])
+    initial
+  let step := nseq
+    [ nbind "domain" (gChild ty 5 0)
+    , nbind "index" (ncall "tlean_nd_small_family" [nv "domain"])
+    , nrequire (nall [nlt (nc 0) (nv "index"),gSame (nv "domain") (gChild minor 5 0)])
+    , nbind "motive" (nsub (nadd (nadd (nv "depth") nf) i) (nv "index"))
+    , nbind "premise" (gChild hyp 5 0)
+    , nrequire (nall [gIsVar (gChild (nv "premise") 3 0) (nv "motive"),
+        gIsVar (gChild (nv "premise") 3 1) (nminus nf 1)])
+    , nand nok (nlt (ninc i) nf) ]
+  let result := nloop "domains" ["more","i","ty","minor","hyp"]
+    [nf,nc 0,opened,nv "start",gTail (nv "start") nf]
+    [step,ninc i,gChild ty 5 1,gChild minor 5 1,gChild hyp 5 1] 2
+  nfunction "tlean_nd_small_fields" ["pos","ctor","nf","depth","start"]
+    (nseq [nbind "target" result,nrequire (gSame (nv "target") close)])
+
+/-- Read the constructor from the minor result. Its owner and
+    ordinal must match the checked constructor list. All fields and
+    recursive hypotheses are mandatory, even without iota rules. -/
+private def ndSmallMinor : MLIRFunc :=
+  let pos := nv "pos"
+  let nf := nv "nf"
+  let depth := nv "depth"
+  let minor := nv "minor"
+  let e := nv "e"
+  let id := nv "ctor"
+  let body := nloop "strip" ["more","e","seen"]
+    [nis (nget OFF_E_TAG minor) 5,minor,nc 0]
+    [nand (nis (nget OFF_E_TAG (nget OFF_E_B e)) 5) (nlt (nv "seen") (nc 126)),
+      nget OFF_E_B e,ninc (nv "seen")] 1
+  let check := nseq
+    [ nbind "nf" (nget ndCtorFields id)
+    , nbind "binders" (nadd nf nf)
+    , nrequire (nall [nis (nget OFF_C_DEF id) 4,neqv (nget OFF_CTOR_OWNER id) (nget gOwner pos),
+        neqv (nget OFF_CTOR_INDEX id) (nv "ordinal"),
+        neqv (loopValue "strip" 2) (nv "binders"),
+        nlt (nadd (nread gShared) (nv "binders")) (nc 128)])
+    , nbind "function" (gChild (nv "body") 3 0)
+    , nrequire (gIsVar (nv "function") (nsub (nadd depth (nv "binders")) (ninc pos)))
+    , nbranch nok (nseq
+        [ nbind "base" (ncall "tlean_nd_bound_spine" [nv "major",nf,nf])
+        , nbind "expected" (ncall "tlean_nd_ctor_at" [nget gFamilies pos,id,nc 128])
+        , nrequire (gSame (nv "base") (nv "expected"))
+        , nbranch nok (ncall "tlean_nd_small_fields" [pos,id,nf,depth,minor]) (nc 0) ]) (nc 0) ]
+  nfunction "tlean_nd_small_minor" ["pos","ordinal"]
+    (nseq
+      [ nbind "depth" (nadd (nread gMotives) (nadd (nget gStart pos) (nv "ordinal")))
+      , nbind "minor" (gChild (gTail (nread gFirst) depth) 5 0)
+      , nbind "body" body,nbind "major" (gChild (nv "body") 3 1)
+      , nbind "ctor" (gGetHead (nv "major"))
+      , nbranch (nand nok (nrange id 1 C_CAP)) check nfail ])
+
+private def ndSmallMinors : MLIRFunc :=
+  let pos := nv "pos"
+  let i := nv "i"
+  let count := nv "count"
+  let step := nseq [ncall "tlean_nd_small_minor" [pos,i],nand nok (nlt (ninc i) count)]
+  nfunction "tlean_nd_small_minors" ["pos"]
+    (nseq [nbind "count" (nget OFF_C_NUMCTORS (nget gOwner pos)),
+      nloop "minors" ["more","i"] [count,nc 0] [step,ninc i] 1])
+
 private def ndReadGroup : MLIRFunc :=
   let ts := nv "types"
   let cs := nv "ctors"
@@ -3284,7 +3377,7 @@ private def ndReadGroup : MLIRFunc :=
     , nset gImp (nbranch (nread gPredicate) (nget ndKind (nfield t "isImpredicative")) (nc 0))
     , nset gUParams (nbranch (nread gPredicate) (nc 0) (nname (ninc (nfield r "levelParams"))))
     , nbranch (nread gPredicate) (nrequire (nall [nnot (nread gParams),nnot (nval (nread gLevels)),
-        neqv (nread gDirect) (nread gMotives)])) (nc 0)
+        nor (nis (nread gDirect) 1) (neqv (nread gDirect) (nread gMotives))])) (nc 0)
     , nrequire (nall [nlt (nread gShared) (nc 127),ntag (nread gLevels) 4,
         nlt (nval (nread gLevels)) (nc 128),nnot gActive])
     , neach "collect" ts (nput gBlockIds i (ndecl x))
@@ -3294,9 +3387,11 @@ private def ndReadGroup : MLIRFunc :=
     , neach "install" ts (ncall "tlean_nd_group_ctors" [x,cs])
     , nrequire (neqv (nval cs) (nread gTotal))
     , nbranch nok (ncall "tlean_nd_group_families" [nread gFirst]) (nc 0)
-    , nbranch (nread gPredicate)
+    , nbranch (nand (nread gPredicate) (nnot gSmallNested))
         (neach "minorFamilies" ts (ncall "tlean_nd_predicate_minors" [x,i])) (nc 0)
     , neach "signatures" rs (ncall "tlean_nd_group_signature" [x,i])
+    , nbranch gSmallNested
+        (neach "nestedMinors" rs (ncall "tlean_nd_small_minors" [pos])) (nc 0)
     , neach "stage" rs (ncall "tlean_nd_group_register" [x,pos])
     , neach "checkRules" rs (ncall "tlean_nd_group_rules" [x,pos])
     , nrequire (nnot (nread K_ERR))
@@ -4054,6 +4149,10 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndGroupUniverses
   , ndGroupFamilies
   , ndPredicateMinors
+  , ndSmallFamily
+  , ndSmallFields
+  , ndSmallMinor
+  , ndSmallMinors
   , ndGroupPrefix
   , ndGroupSignature
   , ndGroupRegister

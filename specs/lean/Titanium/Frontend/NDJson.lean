@@ -314,6 +314,19 @@ def ndGroupImp (first current : Bool) : Bool := first == current
 def ndPredicateMinor (motives family prior ctor : Nat) : Kernel.Expr :=
   .app (.bvar (motives - (family + 1) + prior)) (.const ctor [])
 
+/-- A closed recursive family may also have a Prop-valued recursor
+    through monomorphic unary containers. Every field is recursive in
+    this fragment, so each is followed in the minor by one hypothesis
+    after all the fields have been introduced. -/
+def ndNestedSmall (params levels direct motives : Nat) : Bool :=
+  params == 0 && levels == 0 && direct == 1 && Nat.blt direct motives
+
+def ndSmallHyp (depth fields ordinal family : Nat) : Kernel.Expr :=
+  .app (.bvar (depth + fields + ordinal - (family + 1))) (.bvar (fields - 1))
+
+def ndSmallResult (depth fields family : Nat) (major : Kernel.Expr) : Kernel.Expr :=
+  .app (.bvar (depth + (fields + fields) - (family + 1))) major
+
 /-- Nat literals use the built-in interpretation only after kernel
     admission of the unparameterized zero and unary successor signature. -/
 def ndNatSignature (params indices levels constructors : Nat)

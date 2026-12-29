@@ -1267,3 +1267,7 @@ Being an inductive family with one parameter says nothing about variance. `Contr
 ## 2026-12-29 - Distinguish a comparison miss from a demonstrated conflict
 
 Small input files can allocate millions of intermediate terms. At a multi-argument contraction the arena frontier can trigger the full table size. All cache keys, fuel and generation checks stay intact. This change exposed repeated reductions of a shared base after comparing unequal natural offsets. `wrongAnchor` exercises the conflict path. `heldMulOffset` checks that distinct arguments to multiplication by zero can still give equal results.
+
+## 2026-12-29 - Validate nested minors in the absence of computation rules
+
+A predicate recursor can omit every computation rule. Checking those rules alone leaves the minor premises unchecked. The reader specializes the constructor at each closed family, matches the fields and their hypotheses in order, then checks the constructor application. `badDirectHyp` and `badContainerHyp` replace each recursive premise in turn with a different well-typed proposition. `badSmallConstructor` and `badSmallCount` test the constructor and nested count checks.
