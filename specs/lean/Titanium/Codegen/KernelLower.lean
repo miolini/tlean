@@ -2395,16 +2395,14 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                (R "r_bt")
                                            ]
                                            (R "r_bf")
-                                           [ .ops
-                                               [ .callI64 (R "rec_try") iota ([R "st", R "e", R "f1"] ++ extra)
+                                           [ .ifI64 (R "recApp") (R "fn_same") [] (R "e")
+                                               [ .ops [ .callI64 (R "recRebuilt") "tlean_k_rebuild"
+                                                   [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
+                                               (R "recRebuilt")
+                                           , .ops
+                                               [ .callI64 (R "rec_try") iota ([R "st", R "recApp", R "f1"] ++ extra)
                                                , .cmpi64 (R "rec_hit") .ugt (R "rec_try") (R "c0")
-                                               ]
-                                           , .ifI64 (R "ano_no") (R "rec_hit")
-                                               [] (R "rec_try")
-                                               [ .ifI64 (R "ano_alloc") (R "fn_same") [] (R "e")
-                                                   [ .ops [ .callI64 (R "ano_alloc_a") "tlean_k_alloc_e" [R "st", R "c3", R "fnw", R "b", R "c0"] ] ]
-                                                   (R "ano_alloc_a") ]
-                                               (R "ano_alloc")
+                                               , .selectI64 (R "ano_no") (R "rec_hit") (R "rec_try") (R "recApp") ]
                                            ]
                                            (R "ano_no")
                                        ])

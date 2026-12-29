@@ -197,6 +197,11 @@ set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
 theorem residueUnit : Nat.mod (Nat.pow 0 0) 1 = 0 := rfl
 theorem residueZero : Nat.mod (Nat.pow 5 4) 0 = 625 := rfl
+def nextViaRec : Nat → Nat :=
+  Nat.rec (motive := fun _ => Nat) 5 (fun _ a => Nat.succ a)
+theorem nextAtTwo : nextViaRec 2 = 7 := rfl
+theorem nextOpen (n : Nat) : nextViaRec n =
+    Nat.rec (motive := fun _ => Nat) 5 (fun _ a => Nat.succ a) n := rfl
 theorem twoSteps : Nat.succ (Nat.succ Nat.zero) = 2 := rfl
 theorem twoStepsSymm : 2 = Nat.succ (Nat.succ Nat.zero) := rfl
 theorem zeroStep : Nat.zero = 0 := rfl
@@ -235,7 +240,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
-      twoSteps twoStepsSymm zeroStep manySteps \
+      nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
@@ -255,6 +260,8 @@ leanexport Init.Data.Fin.Lemmas -- Fin.reverseInduction > finReverse.ndjson
 leanexport Init.Data.String.Decode -- \
     '_private.Init.Data.String.Decode.0.ByteArray.utf8DecodeChar?.assemble₄_eq_some_iff_utf8EncodeChar_eq' > decodeFour.ndjson
 grep -Fq '"str":"assemble₄_eq_some_iff_utf8EncodeChar_eq"' decodeFour.ndjson
+leanexport Init -- "Int.Internal.Linear.Expr.toPoly'_k.go_eq" > linearGo.ndjson
+grep -Fq '"str":"go_eq"' linearGo.ndjson
 leanexport Init.Data.SInt.Lemmas -- \
     '_private.Init.Data.SInt.Lemmas.0.Int32.toISize_ne_minValue._proof_1_3' > intWidth.ndjson
 grep -Fq '"str":"_proof_1_3"' intWidth.ndjson
@@ -822,7 +829,7 @@ for source, op in (("shiftedWord", "shiftLeft"), ("unshiftedWord", "shiftRight")
 # is shared with the expression under test. Keep the proof unchanged.
 for source, wrong in (("wideEarlier", 2**64), ("widerEarlier", 2**128 - 2),
                       ("oneLargePow", 0), ("zeroLargePow", 1),
-                      ("twoSteps", 1), ("twoStepsSymm", 3), ("zeroStep", 1), ("manySteps", 1234568),
+                      ("nextAtTwo", 8), ("twoSteps", 1), ("twoStepsSymm", 3), ("zeroStep", 1), ("manySteps", 1234568),
                       ("shiftedWord", 37), ("unshiftedWord", 8),
                       ("shiftedWide", 0), ("unshiftedWide", 4),
                       ("emptyShift", 2), ("hugeShift", 1),
@@ -1201,11 +1208,11 @@ for stage in "$@"; do
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
       residueLarge residueOdd residueWrap residueUnit residueZero \
-      twoSteps twoStepsSymm zeroStep manySteps \
+      nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
       shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      intDivMod finReverse natMulLt uint8Complement decodeFour intWidth punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      intDivMod finReverse natMulLt uint8Complement decodeFour intWidth linearGo punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Group38 Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
@@ -1235,7 +1242,7 @@ for stage in "$@"; do
       wrong_wideModZero wrong_wideDivZero \
       wrong_wideEarlier wrong_widerEarlier wrong_oneLargePow wrong_zeroLargePow \
       wrong_uint8Complement wrong_hugePower changed_shiftLeft changed_shiftRight \
-      wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
+      wrong_nextAtTwo wrong_twoSteps wrong_twoStepsSymm wrong_zeroStep wrong_manySteps \
       wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
       wrong_emptyShift wrong_hugeShift \
       wrong_residueLarge wrong_residueOdd wrong_residueWrap wrong_residueUnit wrong_residueZero \

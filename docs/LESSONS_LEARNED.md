@@ -1175,3 +1175,7 @@ Expanding a positive literal into a successor during conversion recreated the sa
 ## 2026-12-29 - Keep reduction at the complete application
 
 A failed prefix comparison of integer sums unfolded subtraction under a binder and compared recursive tables at adjacent large indices. This exhausted the list pool. A constant-headed prefix now requires a comparison of the constants and every argument. On failure, reduce the full applications. The tests check an exported Int32 proof and change the first argument while leaving the last one identical.
+
+## 2026-12-29 - Match a recursor after unfolding its function
+
+The application reducer found the correct function but searched for an iota rule on the original expression. A definition wrapping a partly applied recursor therefore stopped before matching its constructor. Use the reduced function for both the lookup and the fallback. Test a closed constructor, an open major, an incorrect result and an exported linear expression conversion.

@@ -5786,6 +5786,21 @@ theorem literalConstructorLowering (v t h id levels z s : Nat) :
   rw [Bool.and_comm (id != 0 && levels == 0), Bool.and_comm (id != 0 && levels == 0)]
   simp only [Bool.and_assoc, Bool.and_left_comm, Bool.and_comm]
 
+theorem exposedRecursorLowering (n : Nat) (env : Env) (fn arg head prior : Expr)
+    (exposed : whnf n env fn = .app head prior) :
+    whnf (n+1) env (.app fn arg) =
+      match reduceAppHead (whnf n env) env (.app (.app head prior) arg) with
+      | some reduced => whnf n env reduced
+      | none => .app (.app head prior) arg := by
+  simp only [whnf, exposed]
+  cases reduceAppHead (whnf n env) env (.app (.app head prior) arg) <;> rfl
+
+theorem exposedRecursorMiss (n : Nat) (env : Env) (fn arg head prior : Expr)
+    (exposed : whnf n env fn = .app head prior)
+    (miss : reduceAppHead (whnf n env) env (.app (.app head prior) arg) = none) :
+    whnf (n+1) env (.app fn arg) = .app (.app head prior) arg := by
+  rw [exposedRecursorLowering n env fn arg head prior exposed, miss]
+
 theorem prefixLowering (same : Nat → Expr → Expr → Bool) (n : Nat) (f g x y : Expr) :
     comparePrefix same (n+1) (.app f x) (.app g y) =
       (if comparePrefix same n f g then same n x y else false) := by
