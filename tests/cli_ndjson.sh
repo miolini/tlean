@@ -60,6 +60,24 @@ elab "longApplication" : term => do
 set_option maxRecDepth 30000 in
 set_option maxHeartbeats 2000000 in
 def deepSteps : Nat := longApplication
+inductive CounterPath where
+  | base
+  | more : CounterPath → CounterPath
+noncomputable def appendPath (x y : CounterPath) : CounterPath :=
+  CounterPath.rec y (fun _ n => .more n) x
+noncomputable def copyPath (x : CounterPath) : CounterPath :=
+  CounterPath.rec CounterPath.base (fun _ n => appendPath n (.more .base)) x
+noncomputable def pathEmpty (x : CounterPath) : Bool :=
+  CounterPath.rec true (fun _ _ => false) x
+open Lean in
+elab "longPath" : term => do
+  let mut body := mkConst ``CounterPath.base
+  for _ in [:720] do
+    body := mkApp (mkConst ``CounterPath.more) body
+  return body
+set_option maxRecDepth 30000 in
+set_option maxHeartbeats 3000000 in
+theorem blockedReduction : pathEmpty (copyPath longPath) = false := rfl
 LEAN
 lean -DwarningAsError=true -o Occurrence.olean Occurrence.lean
 leanexport Occurrence -- SharedDomain > SharedDomain.ndjson
@@ -68,6 +86,8 @@ leanexport Occurrence -- deepContext > deepContext.ndjson
 grep -Fq '"str":"deepContext"' deepContext.ndjson
 leanexport Occurrence -- deepSteps > deepSteps.ndjson
 grep -Fq '"str":"deepSteps"' deepSteps.ndjson
+leanexport Occurrence -- blockedReduction > blockedReduction.ndjson
+grep -Fq '"str":"blockedReduction"' blockedReduction.ndjson
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
@@ -246,6 +266,17 @@ set_option exponentiation.threshold 65541 in
 theorem residueOdd : Nat.mod (Nat.pow 3 65541) 7 = 6 := rfl
 set_option exponentiation.threshold 65541 in
 theorem residueWrap : Nat.mod (Nat.pow 4294967295 65541) 4294967296 = 4294967295 := rfl
+def fieldLeft (x : Nat) : Nat × Nat := (0, x)
+def fieldRight (x : Nat) : Nat × Nat := (0, x)
+def fieldSteps : Nat → Nat → Nat
+  | 0, x => x
+  | n + 1, x => fieldSteps n (x + 1)
+theorem projectionFirst (x y : Nat) : (fieldLeft x).1 = (fieldRight y).1 := rfl
+theorem projectionCost : (fieldLeft (fieldSteps 32768 0)).1 =
+    (fieldRight (fieldSteps 32769 0)).1 := rfl
+def pairedSteps (n : Nat) : Nat × Nat := (n, fieldSteps 32768 n)
+def fieldArg (x : Nat) : Nat := x
+theorem sameProducer (x : Nat) : (pairedSteps x).2 = (pairedSteps (fieldArg x)).2 := rfl
 def again0 (p : Prop) := p
 def again1 (p : Prop) := again0 (again0 p)
 def again2 (p : Prop) := again1 (again1 p)
@@ -329,7 +360,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
-      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion \
+      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion projectionFirst projectionCost sameProducer \
       foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
@@ -810,6 +841,27 @@ goal = terms[cursor]["app"]
 assert terms[goal["arg"]]["bvar"] == 2 and terms[binder["type"]]["bvar"] == 1
 goal["arg"] = binder["type"]
 dump("wrongResume", x)
+
+# Force the projection to return the input instead of a constant.
+x = rows("projectionFirst")
+terms = {r["ie"]: r for r in x if "ie" in r}
+field = next(r["in"] for r in x if r.get("str", {}).get("str") == "fieldRight")
+value = next(r["def"]["value"] for r in x if r.get("def", {}).get("name") == field)
+pair = terms[terms[value]["lam"]["body"]]["app"]
+assert terms[pair["arg"]]["bvar"] == 0 and pair["arg"] < pair["fn"]
+terms[pair["fn"]]["app"]["arg"] = pair["arg"]
+dump("wrongField", x)
+
+# A blocked major must still select the right constructor.
+x = rows("blockedReduction")
+terms = {r["ie"]: r for r in x if "ie" in r}
+eq = terms[x[-1]["thm"]["type"]]["app"]
+names = {r["in"]: r["str"] for r in x if "in" in r and "str" in r}
+false_name = names[terms[eq["arg"]]["const"]["name"]]
+assert false_name["str"] == "false"
+true_name = next(i for i, s in names.items() if s == {"pre": false_name["pre"], "str": "true"})
+eq["arg"] = next(i for i, t in terms.items() if t.get("const", {}).get("name") == true_name)
+dump("wrongBlocked", x)
 
 # For the right imax, drop v from its left side or change its
 # zero condition from u to v. Each change breaks universe conversion.
@@ -1494,7 +1546,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope deepSteps deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope blockedReduction deepSteps deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -1506,7 +1558,7 @@ for stage in "$@"; do
       telescopeProof telescopeData telescopeOther hiddenProof \
       deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       wideEarlier widerEarlier openPredecessor openOffset oneLargePow zeroLargePow \
-      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion \
+      residueLarge residueOdd residueWrap residueUnit residueZero resumeConversion projectionFirst projectionCost sameProducer \
       foldOffsets unfoldOffsets foldListOffset rawOffsets foldedPrimitive openPrimitive \
       chosenPair foldValues takeLeft takeRight selectBoth dropInput \
       nextAtTwo nextOpen twoSteps twoStepsSymm zeroStep manySteps \
@@ -1557,7 +1609,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset wrongField wrongBlocked wrongResume wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

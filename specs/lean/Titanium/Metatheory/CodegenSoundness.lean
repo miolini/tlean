@@ -394,6 +394,24 @@ theorem preferBodyLowering (transparent lambda : Bool) (scope : Nat) :
     transparent = true ∧ lambda = true ∧ scope = 1 := by
   simp [preferBodyConversion, and_assoc]
 
+theorem preferProjectionLowering (transparent lambda : Bool) (body target idx : Nat) :
+    preferProjection transparent lambda body target idx = true ↔
+      transparent = true ∧ lambda = true ∧ body = 9 ∧ target = 0 ∧ idx = 0 := by
+  simp [preferProjection, and_assoc]
+
+theorem lowerDeferField (projection : Bool) (left right : Nat) :
+    deferField projection left right = true ↔ projection = true ∧ left ≠ right := by
+  simp [deferField]
+
+theorem sameProducerArguments (projection congruent normalized : Bool) (head : Nat) :
+    chooseArgumentCheck (deferField projection head head) congruent normalized =
+      (congruent || normalized) := by
+  simp [chooseArgumentCheck, deferField]
+
+theorem projectionRequiresConversion (congruent normalized : Bool) :
+    chooseArgumentCheck (preferProjection true true 9 0 0) congruent normalized =
+      normalized := rfl
+
 theorem discardedArgumentConversion (congruent normalized : Bool) :
     chooseArgumentCheck true congruent normalized = normalized := rfl
 
@@ -6081,6 +6099,24 @@ theorem lowerHeadResume (before after current next err : Nat) :
     resumeHead before after current next err = true ↔
       before < after ∧ current ≠ next ∧ next ≠ 0 ∧ err = 0 := by
   simp [resumeHead, Nat.blt_eq, and_assoc]
+
+theorem extendHeadLowering (budget : Nat) :
+    (budget < deeperHead budget ↔ budget < 8192) ∧
+      deeperHead (deeperHead budget) = deeperHead budget := by
+  simp only [deeperHead, Nat.blt_eq]
+  split <;> simp_all
+
+theorem blockedHeadRetryOnce (before after current next err budget scope : Nat) :
+    retryBlockedHead before after current next err (deeperHead budget) scope = false := by
+  rw [Bool.eq_false_iff]
+  simp [retryBlockedHead, (extendHeadLowering budget).2, Nat.blt_eq]
+
+theorem lowerResumeOrRetry (before after current next err budget scope : Nat) :
+    (resumeHead before after current next err ||
+      retryBlockedHead before after current next err budget scope) = true ↔
+    before < after ∧ next ≠ 0 ∧ err = 0 ∧ (current ≠ next ∨ scope = 1 ∧ budget < 8192) := by
+  by_cases h : current = next <;> by_cases hs : scope = 1 <;>
+    simp [resumeHead, retryBlockedHead, Nat.blt_eq, (extendHeadLowering budget).1, h, hs, and_assoc]
 
 theorem headPassesPreserve (related : Nat → Nat → Prop)
     (ident : ∀ x, related x x)

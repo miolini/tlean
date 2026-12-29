@@ -434,6 +434,15 @@ def headReductionBudget (stream : Bool) : Nat :=
 def resumeHead (before after current next err : Nat) : Bool :=
   Nat.blt before after && current != next && next != 0 && err == 0
 
+/-- When a recursor is still blocked on its major, try additional depth
+    once. A second unchanged result cannot trigger a further pass. -/
+def deeperHead (budget : Nat) : Nat :=
+  if Nat.blt budget 8192 then 8192 else budget
+
+def retryBlockedHead (before after current next err budget scope : Nat) : Bool :=
+  scope == 1 && Nat.blt before after && current == next && next != 0 && err == 0 &&
+    Nat.blt budget (deeperHead budget)
+
 /-- Compose conversion-preserving prefixes. The last pass need not
     have reached normal form, so the caller still compares the results. -/
 def headPasses (step : Nat → Nat × Bool) : Nat → Nat → Nat
@@ -535,6 +544,16 @@ def heldConstantMatch (target : Nat) (levels : List Level → Bool) (result : Ex
     congruence. All arguments still undergo ordinary type inference. -/
 def preferBodyConversion (transparent lambda : Bool) (bodyScope : Nat) : Bool :=
   transparent && lambda && bodyScope == 1
+
+/-- Direct field projections can discard every other field. Defer the
+    speculative argument comparison until the projection reduces. -/
+def preferProjection (transparent lambda : Bool) (bodyTag targetTag index : Nat) : Bool :=
+  transparent && lambda && bodyTag == 9 && targetTag == 0 && index == 0
+
+/-- Keep two applications of the same producer folded and compare
+    their arguments before expanding the projected computation. -/
+def deferField (projection : Bool) (left right : Nat) : Bool :=
+  projection && left != right
 
 def chooseArgumentCheck (preferBody congruent normalized : Bool) : Bool :=
   (!preferBody && congruent) || normalized

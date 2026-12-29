@@ -2298,17 +2298,35 @@ private def kFrozen : MLIRFunc :=
       (nbranch (nor left (nis (nget OFF_E_TAG rhs) 2)) findHeld
         (nbranch (nor app (nis (nget OFF_E_TAG rhs) 3)) findApp (nc 0))) (nc 0))
 
-/-- A closed body makes the last argument irrelevant to the reduced
-    application. This flag can only defer congruence to reduction. -/
+/-- Align explicit arguments with the definition's lambda binders.
+    A projection of the last bound variable can discard other fields.
+    Deferring congruence always leaves a full conversion check. -/
 private def kPreferBody : MLIRFunc :=
   let fn := nv "fn"
-  let cid := nget OFF_E_A fn
-  let val := nget OFF_C_VAL cid
-  let closed := nis (ndiv (nget OFF_E_DEF (nget OFF_E_B val)) (nc 4)) 1
-  let trial := nbranch (nand (nis (nget OFF_C_DEF cid) 2) (nlt (nc 0) val))
-    (nbranch (nis (nget OFF_E_TAG val) 4) closed (nc 0)) (nc 0)
-  nfunction "tlean_k_prefer_body" ["fn"]
-    (nbranch (nand (nis (nget OFF_E_TAG fn) 2) (nrange cid 1 C_CAP)) trial (nc 0))
+  let cid := nv "cid"
+  let val := nv "value"
+  let tag := fun (e : NX) (k : Nat) => nis (nget OFF_E_TAG e) k
+  let parent := nget OFF_E_A (nv "cur")
+  let code := nv "code"
+  let remaining := nloop "params" ["more","cur","code"] [tag fn 3,fn,val]
+    [tag parent 3,parent,nbranch (tag code 4) (nget OFF_E_B code) (nc 0)] 2
+  let body := nv "body"
+  let target := nget OFF_E_C body
+  let different := nnot (neqv (ncall "tlean_k_app_head" [nv "leftArg"])
+    (ncall "tlean_k_app_head" [nv "rightArg"]))
+  let projection := nbranch (tag body 9)
+    (nall [tag target 0,nis (nget OFF_E_A target) 0,different]) (nc 0)
+  let closed := nand (tag fn 2) (nis (ndiv (nget OFF_E_DEF body) (nc 4)) 1)
+  let inspect := nseq
+    [ nbind "binder" remaining
+    , nbranch (tag (nv "binder") 4)
+        (nseq [nbind "body" (nget OFF_E_B (nv "binder")),nor closed projection]) (nc 0) ]
+  let trial := nseq
+    [ nbind "value" (nget OFF_C_VAL cid)
+    , nbranch (nand (nis (nget OFF_C_DEF cid) 2) (nlt (nc 0) val)) inspect (nc 0) ]
+  nfunction "tlean_k_prefer_body" ["fn","leftArg","rightArg"]
+    (nseq [nbind "cid" (ncall "tlean_k_app_head" [fn]),
+      nbranch (nrange cid 1 C_CAP) trial (nc 0)])
 
 /-- Expose two actual applications of the registered natural addition
     and a nested addition on the left. The common base is never forced.
@@ -2368,20 +2386,25 @@ private def kPrefix : MLIRFunc :=
     (nbranch fuel (nbranch (pair 3) (nbranch matchedPrefix argument (nc 0))
       (nbranch (pair 2) (ncall "tlean_k_is_def_eq" [x,y,fuel]) (nc 0))) (nc 0))
 
-/-- Continue the conversion head in bounded passes without increasing
-    the recursion depth of an individual weak head call. -/
+/-- A pass must either change the root or increase the available depth.
+    An unchanged closed root can receive one deeper attempt after a budget event. -/
 private def kConversionHead : MLIRFunc :=
   let count := nv "passes"
   let root := nv "root"
+  let limit := nv "limit"
   let next := nv "reduced"
   let advance := nseq
     [ nbind "before" (nread K_WH_TRIPS)
-    , nbind "reduced" (ncall "tlean_k_whnf" [root,nv "budget"])
-    , nbranch (nall [nlt (nv "before") (nread K_WH_TRIPS),nnot (neqv root next),
+    , nbind "reduced" (ncall "tlean_k_whnf" [root,limit])
+    , nbind "increase" (nall [neqv root next,nlt limit (nc 8192),
+        nis (ndiv (nget OFF_E_DEF root) (nc 4)) 1])
+    , nbranch (nall [nlt (nv "before") (nread K_WH_TRIPS),
+        nor (nnot (neqv root next)) (nv "increase"),
         nlt (nc 0) next,nnot (nread K_ERR)]) (nminus count 1) (nc 0) ]
   nfunction "tlean_k_conversion_head" ["input","budget"]
-    (nloop "passesLoop" ["passes","root"]
-      [nbranch (nread K_EXPORT_MASK) (nc 64) (nc 1),nv "input"] [advance,next] 1)
+    (nloop "passesLoop" ["passes","root","limit"]
+      [nbranch (nread K_EXPORT_MASK) (nc 64) (nc 1),nv "input",nv "budget"]
+      [advance,next,nbranch (nv "increase") (nc 8192) limit] 1)
 
 /-- Contract an immediate lambda before unfolding an unrelated head. -/
 private def kBetaPair : MLIRFunc :=

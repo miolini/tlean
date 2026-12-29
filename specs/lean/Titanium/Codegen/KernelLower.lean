@@ -3171,7 +3171,7 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                                   (R "ordinary") ]
                                               (R "headTrial")
                                           , .ifI64 (R "preferBody") (R "streamHead")
-                                              [ .ops [ .callI64 (R "closedBody") "tlean_k_prefer_body" [R "st", R "ra1"] ] ]
+                                              [ .ops [ .callI64 (R "closedBody") "tlean_k_prefer_body" [R "st", R "ra1", R "rb1", R "rb2"] ] ]
                                               (R "closedBody") [] (R "c0")
                                           , .ops [ .cmpi64 (R "sameFunction") .eq (R "fe_f") (R "c1")
                                                  , .cmpi64 (R "inspectArg") .eq (R "preferBody") (R "c0")

@@ -1243,3 +1243,11 @@ Deep beta reductions can exceed a single head budget even when the declaration i
 ## 2026-12-29 - Keep the Arena build reproducible from a checkout
 
 A release checksum identifies one executable but leaves the build outside the Arena job. The Linux development shell pins the Lean toolchain through Elan and provides all four LLVM 23 tools through LLVM_BIN. The Arena can run the normal make build target and the resulting self-test with no per-release URL or digest in the command.
+
+## 2026-12-29 - Keep projections lazy when extending head reduction
+
+Continuing reduction of every subcomparison forced fields discarded by a projection. Match the applied parameters to the projection's lambda telescope and defer speculative comparison of its argument. Still compare the selected fields. For a blocked recursor with no new root, increase depth at most once after a budget event. Changing the selected field or the expected constructor must fail.
+
+## 2026-12-29 - Compare a common producer before projecting
+
+Applying projection reduction unconditionally forced the same expensive operation twice in `Lean.Runtime.Big.subInPlace._unary.eq_def`. Preserve congruence for two inputs with a common head. Test `sameProducer` alongside `projectionCost`. A stalled reduction on an open term can also spend the larger budget on an irrelevant branch, so the increased budget now requires a closed root.
