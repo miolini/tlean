@@ -22,6 +22,15 @@ cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
 cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
 
+cat > RflClaim.lean <<'LEAN'
+theorem byComputation : decide ((7 : Int64).toInt = 7) = true := Eq.refl true
+theorem useComputation : (7 : Int64).toInt = 7 := of_decide_eq_true byComputation
+theorem falseComputation : decide ((7 : Int64).toInt = 8) = false := Eq.refl false
+
+LEAN
+lean -DwarningAsError=true -o RflClaim.olean RflClaim.lean
+leanexport RflClaim -- falseComputation useComputation > claims.ndjson
+
 cat > Copied.lean <<'LEAN'
 import Lean
 open Lean Elab Command
@@ -1388,6 +1397,26 @@ marker = next(r["str"] for r in x if r.get("str", {}).get("str") == "_hygCtx" an
               r["in"] > original["name"])
 marker["str"] = "_changed"
 dump("copyOtherMarker", x)
+
+# Recheck a closed Boolean claim and consume it in a later theorem.
+x = rows("claims")
+ids = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
+def byName(label):
+    return next(r for r in x if r.get("thm", {}).get("name") == ids[label])
+claim = byName("byComputation")
+otherType = byName("falseComputation")["thm"]["type"]
+original = claim.pop("thm")
+claim["axiom"] = {k: original[k] for k in ("levelParams", "name", "type")}
+claim["axiom"]["isUnsafe"] = False
+dump("computedClaim", x)
+claim["axiom"]["isUnsafe"] = True
+dump("unsafeClaim", x)
+claim["axiom"]["isUnsafe"] = False
+terms = {r["ie"]: r for r in x if "ie" in r}
+target = terms[original["type"]]["app"]
+assert terms[otherType]["app"]["arg"] != target["arg"]
+target["fn"] = terms[otherType]["app"]["fn"]
+dump("falseClaim", x)
 
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
@@ -3132,7 +3161,7 @@ for stage in "$@"; do
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       choicePair ChoiceTree hashMapNode wrappedData bothPackets etaPair etaPairRev \
-      mapTrees mapJson covStore bothFirst freshCopy \
+      mapTrees mapJson covStore bothFirst freshCopy claims computedClaim \
       indexClosed indexValue \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
@@ -3228,7 +3257,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       choice_negative choice_fields choice_result choice_duplicate badBagField badGraphField \
       negativePacket badPacketRec wrong_etaPair wrong_etaPairRev wrongIndexClosed \
       negativeMap badMapRec negativeDelay badStoreRec negativeFirst \
-      copyOtherBody copyReverseLevels copyOtherGroup copyOtherMarker \
+      copyOtherBody copyReverseLevels copyOtherGroup copyOtherMarker unsafeClaim falseClaim \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \

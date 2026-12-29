@@ -188,6 +188,24 @@ def ndDeclScoped (params : List Nat) (ty value : Kernel.Expr) : Bool :=
   Kernel.Level.natListUnique params && Kernel.Expr.levelParamsIn params ty &&
     Kernel.Expr.levelParamsIn params value
 
+/-- A closed Boolean claim can be re-proved by a checked reflexivity
+    term. This is a proof obligation, independent of the export name. -/
+def ndBoolClaim (eqId boolId trueId : Nat) (lhs : Kernel.Expr) : Kernel.Expr :=
+  .app (.app (.app (.const eqId [.succ .zero]) (.const boolId [])) lhs) (.const trueId [])
+
+def ndBoolRefl (reflId boolId trueId : Nat) : Kernel.Expr :=
+  .app (.app (.const reflId [.succ .zero]) (.const boolId [])) (.const trueId [])
+
+def ndBoolObligation (quot flagged reserved : Bool) (levels : Nat)
+    (eqReady boolReady shape : Bool) : Bool :=
+  !quot && !flagged && !reserved && levels == 0 && eqReady && boolReady && shape
+
+def ndBoolProved (eligible vacant constructed checked : Bool) : Bool :=
+  eligible && vacant && constructed && checked
+
+def ndProofSlot (i proof : Nat) (old : Nat → Nat) : Nat :=
+  if i == 0 then proof else old i
+
 def ndGeneratedMarker : String := "_@"
 def ndContextMarker : String := "_hygCtx"
 def ndHygieneMarker : String := "_hyg"

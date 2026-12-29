@@ -224,6 +224,15 @@ if "$IRONTLA" -config specs/tla/DeclarationCopy_Mutant.cfg specs/tla/Declaration
 fi
 
 check_tla_spec \
+  specs/tla/BoolClaim.cfg specs/tla/BoolClaim.tla \
+  specs/tla/BoolClaim_Mutant.cfg specs/tla/BoolClaim.tla
+if "$IRONTLA" -config specs/tla/BoolClaim_Mutant.cfg specs/tla/BoolClaim.tla >generated/bool_claim_mutant.log 2>&1 ||
+   ! grep -q 'Invariant CheckedRefl is violated' generated/bool_claim_mutant.log; then
+  echo "ERROR: unchecked Boolean claim was not detected" >&2
+  exit 1
+fi
+
+check_tla_spec \
   specs/tla/LetTrial.cfg specs/tla/LetTrial.tla \
   specs/tla/LetTrial_Mutant.cfg specs/tla/LetTrial.tla
 if "$IRONTLA" -config specs/tla/LetTrial_Mutant.cfg specs/tla/LetTrial.tla >generated/let_trial_mutant.log 2>&1 ||

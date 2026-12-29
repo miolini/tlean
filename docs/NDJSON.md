@@ -31,6 +31,8 @@ The reader recognizes format versions `3.0.0`, `3.1.0` and `3.2.0`. The older ve
 | Logical primitives | `propext`, `Classical.choice` and `Quot.sound` require their exact names, types and dependencies. |
 | Quotients | `Quot`, `Quot.mk`, `Quot.lift` and `Quot.ind` use the corresponding export kinds and checked signatures. Version 3.2 raises the quotient result universe to `max 1 u`, including in `Quot.sound`. |
 
+The reader can reconstruct a proof for a safe, closed Boolean claim of the form `b = true` with no level parameters. It requires the checked equality and Boolean constructors. The ordinary definition checker infers the type of `Eq.refl true` and checks conversion to the claim, including the type of `b`. If conversion fails, the export fails. A successful check stores the result as an opaque theorem. This rule adds no trusted axioms and executes no external code.
+
 The exporter can include an unused `sorryAx` declaration in a module. The reader checks its signature and keeps it outside the environment. It rejects every reference to the placeholder, even in an unused expression. The marker does not count as a checked declaration.
 
 Other axioms, unsafe declarations, indexed mutual data, mutual relations with shared parameters and general nested families are outside this subset. A complete standard library export can contain such records. The existing kernel also has bounded reduction and inference. This command does not establish acceptance of every official Lean module or independent soundness of the entire checker.

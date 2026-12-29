@@ -2748,6 +2748,45 @@ private def ndQuotType : MLIRFunc :=
             (nbranch (flag ndQuotInd "ind") ind (nc 0))))
           (nbranch (nand (nshape params 4 2) (flag ndQuotLift "lift")) lift (nc 0)) ])
 
+/-- Reconstruct a closed reflexivity witness. Slot zero is disjoint
+    from every NDJSON expression slot. Release it even on failure.
+    Only the ordinary declaration checker can install the proof. -/
+private def ndProveBool : MLIRFunc :=
+  let obj := nv "obj"
+  let name := nv "name"
+  let ty := nv "ty"
+  let eq := nread ndEqName
+  let refl := nread K_EQ_REFL_CID
+  let bool := nread ndBoolName
+  let yes := nread K_BOOL_TRUE_CID
+  let boolean := kConst bool
+  let truth := kConst yes
+  let base := kApp (kNamedU ndEqName kOne) boolean
+  let proof := kApp2 (kNamedU K_EQ_REFL_CID kOne) boolean truth
+  let lhs := nget OFF_E_A ty
+  let shape := nbranch (nis (nget OFF_E_TAG ty) 3)
+    (nbranch (nis (nget OFF_E_TAG lhs) 3)
+      (nand (nExact (nget OFF_E_A lhs) base) (nExact (nget OFF_E_B ty) truth))
+      (nc 0)) (nc 0)
+  let ready := nall [nrange eq 1 C_CAP,nrange refl 1 C_CAP,neqv refl (nread ndReflName),
+    nrange bool 1 C_CAP,nrange yes 1 C_CAP]
+  let reserved := nany [neqv name (nread ndHole),neqv name (nread ndExt),
+    neqv name (nread ndChoice),neqv name (nread ndQuotSound)]
+  let eligible := nall [ntag (nfield obj "isUnsafe") 5,nnot reserved,
+    nshape (nfield obj "levelParams") 4 0,ready,nnot (nget OFF_EXP_E_MAP (nc 0)),nok]
+  let verify := nseq
+    [ nbind "prior" (nread K_LET_PROOF)
+    , nput OFF_EXP_E_MAP (nc 0) (nv "proof")
+    , nbegin [name,nty obj,nc 0],nset K_LET_PROOF (nc 1)
+    , ncommit 4262 0
+    , nset K_LET_PROOF (nv "prior"),nput OFF_EXP_E_MAP (nc 0) (nc 0)
+    , nbranch nok (nseq [nput OFF_C_VAL name (nc 0),nrecord]) (nc 0) ]
+  let prove := nseq
+    [ nbind "proof" proof
+    , nbranch (nall [nlt (nc 0) (nv "proof"),nnot (nread K_ERR),nok]) verify nfail ]
+  nfunction "tlean_nd_prove_bool" ["obj","name","ty"]
+    (nbranch eligible (nbranch shape prove nfail) nfail)
+
 private def ndReadPrimitive : MLIRFunc :=
   let obj := nv "obj"
   let name := nv "name"
@@ -2777,9 +2816,11 @@ private def ndReadPrimitive : MLIRFunc :=
       , nbind "params" (nfield obj "levelParams")
       , nbind "ty" (nget OFF_EXP_E_MAP (nty obj))
       , nrequire (nnot (nget OFF_C_DEF name))
-      , nbranch nok (nrequire validate) (nc 0)
+      , nbind "primitive" (nbranch nok validate (nc 0))
       , nrequire (nnot (nread K_ERR))
-      , nbranch nok (nbranch (neqv name (nread ndHole)) quarantine install) (nc 0) ])
+      , nbranch nok (nbranch (nv "primitive")
+          (nbranch (neqv name (nread ndHole)) quarantine install)
+          (nbranch isQuot nfail (ncall "tlean_nd_prove_bool" [obj,name,ty]))) (nc 0) ])
 
 /-- Confirm that none of the constructor domains mentions the type.
     Run this check in a new traversal generation after checking the block.
@@ -6356,6 +6397,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndCheckLogicalInd
   , ndAxiomType
   , ndQuotType
+  , ndProveBool
   , ndReadPrimitive
   , ndNoSelf
   , ndRegisterStructure

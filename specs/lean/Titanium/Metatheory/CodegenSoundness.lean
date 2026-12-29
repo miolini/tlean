@@ -330,6 +330,33 @@ theorem lowerDataSelf (us : List Level) (x : Expr) :
 
 end
 
+theorem lowerBoolClaim (eqId boolId trueId : Nat) (lhs : Expr) :
+    Titanium.Frontend.ndBoolClaim eqId boolId trueId lhs =
+      .app (.app (.app (.const eqId [.succ .zero]) (.const boolId [])) lhs) (.const trueId []) := rfl
+
+theorem lowerBoolRefl (reflId boolId trueId : Nat) :
+    Titanium.Frontend.ndBoolRefl reflId boolId trueId =
+      .app (.app (.const reflId [.succ .zero]) (.const boolId [])) (.const trueId []) := rfl
+
+theorem lowerBoolObligation (q f r : Bool) (k : Nat) (e b s : Bool) :
+    Titanium.Frontend.ndBoolObligation q f r k e b s = true ↔
+      q = false ∧ f = false ∧ r = false ∧ k = 0 ∧ e = true ∧ b = true ∧ s = true := by
+  simp [Titanium.Frontend.ndBoolObligation, and_assoc]
+
+theorem lowerBoolProved (eligible vacant constructed checked : Bool) :
+    Titanium.Frontend.ndBoolProved eligible vacant constructed checked = true ↔
+      eligible = true ∧ vacant = true ∧ constructed = true ∧ checked = true := by
+  simp [Titanium.Frontend.ndBoolProved, and_assoc]
+
+theorem proofSlotSeparate (index proof : Nat) (old : Nat → Nat) :
+    Titanium.Frontend.ndProofSlot (index+1) proof old = old (index+1) := by
+  simp [Titanium.Frontend.ndProofSlot]
+
+theorem proofSlotRestored (index proof : Nat) (old : Nat → Nat) (vacant : old 0 = 0) :
+    Titanium.Frontend.ndProofSlot index 0 (fun i => Titanium.Frontend.ndProofSlot i proof old) =
+      old index := by
+  cases index <;> simp [Titanium.Frontend.ndProofSlot, vacant]
+
 theorem lowerCopyPath (a b c d e f g : Bool) :
     Titanium.Frontend.ndCopyPath a b c d e f g = true ↔
     a = true ∧ b = true ∧ c = true ∧ d = true ∧ e = true ∧ f = true ∧ g = true := by
@@ -4573,7 +4600,8 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 55 ∧
+    selfHostSpecPaths.length = 56 ∧
+    selfHostSpecPaths[49]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 111, 111, 108, 67, 108, 97, 105, 109, 46, 116, 108, 97] ∧
     selfHostSpecPaths[48]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 68, 101, 99, 108, 97, 114, 97, 116, 105, 111, 110, 67, 111, 112, 121, 46, 116, 108, 97] ∧
     selfHostSpecPaths[47]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 83, 121, 109, 98, 111, 108, 83, 108, 111, 116, 115, 46, 116, 108, 97] ∧
     selfHostSpecPaths[46]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 82, 101, 108, 97, 116, 105, 111, 110, 66, 108, 111, 99, 107, 46, 116, 108, 97] ∧
