@@ -8,6 +8,7 @@ export LEAN_SYSROOT="$toolchain" PATH="$toolchain/bin:$PATH" LEAN_PATH=.
 scratch=$(mktemp -d)
 trap 'rm -f "$scratch"/*; rmdir "$scratch"' EXIT
 cd "$scratch"
+cp "$repo/tests/ndjson/Eta38.ndjson" Eta38.ndjson
 cp "$repo/tests/ndjson/Guards38.ndjson" Guards38.ndjson
 cp "$repo/tests/ndjson/Or38.ndjson" Or38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
@@ -876,6 +877,30 @@ dump("wrong_rule_count", x)
 first["recs"][0]["rules"][0]["nfields"] -= 1
 first["recs"][0]["rules"][0]["rhs"] = 0
 dump("wrong_rule_body", x)
+# The same constructor and field types do not suffice if eta is off.
+for structure in ("Small", "Select"):
+    x = rows("Eta38")
+    rec_id = next(r["in"] for r in x if r.get("str") == {"pre": 0, "str": structure})
+    ty = next(r["inductive"]["types"][0] for r in x if "inductive" in r
+              and r["inductive"]["types"][0]["name"] == rec_id)
+    assert ty["hasEta"]
+    ty["hasEta"] = False
+    dump("eta_off_" + structure, x)
+
+x = rows("Eta38")
+mark = next(r["in"] for r in x if r.get("str") == {"pre": 0, "str": "markK"})
+x = x[:next(i for i, r in enumerate(x) if r.get("thm", {}).get("name") == mark)+1]
+proof = x.pop()["thm"]
+terms = {r["ie"]: r for r in x if "ie" in r}
+param = terms[proof["type"]]["forallE"]
+eq = terms[param["body"]]["app"]
+i = len(terms)
+x.extend([{"ie": i, "natVal": "8"},
+          {"ie": i+1, "app": dict(eq, arg=i)},
+          {"ie": i+2, "forallE": dict(param, body=i+1)}])
+proof["type"] = i+2
+dump("wrong_k_result", x + [{"thm": proof}])
+
 # The first declaration uses imax u v = max (imax u v) v.
 # Keep only this declaration so each negative fails at its own term.
 x = rows("Guards38")
@@ -1042,11 +1067,12 @@ for stage in "$@"; do
       intDivMod finReverse natMulLt punitExt sizeDivides mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Guards38 imp_predicate field_eta_enabled Or38 crlf \
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Eta38 Guards38 imp_predicate field_eta_enabled Or38 crlf \
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in imax_zero_case imax_successor_case imax_legacy \
+  for name in eta_off_Small eta_off_Select wrong_k_result \
+      imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \
       large_without_k field_eta_disabled field_proj_disabled \
       ignored_field constant_major wrong_rec_name \

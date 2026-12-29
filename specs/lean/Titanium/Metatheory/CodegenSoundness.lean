@@ -3351,6 +3351,15 @@ theorem heap_ei_el_wh_caches_within_cap :
 
 /-- Eta for any nullary structure with parameters fixed, and proof
     irrelevance, both require conversion of the two entire types. -/
+theorem openEtaLowering (i : Nat) :
+    openEtaArgument (.bvar i) = .app (.bvar (i+1)) (.bvar 0) := by
+  simp [openEtaArgument, Expr.lift]
+
+theorem etaResultLowering (types progress terms : Bool) :
+    checkedEtaResult types progress terms = true ↔
+    types = true ∧ progress = true ∧ terms = true := by
+  simp [checkedEtaResult, and_assoc]
+
 theorem uniqueInhabitantGuard (isProof isUnit sameType : Bool) :
     uniqueInhabitant isProof isUnit sameType = true ↔
       (isProof = true ∨ isUnit = true) ∧ sameType = true := by

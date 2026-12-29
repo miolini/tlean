@@ -1143,3 +1143,7 @@ A field can type-check and still live above its result family. Infer each field 
 ## 2026-12-29 - Reduce wide majors on demand
 
 A word-only constructor view left natural recursion stuck at 2^64 even when the predecessor fit in one word. Reuse checked decimal subtraction and encode the exact result before the recursor matches its rule. A separate test checks a power followed by a remainder. Check the two operation registrations and all operand bounds before using repeated squaring. Product bounds and the loop invariant are independent of the exponent size.
+
+## 2026-12-29 - Expand only authorized constructors and recursors
+
+Checking only empty structures misses records of proofs, functions into unit-like types and constructors with missing arguments. Cache a positive result by family only when it takes no parameters or universe arguments. Compare missing arguments in a fresh context and require the complete comparison to succeed. A fieldless K constructor still needs the same type as the major at the supplied indices.

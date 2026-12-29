@@ -949,7 +949,7 @@ private def ndReadInd : MLIRFunc :=
     , neach "ctorLoop" cs (ncall "tlean_nd_ctor" [nv "element",t,nv "index",names])
     , nparams t, ncommit 9668 0
     , nbranch nok (ncall "tlean_nd_rec" [ninc rs,t,names]) (nc 0)
-    , nbranch nok (ncall "tlean_nd_structure" [t,names,ndecl (ninc rs)]) (nc 0)
+    , nbranch nok (ncall "tlean_nd_structure" [t,names,ninc rs]) (nc 0)
     , nbranch (nand nok (nor (neqv (ndecl t) (nread ndListName)) (neqv (ndecl t) (nread ndArrayName))))
         (ncall "tlean_nd_positive_container" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndNonempty)))
@@ -1978,7 +1978,7 @@ private def ndRegisterStructure : MLIRFunc :=
   let t := nv "ind"
   let owner := nv "owner"
   let ids := nv "ids"
-  let recId := nv "recId"
+  let recId := ndecl (nv "recInfo")
   let ctor := nv "ctor"
   let e := nv "e"
   let step := nseq
@@ -1991,12 +1991,14 @@ private def ndRegisterStructure : MLIRFunc :=
         [step,nv "body"] 1
     , nbranch nok
         (nseq [nput OFF_C_CTORS owner ctor,nput OFF_C_CTORS recId owner]) (nc 0) ]
-  nfunction "tlean_nd_structure" ["ind","ids","recId"]
+  nfunction "tlean_nd_structure" ["ind","ids","recInfo"]
     (nseq [nbind "owner" (ndecl t),
       nbranch (nall [nshape ids 4 1,nis (ncount t "numIndices") 0,ntag (nfield t "isRec") 5,
           nis (nget OFF_C_STRUCT owner) 1,
           nbranch (nread ndModern) (ntag (nfield t "hasEta") 6) (nnot (nget OFF_C_ISPROP owner))])
-        enable (nc 0)])
+        enable (nc 0),
+      nbranch (nand nok (ntag (nfield (nv "recInfo") "k") 6))
+        (nput OFF_C_CTORS recId (nadd (nc C_CAP) (nname (ninc ids)))) (nc 0)])
 
 /-- Use the constructor registered for a checked, non-recursive, unindexed
     structure. The number of parameters must match the type application. -/
@@ -2011,11 +2013,17 @@ private def kEmptyStructure : MLIRFunc :=
   let ctor := nv "ctor"
   let checked := nseq
     [ nbind "ctor" (nget OFF_C_CTORS owner)
-    , nbranch (nrange ctor 1 C_CAP)
-        (nall [nis (nget OFF_C_DEF owner) 3,nis (nget OFF_C_STRUCT owner) 1,
-          nnot (nget OFF_C_ISPROP owner),nnot (nget OFF_C_SFIELDS owner),
-          nnot (nget ndCtorFields ctor),neqv (nget OFF_C_IND_NP owner) (nv "argc")])
-        (nc 0) ]
+    , nbranch (nall [nrange ctor 1 C_CAP,nis (nget OFF_C_DEF owner) 3,
+          nis (nget OFF_C_STRUCT owner) 1,neqv (nget OFF_C_IND_NP owner) (nv "argc")])
+        (nbranch (nread ndModern)
+          (ncall "tlean_k_unique_family" [owner,ctor,nv "argc",head,nv "root",nminus fuel 1])
+          (nall [nnot (nget OFF_C_ISPROP owner),nnot (nget OFF_C_SFIELDS owner),
+            nnot (nget ndCtorFields ctor)])) (nc 0) ]
+  let arrow := nseq
+    [ nbind "saved" (nread K_CTX_LEN)
+    , nbind "ok" (nbranch (ncall "tlean_k_open_binder" [nget OFF_E_A head])
+        (ncall "tlean_k_empty_structure" [nget OFF_E_B head,nminus fuel 1]) (nc 0))
+    , nset K_CTX_LEN (nv "saved"),nv "ok" ]
   let inspect := nseq
     [ nbind "root" (ncall "tlean_k_whnf" [ty,fuel])
     , nbind "head" (nloop "peel" ["more","body","count"]
@@ -2023,9 +2031,11 @@ private def kEmptyStructure : MLIRFunc :=
         [step,nv "parent",ninc (nv "count")] 1)
     , nbind "argc" (fun i => ([],Reg.proj "peel" 2,i))
     , nbind "owner" (nget OFF_E_A head)
-    , nbranch (nand (nis (nget OFF_E_TAG head) 2) (nrange owner 1 C_CAP)) checked (nc 0) ]
+    , nbranch (nand (nis (nget OFF_E_TAG head) 2) (nrange owner 1 C_CAP)) checked
+        (nbranch (nall [nread ndModern,nnot (nv "argc"),nis (nget OFF_E_TAG head) 5])
+          arrow (nc 0)) ]
   nfunction "tlean_k_empty_structure" ["ty","fuel"]
-    (nbranch (nread K_EXPORT_MASK) inspect (nc 0))
+    (nbranch (nand (nlt (nc 0) (nread K_EXPORT_MASK)) (nlt (nc 1) fuel)) inspect (nc 0))
 
 private def kHeadNode : MLIRFunc :=
   let e := nv "e"
@@ -2065,7 +2075,9 @@ private def kStructMajor : MLIRFunc :=
   nfunction "tlean_k_struct_major" ["rid","np","args","major","fuel"]
     (nseq [nbind "owner" (nget OFF_C_CTORS (nv "rid")),
       nbranch (nis (nget OFF_E_TAG major) wideNatTag) (ncall "tlean_k_wide_major" [major])
-        (nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major]) known major)])
+        (nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major])
+          (nbranch (nlt owner (nc C_CAP)) known
+            (ncall "tlean_k_proof_major" [nminus owner C_CAP,np,args,major,nminus fuel 1])) major)])
 
 
 /-- Try a targeted reduction of one complete application. Only a
@@ -2968,6 +2980,155 @@ private def kDischarge (expr root count : NX) : NX :=
       (ncall "tlean_k_e_inst" [expr,nget OFF_E_B root,nc 0,nc 512])
       (ncall "tlean_k_e_many" [expr,root,nc 0,nc 512,count])) expr
 
+/-- Field uniqueness is checked in declaration order, introducing each
+    local only after its domain has been checked. -/
+private def kUniqueFields : MLIRFunc :=
+  let ty := nv "ty"
+  let n := nv "n"
+  let fuel := nv "fuel"
+  let d := nv "d"
+  let sort := nv "sort"
+  let less := nminus fuel 1
+  let proofDomain := nseq
+    [ nbind "sort" (ncall "tlean_k_whnf" [ncall "tlean_k_infer_type_fast" [d,less],less])
+    , nbranch (nand (nlt (nc 0) sort) (nis (nget OFF_E_TAG sort) 1))
+        (ncall "tlean_k_u_is_zero" [nget OFF_E_A sort,nc 128]) (nc 0) ]
+  let next := nseq
+    [ nbind "saved" (nread K_CTX_LEN)
+    , nbind "ok" (nbranch (ncall "tlean_k_open_binder" [d])
+        (ncall "tlean_k_unique_fields" [nget OFF_E_B ty,nminus n 1,fuel]) (nc 0))
+    , nset K_CTX_LEN (nv "saved"),nv "ok" ]
+  let field := nseq
+    [ nbind "d" (nget OFF_E_A ty)
+    , nbind "unique" (nbranch proofDomain (nc 1) (ncall "tlean_k_empty_structure" [d,less]))
+    , nbranch (nv "unique") (nbranch (nis n 1) (nc 1) next) (nc 0) ]
+  nfunction "tlean_k_unique_fields" ["ty","n","fuel"]
+    (nbranch n (nbranch (nand (nlt (nc 1) fuel) (nis (nget OFF_E_TAG ty) 5)) field (nc 0)) (nc 1))
+
+/-- A recursor and an inductive cannot share a declaration ID. Only
+    a closed non-polymorphic family can cache a positive result here. -/
+private def kUniqueFamily : MLIRFunc :=
+  let owner := nv "owner"
+  let ctor := nv "ctor"
+  let argc := nv "argc"
+  let closed := nv "closed"
+  let known := nget OFF_C_REC_RULES owner
+  let inspect := nseq
+    [ nbind "raw" (nget OFF_C_TY ctor)
+    , nbind "body" (gTail (nv "raw") argc)
+    , nbind "type" (ncall "tlean_k_e_subst_u"
+        [nv "body",nget OFF_C_UPARAMS ctor,nget OFF_E_B (nv "head"),nc 512])
+    , nbind "fields" (kDischarge (nv "type") (nv "root") argc)
+    , nbind "ok" (ncall "tlean_k_unique_fields"
+        [nv "fields",nget ndCtorFields ctor,nv "fuel"])
+    , nbranch (nall [closed,nv "ok",nnot (nread K_ERR)])
+        (nput OFF_C_REC_RULES owner (nc 1)) (nc 0)
+    , nv "ok" ]
+  nfunction "tlean_k_unique_family" ["owner","ctor","argc","head","root","fuel"]
+    (nseq [nbind "closed" (nand (nnot argc) (nnot (nget OFF_C_NPARAMS owner))),
+      nbranch (nand closed (nis known 1)) (nc 1) inspect])
+
+/-- A K reduction needs the full type of the instantiated constructor
+    to agree with the major's type, including every index. -/
+private def kProofMajor : MLIRFunc :=
+  let owner := nv "owner"
+  let ctor := nv "ctor"
+  let major := nv "major"
+  let np := nv "np"
+  let fuel := nv "fuel"
+  let params := nloop "params" ["more","i","out","rest"]
+    [np,nc 0,kNode 2 ctor (nget OFF_E_B (nv "head")),nv "args"]
+    [ nlt (ninc (nv "i")) np,ninc (nv "i"),
+      kApp (nv "out") (nget OFF_P_VAL (nv "rest")),nget OFF_P_NEXT (nv "rest") ] 2
+  let compare := nseq
+    [ nbind "proof" params
+    , nbind "target" (ncall "tlean_k_infer_type" [nv "proof",fuel])
+    , nbranch (nand (gChecked (nv "target"))
+        (ncall "tlean_k_is_def_eq" [nv "type",nv "target",fuel])) (nv "proof") major ]
+  let inspect := nseq
+    [ nbind "type" (ncall "tlean_k_infer_type_fast" [major,fuel])
+    , nbind "result" (ncall "tlean_k_whnf" [nv "type",fuel])
+    , nbind "head" (ncall "tlean_k_head_node" [nv "result"])
+    , nbranch (nall [gChecked (nv "type"),nis (nget OFF_E_TAG (nv "head")) 2,
+        neqv (nget OFF_E_A (nv "head")) owner]) compare major ]
+  nfunction "tlean_k_proof_major" ["ctor","np","args","major","fuel"]
+    (nseq [nbind "owner" (nget OFF_CTOR_OWNER ctor),
+      nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF ctor) 4,
+        nis (nget OFF_C_ISPROP owner) 1,nnot (nget ndCtorFields ctor),
+        nnot (neqv (gGetHead major) ctor)]) inspect major])
+
+/-- Enter only the missing arguments, then require an actual iota
+    reduction or the constructor projection comparisons. -/
+private def kUnderEta : MLIRFunc :=
+  let x := nv "x"
+  let y := nv "y"
+  let remaining := nv "remaining"
+  let recursor := nv "recursor"
+  let fuel := nv "fuel"
+  let f := nminus fuel 1
+  let recCheck := nseq
+    [ nbind "red" (ncall "tlean_k_reduce_rec" [x,f])
+    , nbranch (nand (nlt (nc 0) (nv "red")) (nnot (neqv x (nv "red"))))
+        (ncall "tlean_k_is_def_eq" [nv "red",y,f]) (nc 0) ]
+  let done := nbranch recursor recCheck (ncall "tlean_k_try_struct_eta" [x,y,f])
+  let app := fun (e : NX) => kApp (gLift e (nc 1)) (kBvar 0)
+  let enter := nseq
+    [ nbind "saved" (nread K_CTX_LEN)
+    , nbind "binder" (ncall "tlean_k_whnf" [nv "ty",f])
+    , nbind "ok" (nbranch (nis (nget OFF_E_TAG (nv "binder")) 5)
+        (nbranch (ncall "tlean_k_open_binder" [nget OFF_E_A (nv "binder")])
+          (ncall "tlean_k_under_eta" [app x,app y,nget OFF_E_B (nv "binder"),
+            nminus remaining 1,recursor,f]) (nc 0)) (nc 0))
+    , nset K_CTX_LEN (nv "saved"),nv "ok" ]
+  nfunction "tlean_k_under_eta" ["x","y","ty","remaining","recursor","fuel"]
+    (nbranch (nlt (nc 1) fuel) (nbranch remaining enter done) (nc 0))
+
+private def kEtaCandidate : MLIRFunc :=
+  let x := nv "x"
+  let y := nv "y"
+  let fuel := nv "fuel"
+  let id := nv "id"
+  let owner := nv "owner"
+  let e := nv "e"
+  let count := nv "count"
+  let total := nv "total"
+  let recursor := nv "recursor"
+  let next := nget OFF_E_A e
+  let head := nloop "args" ["more","e","size"] [nis (nget OFF_E_TAG x) 3,x,nc 0]
+    [nis (nget OFF_E_TAG next) 3,next,ninc (nv "size")] 1
+  let ctorCount := nseq
+    [ nbind "owner" (nget OFF_CTOR_OWNER id)
+    , nbranch (neqv (nget OFF_C_CTORS owner) id)
+        (nadd (nget OFF_C_IND_NP owner) (nget ndCtorFields id)) (nc 0) ]
+  let recCount := nbranch (nget OFF_C_CTORS id)
+    (ninc (nadd (nadd (nget OFF_C_REC_NP id) (nget OFF_C_REC_NIDX id))
+      (nadd (nget OFF_C_REC_NMOT id) (nget OFF_C_REC_NMIN id)))) (nc 0)
+  let tryEta := nseq
+    [ nbind "lhs" (ncall "tlean_k_infer_type_fast" [x,fuel])
+    , nbind "rhs" (ncall "tlean_k_infer_type_fast" [y,fuel])
+    , nbranch (nall [gChecked (nv "lhs"),gChecked (nv "rhs"),
+        ncall "tlean_k_is_def_eq" [nv "lhs",nv "rhs",fuel]])
+        (ncall "tlean_k_under_eta" [x,y,nv "lhs",nsub total count,recursor,fuel]) (nc 0) ]
+  let inspect := nseq
+    [ nbind "kind" (nget OFF_C_DEF id)
+    , nbind "recursor" (nis (nv "kind") 5)
+    , nbind "total" (nbranch recursor recCount
+        (nbranch (nis (nv "kind") 4) ctorCount (nc 0)))
+    , nbranch (nlt count total) tryEta (nc 0) ]
+  nfunction "tlean_k_eta_candidate" ["x","y","fuel"]
+    (nseq [nbind "head" head,nbind "count" (loopValue "args" 2),
+      nbind "id" (nget OFF_E_A (nv "head")),
+      nbranch (nand (nis (nget OFF_E_TAG (nv "head")) 2) (nrange id 1 C_CAP)) inspect (nc 0)])
+
+private def kMissingEta : MLIRFunc :=
+  let x := nv "x"
+  let y := nv "y"
+  let f := nminus (nv "fuel") 1
+  nfunction "tlean_k_missing_eta" ["x","y","fuel"]
+    (nbranch (nand (nread ndModern) (nlt (nc 2) (nv "fuel")))
+      (nbranch (ncall "tlean_k_eta_candidate" [x,y,f]) (nc 1)
+        (ncall "tlean_k_eta_candidate" [y,x,f])) (nc 0))
+
 /-- Collect a suffix of an application and check it from left to right.
     Defer substitutions into the codomain as long as its outer binder
     is visible. Before reducing a hidden binder, flush the entire prefix.
@@ -3385,6 +3546,12 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndNoSelf
   , ndRegisterStructure
   , kEmptyStructure
+  , kUniqueFields
+  , kUniqueFamily
+  , kProofMajor
+  , kUnderEta
+  , kEtaCandidate
+  , kMissingEta
   , kHeadNode
   , kStructMajor
   , kMeet

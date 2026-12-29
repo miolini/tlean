@@ -202,4 +202,33 @@ theorem residueFactorFits (a b d : Nat) (ha : a < d) (hb : b < d)
   have h := Nat.mul_lt_mul_of_lt_of_lt (Nat.lt_of_lt_of_le ha hd) (Nat.lt_of_lt_of_le hb hd)
   exact h
 
+theorem allFieldsUnique (xs : List (Bool × Bool)) (p u : Bool)
+    (ok : uniqueFamily true xs = true) (mem : (p,u) ∈ xs) :
+    p = true ∨ u = true := by
+  simp only [uniqueFamily, Bool.true_and] at ok
+  induction xs with
+  | nil => contradiction
+  | cons pair xs ih =>
+    obtain ⟨a,b⟩ := pair
+    simp only [allUniqueFields, Bool.and_eq_true, Bool.or_eq_true] at ok
+    rcases List.mem_cons.mp mem with eq | tail
+    · cases eq
+      exact ok.1
+    · exact ih tail ok.2
+
+theorem cacheUniqueClosed (np nl : Nat) (proved : Bool)
+    (h : rememberUnique np nl proved = true) :
+    np = 0 ∧ nl = 0 ∧ proved = true := by
+  simpa [rememberUnique, and_assoc] using h
+
+theorem kMajorPremises (k p eq : Bool) (nf : Nat) (h : checkedKMajor k p eq nf = true) :
+    k = true ∧ p = true ∧ eq = true ∧ nf = 0 := by
+  simpa [checkedKMajor, and_assoc] using h
+
+theorem etaBindsRemaining (m c : Bool) (haveArgs total : Nat)
+    (h : expandEta m c haveArgs total = true) :
+    m = true ∧ c = true ∧ 0 < total - haveArgs ∧ haveArgs + (total - haveArgs) = total := by
+  simp only [expandEta, Bool.and_eq_true, Nat.blt_eq] at h
+  exact ⟨h.1.1, h.1.2, by omega, by omega⟩
+
 end Titanium.Metatheory

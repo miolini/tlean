@@ -465,4 +465,28 @@ def checkDecl (fuel : Nat) (env : Env) (d : Decl) : Except String Env :=
               else
                 .error "definition value type mismatch"
 
+/-- Every field of a unit-like record is a proof or a unit-like value.
+    A function into such a record is also unique up to conversion. -/
+def allUniqueFields : List (Bool × Bool) → Bool
+  | [] => true
+  | (proof, unique) :: rest => (proof || unique) && allUniqueFields rest
+
+def uniqueFamily (eta : Bool) (data : List (Bool × Bool)) : Bool :=
+  eta && allUniqueFields data
+
+def rememberUnique (params levels : Nat) (proved : Bool) : Bool :=
+  params == 0 && levels == 0 && proved
+
+def checkedKMajor (k prop sameType : Bool) (fields : Nat) : Bool :=
+  k && prop && sameType && fields == 0
+
+def expandEta (modern certified : Bool) (applied expected : Nat) : Bool :=
+  modern && certified && Nat.blt applied expected
+
+def openEtaArgument (e : Expr) : Expr :=
+  .app (Expr.lift 1 0 e) (.bvar 0)
+
+def checkedEtaResult (sameType reduced converted : Bool) : Bool :=
+  sameType && reduced && converted
+
 end Titanium.Kernel

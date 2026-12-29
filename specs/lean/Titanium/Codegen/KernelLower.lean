@@ -222,6 +222,26 @@ private def pushKernelBinder (slot ty : Reg) (tid : Nat) : List MLIROp :=
   stStoreConst K_BINDER_NEXT (r 8) (n+9) ++
   stStoreArr OFF_CTX_STAMP slot (r 8) (n+12)
 
+/-- Open one temporary binder for a conversion test. The caller
+    restores the saved depth after the nested comparison. -/
+private def lowerKernelOpenBinder : MLIRFunc :=
+  { name := "tlean_k_open_binder"
+    params := [(R "st", .ptr), (R "dom", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          (stLoadConst (R "idx") K_CTX_LEN 10 ++
+           [ .constI64 (R "zero") 0, .constI64 (R "one") 1, .constI64 (R "cap") CTX_CAP
+           , .cmpi64 (R "fits") .ult (R "idx") (R "cap") ])
+      , .ifI64 (R "result") (R "fits")
+          [ .ops
+              (pushKernelBinder (R "idx") (R "dom") 20 ++
+               [ .addi64 (R "new") (R "idx") (R "one") ] ++
+               stStoreConst K_CTX_LEN (R "new") 30) ]
+          (R "one") [] (R "zero") ]
+    retVal := R "result" }
+
 /-- Root comparisons use stamp zero. Only the stream has a complete
     stack of checked binder stamps. Other entry points recompute open
     comparisons. No overflow or out-of-range key can authorize reuse. -/
@@ -3347,7 +3367,14 @@ def lowerKernelIsDefEq : MLIRFunc :=
                           (R "se2")
                       ]
                       (R "r_se")
-                  , .ops [ .cmpi64 (R "r_seta_ok") .eq (R "r_seta_chk") (R "c1") ]
+                  , .ops [ .cmpi64 (R "done_eta") .eq (R "r_seta_chk") (R "c1") ]
+                  , .ifI64 (R "eta_result") (R "done_eta") [] (R "c1")
+                      [ .ifI64 (R "eta_stream_result") (R "litStream")
+                          [ .ops [ .callI64 (R "missing_eta") "tlean_k_missing_eta"
+                              [R "st", R "w1", R "w2", R "f1"] ] ]
+                          (R "missing_eta") [] (R "c0") ]
+                      (R "eta_stream_result")
+                  , .ops [ .cmpi64 (R "r_seta_ok") .eq (R "eta_result") (R "c1") ]
                   , .ifI64 (R "r_pi_chk") (R "r_seta_ok")
                       []
                       (R "c1")
@@ -4916,17 +4943,18 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
               , .ops
                   [ .callI64 (R "maj") "tlean_k_pool_nth" [R "st", (.proj "sp" 2), R "maj_idx"]
                   , .callI64 (R "rawMajor") "tlean_k_whnf" [R "st", R "maj", R "fuel"]
-                  , .callI64 (R "reflMajor") "tlean_k_refl_major"
-                      [R "st", R "np", R "nmot", R "nmin", R "nidx", R "rules",
-                       .proj "sp" 2, R "maj", R "rawMajor", R "fuel"]
                   ]
               , .ops
                   (stLoadConst (R "streamMask") K_EXPORT_MASK 7710 ++
                    [ .cmpi64 (R "fromExport") .ugt (R "streamMask") (R "c0") ])
               , .ifI64 (R "majw") (R "fromExport")
                   [ .ops [ .callI64 (R "expanded") "tlean_k_struct_major"
-                      [R "st", R "hdcid", R "np", .proj "sp" 2, R "reflMajor", R "fuel"] ] ]
-                  (R "expanded") [] (R "reflMajor")
+                      [R "st", R "hdcid", R "np", .proj "sp" 2, R "rawMajor", R "fuel"] ] ]
+                  (R "expanded")
+                  [ .ops [ .callI64 (R "reflMajor") "tlean_k_refl_major"
+                      [R "st", R "np", R "nmot", R "nmin", R "nidx", R "rules",
+                       .proj "sp" 2, R "maj", R "rawMajor", R "fuel"] ] ]
+                  (R "reflMajor")
               , .whileI64 "msp" [R "majw", R "c0", R "c0"]
                   [R "mcur", R "mcnt", R "mpool"]
                   (stLoadArr (R "mtg") OFF_E_TAG (R "mcur") 170 ++
@@ -5279,6 +5307,7 @@ def lowerKernelReduceNat : MLIRFunc :=
 /-- All modular heap-backed kernel MLIR functions (`@tlean_k_*`). -/
 def kernelLowerFuncs : List MLIRFunc :=
   [ lowerKernelInit
+  , lowerKernelOpenBinder
   , lowerKernelAllocU
   , lowerKernelRebuildLevel
   , lowerKernelAllocE

@@ -45,6 +45,7 @@ Other axioms, unsafe declarations, indexed mutual recursion and general nested f
 * The checker decodes `strVal` as Unicode scalar values. The `byteArrayVal` record requires an even length and lowercase hex digits. Both need the corresponding checked list and conversion definitions. The reader checks the expanded term in the kernel and stores its type, expansion and entire decoded sequence. Literal comparison checks every element. General reduction can open the expansion. The kernel's type inference depth also bounds the expanded list.
 * Constructor domains use the parameters and earlier fields in scope. A field's universe must fit the result universe except for impredicative declarations (predicates in older exports). Check the constructor result's family, levels, parameters and indices. For legacy predicate elimination into a higher universe, each non-proof field must appear directly among the indices.
 * For universe bounds and 3.2 conversion, try a structural comparison first. A stuck `imax` can split on one parameter at a time. Both zero and successor specializations must establish the inequality, with at most 16 splits along a path. Legacy conversion keeps the structural comparison.
+* In 3.2, two inhabitants of a unit-like type compare equal only after the types agree. This includes functions returning a unit-like type, and eta-enabled records whose fields are proofs or themselves unit-like. A constructor or recursor missing arguments can be compared under the missing binders. A K reduction checks the instantiated constructor type against the actual major, including the indices.
 * For a single 3.2 inductive, the result sort, number of constructors, fields and indices constrain the requested capabilities. Projections and eta require separate authorization. Impredicative types must live in Prop and cannot eliminate into a higher sort. K requires a single fieldless constructor in Prop. The motive result sort and recursor universe parameters must agree with the elimination level.
 * A single inductive recursor must have the owner's `rec` name. Its equations must apply the correct minor premise to the constructor fields in order. For a recursive field, the recursive call must use that field, applied to its local arguments, with indices from the field type. Field domains account for the motive and minor binders and may reduce a transparent wrapper.
 * A grouped block has fewer than 128 motives and fewer than 128 constructors. The shared parameters, motives and minors together with the fields of any rule must fit 127 binders. Type headers in the group can refer to earlier declarations. The checker validates each constructor against its owner and checks positivity across the group. For each recursor it checks the shared domains, the motive and major, then type-checks each rule against its constructor result. Recursive calls use fields with the shared prefix. No rule reduces until the whole block passes.
@@ -66,6 +67,47 @@ When two applications have different transparent heads, the checker can reduce o
 ## Regression tests
 
 Run `make verify` from the repository root. For a focused rerun after both stages are built, run `bash tests/cli_ndjson.sh tlean tlean_stage2`. The suite produces fresh exports with the pinned Lean toolchain, then exercises valid and mutated inputs over files and stdin. The tests also exercise legacy exports and both inductive layouts. The version 3.0 fixture uses a synthetic header on the common subset.
+
+`tests/ndjson/Eta38.ndjson` comes from Lean 4.38.0-rc1 with `leanexport Eta38 -- markK smallUnique smallMap selectEta caseEta markEta`. Its SHA-256 is `1984ee24cd47d7df317d444354e62c7a639205fc8d620d4680af6fc57be37042`. The two unit-like declarations use the official kernel's `addDecl` directly, since the elaborator does not identify those neutral terms.
+
+```lean
+import Lean
+open Lean
+
+inductive MarkEq {α : Type} (x : α) : α → Prop where
+  | same : MarkEq x x
+
+theorem markK (p : MarkEq 0 0) :
+    MarkEq.rec (motive := fun _ _ => Nat) 7 p = 7 := rfl
+
+structure Small where
+  point : Unit
+  cert : True
+
+run_cmd do
+  let s := mkConst ``Small
+  let n := mkConst ``Nat
+  for (name, ty) in [(`smallUnique, s), (`smallMap, mkForall `_ .default n s)] do
+    let eq := mkApp3 (mkConst ``Eq [1]) ty (.bvar 1) (.bvar 0)
+    let pf := mkApp2 (mkConst ``Eq.refl [1]) ty (.bvar 0)
+    Elab.Command.liftCoreM <| addDecl <| .thmDecl {
+      name, levelParams := []
+      type := mkForall `x .default ty (mkForall `y .default ty eq)
+      value := mkLambda `x .default ty (mkLambda `y .default ty pf) }
+
+structure Select where
+  fetch : Nat
+  cert : True
+
+theorem selectEta (f : True → Select) :
+    Select.mk ((f True.intro).fetch) = f := rfl
+
+theorem caseEta (f : Nat × Nat → Nat) :
+    Prod.rec (motive := fun _ => Nat) (fun a b => f (a,b)) = f := rfl
+
+theorem markEta (f : (0 : Nat) = 0 → Nat) :
+    Eq.rec (motive := fun _ _ => Nat) (f rfl) = f := rfl
+```
 
 `tests/ndjson/Guards38.ndjson` comes from Lean 4.38.0-rc1 with `leanexport GuardEx -- imaxAbsorb imaxNested imaxSame imaxPair GuardedPair`. Its SHA-256 is `0b3f2cda5f669ef1c6c682a976a4af6add88e176812c63fa2a750ed7833a505d`.
 
