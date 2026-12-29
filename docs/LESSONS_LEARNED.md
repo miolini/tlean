@@ -1179,3 +1179,7 @@ A failed prefix comparison of integer sums unfolded subtraction under a binder a
 ## 2026-12-29 - Match a recursor after unfolding its function
 
 The application reducer found the correct function but searched for an iota rule on the original expression. A definition wrapping a partly applied recursor therefore stopped before matching its constructor. Use the reduced function for both the lookup and the fallback. Test a closed constructor, an open major, an incorrect result and an exported linear expression conversion.
+
+## 2026-12-29 - Large expression maps and decimal indices
+
+The earlier legacy scanner saturated an oversized index at a value outside the old table. Increasing capacity made that value a legal reference and allowed distinct indices to alias. Check the decimal prefix and final digit before accumulation. `tests/cli_ndjson.sh` crosses the former 2^21 boundary and checks the last legal legacy index, its successor, a missing reference, a duplicate, and both sides of the unsigned word limit on each stage.

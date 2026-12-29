@@ -5,6 +5,7 @@ import Titanium.Codegen.MLIREmitter
 import Titanium.Kernel.Bytecode
 import Titanium.Kernel.Reduce
 import Titanium.Frontend.Surface
+import Titanium.Frontend.Export
 
 namespace Titanium.Metatheory
 
@@ -17,6 +18,34 @@ open Titanium.Kernel.Bytecode
 theorem exportAddressProjection (f : String → List Nat → Nat)
     (regs : List (Reg × Nat)) (dst ptr : Reg) :
     evalOpsWith f [.ptrToI64 dst ptr] regs = regSet regs dst (regGet regs ptr) := rfl
+
+theorem legacyPayloadLowering (tag pos : Nat) :
+    Titanium.Frontend.Export.legacyPayload tag pos = true ↔
+    (tag = 174 ∧ pos = 1) ∨ (tag = 457 ∧ pos = 2) := by
+  simp [Titanium.Frontend.Export.legacyPayload]
+
+theorem legacyDigitLowering (literal : Bool) (acc d : Nat) (digit : d < 10) :
+    Titanium.Frontend.Export.legacyDigit literal acc d =
+      if (acc < 1844674407370955161 ∨ (acc = 1844674407370955161 ∧ d < 6)) ∧
+          (literal = true ∨ acc * 10 + d < EXP_CAP) then some (acc * 10 + d) else none := by
+  cases literal <;> simp [Titanium.Frontend.Export.legacyDigit, Nat.blt_eq, EXP_CAP, digit] <;>
+    split <;> split <;> first | rfl | omega
+
+theorem legacyDigitFits (literal : Bool) (acc d v : Nat)
+    (ok : Titanium.Frontend.Export.legacyDigit literal acc d = some v) :
+    v = acc * 10 + d ∧ v < 2^64 ∧ (literal = false → v < EXP_CAP) := by
+  cases literal <;> simp [Titanium.Frontend.Export.legacyDigit, Nat.blt_eq, EXP_CAP] at * <;>
+    omega
+
+theorem expressionMapLayout :
+    OFF_E_TAG + E_CAP ≤ OFF_EXP_E_MAP ∧ OFF_EXP_E_MAP + EXP_CAP ≤ OFF_P_VAL ∧
+    Titanium.Frontend.ndCompactLimit = EXP_CAP ∧ C_CAP < EXP_CAP := by
+  decide
+
+theorem expressionMapLowering (id : Nat) :
+    (0 < id ↔ (Titanium.Frontend.ndExprEntry id).isSome = true) := by
+  unfold Titanium.Frontend.ndExprEntry
+  split <;> simp_all <;> omega
 
 /-- The compact sink writes the same leading expression slot as the
     general reader. Its fixed token row fits without growth. -/

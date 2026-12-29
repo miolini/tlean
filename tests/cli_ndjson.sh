@@ -1168,6 +1168,42 @@ Path("truncated.ndjson").write_bytes(raw.rstrip()[:-1])
 Path("nul.ndjson").write_bytes(raw + b'\0')
 Path("overlong.ndjson").write_bytes(raw + b'{' + b' ' * 1048576 + b'}')
 Path("deep.ndjson").write_bytes(raw + b'{"ie":7,"bvar":' + b'[' * 65 + b']' * 65 + b'}')
+# Keep the theorem and proof unchanged while moving the final application
+# across the former boundary. Both arguments pass through metadata aliases.
+large = rows("two")
+decl = large.pop()
+terms = {r["ie"]: r for r in large if "ie" in r}
+app = terms[decl["thm"]["value"]]["app"]
+high = 2**21
+with Path("largeMap.ndjson").open("w") as out:
+    for row in large:
+        print(canonical(row), file=out)
+    for i in range(len(terms), high):
+        out.write('{"ie":%d,"sort":0}\n' % i)
+    for j, part in enumerate(("fn", "arg")):
+        print(canonical({"ie": high+j, "mdata": {"expr": app[part], "data": {}}}), file=out)
+    print(canonical({"app": {"arg": high+1, "fn": high}, "ie": high+2}), file=out)
+    decl["thm"]["value"] = high+2
+    print(canonical(decl), file=out)
+
+# The legacy format permits sparse ids. Check the last valid slot,
+# duplicate detection, a missing reference and independent name limits.
+def sparse(name, pos, use, extra="", ident=1):
+    text = f"0.1.0\n{ident} #NS 0 idProp\n{pos} #ES 0\n{extra}"
+    text += f"2 #EP 0 1 {use} {use}\n3 #EV 0\n4 #EL 0 1 {use} 3\n#DEF 1 2 4\n"
+    Path(name + ".ndjson").write_text(text)
+last = 2**27-1
+sparse("lastExpression", last, last)
+sparse("overExpression", last+1, last+1)
+sparse("duplicateExpression", last, last, f"{last} #ES 0\n")
+sparse("missingExpression", last, last-1)
+sparse("overName", last, last, ident=2**21)
+
+# The same digit check allows the full word in a legacy #EN payload.
+for name, n in (("wordToken", 2**64-1), ("overflowToken", 2**64)):
+    Path(name + ".ndjson").write_text("0.1.0\n1 #EN %d\n" % n)
+    Path(name + "Name.ndjson").write_text("0.1.0\n1 #NI 0 %d\n" % n)
+
 PY
 
 expect() {
@@ -1195,7 +1231,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in largeMap lastExpression wordToken wordTokenName AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -1224,7 +1260,8 @@ for stage in "$@"; do
     # when the sparse reservation fails, even on a valid first record.
     (ulimit -v 1048576 && expect 2 telescope)
   fi
-  for name in negative_alias missing_group_projection bad_group_projection duplicate_anon wrong_anon \
+  for name in overExpression duplicateExpression missingExpression overName overflowToken overflowTokenName \
+      negative_alias missing_group_projection bad_group_projection duplicate_anon wrong_anon \
       eta_off_Small eta_off_Select wrong_k_result \
       imax_zero_case imax_successor_case imax_legacy \
       pred_data_field small_carrier bad_hasProjections bad_hasEta bad_isImpredicative bad_enum_k \

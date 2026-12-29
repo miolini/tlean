@@ -211,10 +211,26 @@ theorem ndCompactConstantRefs (n ns hole id name : Nat) (row : List Nat)
   simpa [ndCompactConst, ndCompactIndex, ndExprSlot, Nat.blt_eq, Nat.beq_eq, and_assoc,
     eq_comm (a := row)] using ok
 
-theorem ndCompactDigitBound (v d : Nat) (small : v < ndNameBound) (digit : d < 10) :
+theorem ndEntryPresent (id : Nat) (live : id ≠ 0) : ndExprEntry id = some id := by
+  simp [ndExprEntry, live]
+
+theorem ndEntryMissing (word : Nat) : ndExprEntry word = none ↔ word = 0 := by
+  simp [ndExprEntry]
+
+theorem ndEntryCopies (src dst id : Nat)
+    (ok : ndExprEntry src = some id) (fresh : ndExprEntry dst = none) :
+    id = src ∧ dst = 0 ∧ 0 < id := by
+  simp only [ndEntryMissing] at fresh
+  unfold ndExprEntry at ok
+  split at ok <;> simp_all <;> omega
+
+theorem ndCompactSentinel : ndExprBound < ndCompactLimit ∧ ndNameBound < ndCompactLimit := by
+  decide
+
+theorem ndCompactDigitBound (v d : Nat) (small : v < ndCompactLimit) (digit : d < 10) :
     ndCompactDigit v d < 2^32 ∧ ndCompactDigit v d / 10 = v ∧ ndCompactDigit v d % 10 = d := by
   unfold ndCompactDigit
-  unfold ndNameBound at small
+  unfold ndCompactLimit ndExprBound at small
   omega
 
 theorem ndMetadataEarlier (next i dst src : Nat)

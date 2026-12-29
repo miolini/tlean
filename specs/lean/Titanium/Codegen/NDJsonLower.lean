@@ -722,10 +722,9 @@ private def ndReadExpr : MLIRFunc :=
           [ ("mdata", sub "mdata" 2
               (nseq [nrequire (ntag (nfield x "data") 3),
                 nbind "prior" (nexpr (nfield x "expr")),
-                nrequire (nand (nis (nget OFF_EXP_E_DEF (nv "prior")) 1)
-                  (nnot (nget OFF_EXP_E_DEF id))),
-                nbranch nok (nseq [nput OFF_EXP_E_MAP id (nget OFF_EXP_E_MAP (nv "prior")),
-                  nput OFF_EXP_E_DEF id (nc 1)]) (nc 0)]))
+                nbind "aliasId" (nget OFF_EXP_E_MAP (nv "prior")),
+                nrequire (nand (nlt (nc 0) (nv "aliasId")) (nnot (nget OFF_EXP_E_MAP id))),
+                nbranch nok (nput OFF_EXP_E_MAP id (nv "aliasId")) (nc 0)]))
           , ("natVal", literal)
           , ("strVal", ncall "tlean_nd_text" [id,nfield root "strVal",nc 0])
           , ("byteArrayVal", ncall "tlean_nd_text" [id,nfield root "byteArrayVal",nc 1])
@@ -1016,7 +1015,7 @@ private def nfragment (bytes : List Nat) : NX :=
     let moved := nmove (nplus ncur part.1) ok.2.2
     (ok.1 ++ moved.1, ok.2.1, moved.2.2)
 
-/-- No compact field is allowed to reach ndNameBound. A zero consumes
+/-- No compact field is allowed to reach ndCompactLimit. A zero consumes
     only itself. A second digit then fails the next punctuation test. -/
 private def ndFastNumber : MLIRFunc :=
   let v := nv "value"
@@ -1025,7 +1024,7 @@ private def ndFastNumber : MLIRFunc :=
   let start := nv "first"
   let step := nseq
     [ nbind "digit" (nminus (nchar p) 48)
-    , nbind "take" (nand (nlt digit (nc 10)) (nlt v (nc ndNameBound)))
+    , nbind "take" (nand (nlt digit (nc 10)) (nlt v (nc ndCompactLimit)))
     , nbranch (nv "take") (nc 1) (nseq [nmove p,nc 0]) ]
   let more := nloop "number" ["active","position","value"]
     [nc 1,ninc ncur,start]
@@ -1033,7 +1032,7 @@ private def ndFastNumber : MLIRFunc :=
   nfunction "tlean_nd_fast_number" []
     (nseq [nbind "first" (nminus nbyte 48),
       nbranch (nlt start (nc 10))
-        (nbranch start more (nseq [nmove (ninc ncur),nc 0])) (nc ndNameBound)])
+        (nbranch start more (nseq [nmove (ninc ncur),nc 0])) (nc ndCompactLimit)])
 
 private def nindex : NX := ncall "tlean_nd_fast_number" []
 
@@ -1410,11 +1409,11 @@ private def ndWideLiteral : MLIRFunc :=
   let install := nseq
     [ nbind "expr" (ncall "tlean_k_alloc_e" [nc wideNatTag,nv "number",nc 0,nc 0])
     , nrequire (nand (nlt (nc 0) (nv "expr")) (nnot (nread K_ERR)))
-    , nbranch nok (nseq [nput OFF_EXP_E_MAP id (nv "expr"),nput OFF_EXP_E_DEF id (nc 1)]) (nc 0) ]
+    , nbranch nok (nput OFF_EXP_E_MAP id (nv "expr")) (nc 0) ]
   nfunction "tlean_nd_wide" ["id","start"]
     (nseq
       [ nbind "number" intern
-      , nrequire (nall [nlt (nc 0) (nv "number"), nnot (nget OFF_EXP_E_DEF id),
+      , nrequire (nall [nlt (nc 0) (nv "number"), nnot (nget OFF_EXP_E_MAP id),
           nlt (nc 0) (nread K_NAT_CID)])
       , nbranch nok install (nc 0) ])
 
@@ -2283,10 +2282,10 @@ private def ndReadText : MLIRFunc :=
         (nseq [nbind "literal" (ncall "tlean_k_alloc_e"
                   [nc 8,wrap,nget OFF_E_A (nv "type"),nv "values"]),
           nrequire (nand (nlt (nc 0) (nv "literal")) (nnot (nread K_ERR))),
-          nbranch nok (nseq [nput OFF_EXP_E_MAP id (nv "literal"),nput OFF_EXP_E_DEF id (nc 1)]) (nc 0)])
+          nbranch nok (nput OFF_EXP_E_MAP id (nv "literal")) (nc 0)])
         (nc 0) ]
   nfunction "tlean_nd_text" ["id","node","bytes"]
-    (nseq [nrequire (nall [ntag node 2,nnot (nget OFF_EXP_E_DEF id),math,nbranch bytes array text]),
+    (nseq [nrequire (nall [ntag node 2,nnot (nget OFF_EXP_E_MAP id),math,nbranch bytes array text]),
       nbranch nok (nseq [nbind "values" (ncall "tlean_nd_values" [nval node,bytes]),
         nbranch nok build (nc 0)]) (nc 0)])
 

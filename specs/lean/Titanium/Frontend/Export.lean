@@ -63,6 +63,19 @@ private def splitSpacesCharsGo (cur : List Char) (acc : List (List Char)) : List
     else
       splitSpacesCharsGo (c :: cur) acc rest
 
+/-- A natural literal and the numeric component of a name are data.
+    Only their payloads can use the whole word. -/
+def legacyPayload (tag pos : Nat) : Bool :=
+  (tag == 174 && pos == 1) || (tag == 457 && pos == 2)
+
+/-- A reference must fit within the expression table.
+    Reject overflow instead of substituting a different index. -/
+def legacyDigit (literal : Bool) (acc digit : Nat) : Option Nat :=
+  let value := acc * 10 + digit
+  if Nat.blt digit 10 && Nat.blt value (if literal then 2^64 else 2^27) then
+    some value
+  else none
+
 private def parseCharsNatGo (acc : Nat) : List Char → Option Nat
   | [] => some acc
   | c :: rest =>

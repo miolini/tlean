@@ -7,7 +7,7 @@ open Titanium.Frontend
 private abbrev R := Reg.named
 
 def EXP_U_CAP : Nat := 524288
-def EXP_CAP : Nat := 2097152
+def EXP_CAP : Nat := 134217728
 def EXP_TOK_CAP : Nat := 4096
 
 /-- Scope validation and inference must traverse the same expression
@@ -15,8 +15,8 @@ def EXP_TOK_CAP : Nat := 4096
 def exportExprFuel : Nat := 512
 def OFF_EXP_U_MAP : Nat := 77700000
 def OFF_EXP_U_DEF : Nat := 78224288
-def OFF_EXP_E_MAP : Nat := 78748576
-def OFF_EXP_E_DEF : Nat := 80845728
+/-- One word per external index. A zero word denotes an empty slot. -/
+def OFF_EXP_E_MAP : Nat := 360000000
 def OFF_EXP_TOK : Nat := 82942880
 
 private def stLoadArrE (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
@@ -153,7 +153,7 @@ def lowerExportFullLine : MLIRFunc :=
           (R "c0")
           [ .ifI64 (R "r_ns") (R "is_ns")
               [ .ops
-                  ([ .andi1 (R "ns1") (R "nt_ge2") (R "t0_lt")
+                  ([ .andi1 (R "ns1") (R "nt_ge2") (R "t0_clt")
                    , .andi1 (R "ns_ok") (R "ns1") (R "tp1")
                    , .constI64 (R "wNat") 5136756
                    , .cmpi64 (R "is_nat_w") .eq (R "ns_word") (R "wNat")
@@ -169,7 +169,7 @@ def lowerExportFullLine : MLIRFunc :=
               (R "ns_err")
               [ .ifI64 (R "r_ni") (R "is_ni")
                   [ .ops
-                      [ .andi1 (R "ni1") (R "nt3") (R "t0_lt")
+                      [ .andi1 (R "ni1") (R "nt3") (R "t0_clt")
                       , .andi1 (R "ni_ok") (R "ni1") (R "tp1")
                       , .selectI64 (R "ni_err") (R "ni_ok") (R "c0") (R "c1")
                       ]
@@ -205,11 +205,7 @@ def lowerExportFullLine : MLIRFunc :=
                            stLoadArrE (R "u2d") OFF_EXP_U_DEF (R "ust2") 100 ++
                            stLoadArrE (R "u1k") OFF_EXP_U_MAP (R "ust1") 110 ++
                            stLoadArrE (R "u2k") OFF_EXP_U_MAP (R "ust2") 120 ++
-                           stLoadArrE (R "e0d") OFF_EXP_E_DEF (R "st0") 130 ++
-                           stLoadArrE (R "e1d") OFF_EXP_E_DEF (R "st1") 140 ++
-                           stLoadArrE (R "e2d") OFF_EXP_E_DEF (R "st2") 150 ++
-                           stLoadArrE (R "e3d") OFF_EXP_E_DEF (R "st3") 160 ++
-                           stLoadArrE (R "e4d") OFF_EXP_E_DEF (R "st4") 170 ++
+                           stLoadArrE (R "e0d") OFF_EXP_E_MAP (R "st0") 130 ++
                            stLoadArrE (R "e1k") OFF_EXP_E_MAP (R "st1") 180 ++
                            stLoadArrE (R "e2k") OFF_EXP_E_MAP (R "st2") 190 ++
                            stLoadArrE (R "e3k") OFF_EXP_E_MAP (R "st3") 200 ++
@@ -218,10 +214,10 @@ def lowerExportFullLine : MLIRFunc :=
                            , .cmpi64 (R "u1d1") .eq (R "u1d") (R "c1")
                            , .cmpi64 (R "u2d1") .eq (R "u2d") (R "c1")
                            , .cmpi64 (R "e0d0") .eq (R "e0d") (R "c0")
-                           , .cmpi64 (R "e1d1") .eq (R "e1d") (R "c1")
-                           , .cmpi64 (R "e2d1") .eq (R "e2d") (R "c1")
-                           , .cmpi64 (R "e3d1") .eq (R "e3d") (R "c1")
-                           , .cmpi64 (R "e4d1") .eq (R "e4d") (R "c1")
+                           , .cmpi64 (R "e1d1") .ugt (R "e1k") (R "c0")
+                           , .cmpi64 (R "e2d1") .ugt (R "e2k") (R "c0")
+                           , .cmpi64 (R "e3d1") .ugt (R "e3k") (R "c0")
+                           , .cmpi64 (R "e4d1") .ugt (R "e4k") (R "c0")
                            , .ori1 (R "is_ubin") (R "is_um") (R "is_uim")
                            , .ori1 (R "is_uop") (R "is_up") (R "is_us")
                            , .ori1 (R "is_uany") (R "is_uop") (R "is_ubin")
@@ -294,7 +290,6 @@ def lowerExportFullLine : MLIRFunc :=
                                                , .cmpi64 (R "ke1_nz") .ugt (R "ke1") (R "c0")
                                                ] ++
                                                stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke1") 240 ++
-                                               stStoreArrE OFF_EXP_E_DEF (R "st0") (R "c1") 250 ++
                                                [ .selectI64 (R "es_err") (R "ke1_nz") (R "c0") (R "c1") ])
                                           ]
                                           (R "es_err")
@@ -309,7 +304,6 @@ def lowerExportFullLine : MLIRFunc :=
                                                    , .cmpi64 (R "ke2_nz") .ugt (R "ke2") (R "c0")
                                                    ] ++
                                                    stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke2") 260 ++
-                                                   stStoreArrE OFF_EXP_E_DEF (R "st0") (R "c1") 270 ++
                                                    [ .selectI64 (R "ev_err") (R "ke2_nz") (R "c0") (R "c1") ])
                                               ]
                                               (R "ev_err")
@@ -324,7 +318,6 @@ def lowerExportFullLine : MLIRFunc :=
                                                        , .cmpi64 (R "ke3_nz") .ugt (R "ke3") (R "c0")
                                                        ] ++
                                                        stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke3") 280 ++
-                                                       stStoreArrE OFF_EXP_E_DEF (R "st0") (R "c1") 290 ++
                                                        [ .selectI64 (R "en_err") (R "ke3_nz") (R "c0") (R "c1") ])
                                                   ]
                                                   (R "en_err")
@@ -345,7 +338,6 @@ def lowerExportFullLine : MLIRFunc :=
                                                            , .cmpi64 (R "ke4_nz") .ugt (R "ke4") (R "c0")
                                                            ] ++
                                                            stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke4") 300 ++
-                                                           stStoreArrE OFF_EXP_E_DEF (R "st0") (R "c1") 310 ++
                                                            [ .selectI64 (R "ea_err") (R "ke4_nz") (R "c0") (R "c1") ])
                                                       ]
                                                       (R "ea_err")
@@ -367,7 +359,6 @@ def lowerExportFullLine : MLIRFunc :=
                                                                , .cmpi64 (R "ke5_nz") .ugt (R "ke5") (R "c0")
                                                                ] ++
                                                                stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke5") 320 ++
-                                                               stStoreArrE OFF_EXP_E_DEF (R "st0") (R "c1") 330 ++
                                                                [ .selectI64 (R "elp_err") (R "ke5_nz") (R "c0") (R "c1") ])
                                                           ]
                                                           (R "elp_err")
@@ -390,7 +381,6 @@ def lowerExportFullLine : MLIRFunc :=
                                                                    , .cmpi64 (R "ke6_nz") .ugt (R "ke6") (R "c0")
                                                                    ] ++
                                                                    stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke6") 340 ++
-                                                                   stStoreArrE OFF_EXP_E_DEF (R "st0") (R "c1") 350 ++
                                                                    [ .selectI64 (R "ez_err") (R "ke6_nz") (R "c0") (R "c1") ])
                                                               ]
                                                               (R "ez_err")
@@ -410,7 +400,6 @@ def lowerExportFullLine : MLIRFunc :=
                                                                        , .cmpi64 (R "ke7_nz") .ugt (R "ke7") (R "c0")
                                                                        ] ++
                                                                        stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke7") 360 ++
-                                                                       stStoreArrE OFF_EXP_E_DEF (R "st0") (R "c1") 370 ++
                                                                        [ .selectI64 (R "ej_err") (R "ke7_nz") (R "c0") (R "c1") ])
                                                                   ]
                                                                   (R "ej_err")
@@ -457,7 +446,6 @@ def lowerExportFullLine : MLIRFunc :=
                                                                            , .cmpi64 (R "ke8_nz") .ugt (R "ke8") (R "c0")
                                                                            ] ++
                                                                            stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke8") 410 ++
-                                                                           stStoreArrE OFF_EXP_E_DEF (R "st0") (R "c1") 420 ++
                                                                            [ .selectI64 (R "ec_err") (R "ke8_nz") (R "c0") (R "c1") ])
                                                                       ]
                                                                       (R "ec_err")
@@ -631,9 +619,8 @@ def lowerExportFullLine : MLIRFunc :=
                                                    [ .cmpi64 (R "ce_lt") .ult (R "ceid") (R "ecap")
                                                    , .selectI64 (R "sce") (R "ce_lt") (R "ceid") (R "c0")
                                                    ] ++
-                                                   stLoadArrE (R "ced") OFF_EXP_E_DEF (R "sce") 610 ++
                                                    stLoadArrE (R "cek") OFF_EXP_E_MAP (R "sce") 620 ++
-                                                   [ .cmpi64 (R "ced1") .eq (R "ced") (R "c1")
+                                                   [ .cmpi64 (R "ced1") .ugt (R "cek") (R "c0")
                                                    , .andi1 (R "ce_ok") (R "ce_lt") (R "ced1")
                                                    , .selectI64 (R "ncok") (R "ce_ok") (R "c1") (R "c0")
                                                    , .callI64 (R "p1") "tlean_k_pool_cons" [R "st", R "cek", R "bcpool"]
@@ -705,9 +692,8 @@ def lowerExportFullLine : MLIRFunc :=
                                                        [ .cmpi64 (R "re_lt") .ult (R "reid") (R "ecap")
                                                        , .selectI64 (R "sre") (R "re_lt") (R "reid") (R "c0")
                                                        ] ++
-                                                       stLoadArrE (R "red") OFF_EXP_E_DEF (R "sre") 690 ++
                                                        stLoadArrE (R "rek") OFF_EXP_E_MAP (R "sre") 700 ++
-                                                       [ .cmpi64 (R "red1") .eq (R "red") (R "c1")
+                                                       [ .cmpi64 (R "red1") .ugt (R "rek") (R "c0")
                                                        , .andi1 (R "re_ok") (R "re_lt") (R "red1")
                                                        , .selectI64 (R "ncok") (R "re_ok") (R "c1") (R "c0")
                                                        , .callI64 (R "p1") "tlean_k_pool_cons" [R "st", R "rek", R "bcpool"]
@@ -801,7 +787,11 @@ def lowerExportLegacyStream : MLIRFunc :=
            , .constI64 (R "c91") 91
            , .constI64 (R "c256") 256
            , .constI64 (R "c65536") 65536
-           , .constI64 (R "c16777215") 16777215
+           , .constI64 (R "exprLimit") EXP_CAP
+           , .constI64 (R "wordPrefix") 1844674407370955161
+           , .constI64 (R "lastLimit") 6
+           , .constI64 (R "enTag") 174
+           , .constI64 (R "niTag") 457
            , .constI64 (R "c4096") 4096
            , .constI64 (R "c467") 467
            , .constI64 (R "tcap") EXP_TOK_CAP
@@ -850,7 +840,11 @@ def lowerExportLegacyStream : MLIRFunc :=
               , .andi1 (R "hash_ok1") (R "not_in_tag") (R "not_has_num")
               , .andi1 (R "allow_hash") (R "hash_ok1") (R "is_hash")
               , .andi1 (R "allow_upp") (R "in_tag_b") (R "is_upp")
-              , .andi1 (R "add_dig") (R "not_in_tag") (R "is_dig")
+              , .andi1 (R "nameWord") (R "k467") (R "nt2")
+              , .selectI64 (R "nameWord64") (R "nameWord") (R "c1") (R "c0")
+              , .cmpi64 (R "numeric") .eq (R "nameWord64") (R "c0")
+              , .andi1 (R "decimalByte") (R "not_in_tag") (R "is_dig")
+              , .andi1 (R "add_dig") (R "decimalByte") (R "numeric")
               , .ori1 (R "c12") (R "is_sep") (R "add_dig")
               , .ori1 (R "c34") (R "allow_hash") (R "allow_upp")
               , .ori1 (R "c14") (R "c12") (R "c34")
@@ -862,8 +856,22 @@ def lowerExportLegacyStream : MLIRFunc :=
               , .mulI64 (R "cn10") (R "cur_num") (R "c10_mul")
               , .subi64 (R "dval") (R "ch_i64") (R "c48")
               , .addi64 (R "cn_dig") (R "cn10") (R "dval")
-              , .cmpi64 (R "cn_lt") .ult (R "cn_dig") (R "c16777215")
-              , .selectI64 (R "cn_sat") (R "cn_lt") (R "cn_dig") (R "c16777215")
+              , .cmpi64 (R "prefixSmall") .ult (R "cur_num") (R "wordPrefix")
+              , .cmpi64 (R "prefixLast") .eq (R "cur_num") (R "wordPrefix")
+              , .cmpi64 (R "lastDigit") .ult (R "dval") (R "lastLimit")
+              , .andi1 (R "lastOK") (R "prefixLast") (R "lastDigit")
+              , .ori1 (R "wordFits") (R "prefixSmall") (R "lastOK")
+              , .cmpi64 (R "literalLine") .eq (R "line_tag") (R "enTag")
+              , .andi1 (R "literalValue") (R "literalLine") (R "nt1")
+              , .cmpi64 (R "numLine") .eq (R "line_tag") (R "niTag")
+              , .andi1 (R "numValue") (R "numLine") (R "nt2")
+              , .ori1 (R "wordValue") (R "literalValue") (R "numValue")
+              , .cmpi64 (R "indexFits") .ult (R "cn_dig") (R "exprLimit")
+              , .ori1 (R "rangeOK") (R "wordValue") (R "indexFits")
+              , .andi1 (R "numberFits") (R "wordFits") (R "rangeOK")
+              , .selectI64 (R "over") (R "numberFits") (R "c0") (R "c1")
+              , .cmpi64 (R "overflow") .eq (R "over") (R "c1")
+              , .andi1 (R "digitError") (R "add_dig") (R "overflow")
               , .addi64 (R "tc2") (R "tag_code") (R "tag_code")
               , .addi64 (R "tc4") (R "tc2") (R "tc2")
               , .addi64 (R "tc8") (R "tc4") (R "tc4")
@@ -921,7 +929,8 @@ def lowerExportLegacyStream : MLIRFunc :=
               , .cmpi64 (R "eof_empty") .eq (R "past_l0") (R "c0")
               , .andi1 (R "eof_no_hdr") (R "is_eof") (R "eof_empty")
               , .ori1 (R "err_1") (R "bc_eol") (R "le1")
-              , .ori1 (R "err_step") (R "err_1") (R "eof_no_hdr")
+              , .ori1 (R "err_2") (R "err_1") (R "eof_no_hdr")
+              , .ori1 (R "err_step") (R "err_2") (R "digitError")
               , .selectI64 (R "err_next") (R "err_step") (R "c1") (R "c0")
               , .ori1 (R "done_b") (R "is_eof") (R "err_step")
               , .selectI64 (R "done_next") (R "done_b") (R "c1") (R "c0")
@@ -942,7 +951,7 @@ def lowerExportLegacyStream : MLIRFunc :=
               , .selectI64 (R "tc_s") (R "is_sep") (R "c0") (R "tc_h")
               , .selectI64 (R "tc_next") (R "is_eol") (R "c0") (R "tc_s")
               , .selectI64 (R "lt_next") (R "is_eol") (R "c0") (R "lt_mid")
-              , .selectI64 (R "cn_d") (R "add_dig") (R "cn_sat") (R "cur_num")
+              , .selectI64 (R "cn_d") (R "add_dig") (R "cn_dig") (R "cur_num")
               , .selectI64 (R "cn_s") (R "is_sep") (R "c0") (R "cn_d")
               , .selectI64 (R "cn_next") (R "is_eol") (R "c0") (R "cn_s")
               , .selectI64 (R "hn_d") (R "add_dig") (R "c1") (R "has_num")

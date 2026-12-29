@@ -52,7 +52,14 @@ def ndNameBuckets : Nat := 65536
 def ndLineBound : Nat := 1048576
 def ndNodeBound : Nat := 65536
 def ndDepthBound : Nat := 64
-def ndExprBound : Nat := 2097151
+/-- Positive kernel ids represent committed expressions. The empty
+    slot is distinct from the first expression of the stream, whose
+    external index is zero. -/
+def ndExprEntry (word : Nat) : Option Nat :=
+  if word == 0 then none else some word
+
+def ndExprBound : Nat := 134217727
+def ndCompactLimit : Nat := ndExprBound + 1
 def ndNameBound : Nat := 2097152
 def ndLevelBound : Nat := 524288
 def ndTokenBound : Nat := 4096
