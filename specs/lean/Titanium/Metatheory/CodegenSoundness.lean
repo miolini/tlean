@@ -1764,6 +1764,46 @@ theorem spineSerial (args : List Expr) (e : Expr) (d : Nat) :
   | nil => exact spineNil e d
   | cons a args ih => rw [spineCons, Expr.instantiateSerial, ih]
 
+theorem lambdaTailExtend (n : Nat) (fn body : Expr)
+    (ok : lambdaTail (n+1) fn = some body) :
+    ∃ t, lambdaTail n fn = some (.lam t body) := by
+  induction n generalizing fn with
+  | zero =>
+    cases fn <;> simp [lambdaTail] at ok
+    subst body
+    exact ⟨_, rfl⟩
+  | succ n ih =>
+    cases fn <;> simp only [lambdaTail] at ok ⊢
+    all_goals first | contradiction | exact ih _ ok
+
+theorem batchBetaSound (fn : Expr) (args : List Expr) (result : Expr)
+    (ok : batchBeta fn args = some result) :
+    serialBeta fn args = some result := by
+  induction args generalizing result with
+  | nil => simpa [batchBeta, lambdaTail, spineNil, serialBeta] using ok
+  | cons a args ih =>
+    unfold batchBeta at ok
+    cases h : lambdaTail (args.length+1) fn with
+    | none => simp [h] at ok
+    | some body =>
+      obtain ⟨t, prev⟩ := lambdaTailExtend _ fn _ h
+      have step := ih (Expr.instantiateMany args 0 (.lam t body)) (by simp [batchBeta, prev])
+      simpa [serialBeta, step, Expr.instantiateMany, h, spineCons] using ok
+
+theorem neutralSpineWhnf (fuel : Nat) (env : Env) (e : Expr)
+    (ok : neutralRoot env (spineRoot e)) : whnf fuel env e = e := by
+  induction fuel generalizing e with
+  | zero => rfl
+  | succ n ih =>
+    cases e with
+    | app f a =>
+      change neutralRoot env (spineRoot f) at ok
+      have noRule := ok.2.2 (.app f a) (whnf n env) rfl
+      rw [whnf, ih f ok]
+      cases f <;> try rfl
+      all_goals first | exact False.elim ok.1 | simp only [noRule]
+    | _ => exact ok.2.1 _
+
 theorem spineArgumentChecked (fuel : Nat) (env : Env) (ctx args : List Expr)
     (domain arg : Expr) (ok : checkSpineArgument fuel env ctx args domain arg = true) :
     ∃ ty, inferType fuel env ctx arg = .ok ty ∧

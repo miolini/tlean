@@ -2537,6 +2537,49 @@ private def kInferSpine : MLIRFunc :=
       nbranch (nand (nlt (nc 0) (nv "result")) (nnot (nread K_ERR)))
         (kDischarge (nv "result") app (loopValue "arguments" 2)) (nc 0)])
 
+/-- A variable or a registered non-computing data head is already
+    neutral. For a lambda telescope, discharge all arguments in one
+    traversal. Zero delegates to ordinary weak-head reduction. -/
+private def kContract : MLIRFunc :=
+  let app := nv "app"
+  let fuel := nv "fuel"
+  let held := nv "held"
+  let size := nv "size"
+  let head := nv "head"
+  let parent := nget OFF_E_A (nv "node")
+  let gather := nloop "chain" ["more","node","seen"] [nc 1,app,nc 0]
+    [ nall [nis (nget OFF_E_TAG parent) 3,nlt (nv "seen") (nc 31),
+        nlt (nplus (nv "seen") 2) fuel],parent,ninc (nv "seen") ] 1
+  let evalHead := fun (term : NX) (remaining : NX) =>
+    nbranch held (ncall "tlean_k_seek" [term,remaining,held])
+      (ncall "tlean_k_whnf" [term,remaining])
+  let arg := nv "arg"
+  let body := nv "body"
+  let rem := nv "rem"
+  let peel := nloop "peel" ["reducing","arg","rem"] [nc 1,nv "fn",size]
+    [ nseq [nbind "lam" (nis (nget OFF_E_TAG arg) 4),
+        nand (nv "lam") (nlt (nc 1) rem)]
+    , nbranch (nv "lam") (nget OFF_E_B arg) (nc 0),nminus rem 1 ] 1
+  let contract := nseq
+    [ nbind "fn" (evalHead head (nsub fuel size))
+    , nbind "body" peel
+    , nbranch body (evalHead (kDischarge body app size) (nminus fuel 1)) (nc 0) ]
+  let id := nv "id"
+  let kind := nv "kind"
+  let enough := nand (nlt (nc 1) size) (nlt size fuel)
+  let constant := nseq
+    [ nbind "kind" (nget OFF_C_DEF id)
+    , nbranch (nor (nis kind 3) (nand (nis kind 4) (nnot (neqv id (nread K_NAT_SUCC_CID))))) (nc 2)
+        (nbranch (nall [enough,nis kind 2,nis (nget OFF_E_TAG (nget OFF_C_VAL id)) 4])
+          (nc 1) (nc 0)) ]
+  nfunction "tlean_k_contract" ["app","fuel","held"]
+    (nseq [nbind "head" gather,nbind "size" (loopValue "chain" 2),
+      nbind "tag" (nget OFF_E_TAG head),nbind "id" (nget OFF_E_A head),
+      nbind "mode" (nbranch (nis (nv "tag") 0) (nc 2)
+        (nbranch (nand (nis (nv "tag") 2) (nlt id (nc C_CAP))) constant
+          (nand enough (nis (nv "tag") 4)))),
+      nbranch (nis (nv "mode") 2) app (nbranch (nv "mode") contract (nc 0))])
+
 def ndJsonFuncs : List MLIRFunc :=
   [ ndSparsePages
   , ndLookup
@@ -2636,6 +2679,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndSameLevels
   , kDropArgs
   , kSpineVariable
-  , kInferSpine ]
+  , kInferSpine
+  , kContract ]
 
 end Titanium.Codegen

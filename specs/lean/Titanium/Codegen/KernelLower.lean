@@ -1983,6 +1983,12 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                   ]
                   (R "r_cin_wc")
                   [ .ifI64 (R "r_app") (R "is_app")
+                      [ .ifI64 (R "contract") (R "litStream")
+                          [ .ops [ .callI64 (R "contracted") "tlean_k_contract"
+                              [R "st", R "e", R "fuel", held] ] ]
+                          (R "contracted") [] (R "c0")
+                      , .ops [ .cmpi64 (R "done") .ugt (R "contract") (R "c0") ]
+                      , .ifI64 (R "appResult") (R "done") [] (R "contract")
                       [ .ops
                           ([ .callI64 (R "fnw") self ([R "st", R "a", R "f1"] ++ extra) ] ++
                            stLoadArr (R "fntg") OFF_E_TAG (R "fnw") 80 ++
@@ -2352,6 +2358,8 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                           (R "r_app2")
                       ]
                       (R "r_beta")
+                      ]
+                      (R "appResult")
                   [ .ifI64 (R "r_proj") (R "is_proj")
                       [ .ops
                           ([ .callI64 (R "sw") "tlean_k_whnf" [R "st", R "c", R "f1"] ] ++

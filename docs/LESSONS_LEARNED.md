@@ -1089,3 +1089,7 @@ Instantiating a long codomain after each argument copies parts of the expression
 ## 2026-12-29 - Equal binder depth does not identify a context
 
 The export checker reused equality of two proofs of True when it later compared two unrelated natural variables at depth two. The two comparisons shared the same expression IDs. Removing the earlier theorem made the bad export fail. Store the arena generation and the identity of the last pushed binder. Restore the parent stamp when popping and disable new open-context hits at saturation. The regression checks the altered theorem with and without the earlier equality. The `UseDepth` mutant must fail `NoSiblingReuse`.
+
+## 2026-12-29 - Preserve the surrounding scope during beta reduction
+
+Repeated substitution traversed large lambda bodies once per argument. A single substitution is sound when the checker can peel the entire sequence of lambdas. On any gap the evaluator resumes ordinary reduction. The tests apply a lambda to three open arguments, keep a new binder in the result and change an argument without changing the claimed value. The proof checks any successful batch against sequential beta steps. The axiom audit also checks the generated match lemmas, so the specification lists each constructor explicitly.

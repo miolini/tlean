@@ -260,6 +260,58 @@ def whnf (fuel : Nat) (env : Env) (e : Expr) : Expr :=
       | .lit _ => .app fn' arg
       | .proj _ _ _ => .app fn' arg
 
+/-- Return the body below exactly n syntactic lambdas. An application
+    whose next binder needs reduction uses the ordinary evaluator. -/
+def lambdaTail : Nat → Expr → Option Expr
+  | 0, fn => some fn
+  | n+1, .lam _ body => lambdaTail n body
+  | _+1, .bvar _ => none
+  | _+1, .sort _ => none
+  | _+1, .const _ _ => none
+  | _+1, .app _ _ => none
+  | _+1, .forallE _ _ => none
+  | _+1, .letE _ _ _ => none
+  | _+1, .lit _ => none
+  | _+1, .proj _ _ _ => none
+
+/-- Arguments are in de Bruijn order, with the final argument first. -/
+def batchBeta (fn : Expr) (args : List Expr) : Option Expr :=
+  match lambdaTail args.length fn with
+  | some body => some (Expr.instantiateMany args 0 body)
+  | none => none
+
+def serialBeta (fn : Expr) : List Expr → Option Expr
+  | [] => some fn
+  | arg :: rest =>
+    match serialBeta fn rest with
+    | none => none
+    | some e =>
+      match e with
+      | .lam _ body => some (Expr.instantiate arg 0 body)
+      | .bvar _ | .sort _ | .const _ _ | .app _ _ | .forallE _ _
+      | .letE _ _ _ | .lit _ | .proj _ _ _ => none
+
+def spineRoot : Expr → Expr
+  | .app f _ => spineRoot f
+  | .bvar i => .bvar i
+  | .sort u => .sort u
+  | .const n us => .const n us
+  | .lam t b => .lam t b
+  | .forallE t b => .forallE t b
+  | .letE t v b => .letE t v b
+  | .lit v => .lit v
+  | .proj n i e => .proj n i e
+
+/-- A neutral application has a stable variable or constant head with
+    no matching primitive, recursor or quotient reduction. -/
+def neutralRoot (env : Env) (h : Expr) : Prop :=
+  (match h with
+   | .bvar _ | .const _ _ => True
+   | .sort _ | .app _ _ | .lam _ _ | .forallE _ _ | .letE _ _ _
+   | .lit _ | .proj _ _ _ => False) ∧
+  (∀ fuel, whnf fuel env h = h) ∧
+  (∀ (e : Expr) (step : Expr → Expr), spineRoot e = h → reduceAppHead step env e = none)
+
 /-- Compare universe arguments using the same conversion as sorts. -/
 def listLevelEqb (xs ys : List Level) : Bool :=
   match xs with

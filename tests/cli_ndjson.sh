@@ -65,6 +65,10 @@ theorem quotientPred {A : Sort u} (r : A → A → Prop) (m : Quot r → Prop)
     (minor : ∀ a, m (Quot.mk r a)) (a : A) :
     Quot.ind (β := m) minor (Quot.mk r a) = minor a := rfl
 theorem structElim (p : Nat × Bool) : Prod.rec (fun x _ => x) p = p.1 := rfl
+def reorder (x y z : Nat) := fun (f : Nat → Nat → Nat → Nat) => f z x y
+theorem betaScoped (x y z : Nat) : reorder x y z = (fun f => f z x y) := rfl
+theorem betaDirect (x y z : Nat) (f : Nat → Nat → Nat → Nat) :
+    (fun a b c => f b c a) x y z = f y z x := rfl
 def ignoreHead (A B : Type) (_x : A) (y : B) := y
 theorem checkedArgs (a : Nat) (b : Bool) : ignoreHead Nat Bool a b = b := rfl
 def depFamily (A : Type) (P : A → Type) (x : A) (v : P x) := v
@@ -129,7 +133,7 @@ lean -DwarningAsError=true -o Elementary.olean Elementary.lean
 for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
-    checkedArgs dependentArgs revealedTail splitArgs \
+    checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
       deepSubst groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
@@ -315,6 +319,21 @@ assert t[right(eqs[0])["arg"]]["bvar"] == 0
 right(eqs[1])["arg"] = right(eqs[0])["arg"]
 dump("mixedScopes", x, separators=(",", ":"))
 dump("dataOnly", [r for r in x if r.get("thm") != eqs[0]])
+
+# Change the last argument of a telescope without changing the target.
+# An open application and one returning a lambda must both fail.
+for case in ("betaScoped", "betaDirect"):
+    x = rows(case)
+    terms = {r["ie"]: r for r in x if "ie" in r}
+    body = x[-1]["thm"]["type"]
+    while "forallE" in terms[body]:
+        body = terms[body]["forallE"]["body"]
+    lhs = terms[terms[body]["app"]["fn"]]["app"]["arg"]
+    last = terms[lhs]["app"]
+    prior = terms[last["fn"]]["app"]
+    assert terms[prior["arg"]]["bvar"] == terms[last["arg"]]["bvar"] + 1
+    last["arg"] = prior["arg"]
+    dump("wrong_" + case, x)
 
 # The ignored argument must still be checked against its dependent
 # domain. Keep the returned value and equality proof unchanged.
@@ -672,7 +691,7 @@ for stage in "$@"; do
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
-      checkedArgs dependentArgs revealedTail splitArgs \
+      checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
       deepSubst groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
@@ -697,7 +716,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      wrong_betaScoped wrong_betaDirect wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do
