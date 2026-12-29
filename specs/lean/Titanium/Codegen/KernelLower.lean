@@ -105,7 +105,7 @@ def OFF_OCC_VISIT : Nat := 74000000
 def OFF_OCC_NODE : Nat := OFF_OCC_VISIT + OCC_CAP
 def OFF_OCC_FUEL : Nat := OFF_OCC_NODE + OCC_CAP
 
-def CTX_CAP : Nat := streamTermDepth
+def CTX_CAP : Nat := streamBinderDepth
 def OFF_CTX_TY : Nat := 77587712
 def OFF_CTX_STAMP : Nat := 77662000
 

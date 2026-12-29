@@ -51,12 +51,23 @@ elab "tallFunction" : term => do
 set_option maxRecDepth 8192 in
 set_option maxHeartbeats 800000 in
 def deepContext := tallFunction
+open Lean in
+elab "longApplication" : term => do
+  let mut body := mkNatLit 0
+  for _ in [:10000] do
+    body := mkApp (mkConst ``Nat.succ) body
+  return body
+set_option maxRecDepth 30000 in
+set_option maxHeartbeats 2000000 in
+def deepSteps : Nat := longApplication
 LEAN
 lean -DwarningAsError=true -o Occurrence.olean Occurrence.lean
 leanexport Occurrence -- SharedDomain > SharedDomain.ndjson
 grep -Fq '"str":"SharedDomain"' SharedDomain.ndjson
 leanexport Occurrence -- deepContext > deepContext.ndjson
 grep -Fq '"str":"deepContext"' deepContext.ndjson
+leanexport Occurrence -- deepSteps > deepSteps.ndjson
+grep -Fq '"str":"deepSteps"' deepSteps.ndjson
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
@@ -760,6 +771,18 @@ assert len(outer) == 1
 outer[0]["bvar"] = 1100
 dump("deepUnbound", x)
 
+# Corrupt the innermost successor while preserving the complete application chain.
+x = rows("deepSteps")
+terms = {r["ie"]: r for r in x if "ie" in r}
+decl = x[-1]["def"]
+step = decl["value"]
+succ = terms[step]["app"]["fn"]
+for _ in range(9999):
+    step = terms[step]["app"]["arg"]
+    assert terms[step]["app"]["fn"] == succ
+terms[step]["app"]["arg"] = decl["type"]
+dump("wrongStep", x)
+
 # For the right imax, drop v from its left side or change its
 # zero condition from u to v. Each change breaks universe conversion.
 for part in (0, 1):
@@ -1443,7 +1466,7 @@ for stage in "$@"; do
     expect 0 "lane$offset"
     expect 1 "lane_bad$offset"
   done
-  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
+  for name in scratchUse largeMap lastExpression wordToken wordTokenName AliasCtor telescope deepSteps deepContext threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
@@ -1506,7 +1529,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      missing_offset deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset wrongStep deepUnbound unbound_deep wrong_betaScoped wrong_betaDirect wrong_openPrimitive wrong_letPair wrong_wrapLet wrong_equalPrefix wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

@@ -86,8 +86,13 @@ theorem lowerMajorParamCount (n stored : Nat) :
   cases stored <;> simp [majorParamCount]
 
 theorem streamDepthLayout :
-    streamTermDepth ≤ CTX_CAP ∧ OFF_CTX_TY + CTX_CAP ≤ OFF_WORK_A ∧
+    streamBinderDepth = CTX_CAP ∧ CTX_CAP ≤ streamTermDepth ∧ OFF_CTX_TY + CTX_CAP ≤ OFF_WORK_A ∧
     OFF_CTX_STAMP + CTX_CAP ≤ K_SCRATCH_BASE := by decide
+
+theorem streamDepthIndependent (terms binders : Nat)
+    (walk : terms ≤ 20004) (push : binders ≤ 4000) :
+    terms < streamTermDepth ∧ binders < CTX_CAP := by
+  exact ⟨Nat.lt_of_le_of_lt walk (by decide), Nat.lt_of_le_of_lt push (by decide)⟩
 
 theorem lowerStreamDepth (mask legacy : Nat) :
     (if mask > 0 then streamTermDepth else legacy) =

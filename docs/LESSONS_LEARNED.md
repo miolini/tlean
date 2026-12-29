@@ -1231,3 +1231,7 @@ Declaration order can put natural addition after its type class projection. Tryi
 ## 2026-12-29 - Check a deep type through declaration conversion
 
 A larger scope budget let a function reach inference, but the comparison of its inferred type with the declared telescope still stopped at 512. Check both paths on the same 1,100-binder function and reject a reference one slot beyond the outer binder. Unfinished substitutions now set the sticky kernel error flag unless the return is justified by an identity case.
+
+## 2026-12-29 - Separate expression depth from the binder count
+
+A long sequence of constructor applications can exceed the number of live binders by thousands. Use a separate expression limit and preserve the context table bounds. The regression changes the argument of the innermost successor to a type after exporting 10,000 applications with Lean.

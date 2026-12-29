@@ -4,7 +4,11 @@ namespace Titanium.Kernel
 
 /-- Maximum traversal depth of a streamed declaration and its transformations.
     The parser's JSON nesting bound is independent of this expression bound. -/
-def streamTermDepth : Nat := 8192
+def streamTermDepth : Nat := 20480
+
+/-- Maximum number of simultaneously active binders. Traversing an application
+    need not extend the binder stack. -/
+def streamBinderDepth : Nat := 8192
 
 /-- A transformation can finish without inspecting children for an absent term,
     an identity substitution or a subtree certified unchanged by its scope. -/
