@@ -242,6 +242,26 @@ def ndCopiesComplete (resolved : Nat → Nat → Bool) : List (Nat × Nat) → B
   | [] => true
   | (a,b) :: more => resolved a b && ndCopiesComplete resolved more
 
+/-- The generated name identifies a registered structure recursor.
+    Its singleton group is the parent inductive, not a definition. -/
+def ndRecCopyParent (owner group kind parent recKind : Nat)
+    (primary structureOK ready : Bool) : Bool :=
+  Nat.blt 0 owner && owner == group && kind == 3 && parent == owner &&
+    recKind == 5 && primary && structureOK && ready
+
+def ndRecCopyBinder (tag domain binder ty : Nat) : Bool :=
+  tag == 4 && binder == 5 && domain == ty
+
+def ndRecCopyField (app proj owner expected index left tag major : Nat) : Bool :=
+  Nat.blt 0 left && app == 3 && proj == 9 && owner == expected &&
+    index == left - 1 && tag == 0 && major == 0
+
+def ndRecCopyMinor (tag index : Nat) : Bool := tag == 0 && index == 1
+
+def ndRecCopyShape (cert path levels : Bool) (ty src : Nat)
+    (binders fields minor : Bool) : Bool :=
+  cert && path && levels && Nat.blt 0 ty && ty == src && binders && fields && minor
+
 def ndCopyGroup (identical copy : Bool) : Bool := identical || copy
 
 def ndCopyAccepted (group inScope checked : Bool) : Bool := group && inScope && checked

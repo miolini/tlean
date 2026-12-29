@@ -5,7 +5,7 @@ VARIABLES source, late, shape, levels, sameType, sameValue, scoped, checked, pha
 input == <<source, late, shape, levels, sameType, sameValue, scoped, checked>>
 vars == <<input, phase, accepted>>
 Init ==
-  /\ source \in {"missing", "definition", "other"}
+  /\ source \in {"missing", "definition", "structure", "other"}
   /\ late \in BOOLEAN
   /\ shape \in BOOLEAN
   /\ levels \in BOOLEAN
@@ -18,7 +18,7 @@ Init ==
 Compare ==
   /\ phase = "group"
   /\ phase' = IF ~shape THEN "done" ELSE IF late THEN "pending" ELSE
-                 IF source = "definition" /\ levels /\ sameType /\ (SkipBody \/ sameValue)
+                 IF source \in {"definition", "structure"} /\ levels /\ sameType /\ (SkipBody \/ sameValue)
                  THEN "check" ELSE "done"
   /\ UNCHANGED <<input, accepted>>
 Check ==
@@ -37,7 +37,8 @@ Next == Step \/ (phase = "done" /\ UNCHANGED vars)
 Spec == Init /\ [][Next]_vars /\ WF_vars(Step)
 ExactCopy ==
   (phase = "check" \/ accepted) =>
-    source = "definition" /\ shape /\ levels /\ sameType /\ sameValue
+    (source = "definition" \/ (source = "structure" /\ ~late)) /\
+    shape /\ levels /\ sameType /\ sameValue
 FullCheck == accepted => phase = "done" /\ scoped /\ checked
 Complete == <>(phase = "done")
 =============================================================================

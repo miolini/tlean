@@ -54,6 +54,31 @@ LEAN
 lean -DwarningAsError=true -o Copied.olean Copied.lean
 leanexport Copied -- otherPair copiedPair > freshCopy.ndjson
 
+cat > GeneratedTwin.lean <<'LEAN'
+import Lean
+open Lean Elab Command Meta
+
+structure Twin where
+  left : Nat
+  right : Nat
+
+run_cmd liftTermElabM do
+  let rv ← getConstInfoRec ``Twin.rec
+  let value ← forallTelescope rv.type fun xs _ => do
+    let major := xs[rv.getMajorIdx]!
+    let result := mkAppN xs[rv.getFirstMinorIdx]! #[major.proj ``Twin 0, major.proj ``Twin 1]
+    mkLambdaFVars xs result
+  let name ← mkFreshUserName rv.name
+  addDecl <| .defnDecl { rv with name, value, hints := .abbrev, safety := .safe }
+  let us := rv.levelParams.map Level.param
+  addDecl <| .defnDecl {
+    name := `twinElim
+    levelParams := rv.levelParams
+    type := rv.type, value := mkConst name us, hints := .abbrev, safety := .safe }
+LEAN
+lean -DwarningAsError=true -o GeneratedTwin.olean GeneratedTwin.lean
+leanexport GeneratedTwin -- twinElim > twinElim.ndjson
+
 cat > Context.lean <<'LEAN'
 theorem proofInScope (h k : True) : h = k := rfl
 theorem dataInScope (a _b : Nat) : a = a := rfl
@@ -1437,6 +1462,23 @@ dump("laterBody", x)
 original["value"] = alias["value"]
 original["levelParams"].reverse()
 dump("laterLevels", x)
+
+# A compiled structure eliminator uses its parent group and ordered projections.
+x = rows("twinElim")
+wrapper = next(r["def"] for r in x if "def" in r and r["def"]["all"] != [r["def"]["name"]])
+owner, = wrapper["all"]
+ind = next(r["inductive"] for r in x if "inductive" in r and r["inductive"]["ctors"][0]["induct"] == owner)
+wrapper["all"] = [ind["recs"][0]["name"]]
+dump("wrongTwinOwner", x)
+wrapper["all"] = [owner]
+proj = [r["proj"] for r in x if r.get("proj", {}).get("typeName") == owner]
+assert [p["idx"] for p in proj] == [0, 1]
+proj[1]["idx"] = 0
+dump("repeatTwinField", x)
+proj[1]["idx"] = 1
+marker = next(r["str"] for r in x if r.get("str", {}).get("str") == "_hyg")
+marker["str"] = "_copy"
+dump("wrongTwinPath", x)
 
 x = rows("withContra")
 names = {r["str"]["str"]: r["in"] for r in x if "str" in r and r["str"]["pre"] == 0}
@@ -3181,7 +3223,7 @@ for stage in "$@"; do
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
       choicePair ChoiceTree hashMapNode wrappedData bothPackets etaPair etaPairRev \
-      mapTrees mapJson covStore bothFirst freshCopy laterCopy claims computedClaim \
+      mapTrees mapJson covStore bothFirst freshCopy laterCopy twinElim claims computedClaim \
       indexClosed indexValue \
       EmptyStem BranchChain stemValue withContra Tree Grove GroveA BranchArrow SharedDomain PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim foldedProjection \
@@ -3277,7 +3319,8 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       choice_negative choice_fields choice_result choice_duplicate badBagField badGraphField \
       negativePacket badPacketRec wrong_etaPair wrong_etaPairRev wrongIndexClosed \
       negativeMap badMapRec negativeDelay badStoreRec negativeFirst \
-      copyOtherBody copyReverseLevels copyOtherGroup copyOtherMarker missingSource laterBody laterLevels unsafeClaim falseClaim \
+      copyOtherBody copyReverseLevels copyOtherGroup copyOtherMarker missingSource laterBody laterLevels \
+      wrongTwinOwner repeatTwinField wrongTwinPath unsafeClaim falseClaim \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
       other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
       version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \

@@ -1497,3 +1497,7 @@ Some exports contain a closed Boolean equality without its original computation 
 ## 2026-12-29 - Validate the source of a generated copy in either order
 
 Dependency order can put a generated definition before the source named in its singleton group. Check its type and value immediately, then keep only the two name identifiers for the metadata comparison. Require every pair to resolve through checked transparent definitions before accepting the stream. The CLI tests reverse the declaration order and separately remove the source, replace its value and reverse its universe parameters.
+
+## 2026-12-29 - Verify structure eliminators against the registered recursor
+
+A generated structure eliminator inherits the inductive group. Follow the generated name back to the primary recursor and require its checked owner, type and level parameters. Verify each lambda domain and match the minor premise applied to the major premise's projections in order. The generated value must still type check. `tests/cli_ndjson.sh` changes the parent, a projection index and a name marker separately.

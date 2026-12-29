@@ -3790,13 +3790,13 @@ private def ndGeneratedPath : MLIRFunc :=
     , nand (nv "valid") (nnot (nv "marker")) ]
   let modules := nloop "modules" ["more","cur","size","found"]
     [nc 1,nv "path",nc 0,nc 0]
-    [step,next,ninc (nv "size"),nall [nv "valid",nv "marker",nlt (nc 0) (nv "size"),
-      neqv next (nv "source")]] 3
-  nfunction "tlean_nd_generated_path" ["source","target"]
+    [step,next,ninc (nv "size"),nbranch
+      (nall [nv "valid",nv "marker",nlt (nc 0) (nv "size")]) next (nc 0)] 3
+  nfunction "tlean_nd_generated_path" ["target"]
     (nseq [nbind "hyg" (parent (nv "target")),
       nbind "ctx" (parent (nv "hyg")),nbind "serial" (parent (nv "ctx")),
       nbind "path" (parent (nv "serial")),
-      nbranch (nall [nlt (nc 0) (nv "source"),nlt (nv "source") (nv "path"),
+      nbranch (nall [nlt (nc 0) (nv "path"),
         number (nv "target"),word (nv "hyg") "ndHygiene",word (nv "ctx") "ndContextMarker",
         number (nv "serial")]) modules (nc 0)])
 
@@ -3812,7 +3812,7 @@ private def ndQueueDefinition : MLIRFunc :=
         nnot (nread K_ERR)]) (nseq [nset ndPendingCopies (nv "first"),nc 1]) (nc 0) ]
   nfunction "tlean_nd_queue_definition" ["original","copy"]
     (nbranch (nall [nnot (nget OFF_C_DEF original),
-      ncall "tlean_nd_generated_path" [nget ndSourceBase original,nget ndSourceBase copy]])
+      neqv (ncall "tlean_nd_generated_path" [nget ndSourceBase copy]) (nget ndSourceBase original)])
       enqueue (nc 0))
 
 private def ndResolveDefinition : MLIRFunc :=
@@ -3852,9 +3852,62 @@ private def ndResolveCopies : MLIRFunc :=
     (nloop "copies" ["more","first","ok"] [nread ndPendingCopies,nread ndPendingCopies,nc 1]
       [step,next,nv "valid"] 2)
 
+/-- A compiled structure eliminator takes its parameters, motive,
+    minor and major. Its body applies the minor to each projection
+    of the major in field order. -/
+private def ndRecCopyValue : MLIRFunc :=
+  let owner := nv "owner"
+  let term := nv "term"
+  let ty := nv "ty"
+  let left := nv "left"
+  let tag := fun (e : NX) (k : Nat) => nis (nget OFF_E_TAG e) k
+  let binding := nseq
+    [ nbind "okBinder" (nall [tag term 4,tag ty 5,neqv (nget OFF_E_A term) (nget OFF_E_A ty)])
+    , nand (nv "okBinder") (nlt (nc 1) left) ]
+  let telescope := nloop "telescope" ["more","left","term","ty","ok"]
+    [nc 1,nplus (nget OFF_C_IND_NP owner) 3,nv "value",nv "type",nc 0]
+    [binding,nminus left 1,nget OFF_E_B term,nget OFF_E_B ty,nv "okBinder"] 4
+  let cur := nv "cur"
+  let count := nv "count"
+  let arg := nv "arg"
+  let major := nv "major"
+  let field := nseq
+    [ nbind "major" (nget OFF_E_C arg)
+    , nall [neqv (nget OFF_E_A arg) owner,neqv (nget OFF_E_B arg) (nminus count 1),
+        tag major 0,nis (nget OFF_E_A major) 0] ]
+  let check := nseq
+    [ nbind "arg" (nget OFF_E_B cur)
+    , nbranch (tag arg 9) field (nc 0) ]
+  let step := nseq
+    [ nbind "okField" (nbranch (tag cur 3) check (nc 0))
+    , nand (nv "okField") (nlt (nc 1) count) ]
+  let fields := nloop "fields" ["run","count","cur","valid"]
+    [nv "nf",nv "nf",fun i => ([],Reg.proj "telescope" 2,i),nc 1]
+    [step,nminus count 1,nget OFF_E_A cur,nv "okField"] 3
+  let minor := nv "minor"
+  let body := nseq
+    [ nbind "nf" (ncall "tlean_k_pool_len" [nget OFF_C_SFIELDS owner])
+    , nbind "okFields" fields
+    , nbind "minor" (fun i => ([],Reg.proj "fields" 2,i))
+    , nbranch (nv "okFields") (nand (tag minor 0) (nis (nget OFF_E_A minor) 1)) (nc 0) ]
+  nfunction "tlean_nd_rec_copy_value" ["owner","value","type"]
+    (nseq [nbind "bound" telescope,nbranch (nv "bound") body (nc 0)])
+
+/-- A primary recursor gets its owner only after structure registration. -/
+private def ndRecCopySource : MLIRFunc :=
+  let owner := nv "owner"
+  let id := nv "recId"
+  let ready := nall [nis (nget OFF_C_STRUCT owner) 1,nis (nget OFF_C_DEF id) 5,
+    neqv (nget OFF_C_CTORS id) owner,nlt (nc 0) (nget OFF_C_REC_RULES id),
+    ncall "tlean_nd_primary_rec" [owner,id]]
+  nfunction "tlean_nd_rec_copy_source" ["owner","base"]
+    (nseq [nbind "recId" (nget ndSlotBase (nv "base")),
+      nbranch (nrange id 1 C_CAP) (nbranch ready id (nc 0)) (nc 0)])
+
 /-- Check an existing original now. If it follows the copy, require
     the same comparison at the end of the stream. -/
 private def ndDefinitionCopy : MLIRFunc :=
+  let group := nv "group"
   let x := nv "decl"
   let old := nv "old"
   let name := nv "name"
@@ -3871,16 +3924,24 @@ private def ndDefinitionCopy : MLIRFunc :=
     [ nbind "ty" (nget OFF_EXP_E_MAP (nty x))
     , nbind "value" (nget OFF_EXP_E_MAP (nexpr (nfield x "value")))
     , nbranch (nall [nlt (nc 0) (nv "ty"),nlt (nc 0) (nv "value"),
-        neqv (nv "ty") (nget OFF_C_TY old),neqv (nv "value") (nget OFF_C_VAL old),
-        ntag ps 4,neqv (nval ps) (nget OFF_C_NPARAMS old),
-        ncall "tlean_nd_generated_path" [nget ndSourceBase old,nget ndSourceBase name],nok])
-        (nseq [nbind "allParams" params,nall [nv "allParams",nnot (fun i => ([],Reg.proj "params" 2,i)),nok]])
-        (nc 0) ]
-  nfunction "tlean_nd_definition_copy" ["decl","old","name","mode"]
-    (nbranch (nall [nis (nv "mode") 0,nrange old 1 C_CAP,nrange name 1 C_CAP,
-      nnot (neqv old name),nok])
-      (nbranch (nis (nget OFF_C_DEF old) 2) same
-        (ncall "tlean_nd_queue_definition" [old,name])) (nc 0))
+        neqv (nv "ty") (nget OFF_C_TY old),ntag ps 4,neqv (nval ps) (nget OFF_C_NPARAMS old),
+        neqv (nv "base") (nget ndSourceBase old),nok])
+        (nbranch (nbranch (nv "isStruct")
+            (ncall "tlean_nd_rec_copy_value" [group,nv "value",nv "ty"])
+            (neqv (nv "value") (nget OFF_C_VAL old)))
+          (nseq [nbind "allParams" params,nall [nv "allParams",nnot (fun i => ([],Reg.proj "params" 2,i)),nok]])
+          (nc 0)) (nc 0) ]
+  let known := nseq
+    [ nbind "base" (ncall "tlean_nd_generated_path" [nget ndSourceBase name])
+    , nbind "isStruct" (nis (nget OFF_C_DEF group) 3)
+    , nbind "old" (nbranch (nv "isStruct")
+        (ncall "tlean_nd_rec_copy_source" [group,nv "base"]) group)
+    , nbranch (nall [nlt (nc 0) old,nlt (nc 0) (nv "base")]) same (nc 0) ]
+  nfunction "tlean_nd_definition_copy" ["decl","group","name","mode"]
+    (nbranch (nall [nis (nv "mode") 0,nrange group 1 C_CAP,nrange name 1 C_CAP,
+      nnot (neqv group name),nok])
+      (nbranch (nrange (nget OFF_C_DEF group) 2 4) known
+        (ncall "tlean_nd_queue_definition" [group,name])) (nc 0))
 
 /-- Validate the all-list of an ordinary declaration. Names that occur
     only in this metadata confer no authority to reference a term. -/
@@ -6510,6 +6571,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndQueueDefinition
   , ndResolveDefinition
   , ndResolveCopies
+  , ndRecCopyValue
+  , ndRecCopySource
   , ndDefinitionCopy
   , ndDeclarationGroup
   , ndGroupNames

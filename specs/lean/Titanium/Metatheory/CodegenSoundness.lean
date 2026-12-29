@@ -397,6 +397,35 @@ theorem allCopiesResolved (resolved : Nat → Nat → Bool) (pairs : List (Nat �
     obtain ⟨a,b⟩ := x
     simp [Titanium.Frontend.ndCopiesComplete, ih]
 
+theorem lowerRecCopyParent (owner group kind parent recKind : Nat)
+    (primary structureOK ready : Bool) :
+    Titanium.Frontend.ndRecCopyParent owner group kind parent recKind primary structureOK ready =
+      true ↔ 0 < owner ∧ owner = group ∧ kind = 3 ∧ parent = owner ∧ recKind = 5 ∧
+        primary = true ∧ structureOK = true ∧ ready = true := by
+  simp [Titanium.Frontend.ndRecCopyParent, Nat.blt_eq, and_assoc]
+
+theorem lowerRecCopyBinder (tag domain binder ty : Nat) :
+    Titanium.Frontend.ndRecCopyBinder tag domain binder ty = true ↔
+      tag = 4 ∧ binder = 5 ∧ domain = ty := by
+  simp [Titanium.Frontend.ndRecCopyBinder, and_assoc]
+
+theorem lowerRecCopyField (app proj owner expected index left tag major : Nat) :
+    Titanium.Frontend.ndRecCopyField app proj owner expected index left tag major = true ↔
+      0 < left ∧ app = 3 ∧ proj = 9 ∧ owner = expected ∧
+        index = left - 1 ∧ tag = 0 ∧ major = 0 := by
+  simp [Titanium.Frontend.ndRecCopyField, Nat.blt_eq, and_assoc]
+
+theorem lowerRecCopyMinor (tag index : Nat) :
+    Titanium.Frontend.ndRecCopyMinor tag index = true ↔ tag = 0 ∧ index = 1 := by
+  simp [Titanium.Frontend.ndRecCopyMinor]
+
+theorem lowerRecCopyShape (cert path levels : Bool) (ty src : Nat)
+    (binders fields minor : Bool) :
+    Titanium.Frontend.ndRecCopyShape cert path levels ty src binders fields minor = true ↔
+      cert = true ∧ path = true ∧ levels = true ∧ 0 < ty ∧ ty = src ∧
+        binders = true ∧ fields = true ∧ minor = true := by
+  simp [Titanium.Frontend.ndRecCopyShape, Nat.blt_eq, and_assoc]
+
 theorem lowerCopyGroup (identical copy : Bool) :
     Titanium.Frontend.ndCopyGroup identical copy = true ↔ identical = true ∨ copy = true := by
   simp [Titanium.Frontend.ndCopyGroup]
