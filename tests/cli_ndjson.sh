@@ -261,6 +261,17 @@ theorem sharedLocal (n : Nat) : Nat.succ n = Nat.succ n :=
   let h : a = Nat.succ n := rfl
   h
 
+def repeatEight (f : Nat → Nat) (x : Nat) : Nat := f (f (f (f (f (f (f (f x)))))))
+
+def repeatForty (f : Nat → Nat) (x : Nat) : Nat :=
+  repeatEight f (repeatEight f (repeatEight f (repeatEight f (repeatEight f x))))
+
+theorem sharedDeep (n : Nat) : repeatForty Nat.succ (Nat.succ n) = repeatForty Nat.succ (Nat.succ n) :=
+  let a := Nat.succ n
+  let b := a
+  let h : repeatForty Nat.succ b = repeatForty Nat.succ (Nat.succ n) := rfl
+  h
+
 inductive PairTree where
   | tip
   | node (xs : List (Nat × PairTree))
@@ -705,7 +716,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
-      sharedPair sharedEq sharedLocal \
+      sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross projectedCall projectedLarge \
       branchEmpty branchCons \
@@ -1277,7 +1288,7 @@ for name in ("sharedBeta", "sharedBetaTail"):
 
 # Specialization must use the checked value. The type of sharedEq's
 # abstract body is a = a. Substituting n cannot prove succ n = succ n.
-for name in ("sharedEq", "sharedLocal"):
+for name in ("sharedEq", "sharedLocal", "sharedDeep"):
     data = rows(name)
     terms = {r["ie"]: r for r in data if "ie" in r}
     outer = terms[terms[data[-1]["thm"]["value"]]["lam"]["body"]]
@@ -2530,7 +2541,7 @@ for stage in "$@"; do
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
-      sharedPair sharedEq sharedLocal \
+      sharedPair sharedEq sharedLocal sharedDeep \
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge \
       LeftSteps stepsCross Links38 \
@@ -2597,7 +2608,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \
       wrong_relation_rules wrong_modern_rules wrong_relation_elim wrong_modern_hyp \
       wrong_sharedBeta wrong_sharedBetaTail \
-      wrong_sharedEq wrong_sharedLocal wrong_sharedPair wrong_sharedChain \
+      wrong_sharedEq wrong_sharedLocal wrong_sharedDeep wrong_sharedPair wrong_sharedChain \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \
       ignored_field constant_major wrong_rec_name \

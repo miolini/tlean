@@ -1407,3 +1407,7 @@ Unconditionally unfolding applied projections made small inputs more expensive. 
 ## 2026-12-29 - Move parameters at the field boundary
 
 A shared parameter and an earlier field have different offsets after inserting motives and minors. Lift at the number of preceding fields before moving the whole field under the remaining binders. The regression suite swaps same-typed local arguments and substitutes a local for a shared parameter. It also checks that both formats reject a duplicated argument in a hypothesis.
+
+## 2026-12-29 - Bound comparison during let generalization
+
+When a fresh variable stands for the value of a let, a failing comparison can expand a ring operation into its implementation before retrying with the actual value. At 32 recursive comparison levels the polynomial prefix completes through ordinary substitution. Retain the full inference budget outside the speculative comparison. The regression changes the first initializer in a dependent chain and requires rejection.
