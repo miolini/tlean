@@ -196,7 +196,7 @@ def letBodyType (infer : Bool → List Expr → Expr → Option Expr)
 
 /-- A generalization is optional. Bound only recursive conversion steps
 under an abstract let. Structural inference retains its full depth. -/
-def letTrialDepth : Nat := 32
+def letTrialDepth : Nat := 8
 
 def letTrialFuel (remaining : Nat) : Nat :=
   if Nat.blt remaining letTrialDepth then remaining else letTrialDepth
@@ -206,7 +206,7 @@ def letConversionFuel (trial : Bool) (remaining : Nat) : Nat :=
 
 /-- An abstract let body gets a single head reduction pass. Outside
     a trial the complete stream and nonstream budgets are preserved. -/
-def letHeadDepth : Nat := 64
+def letHeadDepth : Nat := 16
 
 def letHeadPlan (trial stream : Bool) (depth : Nat) : Nat × Nat :=
   if trial then (1, letHeadDepth) else (if stream then 64 else 1, depth)

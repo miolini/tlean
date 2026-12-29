@@ -1501,3 +1501,7 @@ Dependency order can put a generated definition before the source named in its s
 ## 2026-12-29 - Verify structure eliminators against the registered recursor
 
 A generated structure eliminator inherits the inductive group. Follow the generated name back to the primary recursor and require its checked owner, type and level parameters. Verify each lambda domain and match the minor premise applied to the major premise's projections in order. The generated value must still type check. `tests/cli_ndjson.sh` changes the parent, a projection index and a name marker separately.
+
+## 2026-12-29 - Limit speculative reduction under let binders
+
+A body with many dependent bindings can spend most of its checking time pursuing conversions that require the actual values. Stop that speculative search earlier. The caller still substitutes and infers the body when a trial fails. Ordinary conversion and structural checking keep their existing limits. The CLI suite exercises the chain threshold and the dependent fallback.

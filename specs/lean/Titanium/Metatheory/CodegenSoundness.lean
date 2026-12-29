@@ -5363,7 +5363,7 @@ theorem letModeLayout :
     K_LET_TRIAL < 64 := by decide
 
 theorem letHeadPlanLowering (stream : Bool) (depth : Nat) :
-    letHeadPlan true stream depth = (1, 64) ∧
+    letHeadPlan true stream depth = (1, 16) ∧
     letHeadPlan false stream depth = (if stream then 64 else 1, depth) := by
   simp only [letHeadPlan, letHeadDepth, Bool.false_eq_true, ↓reduceIte, and_self]
 
