@@ -86,8 +86,15 @@ def emptyStructure (env : Env) (type : Expr) : Bool :=
 def uniqueInhabitant (isProof isEmptyStructure sameType : Bool) : Bool :=
   (isProof || isEmptyStructure) && sameType
 
+/-- Distinct heads of definitions, including opaque declarations, can
+    carry proofs. Only a pair with two bodies may try unfolding. The
+    result codes for the unfolding search are preserved verbatim. -/
+def proofHeadResult (evidence : Bool) (left right search : Nat) : Nat :=
+  if evidence then 1
+  else if left == 0 || right == 0 then 0 else search
+
 /-- Try proof irrelevance on two already well-typed applications before
-exposing the bodies of different transparent heads. A miss leaves the
+trying to expose their bodies. A miss leaves the
 ordinary conversion path available. -/
 def earlyProofPair (recover : Expr → Option Expr) (isProp : Expr → Bool)
     (same : Expr → Expr → Bool) (x y : Expr) : Bool :=

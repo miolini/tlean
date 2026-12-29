@@ -2969,12 +2969,14 @@ private def kMeet : MLIRFunc :=
     (branch "earlier" s t older newer)
     (nbranch (nand (nis (nget OFF_C_DEF older) 5) (nis (nget OFF_C_DEF newer) 2))
       (branch "later" t s newer older) (nc 0))
+  let bothBodies := nand (nlt (nc 0) (nget OFF_C_VAL newer))
+    (nlt (nc 0) (nget OFF_C_VAL older))
+  let proof := nbranch (ncall "tlean_k_proof_pair" [s,t,fuel]) (nc 1)
+    (nbranch bothBodies run (nc 0))
   nfunction "tlean_k_meet" ["source","target","newer","older","fuel"]
-    (nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF newer) 2,
-      nis (nget OFF_C_DEF older) 2,nlt (nc 0) (nget OFF_C_VAL newer),
-      nlt (nc 0) (nget OFF_C_VAL older)])
-      (nbranch (ncall "tlean_k_proof_pair" [s,t,fuel]) (nc 1) run)
-      (nbranch (nlt (nc 1) fuel) recFirst (nc 0)))
+    (nbranch (nlt (nc 1) fuel)
+      (nbranch (nand (nis (nget OFF_C_DEF newer) 2) (nis (nget OFF_C_DEF older) 2))
+        proof recFirst) (nc 0))
 
 /-- Hold a bare transparent constant while looking for it on the other
     side. Compare every universe argument before accepting the match. -/
@@ -4872,7 +4874,7 @@ private def kPropositionOf : MLIRFunc :=
     (nseq [nbind "ty" (ncall "tlean_k_infer_type_fast" [nv "operand",fuel]),
       nbranch (gChecked ty) classify (nc 0)])
 
-/-- Try the ordinary proof rule before reducing two transparent heads.
+/-- Try the ordinary proof rule even if one of the heads is opaque.
 A failed trial always returns to the usual search. -/
 private def kProofPair : MLIRFunc :=
   let fuel := nv "fuel"

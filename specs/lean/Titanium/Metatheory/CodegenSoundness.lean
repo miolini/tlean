@@ -5041,6 +5041,27 @@ theorem equalBindersEvidence (same : List Expr → Expr → Expr → Bool)
     same ctx left right = true ∧ same (left :: ctx) body other = true := by
   simpa [equalBindersLowering] using ok
 
+theorem proofHeadResultLowering (evidence : Bool) (left right search : Nat) :
+    proofHeadResult evidence left right search =
+      if evidence then 1 else if 0 < left ∧ 0 < right then search else 0 := by
+  cases evidence
+  · by_cases hl : left = 0
+    · simp [proofHeadResult, hl]
+    · by_cases hr : right = 0
+      · simp [proofHeadResult, hr]
+      · simp [proofHeadResult, hl, hr, Nat.pos_of_ne_zero hl, Nat.pos_of_ne_zero hr]
+  · rfl
+
+theorem opaqueHeadEvidence (evidence : Bool) (left right search : Nat)
+    (opaqueHead : left = 0 ∨ right = 0) :
+    proofHeadResult evidence left right search = 1 ↔ evidence = true := by
+  cases evidence <;> rcases opaqueHead with h | h <;> simp [proofHeadResult, h]
+
+theorem proofHeadOrder (evidence : Bool) (left right search : Nat) :
+    proofHeadResult evidence left right search =
+    proofHeadResult evidence right left search := by
+  simp only [proofHeadResultLowering, and_comm]
+
 theorem earlyProofPairLowering (recover : Expr → Option Expr) (isProp : Expr → Bool)
     (same : Expr → Expr → Bool) (x y : Expr) :
     earlyProofPair recover isProp same x y = true ↔

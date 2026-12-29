@@ -1449,3 +1449,7 @@ An extra attempt under an abstract binder can dominate checking a short value-de
 ## 2026-12-29 - Keep dictionary indices separate from kernel symbols
 
 A namespace prefix need not consume a declaration slot. Keep the original parent and component for uniqueness and translate the primary recursor back to its source index before checking the parent. A first draft put the next slot counter at the same address as a temporary relation flag. `EmptyStem` then failed at its nested inductive block. `limbRegistrationDisjoint` now checks both relation registers and the slot counter alongside the persistent selectors. The shifted-name tests exercise both readers and reject a changed parent, a duplicate unused name and a changed proof.
+
+## 2026-12-29 - Check the types of proofs under opaque heads
+
+An opaque theorem has a checked type even when its body is unavailable to conversion. Requiring two bodies before testing proof irrelevance caused `OrthonormalBasis.same_orientation_iff_det_eq_det` to exhaust the expression arena while reducing a transport. Check the two propositions first and keep the two-body condition on the unfolding search. The `opaqueValue` and `opaqueValueRev` mutations expose the hidden body of a natural number. Both must fail.

@@ -490,6 +490,24 @@ theorem nestedData (n m : Nat) :
 theorem nestedDataRev (n m : Nat) :
     moveData n m n = moveData (moveData n m n) m 0 := rfl
 
+theorem holdWitness (P : Nat → Prop) (n : Nat) (h : P n) : P n := h
+
+theorem opaqueWitness (P : Nat → Prop) (n : Nat) (h : P n) (e : n = n)
+    (f : P n → Nat) :
+    f (holdWitness P n h) = f (Eq.ndrec (motive := P) h e) := rfl
+
+theorem opaqueWitnessRev (P : Nat → Prop) (n : Nat) (h : P n) (e : n = n)
+    (f : P n → Nat) :
+    f (Eq.ndrec (motive := P) h e) = f (holdWitness P n h) := rfl
+
+opaque hiddenNat (n : Nat) : Nat := n
+
+theorem opaqueValue (n m : Nat) (e : m = m) :
+    hiddenNat n = Eq.ndrec (motive := fun _ => Nat) (hiddenNat n) e := rfl
+
+theorem opaqueValueRev (n m : Nat) (e : m = m) :
+    Eq.ndrec (motive := fun _ => Nat) (hiddenNat n) e = hiddenNat n := rfl
+
 theorem witnessProof (p : Nat → Prop) (x y : Nat) (hx : p x) (hy : p y)
     (f : (∃ n, p n) → Nat) : f ⟨x, hx⟩ = f ⟨y, hy⟩ := rfl
 
@@ -821,6 +839,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev wideApply \
+      opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
       nestedProof nestedProofRev nestedData nestedDataRev \
       branchEmpty branchCons \
       lambdaDomainEq \
@@ -1156,6 +1175,24 @@ for name in ("nestedData", "nestedDataRev"):
     nonzero = inner["app"]["arg"]
     assert terms[nonzero]["bvar"] == 1 and nonzero < outer["ie"]
     outer["app"]["arg"] = nonzero
+    dump("wrong_" + name, data)
+
+# A proof with an opaque head may agree with a transport by proof
+# irrelevance. Replacing opaque data by its body must still fail.
+for name in ("opaqueValue", "opaqueValueRev"):
+    data = rows(name)
+    terms = {r["ie"]: r for r in data if "ie" in r}
+    target = terms[data[-1]["thm"]["type"]]
+    for _ in range(3):
+        target = terms[target["forallE"]["body"]]
+    lhs = terms[terms[target["app"]["fn"]]["app"]["arg"]]
+    rhs = terms[target["app"]["arg"]]
+    hidden, transport = (lhs, rhs) if name == "opaqueValue" else (rhs, lhs)
+    first = terms[terms[transport["app"]["fn"]]["app"]["fn"]]
+    assert first["app"]["arg"] == hidden["ie"]
+    raw = hidden["app"]["arg"]
+    assert terms[raw]["bvar"] == 2 and raw < first["ie"]
+    first["app"]["arg"] = raw
     dump("wrong_" + name, data)
 
 data = rows("witnessProof")
@@ -2805,6 +2842,7 @@ for stage in "$@"; do
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev \
       LeftSteps stepsCross Links38 Relates relatesSelf Related38 wideApply \
+      opaqueWitness opaqueWitnessRev opaqueValue opaqueValueRev \
       nestedProof nestedProofRev nestedData nestedDataRev \
       branchEmpty branchCons \
       lambdaDomainEq \
@@ -2882,6 +2920,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_let_type wrong_let_value wrong_let_body \
       ignored_field constant_major wrong_rec_name \
       wrong_witness_proof wrong_witness_data wrong_nestedData wrong_nestedDataRev \
+      wrong_opaqueValue wrong_opaqueValueRev \
       wrong_telescope wrong_data_result wrong_dataFieldEq wrong_colorEq mixedScopes dataOnly app_digit app_suffix app_end app_empty const_long const_null binder_missing \
       binder_kind self_fn self_arg self_body self_type \
       mutual_order mutual_header mutual_negative shared_negative repeated_local negativeContainer wrongStem nested_count wrong_motive same_rec \
