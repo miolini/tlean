@@ -1065,3 +1065,7 @@ Reducing a conditional before expanding the recursive function on the other side
 ## 2026-12-29 - Compare checked literal payloads before unfolding
 
 A changed Unicode scalar forced a long reduction through character conversion and UTF-8 encoding. Keep the type and all decoded values next to the checked expression. The negative tests change one scalar or one byte. The positive tests compare separately parsed copies and exercise ordinary string reduction. The quotient cases cover both result universes and reject an altered result sort.
+
+## 2026-12-29 - Separate a grouped recursor from its major
+
+The nested List recursor for Syntax has no shared type parameter. Its major has one. Carry both counts through reduction and keep each equation pending until all types and rule bodies pass. The group tests change an owner, field, member order, universe, equation or computed result and require rejection on both stages. The larger emitter reached the former 16 million value cap. The evaluator now partitions the same allocation with room for 23 million values. `selfHostEvalArenaBounds` and stage comparisons guard both boundaries.

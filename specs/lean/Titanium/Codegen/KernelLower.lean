@@ -46,6 +46,7 @@ def K_EQ_REFL_CID : Nat := 31
     memoization to a prefix. All tags, fuel and context checks stay in place. -/
 def K_EXPORT_MASK : Nat := 32
 def K_QUOT_IND_CID : Nat := 33
+def K_GROUP : Nat := 34
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -80,6 +81,17 @@ def OFF_C_REC_NMOT : Nat := 65200000
 def OFF_C_REC_NMIN : Nat := 67300000
 def OFF_C_REC_NIDX : Nat := 69400000
 def OFF_C_REC_RULES : Nat := 71500000
+
+/-- Disjoint declaration kinds share columns. The type header owns
+    the group and variance slots. Only constructor IDs carry an owner
+    and ordinal. A recursor holds its private pending rules and the
+    parameter count of its major until publication. -/
+def OFF_IND_GROUP : Nat := OFF_C_REC_NIDX
+def OFF_IND_POSITIVE : Nat := OFF_C_REC_NMOT
+def OFF_CTOR_OWNER : Nat := OFF_C_CTORS
+def OFF_CTOR_INDEX : Nat := OFF_C_REC_NMIN
+def OFF_REC_PENDING : Nat := OFF_C_SFIELDS
+def OFF_REC_MAJOR_PARAMS : Nat := OFF_C_IND_NP
 
 def P_CAP : Nat := 67108864
 def OFF_P_VAL : Nat := 500000000
@@ -4261,7 +4273,9 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                stLoadArr (R "tg") OFF_E_TAG (R "e") 10 ++
                stLoadArr (R "a") OFF_E_A (R "e") 20 ++
                stLoadArr (R "b") OFF_E_B (R "e") 30 ++
-               [ .cmpi64 (R "is_cst") .eq (R "tg") (R "c2")
+               stLoadConst (R "active") K_GROUP 2100 ++
+               [ .cmpi64 (R "grouped") .ugt (R "active") (R "c0")
+               , .cmpi64 (R "is_cst") .eq (R "tg") (R "c2")
                , .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
                , .cmpi64 (R "is_pi") .eq (R "tg") (R "c5")
                , .constI64 (R "c4") 4
@@ -4272,7 +4286,14 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                , .ori1 (R "required") (R "ctor") (R "head")
                , .cmpi64 (R "hit") .eq (R "a") (R "indCid")
                , .andi1 (R "bad_cst") (R "is_cst") (R "hit")
-               , .andi1 (R "forbidden") (R "bad_cst") (R "neg1")
+               , .andi1 (R "other") (R "is_cst") (R "grouped") ] )
+          , .ifI64 (R "member") (R "other")
+              [ .ops [ .callI64 (R "memberFlag") "tlean_k_group_member" [R "st", R "a"] ] ]
+              (R "memberFlag") [] (R "c0")
+          , .ops
+              [ .cmpi64 (R "inGroup") .eq (R "member") (R "c1")
+              , .ori1 (R "recursive") (R "bad_cst") (R "inGroup")
+              , .andi1 (R "forbidden") (R "recursive") (R "neg1")
                , .andi1 (R "ctorPi") (R "ctor") (R "is_pi")
                , .ori1 (R "allowedApp") (R "is_app") (R "bad_cst")
                , .ori1 (R "allowedForm") (R "ctorPi") (R "allowedApp")
@@ -4280,7 +4301,7 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                , .cmpi64 (R "invalidForm") .eq (R "allowed") (R "c0")
                , .andi1 (R "wrongHead") (R "required") (R "invalidForm")
                , .ori1 (R "bad_here") (R "wrongHead") (R "forbidden")
-               ])
+               ]
           , .ifI64 (R "r_here") (R "bad_here")
               []
               (R "c1")
@@ -4300,10 +4321,15 @@ def lowerKernelHasNegOcc : MLIRFunc :=
                   (R "rpi")
                   [ .ifI64 (R "r_app") (R "is_app")
                       [ .ops
+                          [ .andi1 (R "tryNested") (R "field") (R "grouped") ]
+                      , .ifI64 (R "argumentMode") (R "tryNested")
+                          [ .ops [ .callI64 (R "role") "tlean_k_nested_arg" [R "st", R "a"] ] ]
+                          (R "role") [] (R "c1")
+                      , .ops
                           [ .selectI64 (R "argHead") (R "neg1") (R "c1") (R "c4")
                           , .selectI64 (R "fnMode") (R "required") (R "c3") (R "argHead")
                           , .callI64 (R "hf") "tlean_k_has_neg_occ" [R "st", R "indCid", R "a", R "fnMode", R "f1"]
-                          , .callI64 (R "ha") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "c1", R "f1"]
+                          , .callI64 (R "ha") "tlean_k_has_neg_occ" [R "st", R "indCid", R "b", R "argumentMode", R "f1"]
                           , .cmpi64 (R "hf1") .eq (R "hf") (R "c1")
                           , .cmpi64 (R "ha1") .eq (R "ha") (R "c1")
                           , .ori1 (R "hfa") (R "hf1") (R "ha1")
@@ -4365,7 +4391,19 @@ def lowerKernelCheckInd : MLIRFunc :=
            , .cmpi64 (R "cid_lt") .ult (R "indCid") (R "ccap")
            ] ++
            stLoadArr (R "cd") OFF_C_DEF (R "indCid") 10 ++
-           [ .cmpi64 (R "cd0") .eq (R "cd") (R "c0")
+           stLoadConst (R "active") K_GROUP 3020 ++
+           stLoadArr (R "group") OFF_IND_GROUP (R "indCid") 3030 ++
+           stLoadArr (R "expectedTy") OFF_C_TY (R "indCid") 3040 ++
+           [ .constI64 (R "six") 6
+           , .cmpi64 (R "live") .ugt (R "active") (R "c0")
+           , .cmpi64 (R "belongs") .eq (R "group") (R "active")
+           , .cmpi64 (R "pending") .eq (R "cd") (R "six")
+           , .cmpi64 (R "sameTy") .eq (R "tyE") (R "expectedTy")
+           , .andi1 (R "sameGroup") (R "live") (R "belongs")
+           , .andi1 (R "sameHeader") (R "pending") (R "sameTy")
+           , .andi1 (R "forward") (R "sameGroup") (R "sameHeader")
+           , .cmpi64 (R "fresh") .eq (R "cd") (R "c0")
+           , .ori1 (R "cd0") (R "fresh") (R "forward")
            , .callI64 (R "tty") "tlean_k_infer_type" [R "st", R "tyE", R "f32"]
            , .callI64 (R "ttyw") "tlean_k_whnf" [R "st", R "tty", R "f32"]
            ] ++
@@ -4572,7 +4610,12 @@ def lowerKernelRegRec : MLIRFunc :=
                    stStoreArr OFF_C_REC_NMOT (R "recCid") (R "nmot") 140 ++
                    stStoreArr OFF_C_REC_NMIN (R "recCid") (R "nmin") 150 ++
                    stStoreArr OFF_C_REC_NIDX (R "recCid") (R "nidx") 160 ++
-                   stStoreArr OFF_C_REC_RULES (R "recCid") (R "rulesPool") 170)
+                   stLoadConst (R "group") K_GROUP 3020 ++
+                   [ .cmpi64 (R "staged") .ugt (R "group") (R "c0")
+                   , .selectI64 (R "pending") (R "staged") (R "rulesPool") (R "c0")
+                   , .selectI64 (R "ready") (R "staged") (R "c0") (R "rulesPool") ] ++
+                   stStoreArr OFF_REC_PENDING (R "recCid") (R "pending") 3030 ++
+                   stStoreArr OFF_C_REC_RULES (R "recCid") (R "ready") 170)
               ] (R "c1") [] (R "c0")
           ] (R "r_st") [] (R "c0")
       ]
@@ -4727,7 +4770,11 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                stLoadArr (R "nidx") OFF_C_REC_NIDX (R "hdcid") 130 ++
                stLoadArr (R "rules") OFF_C_REC_RULES (R "hdcid") 140 ++
                stLoadArr (R "upar") OFF_C_UPARAMS (R "hdcid") 150 ++
-               [ .addi64 (R "p1") (R "np") (R "nmot")
+               stLoadArr (R "majorInfo") OFF_REC_MAJOR_PARAMS (R "hdcid") 3100 ++
+               [ .cmpi64 (R "specialMajor") .ugt (R "majorInfo") (R "c0")
+               , .subi64 (R "explicitParams") (R "majorInfo") (R "c1")
+               , .selectI64 (R "ownerParams") (R "specialMajor") (R "explicitParams") (R "np")
+               , .addi64 (R "p1") (R "np") (R "nmot")
                , .addi64 (R "pfx_cnt") (R "p1") (R "nmin")
                , .addi64 (R "maj_idx") (R "pfx_cnt") (R "nidx")
                , .cmpi64 (R "has_maj") .ugt (.proj "hd_w" 1) (R "maj_idx")
@@ -4830,7 +4877,7 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                            stLoadArr (R "rp3") OFF_P_NEXT (R "rp2") 260 ++
                            stLoadArr (R "rrhs") OFF_P_VAL (R "rp3") 270 ++
                            stLoadArr (R "rnxt") OFF_P_NEXT (R "rp3") 280 ++
-                           [ .addi64 (R "exp_ma") (R "np") (R "rnf")
+                           [ .addi64 (R "exp_ma") (R "ownerParams") (R "rnf")
                            , .cmpi64 (R "c_eq") .eq (R "rcid") (R "eff_cid")
                            , .cmpi64 (R "a_eq") .eq (R "eff_cnt") (R "exp_ma")
                            , .andi1 (R "hit") (R "c_eq") (R "a_eq")
@@ -4858,7 +4905,7 @@ private def lowerKernelReduceRecMode (seek : Bool) : MLIRFunc :=
                           [R "bi1n", R "nacc1", R "bap1_pn"]
                       , .whileI64 "ap2s" [R "c0", R "eff_mpool"]
                           [R "i2s", R "p2s"]
-                          [ .cmpi64 (R "lt2s") .ult (R "i2s") (R "np")
+                          [ .cmpi64 (R "lt2s") .ult (R "i2s") (R "ownerParams")
                           , .cmpi64 (R "p2s_nz") .ugt (R "p2s") (R "c0")
                           , .andi1 (R "go2s") (R "lt2s") (R "p2s_nz")
                           ]

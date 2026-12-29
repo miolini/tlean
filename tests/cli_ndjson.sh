@@ -14,6 +14,26 @@ cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
 
 cat > Elementary.lean <<'LEAN'
 universe u v w
+inductive Tree (α : Type u) where
+  | leaf : α → Tree α
+  | node : List (Tree α) → Tree α
+inductive Grove (α : Type u) where
+  | node : α → Array (Grove α) → Grove α
+mutual
+  inductive GroveA (α : Type u) where
+    | root : α → GroveB α → GroveA α
+  inductive GroveB (α : Type u) where
+    | nil : GroveB α
+    | cons : GroveA α → GroveB α → GroveB α
+end
+theorem treeSum : @Tree.rec Nat (fun _ => Nat) (fun _ => Nat)
+    (fun x => x) (fun _ n => n) 0 (fun _ _ h _ => h) (.node [.leaf 17]) = 17 := rfl
+theorem groveSum : @Grove.rec Nat (fun _ => Nat) (fun _ => Nat) (fun _ => Nat)
+    (fun x _ n => x + n) (fun _ n => n) 0 (fun _ _ h _ => h)
+    (.node 2 ⟨[.node 3 ⟨[]⟩]⟩) = 5 := rfl
+theorem pairSum : @GroveA.rec Nat (fun _ => Nat) (fun _ => Nat)
+    (fun x _ n => x + n) 0 (fun _ _ h _ => h)
+    (.root 4 (.cons (.root 7 .nil) .nil)) = 11 := rfl
 theorem unicodeRefl : "αλ😀" = "αλ😀" := rfl
 theorem emptyRefl : "" = "" := rfl
 theorem decideString : ("abc" : String) = "abc" := by decide
@@ -71,7 +91,7 @@ def Nat.zeroTest (_a _b : Nat) : Bool := false
 theorem evalZeroTest : Nat.zeroTest 3 3 = false := rfl
 LEAN
 lean -DwarningAsError=true -o Elementary.olean Elementary.lean
-for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
+for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
     impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
@@ -81,6 +101,12 @@ for n in idU withLet sealed keep keep₂ boolId swap either inc two regroup regr
   grep -q "\"str\":\"$n\"" "$n.ndjson"
   grep -Eq '^\{"(thm|def|opaque)"' "$n.ndjson"
 done
+for n in Tree Grove GroveA; do
+  leanexport Elementary -- "$n" > "$n.ndjson"
+  grep -q '^{"inductive":' "$n.ndjson"
+done
+leanexport Init.Prelude -- 'Lean.Syntax.getHeadInfo?' > 'Lean.Syntax.getHeadInfo?.ndjson'
+grep -Fq '"str":"getHeadInfo?"' 'Lean.Syntax.getHeadInfo?.ndjson'
 for n in List.below Fin.noConfusion BitVec.noConfusion DecidableRel; do
   leanexport Init.Prelude -- "$n" > "$n.ndjson"
   grep -q '"def"' "$n.ndjson"
@@ -142,6 +168,68 @@ def rows(name):
 
 def dump(name, data, **options):
     Path(name + ".ndjson").write_text("\n".join(json.dumps(r, **options) for r in data))
+
+# A mutual block must have matching members, universes, minor premises
+# and complete, distinct recursors, including all auxiliary equations.
+x = rows("GroveA")
+group = x[-1]["inductive"]
+group["types"][1]["all"].reverse()
+dump("mutual_order", x)
+group["types"][1]["all"].reverse()
+group["types"][1]["name"] = group["types"][0]["name"]
+dump("mutual_header", x)
+x = rows("GroveA")
+terms = {r["ie"]: r for r in x if "ie" in r}
+root = x[-1]["inductive"]["ctors"][0]
+outer = terms[root["type"]]["forallE"]
+inner = terms[terms[outer["body"]]["forallE"]["body"]]["forallE"]
+# Replace GroveB a by (GroveB a -> a) in a field of GroveA a.
+target = next(k for k, r in terms.items() if r.get("bvar") == 2)
+for typ, body in ((inner["type"], target), (len(terms), inner["body"]),
+                  (terms[outer["body"]]["forallE"]["type"], len(terms) + 1),
+                  (outer["type"], len(terms) + 2)):
+    x.insert(-1, {"ie": len(terms), "forallE": dict(outer, type=typ, body=body)})
+    terms[len(terms)] = x[-2]
+root["type"] = len(terms) - 1
+dump("mutual_negative", x)
+for case in ("nested_count", "wrong_motive", "same_rec", "other_rule", "no_equation",
+             "rec_universe", "rec_field", "wrong_minor"):
+    x = rows("Tree")
+    group = x[-1]["inductive"]
+    parent, child = group["recs"]
+    if case == "nested_count":
+        group["types"][0]["numNested"] = 0
+    elif case == "wrong_motive":
+        parent["numMotives"] += 1
+    elif case == "same_rec":
+        child["type"] = parent["type"]
+    elif case == "other_rule":
+        child["rules"][0]["ctor"] = group["ctors"][0]["name"]
+    elif case == "no_equation":
+        child["rules"].pop()
+    elif case == "rec_universe":
+        child["levelParams"].reverse()
+    else:
+        terms = {r["ie"]: r for r in x if "ie" in r}
+        body = parent["rules"][1]["rhs"]
+        while "lam" in terms[body]:
+            body = terms[body]["lam"]["body"]
+        if case == "rec_field":
+            call = terms[body]["app"]["arg"]
+            terms[call]["app"]["arg"] = next(k for k, r in terms.items() if r.get("bvar") == 1)
+        else:
+            head = terms[body]["app"]["fn"]
+            terms[head]["app"]["fn"] = next(k for k, r in terms.items() if r.get("bvar") == 4)
+    dump(case, x)
+x = rows("Lean.Syntax.getHeadInfo?")
+decl = x[-1]["opaque"]
+assert len(decl["all"]) == 2
+decl["all"] = [decl["name"], decl["name"]]
+dump("duplicate_group", x)
+x = rows("groveSum")
+answer = next(r for r in x if r.get("natVal") == "5")
+answer["natVal"] = "6"
+dump("wrong_nested_value", x)
 
 # imax 1 u reduces to u. Replacing Nat by Type raises the domain
 # universe to 2 and invalidates the original result sort for u = 1.
@@ -454,7 +542,8 @@ for stage in "$@"; do
   checker="$repo/build/$stage"
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
-  for name in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
+  for name in Tree Grove GroveA treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
+      idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
@@ -467,7 +556,9 @@ for stage in "$@"; do
       block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
-  for name in version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
+  for name in mutual_order mutual_header mutual_negative nested_count wrong_motive same_rec \
+      other_rule no_equation rec_universe rec_field wrong_minor duplicate_group wrong_nested_value \
+      version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
       gap extra higher_domain nonprop free_universe repeated_universe wrong_field_count \
       different_big twice_big low_word too_many_digits bad_decimal extra_zero \
       forged_add forged_beq wrong_natPow64 wrong_natPow128 wrong_bigProd wrong_bigSum wrong_bigSucc \

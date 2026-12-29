@@ -121,4 +121,37 @@ def addInductive (env : Env) (indDecl : Decl) (ctors : List CtorInfo)
     | .error msg => .error msg
     | .ok env' => env'.addRecChecked recInfo
 
+/-- During a grouped check, the group token belongs only to the
+    provisional type headers of this block. -/
+def pendingInductive (active group kind actual expected : Nat) : Bool :=
+  active != 0 && active == group && kind == 6 && actual == expected
+
+def inPositiveFamily (current group kind : Nat) : Bool :=
+  current != 0 && current == group && (kind == 3 || kind == 6)
+
+/-- Only the argument of a certified positive unary constructor in
+    field position can contain a nested member of the current group. -/
+def nestedFieldMode (active mode : Nat) (certified : Bool) : Nat :=
+  if active != 0 && mode == 2 && certified then 2 else 1
+
+/-- The major of an auxiliary recursor can have its own number of
+    parameters. Zero means use the ordinary recursor prefix. -/
+def majorParamCount (recParams stored : Nat) : Nat :=
+  if stored == 0 then recParams else stored - 1
+
+/-- A group with k nested families and n direct families has n+k
+    motives. The minor premises enumerate the constructors in order. -/
+def groupShape (direct nested motives minors : Nat) (fields : List Nat) : Bool :=
+  direct != 0 && direct + nested == motives && fields.length == motives &&
+    fields.sum == minors
+
+def groupMinor (minorCount offset fields : Nat) : Nat :=
+  fields + (minorCount - (offset+1))
+
+def groupMotive (motives minors position fields : Nat) : Nat :=
+  fields + (motives + minors - (position+1))
+
+def groupReady (seen expected : Nat) (checkedTypes checkedRules : Bool) : Bool :=
+  expected != 0 && seen == expected && checkedTypes && checkedRules
+
 end Titanium.Kernel

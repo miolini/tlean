@@ -22,8 +22,8 @@ def EH_MIN_COL : Nat := 8
 def E_AST_OFF : Nat := 100
 def E_AST_CAP : Nat := 4000000
 def E_VAL_OFF : Nat := 16200000
-def E_VAL_CAP : Nat := 16000000
-def E_ENV_OFF : Nat := 64400000
+def E_VAL_CAP : Nat := 23000000
+def E_ENV_OFF : Nat := 85400000
 def E_ENV_CAP : Nat := 16000000
 
 -- AST node kinds

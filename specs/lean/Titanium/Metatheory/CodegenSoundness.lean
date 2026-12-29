@@ -22,6 +22,33 @@ theorem exportCacheSelection (request stored : Nat) (size : Nat) (h : 0 < size)
     stored = request ∧ request % size < size :=
   ⟨Nat.eq_of_beq_eq_true hit, Nat.mod_lt _ h⟩
 
+/-- The emitted group completion branch takes the fresh path or the
+    exact header transition in the inductive specification. -/
+theorem lowerGroupCompletion (active group kind actual expected : Nat) :
+    ((kind == 0) || ((active > 0 : Bool) && active == group &&
+       (kind == 6 && actual == expected))) =
+    ((kind == 0) || pendingInductive active group kind actual expected) := by
+  cases active <;> simp [pendingInductive, Bool.and_assoc]
+
+theorem lowerMajorParamCount (n stored : Nat) :
+    (if stored > 0 then stored - 1 else n) = majorParamCount n stored := by
+  cases stored <;> simp [majorParamCount]
+
+theorem lowerGroupPositions (fields minors motives offset index : Nat)
+    (ctor : offset < minors) (family : index < motives) :
+    fields + minors - (offset + 1) = groupMinor minors offset fields ∧
+    fields + (minors + motives) - (index + 1) = groupMotive motives minors index fields := by
+  unfold groupMinor groupMotive
+  omega
+
+/-- In a live block no rule is visible to the kernel. Outside a block
+    the ready column receives the unmodified rule list. -/
+theorem lowerRuleColumns (token rules : Nat) :
+    let pending := if token > 0 then rules else 0
+    let ready := if token > 0 then 0 else rules
+    (pending = 0 ∨ ready = 0) ∧ pending + ready = rules := by
+  cases token <;> simp
+
 theorem registeredAdd (op : Nat → Nat → Nat)
     (rules : natEquations op (fun a => a) (fun _ v => v.succ)) (a b : Nat) :
     op a b = a + b := by

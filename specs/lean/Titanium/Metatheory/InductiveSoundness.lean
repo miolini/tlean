@@ -214,4 +214,43 @@ theorem addInductive_accepts_valid_nat :
       (.succ .zero) = .ok env' ∧ env'.contains 1 = true ∧ (env'.findRec 4).isSome = true :=
   ⟨_, rfl, rfl, rfl⟩
 
+theorem forwardHeaderIdentity (a b k x y : Nat)
+    (ok : pendingInductive a b k x y = true) :
+    a ≠ 0 ∧ a = b ∧ k = 6 ∧ x = y := by
+  simpa [pendingInductive, and_assoc] using ok
+
+theorem nestedDomainForbidden (g : Nat) (p : Bool) :
+    nestedFieldMode g 1 p = 1 := by simp [nestedFieldMode]
+
+theorem nestedArgumentNeedsCertificate (g m : Nat) (p : Bool)
+    (ok : nestedFieldMode g m p = 2) : g ≠ 0 ∧ m = 2 ∧ p = true := by
+  simp [nestedFieldMode] at ok
+  simpa [and_assoc] using ok
+
+theorem majorParamsRegistered (n m : Nat) : majorParamCount n (m+1) = m := by
+  simp [majorParamCount]
+
+theorem ordinaryMajorParams (n : Nat) : majorParamCount n 0 = n := by
+  simp [majorParamCount]
+
+theorem groupShapeCounts (d k m n : Nat) (cs : List Nat)
+    (ok : groupShape d k m n cs = true) : d + k = m ∧ cs.length = m ∧ cs.sum = n := by
+  simp [groupShape] at ok
+  exact ⟨ok.1.1.2, ok.1.2, ok.2⟩
+
+theorem groupMinorPosition (n offset fields : Nat) (inside : offset < n) :
+    groupMinor n offset fields + offset + 1 = n + fields := by
+  unfold groupMinor
+  omega
+
+theorem groupMotivePosition (m n i fields : Nat) (inside : i < m) :
+    groupMotive m n i fields + i + 1 = m + n + fields := by
+  unfold groupMotive
+  omega
+
+theorem groupPublication (a b : Nat) (types rules : Bool)
+    (ok : groupReady a b types rules = true) :
+    b ≠ 0 ∧ a = b ∧ types = true ∧ rules = true := by
+  simpa [groupReady, and_assoc] using ok
+
 end Titanium.Metatheory
