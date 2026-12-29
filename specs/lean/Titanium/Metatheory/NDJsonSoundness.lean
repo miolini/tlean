@@ -43,6 +43,37 @@ theorem ndPageAligned (address : Nat) :
   unfold ndPageSkip ndPageBlock
   omega
 
+theorem ndAnyLF_eq (bs : List UInt8) : ndAnyLF bs = bs.contains 10 := by
+  induction bs with
+  | nil => rfl
+  | cons a bs ih =>
+    have cmp : a.toNat = 10 ↔ a = (10 : UInt8) := @UInt8.toNat_inj a 10
+    apply Bool.eq_iff_iff.mpr
+    simp [ndAnyLF, ih, cmp, eq_comm (a := a)]
+
+theorem ndBatchBounds (atByte available filled : Nat)
+    (ok : ndBatchRoom atByte available filled = true) :
+    atByte + 8 < available ∧ filled + 8 ≤ ndLineBound := by
+  simpa [ndBatchRoom, ndBatchWidth, Nat.blt_eq, Nat.ble_eq] using ok
+
+theorem ndBatchPreserves (xs bs ys tail line out : List UInt8)
+    (h : ndBatchCopy line bs = some out) :
+    bs.length = 8 ∧ (10 : UInt8) ∉ bs ∧ out.length ≤ ndLineBound ∧
+    line ++ ndUnread (xs ++ bs ++ ys) xs.length tail =
+      out ++ ndUnread (xs ++ bs ++ ys) (xs.length + 8) tail := by
+  unfold ndBatchCopy at h
+  split at h
+  · rename_i ok
+    simp [ndBatchWidth, Nat.ble_eq, ndAnyLF_eq] at ok
+    have len := ok.1.1
+    simp only [Option.some.injEq] at h
+    subst out
+    refine ⟨len, ok.1.2, ?_, ?_⟩
+    · simpa [len] using ok.2
+    · rw [← len, ← List.length_append]
+      simp [ndUnread, List.drop_append, List.append_assoc]
+  · contradiction
+
 theorem ndReadNext (b : UInt8) (xs ys : List UInt8) (i : Nat)
     (h : i = xs.length) (tail : List UInt8) :
     ndUnread (xs ++ b :: ys) i tail = b :: ndUnread (xs ++ b :: ys) (i+1) tail := by

@@ -18,9 +18,10 @@ Refill(n) ==
   /\ count' = IF DropLast THEN n - 1 ELSE n
   /\ UNCHANGED <<total, delivered, failed, done>>
 
-Take ==
-  /\ ~done /\ pos < count
-  /\ pos' = pos + 1 /\ delivered' = delivered + 1
+\* The eight-byte branch leaves one byte for the scalar transition.
+Take(n) ==
+  /\ ~done /\ pos < count /\ (n = 1 \/ (n = 8 /\ pos + n < count))
+  /\ pos' = pos + n /\ delivered' = delivered + n
   /\ UNCHANGED <<total, fetched, count, failed, done>>
 
 End(error) ==
@@ -30,7 +31,8 @@ End(error) ==
 
 Next ==
   \/ \E n \in 1..ChunkSize : Refill(n)
-  \/ Take
+  \/ Take(1)
+  \/ Take(8)
   \/ \E err \in BOOLEAN : End(err)
   \/ done /\ UNCHANGED vars
 

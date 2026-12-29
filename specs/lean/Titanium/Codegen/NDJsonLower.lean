@@ -1220,6 +1220,31 @@ private def ndRefill : NX :=
 private def ndBufferedByte (pos : NX) : NX :=
   nchar (nadd (nc ((ndBuffer - ndLineWord) * 8)) pos)
 
+/-- The block and line buffer are disjoint. Use byte-aligned loads and
+    stores at arbitrary offsets and leave the last byte of each block
+    for the ordinary reader. A newline always takes the scalar path. -/
+private def ndReadBatch : MLIRFunc :=
+  let cells : List (String × Nat) :=
+    [("oct0",0),("oct1",1),("oct2",2),("oct3",3),
+     ("oct4",4),("oct5",5),("oct6",6),("oct7",7)]
+  let room := fun (i : NX) =>
+    nand (nlt (nplus (nadd (nv "atByte") i) ndBatchWidth) (nv "available"))
+      (nlt (nplus (nadd (nv "filled") i) ndBatchWidth) (nc (ndLineBound + 1)))
+  let fetch := cells.map (fun cell =>
+    nbind cell.1 (ndBufferedByte (nplus (nv "source") cell.2)))
+  let stop := nany (cells.map (fun cell => nis (nv cell.1) 10))
+  let save := cells.map (fun cell => nwrite (nplus (nv "dest") cell.2) (nv cell.1))
+  let copy := nseq (save ++ [nplus (nv "done") ndBatchWidth])
+  let step := nseq
+    [ nbind "source" (nadd (nv "atByte") (nv "done"))
+    , nbind "dest" (nadd (nv "filled") (nv "done"))
+    , nseq fetch
+    , nbind "stop" stop
+    , nbind "count" (nbranch (nv "stop") (nv "done") copy)
+    , nand (nnot (nv "stop")) (room (nv "count")) ]
+  nfunction "tlean_nd_batch" ["atByte","available","filled"]
+    (nloop "chunk" ["more","done"] [room (nc 0),nc 0] [step,nv "count"] 1)
+
 private def ndReadStream : MLIRFunc :=
   let ch := nv "ch"
   let len := nv "len"
@@ -1239,7 +1264,11 @@ private def ndReadStream : MLIRFunc :=
     [ step
     , nbind "refill" (nall [nv "again",file,neqv (nv "pos") (nv "available")])
     , nbind "bytes" (nbranch (nv "refill") ndRefill (nv "available"))
-    , nbind "at" (nbranch (nv "refill") (nc 0) (nv "pos"))
+    , nbind "start" (nbranch (nv "refill") (nc 0) (nv "pos"))
+    , nbind "filled" (nbranch endLine (nc 0) (ninc len))
+    , nbind "bulk" (nbranch (nall [nv "again",file,nor (nv "refill") endLine])
+        (ncall "tlean_nd_batch" [nv "start",nv "bytes",nv "filled"]) (nc 0))
+    , nbind "at" (nadd (nv "start") (nv "bulk"))
     , nv "again" ]
   let get := nbranch file
     (nbranch (nlt (nv "at") (nv "bytes")) (ndBufferedByte (nv "at")) (nc 18446744073709551615))
@@ -1249,7 +1278,7 @@ private def ndReadStream : MLIRFunc :=
     , nset K_EXPORT_MASK (nc (ndMemoSmall - 1))
     , nbind "atLine" (nloop "lines" ["more","ch","len","row","pos","available"]
         [nc 1,nc 123,nc 0,nc 1,nc 0,nc 0]
-        [next,nbranch (nv "again") get (nc 0),nbranch endLine (nc 0) (ninc len),
+        [next,nbranch (nv "again") get (nc 0),nadd (nv "filled") (nv "bulk"),
          nadd (nv "row") (nand endLine (nv "again")),ninc (nv "at"),nv "bytes"] 3)
     , nbranch nok
         (nbranch (nand (nread ndHeader) (nlt (nc 0) (nread ndCommitted)))
@@ -3525,6 +3554,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndFastBinder
   , ndFastExpr
   , ndLine
+  , ndReadBatch
   , ndReadStream
   , ndCheckNat
   , ndContext

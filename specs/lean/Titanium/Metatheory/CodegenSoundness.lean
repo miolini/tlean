@@ -131,6 +131,16 @@ theorem decimalPlaceExact (digit : Nat) (ds : List Nat) :
     decimalValue (digit :: ds) = decimalAppend (decimalValue ds) digit := by
   simp [decimalValue, decimalAppend, Nat.mul_comm, Nat.add_comm]
 
+theorem batchBytesLowering (a b c d e f g h : UInt8) :
+    (Titanium.Frontend.ndAnyLF [a,b,c,d,e,f,g,h]) =
+      ((a.toNat == 10) || (b.toNat == 10) || (c.toNat == 10) || (d.toNat == 10) ||
+        (e.toNat == 10) || (f.toNat == 10) || (g.toNat == 10) || (h.toNat == 10)) := by
+  simp only [Titanium.Frontend.ndAnyLF, Bool.or_assoc, Bool.or_false]
+
+theorem batchStorageLowering :
+    83000016 * 8 + Titanium.Frontend.ndLineBound < 83800000 * 8 ∧
+    83800000 * 8 + Titanium.Frontend.ndReadBlock < 84000000 * 8 := by decide
+
 theorem fieldRetryLowering (name mode : Nat) (direct changed : Bool) (e : Expr) :
     positiveAfterHead name mode direct changed e =
       if direct then true

@@ -1039,6 +1039,19 @@ dump("sticky", p[:1] + [{"unknown": 1}] + p[1:])
 dump("untrusted", p[:-1] + [{"axiom": {"name": 1, "type": 4,
      "isUnsafe": False, "levelParams": []}}])
 raw = Path("keep.ndjson").read_bytes()
+# Each byte of an eight-byte window can be a line ending.
+# A newline inside a quoted key must still end its record and fail.
+head, rest = raw.split(b"\n", 1)
+key = head.index(b'"meta"') + 2
+for lane in range(8):
+    pad = (lane - (len(head) - 1)) % 8
+    padded = head + b" " * pad + b"\n" + rest
+    assert (padded.index(b"\n") - 1) % 8 == lane
+    Path(f"lane{lane}.ndjson").write_bytes(padded)
+    pad = 8 + (lane - (key - 1)) % 8
+    split_key = head[:1] + b" " * pad + head[1:key] + b"\n" + head[key:] + b"\n" + rest
+    assert (split_key.index(b"\n") - 1) % 8 == lane
+    Path(f"lane_bad{lane}.ndjson").write_bytes(split_key)
 # The opening brace is consumed by format detection before the first block.
 for size in (65536, 65537, 65538, 131073):
     body = raw.rstrip()
@@ -1090,6 +1103,10 @@ for stage in "$@"; do
   checker="$repo/build/$stage"
   "$checker" --features | grep -q "export-ndjson"
   "$checker" --help | grep -q "Lean NDJSON"
+  for offset in {0..7}; do
+    expect 0 "lane$offset"
+    expect 1 "lane_bad$offset"
+  done
   for name in AliasCtor telescope threeScopes spaced_two compact_two reordered_two escaped_two \
       Tree Grove GroveA PredWitness ExposedField LargeCarrier treeSum groveSum pairSum 'Lean.Syntax.getHeadInfo?' \
       idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl quotientApp quotientPred structElim \

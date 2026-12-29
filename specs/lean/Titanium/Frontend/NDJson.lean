@@ -69,6 +69,22 @@ def ndNameRoom (used : Bool) : Nat := if used then ndAnonSlot else ndNameBound
 def ndGroupProjects (modern requested imp : Bool) (ctors indices : Nat) : Bool :=
   (if modern then requested && !imp else true) && ctors == 1 && indices == 0
 
+/-- Keep a byte for the scalar reader. It owns all line boundaries,
+    EOF transitions and overflow checks. -/
+def ndBatchWidth : Nat := 8
+def ndBatchRoom (atByte available filled : Nat) : Bool :=
+  Nat.blt (atByte + ndBatchWidth) available &&
+  Nat.ble (filled + ndBatchWidth) ndLineBound
+
+def ndAnyLF : List UInt8 → Bool
+  | [] => false
+  | b :: bs => (b.toNat == 10) || ndAnyLF bs
+
+def ndBatchCopy (line chunk : List UInt8) : Option (List UInt8) :=
+  if chunk.length == ndBatchWidth && !(ndAnyLF chunk) &&
+      Nat.ble (line.length + ndBatchWidth) ndLineBound then some (line ++ chunk)
+  else none
+
 /-- Larger naturals use a stream-local table of decimal prefixes. Slot
     zero is the empty prefix. Each occupied slot stores its exact edge,
     so an open-addressing collision does not identify two literals. -/
