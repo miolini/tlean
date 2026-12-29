@@ -33,7 +33,8 @@ theorem allowLargeElim_into_prop (ctors : List CtorInfo) :
 /-- Multi-constructor `Prop` inductives (e.g. `Or`) cannot eliminate into `Type u`. -/
 theorem allowLargeElim_rejects_or_into_type (c1 c2 : CtorInfo) (u : Level) :
     allowLargeElim true [c1, c2] (.succ u) = false := by
-  simp [allowLargeElim, Level.normalize, Level.isZero]
+  have nonzero (l : Level) : l.pushSucc.isZero = false := by cases l <;> rfl
+  simp [allowLargeElim, Level.normalize, nonzero]
 
 /-- `isDefEqCtx` equates distinct proofs of the same `Prop` via proof irrelevance. -/
 theorem isDefEqCtx_proof_irrel (env : Env) :

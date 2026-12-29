@@ -89,16 +89,29 @@ def mkMax (n1 n2 : Level) : Level :=
   else if covers n1 n2 then n1
   else .max n1 n2
 
+/-- Keep maxima visible when comparing bounds at different offsets. -/
+def pushSucc : Level → Level
+  | .zero => .succ .zero
+  | .succ x => .succ (.succ x)
+  | .param i => .succ (.param i)
+  | .imax x y => .succ (.imax x y)
+  | .max x y => .max (pushSucc x) (pushSucc y)
+
+/-- Reduce common cases before accumulating a long telescope of imax
+    nodes. Both operands must still be valid, inferred sorts. -/
+def piLevel (a b : Level) : Level :=
+  if b.isZero || a.isZero || eqb a b || eqb a (.succ .zero) then b else .imax a b
+
 /-- Constructive normalizer preserving semantic universe level valuation. -/
 def normalize : Level → Level
   | .zero => .zero
-  | .succ l => .succ (normalize l)
+  | .succ l => pushSucc (normalize l)
   | .max l1 l2 => mkMax (normalize l1) (normalize l2)
   | .imax l1 l2 =>
     let n1 := normalize l1
     let n2 := normalize l2
-    if covers n2 n1 || eqb n1 (.succ .zero) then n2
-    else if eqb n2 .zero then .zero
+    if eqb n2 .zero then .zero
+    else if covers n2 n1 || eqb n1 (.succ .zero) then n2
     else if covers n2 (.succ .zero) then mkMax n1 n2
     else .imax n1 n2
   | .param id => .param id

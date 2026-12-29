@@ -791,7 +791,7 @@ private def ndScopeExpr : MLIRFunc :=
     (ndVisit ndVisited 2097151 e (nv "fuel") body)
 
 private def ncontext (obj : NX) : NX := ncall "tlean_nd_context" [obj]
-private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc 256]
+private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc exportExprFuel]
 
 private def ndSpine : MLIRFunc :=
   let e := nv "e"
@@ -2580,6 +2580,52 @@ private def kContract : MLIRFunc :=
           (nand enough (nis (nv "tag") 4)))),
       nbranch (nis (nv "mode") 2) app (nbranch (nv "mode") contract (nc 0))])
 
+/-- Successor of a maximum is a maximum of successors. On fuel
+    exhaustion the undistributed successor has the same valuation. -/
+private def kPushSucc : MLIRFunc :=
+  let u := nv "u"
+  let fuel := nv "fuel"
+  let step := fun (side : Nat) =>
+    ncall "tlean_k_u_push" [nget side u,nminus fuel 1]
+  nfunction "tlean_k_u_push" ["u","fuel"]
+    (nbranch (nand (nlt (nc 0) fuel) (nis (nget OFF_U_TAG u) 2))
+      (ncall "tlean_k_rebuild_level" [nc 2,step OFF_U_A,step OFF_U_B])
+      (ncall "tlean_k_rebuild_level" [nc 1,u,nc 0]))
+
+/-- Fast cases of Level.piLevel. Only identical IDs witness equality
+    here. Other equivalent pairs still go through full normalization. -/
+private def kPiLevel : MLIRFunc :=
+  let dom := nv "dom"
+  let cod := nv "cod"
+  let one := nand (nis (nget OFF_U_TAG dom) 1) (nnot (nget OFF_U_A dom))
+  nfunction "tlean_k_pi_level" ["dom","cod"]
+    (nbranch (nany [nnot cod,nnot dom,neqv dom cod,one]) cod
+      (ncall "tlean_k_rebuild_level" [nc 3,dom,cod]))
+
+/-- The elaborator consumes the outer successor of a Type. Expose
+    exactly one common successor if every maximum summand has one.
+    If either side lacks it, leave the normalized level alone. -/
+private def kPackSort : MLIRFunc :=
+  let level := nv "level"
+  let fuel := nv "fuel"
+  let side := fun (field : Nat) =>
+    ncall "tlean_k_pack_sort" [nget field level,nminus fuel 1]
+  let a := nv "a"
+  let b := nv "b"
+  let combined := ncall "tlean_k_rebuild_level"
+    [nc 2,nget OFF_U_A a,nget OFF_U_A b]
+  let pack := nseq
+    [ nbind "a" (side OFF_U_A),nbind "b" (side OFF_U_B)
+    , nbranch (nand (nis (nget OFF_U_TAG a) 1) (nis (nget OFF_U_TAG b) 1))
+        (ncall "tlean_k_rebuild_level" [nc 1,combined,nc 0]) level ]
+  nfunction "tlean_k_pack_sort" ["level","fuel"]
+    (nbranch (nand (nlt (nc 0) fuel) (nis (nget OFF_U_TAG level) 2)) pack level)
+
+private def kPresentationSort : MLIRFunc :=
+  nfunction "tlean_k_sort_shape" ["level","fuel"]
+    (ncall "tlean_k_pack_sort"
+      [ncall "tlean_k_u_norm" [nv "level",nv "fuel"],nv "fuel"])
+
 def ndJsonFuncs : List MLIRFunc :=
   [ ndSparsePages
   , ndLookup
@@ -2680,6 +2726,10 @@ def ndJsonFuncs : List MLIRFunc :=
   , kDropArgs
   , kSpineVariable
   , kInferSpine
-  , kContract ]
+  , kContract
+  , kPushSucc
+  , kPackSort
+  , kPresentationSort
+  , kPiLevel ]
 
 end Titanium.Codegen

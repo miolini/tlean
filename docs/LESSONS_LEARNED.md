@@ -1093,3 +1093,9 @@ The export checker reused equality of two proofs of True when it later compared 
 ## 2026-12-29 - Preserve the surrounding scope during beta reduction
 
 Repeated substitution traversed large lambda bodies once per argument. A single substitution is sound when the checker can peel the entire sequence of lambdas. On any gap the evaluator resumes ordinary reduction. The tests apply a lambda to three open arguments, keep a new binder in the result and change an argument without changing the claimed value. The proof checks any successful batch against sequential beta steps. The axiom audit also checks the generated match lemmas, so the specification lists each constructor explicitly.
+
+## 2026-12-29 - Preserve summands when comparing universe bounds
+
+Factoring a common successor hid a maximum from the two-way comparison in `List.map_eq_mapTR`. Distribute the successor across each visible maximum. Simplify trivial function sorts before a long sequence of binders consumes the comparison budget. Test one missing summand as well as a valid regrouping. The exported representation function for `Simp.Config` also exceeded the old scope depth. Match the scope and inference budgets, and require rejection of a deep unbound argument in that same declaration.
+
+The first version passed the export tests and failed `level_spines.lean`. Source elaboration extracts a parameter from the outer successor in `Type u`. Give those two callers a valuation-preserving operation that exposes the common successor. Retain both the source tests and the export tests.

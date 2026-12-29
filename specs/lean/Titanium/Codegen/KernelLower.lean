@@ -911,7 +911,7 @@ def lowerKernelUNorm : MLIRFunc :=
           , .ifI64 (R "r_s") (R "is_succ")
               [ .ops
                   [ .callI64 (R "na") "tlean_k_u_norm" [R "st", R "ua", R "f1"]
-                  , .callI64 (R "rs") "tlean_k_rebuild_level" [R "st", R "c1", R "na", R "c0"]
+                  , .callI64 (R "rs") "tlean_k_u_push" [R "st", R "na", R "f1"]
                   ]
               ]
               (R "rs")
@@ -930,27 +930,8 @@ def lowerKernelUNorm : MLIRFunc :=
                       [ .ifI64 (R "rm2") (R "ret_ma")
                           []
                           (R "ma")
-                          [ .ops
-                              (stLoadArr (R "matg") OFF_U_TAG (R "ma") 50 ++
-                               stLoadArr (R "maa") OFF_U_A (R "ma") 60 ++
-                               stLoadArr (R "mbtg") OFF_U_TAG (R "mb") 70 ++
-                               stLoadArr (R "mba") OFF_U_A (R "mb") 80 ++
-                               [ .cmpi64 (R "mas") .eq (R "matg") (R "c1")
-                               , .cmpi64 (R "mbs") .eq (R "mbtg") (R "c1")
-                               , .andi1 (R "both_succ") (R "mas") (R "mbs")
-                               ])
-                          , .ifI64 (R "rmk_res") (R "both_succ")
-                              [ .ops
-                                  [ .callI64 (R "inner_m") "tlean_k_rebuild_level" [R "st", R "c2", R "maa", R "mba"]
-                                  , .callI64 (R "inner_n") "tlean_k_u_norm" [R "st", R "inner_m", R "f1"]
-                                  , .callI64 (R "rm_succ") "tlean_k_rebuild_level" [R "st", R "c1", R "inner_n", R "c0"]
-                                  ]
-                              ]
-                              (R "rm_succ")
-                              [ .ops [ .callI64 (R "rmk") "tlean_k_rebuild_level" [R "st", R "c2", R "ma", R "mb"] ] ]
-                              (R "rmk")
-                          ]
-                          (R "rmk_res")
+                          [ .ops [ .callI64 (R "rmk") "tlean_k_rebuild_level" [R "st", R "c2", R "ma", R "mb"] ] ]
+                          (R "rmk")
                       ]
                       (R "rm2")
                   ]
@@ -1166,21 +1147,26 @@ def lowerKernelUEq : MLIRFunc :=
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "f32") 32, .constI64 (R "one") 1, .constI64 (R "zero") 0
-          , .callI64 (R "n1") "tlean_k_u_norm" [R "st", R "u1", R "f32"]
-          , .callI64 (R "n2") "tlean_k_u_norm" [R "st", R "u2", R "f32"]
-          , .callI64 (R "eq") "tlean_k_u_eq_rec" [R "st", R "n1", R "n2", R "f32"]
+          [ .constI64 (R "budget") 128, .constI64 (R "one") 1, .constI64 (R "zero") 0
+          , .cmpi64 (R "identical") .eq (R "u1") (R "u2") ]
+      , .ifI64 (R "answer") (R "identical") [] (R "one")
+        [ .ops
+          [ .callI64 (R "n1") "tlean_k_u_norm" [R "st", R "u1", R "budget"]
+          , .callI64 (R "n2") "tlean_k_u_norm" [R "st", R "u2", R "budget"]
+          , .callI64 (R "eq") "tlean_k_u_eq_rec" [R "st", R "n1", R "n2", R "budget"]
           , .cmpi64 (R "same") .eq (R "eq") (R "one") ]
       , .ifI64 (R "result") (R "same") [] (R "one")
           [ .ops
-              [ .callI64 (R "ab") "tlean_k_u_bounded_by" [R "st", R "n1", R "n2", R "f32"]
+              [ .callI64 (R "ab") "tlean_k_u_bounded_by" [R "st", R "n1", R "n2", R "budget"]
               , .cmpi64 (R "le") .eq (R "ab") (R "one") ]
           , .ifI64 (R "twoWay") (R "le")
-              [ .ops [ .callI64 (R "ba") "tlean_k_u_bounded_by" [R "st", R "n2", R "n1", R "f32"] ] ]
+              [ .ops [ .callI64 (R "ba") "tlean_k_u_bounded_by" [R "st", R "n2", R "n1", R "budget"] ] ]
               (R "ba") [] (R "zero") ]
           (R "twoWay")
+        ]
+        (R "result")
       ]
-    retVal := R "result"
+    retVal := R "answer"
   }
 
 /-- Lift De Bruijn indices `>= cutoff` by `delta` in expression `e`. -/
@@ -3735,7 +3721,7 @@ def lowerKernelInferType : MLIRFunc :=
                                            ])
                                       , .ifI64 (R "r_pi3") (R "pb_ok")
                                           [ .ops
-                                              [ .callI64 (R "uim") "tlean_k_rebuild_level" [R "st", R "c3", R "u1", R "u2"]
+                                              [ .callI64 (R "uim") "tlean_k_pi_level" [R "st", R "u1", R "u2"]
                                               , .callI64 (R "ret_pi2") "tlean_k_alloc_e" [R "st", R "c1", R "uim", R "c0", R "c0"]
                                               ]
                                           ]
@@ -4159,7 +4145,7 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                                ])
                                           , .ifI64 (R "r_pi3") (R "pb_ok")
                                               [ .ops
-                                                  [ .callI64 (R "uim") "tlean_k_rebuild_level" [R "st", R "c3", R "u1", R "u2"]
+                                                  [ .callI64 (R "uim") "tlean_k_pi_level" [R "st", R "u1", R "u2"]
                                                   , .callI64 (R "ret_pi2") "tlean_k_alloc_e" [R "st", R "c1", R "uim", R "c0", R "c0"]
                                                   ]
                                               ]

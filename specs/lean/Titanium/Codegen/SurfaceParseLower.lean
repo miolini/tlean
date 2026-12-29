@@ -8113,7 +8113,7 @@ def lowerSurfAppliedLevel : MLIRFunc :=
               ([ .addi64 (R "shift") (R "db") (R "one")
                , .callI64 (R "lifted") "tlean_k_e_lift" [R "st", R "ty", R "zero", R "shift", R "limit"]
                , .callI64 (R "rawSort") "tlean_surf_sort_level" [R "st", R "lifted"]
-               , .callI64 (R "sort") "tlean_k_u_norm" [R "st", R "rawSort", R "limit"] ] ++
+               , .callI64 (R "sort") "tlean_k_sort_shape" [R "st", R "rawSort", R "limit"] ] ++
                stLoadSPArr (R "tag") OFF_U_TAG (R "sort") 10 ++
                stLoadSPArr (R "arg") OFF_U_A (R "sort") 20 ++
                [ .cmpi64 (R "succ") .eq (R "tag") (R "one") ])
@@ -12086,7 +12086,7 @@ def lowerSurfReviseUniverse : MLIRFunc :=
          , .andi1 (R "ready") (R "prefix") (R "sorts") ])
     , .ifI64 (R "out") (R "ready")
         [ .ops
-            ([ .callI64 (R "norm") "tlean_k_u_norm" [R "st", R "act", R "fuel"] ] ++
+            ([ .callI64 (R "norm") "tlean_k_sort_shape" [R "st", R "act", R "fuel"] ] ++
              stLoadSPArr (R "lt") OFF_U_TAG (R "lev") 160 ++
              stLoadSPArr (R "la") OFF_U_A (R "lev") 170 ++
              stLoadSPArr (R "at") OFF_U_TAG (R "norm") 180 ++

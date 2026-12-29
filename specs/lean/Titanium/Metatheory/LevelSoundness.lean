@@ -92,16 +92,50 @@ theorem eval_mkMax (v : Nat → Nat) (n1 n2 : Level) :
     · exact (Nat.max_eq_left (eval_covers v _ _ (by assumption))).symm
     · rfl
 
+theorem eval_pushSucc (v : Nat → Nat) (l : Level) :
+    Level.eval v (Level.pushSucc l) = Level.eval v l + 1 := by
+  induction l with
+  | max a b ha hb =>
+    simp only [Level.pushSucc, Level.eval, ha, hb]
+    exact Nat.succ_max_succ _ _
+  | _ => rfl
+
+theorem eval_piLevel (v : Nat → Nat) (a b : Level) :
+    (a.piLevel b).eval v = Level.eval v (.imax a b) := by
+  unfold Level.piLevel
+  split
+  · rename_i simple
+    simp only [Bool.or_eq_true] at simple
+    rcases simple with ((z | z) | e) | one
+    · rw [isZero_eq_zero z]
+      rfl
+    · rw [isZero_eq_zero z]
+      simp [Level.eval]
+    · rw [level_beq_eq e]
+      simp [Level.eval]
+    · rw [level_beq_eq one]
+      simp only [Level.eval]
+      split
+      · exact Nat.eq_of_beq_eq_true (by assumption)
+      · rename_i n
+        exact (Nat.max_eq_right (Nat.pos_of_ne_zero (fun h => n (by rw [h]; rfl)))).symm
+  · rfl
+
 /-- `Level.normalize` preserves semantic evaluation for every valuation `v`. -/
 theorem eval_normalize (v : Nat → Nat) (l : Level) :
     Level.eval v (Level.normalize l) = Level.eval v l := by
   induction l with
   | zero => rfl
-  | succ l ih => simp [Level.normalize, Level.eval, ih]
+  | succ l ih => simp [Level.normalize, eval_pushSucc, Level.eval, ih]
   | max l1 l2 ih1 ih2 =>
     simp [Level.normalize, Level.eval, eval_mkMax, ih1, ih2]
   | imax l1 l2 ih1 ih2 =>
     simp [Level.normalize]
+    split
+    · rename_i zero
+      have z : Level.eval v l2 = 0 := by rw [← ih2, level_beq_eq zero]; rfl
+      rw [eval_imax_zero_right v _ _ z]
+      rfl
     split
     · rename_i h
       have le : Level.eval v l2 ≠ 0 → Level.eval v l1 ≤ Level.eval v l2 := by
@@ -116,11 +150,6 @@ theorem eval_normalize (v : Nat → Nat) (l : Level) :
       · exact Nat.eq_of_beq_eq_true (by assumption)
       · rename_i nz
         exact (Nat.max_eq_right (le (fun h0 => nz (by rw [h0]; rfl)))).symm
-    split
-    · rename_i zero
-      have z : Level.eval v l2 = 0 := by rw [← ih2, level_beq_eq zero]; rfl
-      rw [eval_imax_zero_right v _ _ z]
-      rfl
     split
     · rename_i pos
       have positive : 1 ≤ Level.eval v l2 := by

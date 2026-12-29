@@ -91,6 +91,8 @@ def groupedImp (_A : Sort u) (_B : Sort v) (_C : Sort w)
     (x : Sort (imax (max u (max v (w+1))) u)) :
     Sort (imax (max (max u v) (w+1)) u) := x
 def impredDomain (P : Sort u) : Sort u := Nat → P
+def mixedOffset (_a : Sort u) (_b : Sort v) (_c : Sort w)
+    (x : Sort (max ((max u v)+1) w)) : Sort (max (u+1) (max (v+1) w)) := x
 def nestedSucc (α : Type u) (β : Sort v) : Sort (max (u+1) v) := PProd β α
 def maxWord : Nat := 18446744073709551615
 def aboveWord : Nat := 18446744073709551616
@@ -134,7 +136,7 @@ for n in treeSum groveSum pairSum idU withLet sealed keep keep₂ boolId swap ei
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
     checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
-      deepSubst groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
+      deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest; do
   leanexport Elementary -- "$n" > "$n.ndjson"
@@ -145,6 +147,12 @@ for n in Tree Grove GroveA; do
   leanexport Elementary -- "$n" > "$n.ndjson"
   grep -q '^{"inductive":' "$n.ndjson"
 done
+leanexport Init.Data.List.Basic -- List.map_eq_mapTR > mapTR.ndjson
+leanexport Init.Data.Array.Basic -- Lean.Meta.Simp.Config.noConfusionType > simpCases.ndjson
+leanexport Init.PropLemmas -- Lean.Meta.instReprConfig_1.repr > reprConfig.ndjson
+grep -Fq '"str":"map_eq_mapTR"' mapTR.ndjson
+grep -Fq '"str":"noConfusionType"' simpCases.ndjson
+grep -Fq '"str":"instReprConfig_1"' reprConfig.ndjson
 leanexport Init.Prelude -- 'Lean.Syntax.getHeadInfo?' > 'Lean.Syntax.getHeadInfo?.ndjson'
 grep -Fq '"str":"getHeadInfo?"' 'Lean.Syntax.getHeadInfo?.ndjson'
 for n in List.below Fin.noConfusion BitVec.noConfusion DecidableRel; do
@@ -359,6 +367,35 @@ x = rows("deepSubst")
 target = next(r for r in x if r.get("bvar") == 17)
 target["bvar"] = 16
 dump("other_binder", x)
+
+# Remove w from the result of a mixed-offset universe bound.
+x = rows("mixedOffset")
+levels = {r["il"]: r for r in x if "il" in r}
+out = next(r["sort"] for r in reversed(x) if "sort" in r)
+tail = levels[levels[out]["max"][1]]["max"]
+assert "succ" in levels[tail[0]] and "param" in levels[tail[1]]
+tail[1] = tail[0]
+dump("missing_offset", x)
+
+# The long application chain exceeds the previous traversal budget.
+# A bad argument deep in the chain must still prevent acceptance.
+x = rows("reprConfig")
+terms = {r["ie"]: r for r in x if "ie" in r}
+depth = {}
+for i, r in terms.items():
+    if "app" in r:
+        depth[i] = 1 + max(depth[r["app"][k]] for k in ("fn", "arg"))
+    else:
+        depth[i] = 1
+i = max(depth, key=depth.get)
+assert depth[i] > 256
+while depth[i] > 16:
+    app = terms[i]["app"]
+    i = max((app["fn"], app["arg"]), key=depth.get)
+assert x.index(terms[i]) > max(j for j, r in enumerate(x[:-1]) if 'def' in r)
+terms[i].clear()
+terms[i].update(ie=i, bvar=1000)
+dump("unbound_deep", x)
 
 # For the right imax, drop v from its left side or change its
 # zero condition from u to v. Each change breaks universe conversion.
@@ -692,10 +729,10 @@ for stage in "$@"; do
       distinctSeals proofParameter betaParameter \
       unicodeRefl emptyRefl decideString subRefl truncateSub \
       checkedArgs dependentArgs revealedTail splitArgs betaScoped betaDirect \
-      deepSubst groupedImp impredDomain nestedSucc maxWord aboveWord sameBig manyDigits \
+      deepSubst groupedImp impredDomain mixedOffset nestedSucc maxWord aboveWord sameBig manyDigits \
       natPow32 natPow64 natPow128 bigSucc bigProd bigSum bigDecide bigLe \
       decNat addNat mulNat evalFirstTest evalZeroTest \
-      Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
+      mapTR simpCases reprConfig Quot38 Bytes38 duplicate_unicodeRefl duplicate_Bytes38 \
       Nat.modCore_lt Trans.noConfusion renamed_add renamed_beq Classical.choice Quot.sound propext Missing BitVec.decEq._proof_1 \
       OtherEq eq_of_heq noConfusion List.below Fin.noConfusion BitVec.noConfusion DecidableRel repeat_big digit_limit \
       ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
@@ -716,7 +753,7 @@ for stage in "$@"; do
       odd_hex non_hex upper_hex \
       distinct_opaque repeat_marker use_marker unknown_intro swapped_type swapped_ctor swapped_lift swapped_ind \
       mistyped_type mistyped_ctor mistyped_lift mistyped_ind \
-      wrong_betaScoped wrong_betaDirect wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
+      missing_offset unbound_deep wrong_betaScoped wrong_betaDirect wrong_ignored wrong_split other_binder wrong_equality different_imax0 different_imax1 missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
       surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do

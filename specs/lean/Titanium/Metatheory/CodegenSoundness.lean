@@ -1,5 +1,6 @@
 import Lean.Expr
 import Titanium.Metatheory.ReduceSoundness
+import Titanium.Metatheory.LevelSoundness
 import Titanium.Codegen.MLIREmitter
 import Titanium.Kernel.Bytecode
 import Titanium.Kernel.Reduce
@@ -1763,6 +1764,63 @@ theorem spineSerial (args : List Expr) (e : Expr) (d : Nat) :
   induction args generalizing d with
   | nil => exact spineNil e d
   | cons a args ih => rw [spineCons, Expr.instantiateSerial, ih]
+
+/-- The native walk can stop at any depth. A remaining successor
+    stays attached to the subtree, preserving its entire offset. -/
+def pushSuccBounded : Nat → Level → Level
+  | 0, l => .succ l
+  | n+1, .max a b => .max (pushSuccBounded n a) (pushSuccBounded n b)
+  | _+1, l => .succ l
+
+theorem pushSuccLowering (fuel : Nat) (v : Nat → Nat) (u : Level) :
+    Level.eval v (pushSuccBounded fuel u) = Level.eval v (Level.pushSucc u) := by
+  rw [eval_pushSucc]
+  induction fuel generalizing u with
+  | zero => rfl
+  | succ n ih =>
+    cases u with
+    | max a b =>
+      simp only [pushSuccBounded, Level.eval, ih]
+      exact Nat.succ_max_succ _ _
+    | _ => rfl
+
+theorem exportExpressionDepth :
+    325 ≤ exportExprFuel ∧ exportExprFuel ≤ CTX_CAP ∧
+    exportExprFuel = Titanium.Frontend.declarationDepth := by decide
+
+def exposeTypeSucc (x y original : Level) : Level :=
+  match x, y with
+  | .succ a, .succ b => .succ (.max a b)
+  | _, _ => original
+
+def packSort : Nat → Level → Level
+  | 0, u => u
+  | n+1, .max x y => exposeTypeSucc (packSort n x) (packSort n y) (.max x y)
+  | _+1, u => u
+
+theorem packSortPreserves (fuel : Nat) (u : Level) (v : Nat → Nat) :
+    (packSort fuel u).eval v = u.eval v := by
+  induction fuel generalizing u with
+  | zero => rfl
+  | succ n ih =>
+    cases u with
+    | max a b =>
+      rw [packSort]
+      unfold exposeTypeSucc
+      split
+      · rename_i x y ha hb
+        have left := ih a
+        have right := ih b
+        rw [ha] at left
+        rw [hb] at right
+        rw [Level.eval, Level.eval, Level.eval, ← left, ← right]
+        exact (Nat.succ_max_succ _ _).symm
+      · rfl
+    | _ => rfl
+
+theorem piLevelLowering (v : Nat → Nat) (a b : Level) :
+    (a.piLevel b).eval v = Level.eval v (Level.normalize (.imax a b)) := by
+  rw [eval_normalize, eval_piLevel]
 
 theorem lambdaTailExtend (n : Nat) (fn body : Expr)
     (ok : lambdaTail (n+1) fn = some body) :
