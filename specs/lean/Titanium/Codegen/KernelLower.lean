@@ -3157,8 +3157,12 @@ def lowerKernelIsDefEq : MLIRFunc :=
                   (R "dh_ret")
               [ .ops
                   (stLoadConst (R "trialMode") K_LET_TRIAL 17210 ++
+                   stLoadConst (R "proofRow") K_LET_PROOF 17280 ++
                    [ .subi64 (R "remaining") (R "fuel") (R "c1")
-                   , .constI64 (R "trialCap") letTrialDepth
+                   , .constI64 (R "proofCap") (letTrialDepth true)
+                   , .constI64 (R "dataCap") (letTrialDepth false)
+                   , .cmpi64 (R "inTheorem") .eq (R "proofRow") (R "c1")
+                   , .selectI64 (R "trialCap") (R "inTheorem") (R "proofCap") (R "dataCap")
                    , .cmpi64 (R "trialActive") .eq (R "trialMode") (R "c1")
                    , .cmpi64 (R "exceeds") .ugt (R "remaining") (R "trialCap")
                    , .andi1 (R "limitTrial") (R "trialActive") (R "exceeds")

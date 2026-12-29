@@ -5542,21 +5542,28 @@ theorem letHeadPlanLowering (stream : Bool) (depth : Nat) :
     letHeadPlan false stream depth = (if stream then 64 else 1, depth) := by
   simp only [letHeadPlan, letHeadDepth, Bool.false_eq_true, ↓reduceIte, and_self]
 
-theorem letTrialWindow : letTrialFuel 31 = 31 ∧ letTrialFuel 32 = 32 ∧
-    letTrialFuel 33 = 32 ∧ letHeadPlan true true 64 = (1, 16) := by decide
+theorem letTrialWindow : letTrialFuel true 31 = 31 ∧ letTrialFuel true 32 = 32 ∧
+    letTrialFuel true 33 = 32 ∧ letTrialFuel false 7 = 7 ∧
+    letTrialFuel false 8 = 8 ∧ letTrialFuel false 9 = 8 ∧
+    letHeadPlan true true 64 = (1, 16) := by decide
 
-theorem letTrialFuelLowering (remaining : Nat) :
-    letTrialFuel remaining = min remaining letTrialDepth ∧
-    letTrialFuel remaining ≤ remaining ∧ letTrialFuel remaining ≤ letTrialDepth := by
+theorem letTrialFuelLowering (theoremRow : Bool) (remaining : Nat) :
+    letTrialFuel theoremRow remaining = min remaining (letTrialDepth theoremRow) ∧
+    letTrialFuel theoremRow remaining ≤ remaining ∧
+    letTrialFuel theoremRow remaining ≤ letTrialDepth theoremRow := by
   simp only [letTrialFuel, Nat.blt_eq]
   split <;> omega
 
-theorem letConversionFuelLowering (trial : Bool) (remaining : Nat) :
-    letConversionFuel trial remaining =
-      (if trial && remaining > letTrialDepth then letTrialDepth else remaining) := by
+theorem letConversionFuelLowering (trial theoremRow : Bool) (remaining : Nat) :
+    letConversionFuel trial theoremRow remaining =
+      (let cap := if theoremRow then letTrialDepth true else letTrialDepth false
+       if trial && remaining > cap then cap else remaining) := by
+  have selected : (if theoremRow then letTrialDepth true else letTrialDepth false) =
+      letTrialDepth theoremRow := by cases theoremRow <;> rfl
+  simp only [selected]
   cases trial
   · simp [letConversionFuel]
-  · simp only [letConversionFuel, ↓reduceIte, (letTrialFuelLowering remaining).1,
+  · simp only [letConversionFuel, ↓reduceIte, (letTrialFuelLowering theoremRow remaining).1,
       Bool.true_and, decide_eq_true_eq]
     split <;> omega
 

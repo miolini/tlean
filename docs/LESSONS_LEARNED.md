@@ -1553,3 +1553,7 @@ A shallow conversion limit pushed a chain of shared proofs into repeated substit
 ## 2026-12-29 - Measure delta arguments after recognizing a lambda
 
 The old trial spent up to 160 node visits on each remaining argument after an earlier step had failed. `deltaArgumentPreservation` checks that testing the function first preserves both substitution and ordinary fallback.
+
+## 2026-12-29 - Select the let comparison limit by declaration kind
+
+A larger comparison budget helps shared proof chains but spends extra work on unsuccessful trials in recursive definitions. The row kind already guides the start of a trial. Use it to select the cap as well. Check both boundaries, preserve the caller's smaller budget and check that changing a shared initializer still fails after substitution.

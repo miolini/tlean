@@ -535,6 +535,11 @@ def repeatEight (f : Nat → Nat) (x : Nat) : Nat := f (f (f (f (f (f (f (f x)))
 def repeatForty (f : Nat → Nat) (x : Nat) : Nat :=
   repeatEight f (repeatEight f (repeatEight f (repeatEight f (repeatEight f x))))
 
+def dataWindow (n : Nat) : {b : Nat // repeatForty Nat.succ b = repeatForty Nat.succ (Nat.succ n)} :=
+  let a := Nat.succ n
+  let b := a
+  ⟨b, rfl⟩
+
 theorem sharedDeep (n : Nat) : repeatForty Nat.succ (Nat.succ n) = repeatForty Nat.succ (Nat.succ n) :=
   let a := Nat.succ n
   let b := a
@@ -1123,7 +1128,7 @@ for n in treeSum groveSum pairSum stemValue idU withLet sealed keep keep₂ bool
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
-      sharedPair sharedEq sharedLocal sharedDeep proofWindow proofCascade letWindow7 letWindow8 \
+      sharedPair sharedEq sharedLocal sharedDeep dataWindow proofWindow proofCascade letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
       pairCountOne wrapPair markedOne stepsCross layerScoreOne scopedForall scopedMapped scopedUnder relatesSelf projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev samePoint wideApply etaPair etaPairRev \
@@ -1768,6 +1773,17 @@ for case in ("branchEmpty", "branchCons"):
     assert terms[other]["lam"]["type"] == terms[selected["app"]["arg"]]["lam"]["type"]
     selected["app"]["arg"] = other
     dump("wrong_" + case, data)
+
+# Keep both lets and the proof, but change the first initializer to n.
+data = rows("dataWindow")
+terms = {r["ie"]: r for r in data if "ie" in r}
+body = terms[data[-1]["def"]["value"]]["lam"]["body"]
+outer = terms[body]["letE"]
+inner = terms[outer["body"]]["letE"]
+n = terms[outer["value"]]["app"]["arg"]
+assert terms[n]["bvar"] == 0 and inner["value"] == n
+outer["value"] = n
+dump("wrong_dataWindow", data)
 
 # The first binding has type p. Seven more share its proof.
 # At depth seven, index eight refers to the original proof of q.
@@ -3510,7 +3526,7 @@ for stage in "$@"; do
       distinctSeals proofParameter betaParameter \
       emptyNeutral markerEta dataFieldEq colorEq fieldEta letWitnessEq \
       transportedProof transportedData \
-      sharedPair sharedEq sharedLocal sharedDeep proofWindow proofCascade letWindow7 letWindow8 \
+      sharedPair sharedEq sharedLocal sharedDeep dataWindow proofWindow proofCascade letWindow7 letWindow8 \
       sharedBeta sharedBetaTail \
       PairTree TwinTree pairCountOne wrapPair Marked markedOne modernRelations projectedCall projectedLarge projectedLocal projectedLocalRev \
       projectedMixed projectedMixedRev samePoint \
@@ -3589,7 +3605,7 @@ shiftedWord unshiftedWord shiftedWide unshiftedWide emptyShift hugeShift \
       wrong_relation_index wrong_relation_major wrong_relation_hyp wrong_relation_count \
       wrong_relation_rules wrong_modern_rules wrong_relation_elim wrong_modern_hyp \
       wrong_sharedBeta wrong_sharedBetaTail \
-      wrong_proofWindow wrong_proofCascade wrong_letWindow7 wrong_letWindow8 \
+      wrong_dataWindow wrong_proofWindow wrong_proofCascade wrong_letWindow7 wrong_letWindow8 \
       wrong_sharedEq wrong_sharedLocal wrong_sharedDeep wrong_sharedPair wrong_sharedChain \
       wrong_transport_proof wrong_transport_data \
       wrong_let_type wrong_let_value wrong_let_body \
