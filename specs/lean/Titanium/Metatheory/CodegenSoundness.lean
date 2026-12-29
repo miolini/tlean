@@ -11,6 +11,17 @@ open Titanium.Codegen
 open Titanium.Kernel
 open Titanium.Kernel.Bytecode
 
+/-- The address conversion in the file reader preserves the pointer value
+    for alignment arithmetic. It does not affect the stream verdict. -/
+theorem exportAddressProjection (f : String → List Nat → Nat)
+    (regs : List (Reg × Nat)) (dst ptr : Reg) :
+    evalOpsWith f [.ptrToI64 dst ptr] regs = regSet regs dst (regGet regs ptr) := rfl
+
+theorem exportCacheSelection (request stored : Nat) (size : Nat) (h : 0 < size)
+    (hit : (stored == request) = true) :
+    stored = request ∧ request % size < size :=
+  ⟨Nat.eq_of_beq_eq_true hit, Nat.mod_lt _ h⟩
+
 theorem chainedProjection {α β γ : Type} (base : α) (first : α → Option β)
     (second : β → Option γ) (mid : β) (h : first base = some mid) :
     (first base).bind second = second mid := by rw [h]; rfl
@@ -2075,7 +2086,7 @@ end HeapAndNestedCFProofs
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem selfHostSpecPathsFit :
     (selfHostSpecPaths.all (fun path => decide (path.length ≤ 64)) = true) ∧
-    2048 + selfHostSpecPaths.length * 64 ≤ 4096 := by
+    2048 + selfHostSpecPaths.length * 64 ≤ selfHostPathEnd := by
   constructor <;> decide
 
 /-- All controls precede the first byte. The next result starts a fresh block. -/

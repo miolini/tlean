@@ -15,7 +15,7 @@ namespace Titanium.Codegen
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec : String) : MLIRModule :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec ndBufferSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -48,6 +48,10 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/lean/Titanium/Frontend/NDJson.lean {sha256Hex ndFrontendSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Codegen/NDJsonLower.lean {sha256Hex ndLowerSpec}"
       , s!"Spec-SHA256: specs/tla/NDJsonStream.tla {sha256Hex ndStreamSpec}"
+      , s!"Spec-SHA256: specs/tla/NDJsonBuffer.tla {sha256Hex ndBufferSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Codegen/KernelLower.lean {sha256Hex nativeLowerSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Codegen/MLIR.lean {sha256Hex typedMLIRSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Codegen/SelfHostEvalLower.lean {sha256Hex selfHostEvalSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals := driverGlobals ++ ndJsonGlobals
@@ -61,6 +65,8 @@ def buildKernelModule
       , { name := "fputc", params := [.i32, .ptr], retTy := .i32 }
       , { name := "ferror", params := [.ptr], retTy := .i32 }
       , { name := "fclose", params := [.ptr], retTy := .i32 }
+      , { name := "uname", params := [.ptr], retTy := .i32 }
+      , { name := "madvise", params := [.ptr, .i64, .i32], retTy := .i32 }
       , { name := "calloc", params := [.i64, .i64], retTy := .ptr }
       , { name := "malloc", params := [.i64], retTy := .ptr }
       , { name := "fseek", params := [.ptr, .i64, .i32], retTy := .i32 }
@@ -92,9 +98,9 @@ def buildKernelModule
 def emitKernelMLIR
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec : String) : String :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec ndBufferSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec : String) : String :=
   printModule (buildKernelModule levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec
     exprArenaSpec surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec)
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec ndBufferSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec)
 
 end Titanium.Codegen

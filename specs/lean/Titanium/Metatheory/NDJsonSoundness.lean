@@ -3,6 +3,38 @@ import Titanium.Frontend.NDJson
 namespace Titanium.Metatheory
 open Titanium.Frontend
 
+theorem ndPageRange (address size : Nat) (h : ndPageBlock ≤ size) :
+    ndPageSkip address + ndPageBytes size ≤ size := by
+  have h₁ : ndPageSkip address ≤ ndPageBlock := Nat.sub_le _ _
+  have h₂ : ndPageBytes size ≤ size - ndPageBlock := Nat.div_mul_le_self _ _
+  exact Nat.le_trans (Nat.add_le_add h₁ h₂) (Nat.le_of_eq (Nat.add_sub_of_le h))
+
+theorem ndPageAligned (address : Nat) :
+    (address + ndPageSkip address) % ndPageBlock = 0 := by
+  unfold ndPageSkip ndPageBlock
+  omega
+
+theorem ndReadNext (b : UInt8) (xs ys : List UInt8) (i : Nat)
+    (h : i = xs.length) (tail : List UInt8) :
+    ndUnread (xs ++ b :: ys) i tail = b :: ndUnread (xs ++ b :: ys) (i+1) tail := by
+  subst i
+  simp [ndUnread, List.drop_append]
+
+theorem ndReadEnd (xs ys : List UInt8) : ndUnread xs xs.length ys = ys := by
+  simp [ndUnread]
+
+theorem ndMemoPositive (n : Nat) :
+    0 < ndMemoCapacity n ∧ ndMemoCapacity n ≤ 262144 := by
+  unfold ndMemoCapacity
+  split
+  · decide
+  · split <;> decide
+
+theorem ndDisjointComponents (p i j : Nat) (h : i < ndComponentBase) :
+    ndDescriptor p false i ≠ ndDescriptor p true j := by
+  simp only [ndDescriptor, Bool.false_eq_true, ite_false, ite_true]
+  omega
+
 theorem ndWordCutoff (a d : Nat) (hd : d < 10) :
     ndFitsWord a d = true ↔ a * 10 + d < 18446744073709551616 := by
   simp only [ndFitsWord, Bool.or_eq_true, Bool.and_eq_true, Nat.blt_eq]

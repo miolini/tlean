@@ -69,6 +69,7 @@ inductive MLIROp where
   | trunci64to32 (dst src : Reg)
   | addrOf (dst : Reg) (sym : String)
   | nullPtr (dst : Reg)
+  | ptrToI64 (dst ptr : Reg)
   | ptrEq (dst lhs rhs : Reg)
   | ptrNe (dst lhs rhs : Reg)
   | gepPtr (dst base idx : Reg)
@@ -203,6 +204,7 @@ def evalOpsWith (evalCall : String → List Nat → Nat)
       | .trunci64to32 dst src => regSet regs dst (regGet regs src % 4294967296)
       | .addrOf dst _ => regSet regs dst 0
       | .nullPtr dst => regSet regs dst 0
+      | .ptrToI64 dst ptr => regSet regs dst (regGet regs ptr)
       | .ptrEq dst _ _ => regSet regs dst 0
       | .ptrNe dst _ _ => regSet regs dst 0
       | .gepPtr dst _ _ => regSet regs dst 0
@@ -514,6 +516,8 @@ private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
       evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
     | .nullPtr dst =>
       evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+    | .ptrToI64 dst ptr =>
+      evalOpsTrieWith fnEnv evalCall rest (t.set dst (t.get ptr)) mem stdin
     | .ptrEq dst lhs rhs =>
       let v : Int := if t.get lhs == t.get rhs then 1 else 0
       strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
@@ -810,6 +814,8 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
     s!"{indent}%{printReg dst} = llvm.mlir.addressof @{sym} : !llvm.ptr"
   | .nullPtr dst =>
     s!"{indent}%{printReg dst} = llvm.mlir.zero : !llvm.ptr"
+  | .ptrToI64 dst ptr =>
+    s!"{indent}%{printReg dst} = llvm.ptrtoint %{printReg ptr} : !llvm.ptr to i64"
   | .ptrEq dst lhs rhs =>
     s!"{indent}%{printReg dst} = llvm.icmp \"eq\" %{printReg lhs}, %{printReg rhs} : !llvm.ptr"
   | .ptrNe dst lhs rhs =>

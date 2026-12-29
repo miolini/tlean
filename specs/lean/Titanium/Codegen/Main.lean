@@ -83,10 +83,14 @@ def main (args : List String) : IO UInt32 := do
   let ndFrontendSpec ← IO.FS.readFile "specs/lean/Titanium/Frontend/NDJson.lean"
   let ndLowerSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/NDJsonLower.lean"
   let ndStreamSpec ← IO.FS.readFile "specs/tla/NDJsonStream.tla"
+  let ndBufferSpec ← IO.FS.readFile "specs/tla/NDJsonBuffer.tla"
+  let nativeLowerSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/KernelLower.lean"
+  let typedMLIRSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/MLIR.lean"
+  let selfHostEvalSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/SelfHostEvalLower.lean"
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec ndBufferSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0

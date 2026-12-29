@@ -231,6 +231,24 @@ dump("sticky", p[:1] + [{"unknown": 1}] + p[1:])
 dump("untrusted", p[:-1] + [{"axiom": {"name": 1, "type": 4,
      "isUnsafe": False, "levelParams": []}}])
 raw = Path("keep.ndjson").read_bytes()
+# The opening brace is consumed by format detection before the first block.
+for size in (65536, 65537, 65538, 131073):
+    body = raw.rstrip()
+    Path(f"block{size}.ndjson").write_bytes(
+        body[:1] + b" " * (size - len(body)) + body[1:])
+encoded = raw.replace(b'"keep"', '"δelta"'.encode(), 1)
+first = encoded.index('δ'.encode())
+split = encoded[:1] + b" " * (65536 - first) + encoded[1:]
+assert split[65536:65538] == 'δ'.encode()
+Path("split_char.ndjson").write_bytes(split)
+Path("split_bad.ndjson").write_bytes(split[:65537] + b"!" + split[65538:])
+Path("block_bad.ndjson").write_bytes(Path("block65537.ndjson").read_bytes() + b"\n{")
+# Same bucket (42923) for two different decoded components at the root.
+fresh = max(row.get("in", 0) for row in p) + 1
+colliding = [{"in": fresh + i, "str": {"pre": 0, "str": component}}
+             for i, component in enumerate(("tag1140", "tag4004", "tag1140"))]
+dump("shared_bucket", p + colliding[:2])
+dump("bucket_repeat", p + colliding)
 Path("crlf.ndjson").write_bytes(b" \t" + raw.replace(b"\n", b"\r\n"))
 Path("duplicate.ndjson").write_bytes(raw.replace(b'"ie":0', b'"ie":0,"\\u0069e":0', 1))
 Path("overflow.ndjson").write_bytes(raw.replace(b'"ie":0', b'"ie":18446744073709551616', 1))
@@ -267,7 +285,8 @@ for stage in "$@"; do
   for name in idU withLet sealed keep keep₂ boolId swap either inc two regroup regroupSucc throwRefl catchRefl \
       maxWord aboveWord sameBig manyDigits \
       OtherEq eq_of_heq noConfusion repeat_big digit_limit \
-      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf; do
+      ordered reversed unicode escapes version3.0.0 version3.2.0 metadata modern Or38 crlf \
+      block65536 block65537 block65538 block131073 split_char shared_bucket; do
     expect 0 "$name"
   done
   for name in version9.9.9 self_metadata bad_value bad_type bad_all bad_name forward \
@@ -276,7 +295,7 @@ for stage in "$@"; do
       wrong_equality missing_summand1 missing_summand3 \
       wrong_rule_count wrong_rule_body wrong_sum unsafe_opaque old_header missing_minors missing_rules bad_k header_only no_decl no_header \
       second_header unknown late_error sticky untrusted duplicate overflow leading_zero \
-      surrogate bad_utf8 truncated nul overlong deep; do
+      surrogate bad_utf8 truncated nul overlong deep block_bad split_bad bucket_repeat; do
     expect 1 "$name"
   done
   expect 1 bad_value

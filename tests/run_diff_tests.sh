@@ -224,6 +224,16 @@ if "$IRONTLA" -config specs/tla/NDJsonStream_Mutant.cfg specs/tla/NDJsonStream.t
   exit 1
 fi
 
+check_tla_spec \
+  specs/tla/NDJsonBuffer.cfg specs/tla/NDJsonBuffer.tla \
+  specs/tla/NDJsonBuffer_Mutant.cfg specs/tla/NDJsonBuffer.tla
+
+if "$IRONTLA" -config specs/tla/NDJsonBuffer_Mutant.cfg specs/tla/NDJsonBuffer.tla > generated/buffer_mutant.log 2>&1 ||
+   ! grep -q 'Invariant NoByteLost is violated' generated/buffer_mutant.log; then
+  echo "ERROR: discarding a byte must violate NoByteLost" >&2
+  exit 1
+fi
+
 echo "=== Gate 4: Deterministic MLIR emission & Spec-SHA256 provenance ==="
 ./specs/lean/.lake/build/bin/tlean-emit
 H1="$(shasum -a 256 generated/tlean_kernel.mlir | awk '{print $1}')"
@@ -244,6 +254,8 @@ while IFS= read -r line; do
   echo "[OK] Verified Spec-SHA256: $spec_path ($spec_hash)"
 done < <(grep '^// Spec-SHA256:' generated/tlean_kernel.mlir)
 for spec in specs/lean/Titanium/Kernel/*.lean specs/tla/*.tla \
+  specs/lean/Titanium/Codegen/MLIR.lean specs/lean/Titanium/Codegen/KernelLower.lean \
+  specs/lean/Titanium/Codegen/SelfHostEvalLower.lean \
   specs/lean/Titanium/Frontend/NDJson.lean specs/lean/Titanium/Codegen/NDJsonLower.lean; do
   case "$spec" in
     *_Mutant.tla) continue ;;
@@ -961,9 +973,9 @@ run_expect_rc 0 ./build/tlean "$long_input"
 printf ' ' >> "$long_input"
 run_expect_rc 1 ./build/tlean "$long_input"
 run_expect_rc 1 bash -c 'printf "import LongInput\n" | ./build/tlean -I generated/tests --stdin'
-run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "0.1.6" ]'
-run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "0.1.6" ]'
-run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-0.1.6"'
+run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "0.1.7" ]'
+run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "0.1.7" ]'
+run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-0.1.7"'
 run_expect_rc 0 bash -c 'grep -q "^version = \"$(./build/tlean --short-version)\"$" specs/lean/lakefile.toml'
 run_expect_rc 0 bash -c './build/tlean --features | grep -q "stage2-self-hosted"'
 run_expect_rc 0 ./build/tlean tests/positive/kernel_typecheck.lean

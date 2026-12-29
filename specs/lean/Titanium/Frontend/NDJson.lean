@@ -9,6 +9,36 @@ native export environment reserves expression slot zero, so translate
 both definitions and references. A reference must precede its use.
 -/
 
+/-- The export heap uses sparse columns. Round a live allocation inward
+    to 64 KiB boundaries before requesting base pages on Linux. The
+    allocator keeps both edge pages and all allocation metadata. -/
+def ndPageBlock : Nat := 65536
+def ndPageSkip (address : Nat) : Nat := ndPageBlock - address % ndPageBlock
+def ndPageBytes (size : Nat) : Nat := (size - ndPageBlock) / ndPageBlock * ndPageBlock
+
+/-- For a buffered reader, only bytes returned by the last successful
+    read belong to the stream. A short read preserves all those bytes. -/
+def ndReadBlock : Nat := 65536
+def ndUnread (block : List UInt8) (position : Nat) (rest : List UInt8) : List UInt8 :=
+  block.drop position ++ rest
+
+/-- A mask selects one candidate. The full identity is always compared.
+    The export reader can grow the table between declarations. -/
+def ndMemoSmall : Nat := 2048
+def ndMemoMedium : Nat := 8192
+def ndMemoLarge : Nat := 262144
+def ndMemoCapacity (expressions : Nat) : Nat :=
+  if Nat.blt expressions 4096 then ndMemoSmall else
+    if Nat.blt expressions 65536 then ndMemoMedium else ndMemoLarge
+
+/-- String components point to immutable, NUL-terminated UTF-8 in the
+    export heap. The numeric component range is disjoint. -/
+def ndComponentBase : Nat := 4294967296
+def ndParentStride : Nat := 8589934592
+def ndDescriptor (parent : Nat) (numeric : Bool) (value : Nat) : Nat :=
+  parent * ndParentStride + (if numeric then ndComponentBase else 0) + value
+def ndNameBuckets : Nat := 65536
+
 def ndLineBound : Nat := 1048576
 def ndNodeBound : Nat := 65536
 def ndDepthBound : Nat := 64

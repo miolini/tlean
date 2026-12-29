@@ -42,6 +42,9 @@ def K_NAT_BEQ_CID : Nat := 28
 def K_NAT_BLE_CID : Nat := 29
 def K_TYPE_EPOCH : Nat := 30
 def K_EQ_REFL_CID : Nat := 31
+/-- Zero uses the regular heap layout. A stream may restrict direct-mapped
+    memoization to a prefix. All tags, fuel and context checks stay in place. -/
+def K_EXPORT_MASK : Nat := 32
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -434,7 +437,14 @@ def lowerKernelRebuild : MLIRFunc :=
     stmts :=
       [ .ops
           ([ .constI64 (R "zero") 0, .constI64 (R "one") 1
-           , .constI64 (R "cap") E_CAP, .constI64 (R "mask") (REBUILD_CAP - 1)
+           , .constI64 (R "cap") E_CAP, .constI64 (R "memo_full") (REBUILD_CAP - 1)
+           , .constI64 (R "memo_base") K_EXPORT_MASK
+           , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+           , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+           , .constI64 (R "memo_zero") 0
+           , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+           , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+           , .selectI64 (R "mask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
            , .constI64 (R "prime") 2654435761
            , .mulI64 (R "x") (R "a") (R "prime")
            , .xori64 (R "y") (R "x") (R "b")
@@ -482,7 +492,14 @@ def lowerKernelRebuildLevel : MLIRFunc :=
     stmts :=
       [ .ops
           ([ .constI64 (R "zero") 0, .constI64 (R "one") 1
-           , .constI64 (R "cap") U_CAP, .constI64 (R "mask") (LEVEL_REBUILD_CAP - 1)
+           , .constI64 (R "cap") U_CAP, .constI64 (R "memo_full") (LEVEL_REBUILD_CAP - 1)
+           , .constI64 (R "memo_base") K_EXPORT_MASK
+           , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+           , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+           , .constI64 (R "memo_zero") 0
+           , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+           , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+           , .selectI64 (R "mask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
            , .constI64 (R "prime") 2654435761
            , .mulI64 (R "x") (R "a") (R "prime")
            , .xori64 (R "y") (R "x") (R "b")
@@ -555,7 +572,14 @@ def lowerKernelLevelCons : MLIRFunc :=
       [ .ops
           ([ .constI64 (R "zero") 0
            , .constI64 (R "capacity") P_CAP
-           , .constI64 (R "mask") (LEVEL_CELL_CAP - 1)
+           , .constI64 (R "memo_full") (LEVEL_CELL_CAP - 1)
+           , .constI64 (R "memo_base") K_EXPORT_MASK
+           , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+           , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+           , .constI64 (R "memo_zero") 0
+           , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+           , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+           , .selectI64 (R "mask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
            , .constI64 (R "prime") 2654435761
            , .mulI64 (R "scaled") (R "val") (R "prime")
            , .xori64 (R "hash") (R "scaled") (R "next")
@@ -1140,7 +1164,14 @@ def lowerKernelELift : MLIRFunc :=
                , .constI64 (R "lh1") 2654435761
                , .constI64 (R "lh2") 40503
                , .constI64 (R "lh3") 65537
-               , .constI64 (R "lmask") EL_MASK
+               , .constI64 (R "memo_full") EL_MASK
+               , .constI64 (R "memo_base") K_EXPORT_MASK
+               , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+               , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+               , .constI64 (R "memo_zero") 0
+               , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+               , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+               , .selectI64 (R "lmask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
                , .mulI64 (R "lm1") (R "e") (R "lh1")
                , .mulI64 (R "lm2") (R "cutoff") (R "lh2")
                , .mulI64 (R "lm3") (R "delta") (R "lh3")
@@ -1325,7 +1356,14 @@ def lowerKernelEInst : MLIRFunc :=
                , .constI64 (R "ih1") 2654435761
                , .constI64 (R "ih2") 40503
                , .constI64 (R "ih3") 65537
-               , .constI64 (R "imask") EI_MASK
+               , .constI64 (R "memo_full") EI_MASK
+               , .constI64 (R "memo_base") K_EXPORT_MASK
+               , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+               , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+               , .constI64 (R "memo_zero") 0
+               , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+               , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+               , .selectI64 (R "imask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
                , .mulI64 (R "im1") (R "e") (R "ih1")
                , .mulI64 (R "im2") (R "val") (R "ih2")
                , .mulI64 (R "im3") (R "idx") (R "ih3")
@@ -1518,7 +1556,14 @@ def lowerKernelESubstU : MLIRFunc :=
                , .constI64 (R "sh1") 2654435761
                , .constI64 (R "sh2") 40503
                , .constI64 (R "sh3") 65537
-               , .constI64 (R "smask") SU_MASK
+               , .constI64 (R "memo_full") SU_MASK
+               , .constI64 (R "memo_base") K_EXPORT_MASK
+               , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+               , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+               , .constI64 (R "memo_zero") 0
+               , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+               , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+               , .selectI64 (R "smask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
                , .mulI64 (R "sm1") (R "e") (R "sh1")
                , .mulI64 (R "sm2") (R "uparams") (R "sh2")
                , .mulI64 (R "sm3") (R "lvls") (R "sh3")
@@ -1743,7 +1788,14 @@ def lowerKernelWhnf : MLIRFunc :=
                , .selectI64 (R "w_can_ci") (R "wf_lt32") (R "c0") (R "c1")
                , .cmpi64 (R "w_can_c") .eq (R "w_can_ci") (R "c1")
                , .constI64 (R "wh1") 2654435761
-               , .constI64 (R "wmask") WH_MASK
+               , .constI64 (R "memo_full") WH_MASK
+               , .constI64 (R "memo_base") K_EXPORT_MASK
+               , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+               , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+               , .constI64 (R "memo_zero") 0
+               , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+               , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+               , .selectI64 (R "wmask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
                , .mulI64 (R "wm1") (R "e") (R "wh1")
                , .andi64 (R "wslot") (R "wm1") (R "wmask")
                ] ++
@@ -2671,7 +2723,14 @@ def lowerKernelIsDefEq : MLIRFunc :=
                    stLoadConst (R "d_clen") K_CTX_LEN 620 ++
                    [ .constI64 (R "dh1") 2654435761
                    , .constI64 (R "dh2") 40503
-                   , .constI64 (R "dmask") DEQ_MASK
+                   , .constI64 (R "memo_full") DEQ_MASK
+                   , .constI64 (R "memo_base") K_EXPORT_MASK
+                   , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+                   , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+                   , .constI64 (R "memo_zero") 0
+                   , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+                   , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+                   , .selectI64 (R "dmask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
                    , .mulI64 (R "dm1") (R "e1") (R "dh1")
                    , .mulI64 (R "dm2") (R "e2") (R "dh2")
                    , .xori64 (R "dmx") (R "dm1") (R "dm2")
@@ -3714,7 +3773,14 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                    , .selectI64 (R "if_can_ci") (R "if_f_lt16") (R "c0") (R "c1")
                    , .cmpi64 (R "if_can_c") .eq (R "if_can_ci") (R "c1")
                    , .constI64 (R "if_h1") 2654435761
-                   , .constI64 (R "if_mask") IF_MASK
+                   , .constI64 (R "memo_full") IF_MASK
+                   , .constI64 (R "memo_base") K_EXPORT_MASK
+                   , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+                   , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+                   , .constI64 (R "memo_zero") 0
+                   , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+                   , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+                   , .selectI64 (R "if_mask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
                    , .mulI64 (R "if_m1") (R "e") (R "if_h1")
                    , .andi64 (R "if_slot") (R "if_m1") (R "if_mask")
                    ] ++
@@ -4953,4 +5019,3 @@ def kernelLowerFuncs : List MLIRFunc :=
   ]
 
 end Titanium.Codegen
-

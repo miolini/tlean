@@ -1023,3 +1023,15 @@ The exporter and the checker can group the same three-level maximum differently.
 ### Separate the width of a literal from the width of a table reference
 
 The first natural number above the word range occurs in both standard library exports. Retain the numeric overflow check on every index. Once a quoted literal overflows, re-read the entire decimal string into an exact prefix table. A separate tag keeps its identifier out of word arithmetic. Gate 7 repeats the same value under a new expression index and compares it with a neighbor, zero and a different number with the same low word. It also checks both sides of the decimal length limit.
+
+### Measure the cost of touching sparse columns
+
+The guest used transparent huge pages. A small input dirtied many widely separated columns. Check wall time, system time and peak RSS on identical exports. Use bounded cache prefixes with full key checks. Name lookup now follows a dense bucket chain and compares complete decoded components. `shared_bucket` and `bucket_repeat` cover distinct and repeated entries in one chain.
+
+### Check reads on both sides of the block boundary
+
+The selector consumes one byte before the file reader starts. Place a UTF-8 continuation across that boundary, test whole and partial final blocks, and reject a malformed tail. The `NDJsonBuffer` mutant discards one byte and violates `NoByteLost`.
+
+### Reserve the self-host inputs before allocating strings
+
+The larger provenance list reached the old 4 KiB scratch limit. `selfHostSpecPathsFit` now checks the same boundary the emitter uses. The Stage 1 and 2 byte comparison also caught different evaluation of a conditional constant. Both stages now take the three cache sizes directly from the same specification.

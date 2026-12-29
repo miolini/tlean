@@ -129,7 +129,8 @@ private def nfunction (name : String) (args : List String) (body : NX) : MLIRFun
     retVal := a.2.1 }
 
 def ndJsonGlobals : List GlobalStr :=
-  [ { sym := "ndErrorPrefix", text := "[tlean] NDJSON line " }
+  [ { sym := "ndLinux", text := "Linux" }
+  , { sym := "ndErrorPrefix", text := "[tlean] NDJSON line " }
   , { sym := "ndNoDecl", text := "[tlean] NDJSON contains no checked declaration" } ] ++
   ndKeywords.map (fun key => {sym := key, text := key}) ++
     ((["nd30", "nd31", "nd32"].zip ndVersions).map (fun (sym, v) => {sym := sym, text := v}))
@@ -442,7 +443,12 @@ private def ndCommitTokens : MLIRFunc :=
 
 private def ncommit (tag pos : Nat) : NX := ncall "tlean_nd_commit" [nc tag,nc pos,nc 0]
 private def nrow (tag : Nat) (xs : List NX) : NX := nseq [nbegin xs, ncommit tag 1]
-private def nrecord : NX := nset ndCommitted (ninc (nread ndCommitted))
+private def nrecord : NX :=
+  let count := nread ndExprs
+  nseq [nset ndCommitted (ninc (nread ndCommitted)),
+    nset K_EXPORT_MASK (nbranch (nlt count (nc 4096)) (nc (ndMemoSmall - 1))
+      (nbranch (nlt count (nc 65536)) (nc (ndMemoMedium - 1))
+        (nc (ndMemoLarge - 1))))]
 
 private def ndArray : MLIRFunc :=
   let a := nv "a"
@@ -464,33 +470,66 @@ private def ndMetadata : MLIRFunc :=
       , nset ndModern (nwordIs v "nd32")
       , nset ndHeader (nc 1), nset ndNames (nc 1), nset ndLevels (nc 1) ])
 
-/-- The table rejects a repeated name, including equivalent escape
-    spellings. A fingerprint collision also fails closed. -/
+/-- Bucket heads are dense. Each chain is strictly decreasing in name ID.
+    Compare the complete parent and decoded component after a hash match.
+    The surface string pool is unused by an export and holds the bytes. -/
+private def ndTextUsed : Nat := 83600000
+private def ndNameHead : Nat := 83700000
+private def ndNameLink : Nat := 84000000
+private def ndNameKey : Nat := 86097152
+private def ndStoredByte (pos : NX) : NX := nplus pos ((OFF_STRING_EDGE - ndLineWord) * 8)
+
+private def ndSaveText : MLIRFunc :=
+  let ch := nv "ch"
+  let dst := nv "dst"
+  let step := nseq [nbind "ch" (nchar (nv "src")),
+    nrequire (nlt dst (nc (STRING_EDGE_CAP * 8))),
+    nbranch nok (nwrite (ndStoredByte dst) ch) (nc 0),
+    nand nok (nlt (nc 0) ch)]
+  nfunction "tlean_nd_save" ["start"]
+    (nseq [nbind "base" (nread ndTextUsed),
+      nset ndTextUsed (nloop "copy" ["go","src","dst"] [nc 1,nv "start",nv "base"]
+        [step,ninc (nv "src"),ninc dst] 2),
+      nv "base"])
+
 private def ndCheckName : MLIRFunc :=
-  let slot := nv "slot"
-  let mask := nc 4194303
+  let id := nv "id"
+  let head := nv "head"
+  let start := nv "start"
+  let parent := nv "parent"
   let key := nv "key"
   let c := nv "ch"
   let pos := nv "at"
   let mix := fun (a : NX) (b : NX) => nadd (nmul a (nc 1000003)) b
-  let digest := nloop "bytes" ["step","at","h"] [nc 1,nv "start",nv "seed"]
+  let digest := nloop "bytes" ["step","at","h"] [nc 1,start,nv "seed"]
     [ nseq [nbind "ch" (nchar pos),nlt (nc 0) c]
     , ninc pos, mix (nv "h") c ] 2
+  let sameText := nbranch (nlt key (nc ndComponentBase))
+    (nnot (nmatch (nline start) (nline (ndStoredByte key)))) (nc 0)
+  let sameValue := nbranch start sameText (neqv key (nplus (nv "number") ndComponentBase))
+  let step := nseq
+    [ nbind "prior" (nget ndNameKey id)
+    , nbind "key" (nrem (nv "prior") (nc ndParentStride))
+    , nbind "next" (nget ndNameLink id)
+    , nrequire (nlt (nv "next") id)
+    , nbranch (neqv (ndiv (nv "prior") (nc ndParentStride)) parent)
+        (nrequire (nnot sameValue)) (nc 1)
+    , nand nok (nlt (nc 0) (nv "next")) ]
+  let save := nseq
+    [ nbind "value" (nbranch start (ncall "tlean_nd_save" [start])
+        (nplus (nv "number") ndComponentBase))
+    , nbind "fresh" (nread ndNames)
+    , nput ndNameKey (nv "fresh") (nadd (nmul parent (nc ndParentStride)) (nv "value"))
+    , nput ndNameLink (nv "fresh") head
+    , nput ndNameHead (nv "slot") (nv "fresh") ]
   nfunction "tlean_nd_unique" ["parent","start","number"]
     (nseq
-      [ nbind "seed" (mix (nv "parent") (nc 65537))
-      , nbind "raw" (nbranch (nv "start") digest
-          (mix (nplus (nv "seed") 1) (nv "number")))
-      , nbind "key" (nbranch (nv "raw") (nv "raw") (nc 1))
-      , nloop "probe" ["step2","slot","left"]
-          [nc 1, nand key mask, nc 4096]
-          [ nseq
-              [ nbind "prior" (nget 84000000 slot)
-              , nrequire (nnot (neqv (nv "prior") key))
-              , nbranch (nv "prior")
-                  (nseq [nrequire (nlt (nc 1) (nv "left")),nok])
-                  (nseq [nput 84000000 slot key,nc 0]) ]
-          , nand (ninc slot) mask, nminus (nv "left") 1 ] 0 ])
+      [ nbind "seed" (mix parent (nc 65537))
+      , nbind "raw" (nbranch start digest (mix (nplus (nv "seed") 1) (nv "number")))
+      , nbind "slot" (nand (nv "raw") (nc (ndNameBuckets - 1)))
+      , nbind "head" (nget ndNameHead (nv "slot"))
+      , nloop "probe" ["more","id"] [nlt (nc 0) head,head] [step,nv "next"] 1
+      , nbranch nok save (nc 0) ])
 
 private def ndReadName : MLIRFunc :=
   let root := nv "root"
@@ -864,6 +903,60 @@ private def ndReportLine : MLIRFunc :=
           [nseq [nwrite (nadd pos i) copy,nlt i (nc 19)],ninc i] 1
       , ndPuts (nline pos) ])
 
+/-- Linux can allocate a 2 MiB page on the first write to each column
+    of the sparse heap. Ask for base pages on the aligned interior only.
+    The hint has no effect on allocation, byte contents or acceptance.
+    Before the first line, the line buffer is free for uname's result. -/
+private def ndSparsePages : MLIRFunc :=
+  let r := Reg.named
+  { name := "tlean_nd_sparse"
+    params := [(r "st", .ptr)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (r "scratch") ndLineWord
+          , .gepI64 (r "buf") (r "st") (r "scratch")
+          , .constI64 (r "zero") 0, .constI32 (r "z") 0
+          , .callExtern (r "u") "uname" [r "buf"] [.ptr] .i32
+          , .cmpi32 (r "ok") .eq (r "u") (r "z") ]
+      , .ifI64 (r "hint") (r "ok")
+          [ .ops
+              [ .addrOf (r "linux") "ndLinux"
+              , .callExtern (r "cmp") "strcmp" [r "buf",r "linux"] [.ptr,.ptr] .i32
+              , .cmpi32 (r "isLinux") .eq (r "cmp") (r "z") ]
+          , .ifI64 (r "status") (r "isLinux")
+              [ .ops
+                  [ .ptrToI64 (r "addr") (r "st")
+                  , .constI64 (r "size") ndPageBlock
+                  , .remui64 (r "part") (r "addr") (r "size")
+                  , .subi64 (r "skip") (r "size") (r "part")
+                  , .gepI8 (r "start") (r "st") (r "skip")
+                  , .constI64 (r "bytes") (ndPageBytes (K_HEAP_WORDS * 8))
+                  , .constI32 (r "noHuge") 15
+                  , .callExtern (r "rc") "madvise" [r "start",r "bytes",r "noHuge"]
+                      [.ptr,.i64,.i32] .i32
+                  , .extsi32to64 (r "result") (r "rc") ] ]
+              (r "result") [] (r "zero") ]
+          (r "status") [] (r "zero") ]
+    retVal := r "hint" }
+
+private def ndBuffer : Nat := 83800000
+
+private def ndRefill : NX :=
+  fun i =>
+    ([MLIRStmt.ops
+       [ .constI64 (.tmp i) ndBuffer
+       , .gepI64 (.tmp (i+1)) (.named "st") (.tmp i)
+       , .constI64 (.tmp (i+2)) 1
+       , .constI64 (.tmp (i+3)) ndReadBlock
+       , .callExtern (.tmp (i+4)) "fread"
+           [.tmp (i+1),.tmp (i+2),.tmp (i+3),.named "fp"] [.ptr,.i64,.i64,.ptr] .i64 ]],
+     Reg.tmp (i+4), i+5)
+
+private def ndBufferedByte (pos : NX) : NX :=
+  nchar (nadd (nc ((ndBuffer - ndLineWord) * 8)) pos)
+
 private def ndReadStream : MLIRFunc :=
   let ch := nv "ch"
   let len := nv "len"
@@ -878,10 +971,23 @@ private def ndReadStream : MLIRFunc :=
     , nbind "again" (nand nok (nnot eof)) ]
   let read := fun (i : Nat) =>
     ([MLIRStmt.ops [.callI64 (.tmp i) "tlean_exp_get" [.named "fp",.named "use_stdin"]]],Reg.tmp i,i+1)
+  let file := nnot (nv "use_stdin")
+  let next := nseq
+    [ step
+    , nbind "refill" (nall [nv "again",file,neqv (nv "pos") (nv "available")])
+    , nbind "bytes" (nbranch (nv "refill") ndRefill (nv "available"))
+    , nbind "at" (nbranch (nv "refill") (nc 0) (nv "pos"))
+    , nv "again" ]
+  let get := nbranch file
+    (nbranch (nlt (nv "at") (nv "bytes")) (ndBufferedByte (nv "at")) (nc 18446744073709551615))
+    read
   let body := nseq
-    [ nbind "atLine" (nloop "lines" ["more","ch","len","row"] [nc 1,nc 123,nc 0,nc 1]
-        [step,nbranch (nv "again") read (nc 0),nbranch endLine (nc 0) (ninc len),
-         nadd (nv "row") (nand endLine (nv "again"))] 3)
+    [ ncall "tlean_nd_sparse" []
+    , nset K_EXPORT_MASK (nc (ndMemoSmall - 1))
+    , nbind "atLine" (nloop "lines" ["more","ch","len","row","pos","available"]
+        [nc 1,nc 123,nc 0,nc 1,nc 0,nc 0]
+        [next,nbranch (nv "again") get (nc 0),nbranch endLine (nc 0) (ninc len),
+         nadd (nv "row") (nand endLine (nv "again")),ninc (nv "at"),nv "bytes"] 3)
     , nbranch nok
         (nbranch (nand (nread ndHeader) (nlt (nc 0) (nread ndCommitted)))
           (nc 0) (ndPuts (nword "ndNoDecl")))
@@ -1018,7 +1124,8 @@ private def ndWideLiteral : MLIRFunc :=
       , nbranch nok install (nc 0) ])
 
 def ndJsonFuncs : List MLIRFunc :=
-  [ ndLookup
+  [ ndSparsePages
+  , ndLookup
   , ndSkipSpace
   , ndReadNumber
   , ndHex4
@@ -1033,6 +1140,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndCommitTokens
   , ndArray
   , ndMetadata
+  , ndSaveText
   , ndCheckName
   , ndReadName
   , ndReadLevel
