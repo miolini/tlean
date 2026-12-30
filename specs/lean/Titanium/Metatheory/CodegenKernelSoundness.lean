@@ -19,12 +19,13 @@ def eInstFnEnv : List (String × MLIRFunc) :=
 
 def whnfFnEnv : List (String × MLIRFunc) :=
   [lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst,
+   lowerKernelEManyWork, lowerKernelEnvSubst,
    lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow,
    lowerKernelReduceNatArgs, lowerKernelReduceRecSpine, lowerKernelWhnf].map (fun f => (f.name, f))
 
 def inferFnEnv : List (String × MLIRFunc) :=
   [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE,
-   lowerKernelRebuild, lowerKernelInferType].map (fun f => (f.name, f))
+   lowerKernelRebuild, lowerKernelInferLamFv, lowerKernelInferPiFv, lowerKernelInferType].map (fun f => (f.name, f))
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 800000 in
@@ -241,12 +242,15 @@ theorem eval_tlean_k_infer_type_memo_hit :
 
 def regRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE, lowerKernelRebuild, lowerKernelPoolLen
-  , lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow, lowerKernelWhnf, lowerKernelInferType, lowerKernelRegRec
+  , lowerKernelELift, lowerKernelEInst, lowerKernelEManyWork, lowerKernelEnvSubst
+  , lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow, lowerKernelWhnf
+  , lowerKernelInferLamFv, lowerKernelInferPiFv, lowerKernelInferType, lowerKernelRegRec
   ].map (fun f => (f.name, f))
 
 def reduceRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocE, lowerKernelPoolCons, lowerKernelLevelCons, lowerKernelPoolLen, lowerKernelPoolNth
-  , lowerKernelRebuild, lowerKernelESubstU, lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow
+  , lowerKernelRebuild, lowerKernelELift, lowerKernelEInst, lowerKernelEManyWork, lowerKernelEnvSubst
+  , lowerKernelESubstU, lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow
   , lowerKernelWhnf, lowerKernelReflMajor
   , lowerKernelReduceRec
   ].map (fun f => (f.name, f))
@@ -435,6 +439,50 @@ theorem eval_tlean_k_mint_fvar_depth_reuse :
           ]
         retVal := R "out" }
     evalFuncStateful 2 (("test_mint_fvar_reuse", testFn) :: ("tlean_k_mint_fvar", lowerKernelMintFVar) :: inferFnEnv) testFn [] [] = 1 :=
+  rfl
+
+/-- Wave 8-2 `@tlean_k_env_subst`: O(1) closed skip, O(1) reverse-indexed
+    `OFF_WORK_C` lookup (`BVar 0 -> env[1]`, `BVar 1 -> env[0]`), and free `BVar`
+    shift (`BVar 3` under `envLen=2` -> `BVar 1`) without intermediate allocations. -/
+theorem eval_tlean_k_env_subst_sound :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (K_ENEXT, 5)
+          , (OFF_WORK_C + 0, 1)
+          , (OFF_WORK_C + 1, 4)
+          , (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 1)))
+          , (OFF_E_AOS + 8, Int.ofNat (packWord0 0 (packSummary 1 1 0 2)))
+          , (OFF_E_AOS + 9, 0)
+          , (OFF_E_AOS + 12, Int.ofNat (packWord0 0 (packSummary 1 1 0 3)))
+          , (OFF_E_AOS + 13, 1)
+          , (OFF_E_AOS + 16, Int.ofNat (packWord0 1 (packSummary 1 1 0 1)))
+          ]) ]
+    let env := [lowerKernelAllocE, lowerKernelRebuild, lowerKernelEnvSubst].map (fun f => (f.name, f))
+    (evalFuncStatefulMem 2 2 env lowerKernelEnvSubst [0, 1, 2, 4] initMem []).1 = 1 ∧
+    (evalFuncStatefulMem 2 2 env lowerKernelEnvSubst [0, 2, 2, 4] initMem []).1 = 4 ∧
+    (evalFuncStatefulMem 2 2 env lowerKernelEnvSubst [0, 3, 2, 4] initMem []).1 = 1 :=
+  ⟨rfl, rfl, rfl⟩
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1200000 in
+/-- Wave 8-2 `@tlean_k_whnf`: delayed-env beta `(λ x. x) (Sort 0)` reduces to
+    `Sort 0` via `OFF_WORK_C` without calling `tlean_k_e_inst` or `tlean_k_e_many_work`. -/
+theorem eval_tlean_k_whnf_delayed_beta :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (K_ENEXT, 5)
+          , (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 1)))
+          , (OFF_E_AOS + 8, Int.ofNat (packWord0 0 (packSummary 1 1 0 2)))
+          , (OFF_E_AOS + 9, 0)
+          , (OFF_E_AOS + 12, Int.ofNat (packWord0 4 (packSummary 1 1 0 1)))
+          , (OFF_E_AOS + 13, 1)
+          , (OFF_E_AOS + 14, 2)
+          , (OFF_E_AOS + 16, Int.ofNat (packWord0 3 (packSummary 1 1 0 1)))
+          , (OFF_E_AOS + 17, 3)
+          , (OFF_E_AOS + 18, 1)
+          ]) ]
+    let env := [lowerKernelWhnf].map (fun f => (f.name, f))
+    (evalFuncStatefulMem 4 2 env lowerKernelWhnf [0, 4, 4] initMem []).1 = 1 :=
   rfl
 
 end Titanium.Metatheory

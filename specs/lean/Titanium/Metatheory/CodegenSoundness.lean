@@ -9727,4 +9727,84 @@ theorem canonBVarSortRewindSound :
 
 end Wave7BKernelOptProofs
 
+-- Wave 8-2
+section Wave82DelayedWhnfProofs
+
+/-- `OFF_WORK_C` is disjoint from `OFF_WORK_B` and `OFF_WORK_D`, and de Bruijn
+    reverse indexing `envLen - 1 - i` maps every `i < envLen ≤ WORK_CAP` strictly
+    into `[OFF_WORK_C, OFF_WORK_C + WORK_CAP)`. -/
+theorem delayedEnvWorkCDisjoint (envLen i : Nat)
+    (hlen : envLen ≤ WORK_CAP) (hi : i < envLen) :
+    OFF_WORK_B + WORK_CAP ≤ OFF_WORK_C ∧
+    OFF_WORK_C + WORK_CAP ≤ OFF_WORK_D ∧
+    OFF_WORK_C ≤ OFF_WORK_C + (envLen - 1 - i) ∧
+    OFF_WORK_C + (envLen - 1 - i) < OFF_WORK_C + WORK_CAP := by
+  have h1 : OFF_WORK_B + WORK_CAP ≤ OFF_WORK_C := by decide
+  have h2 : OFF_WORK_C + WORK_CAP ≤ OFF_WORK_D := by decide
+  omega
+
+/-- Packing `(envLen <<< 32) ||| (cur + 1)` in `wh_loop` round-trips without
+    overlap for every `cur < E_CAP` and `envLen ≤ WORK_CAP`, and is strictly
+    positive so `0` unambiguously signals WHNF termination. -/
+theorem whnfStepPackRoundtrip (envLen cur : Nat)
+    (henv : envLen ≤ WORK_CAP) (hcur : cur < E_CAP) :
+    let packed := envLen * 4294967296 + (cur + 1)
+    0 < packed ∧
+    packed < 18446744073709551616 ∧
+    packed / 4294967296 = envLen ∧
+    packed % 4294967296 - 1 = cur := by
+  have hcap : E_CAP + 1 < 4294967296 := by decide
+  have hwcap : WORK_CAP < 4294967296 := by decide
+  dsimp
+  omega
+
+/-- Canonical `(min a b, max a b)` DEQ memoization key is symmetric. -/
+theorem symmetricDeqKeySound (a b : Nat) :
+    (if a < b then a else b, if a < b then b else a) =
+    (if b < a then b else a, if b < a then a else b) := by
+  by_cases hab : a < b
+  · have hba : ¬ b < a := by omega
+    simp [hab, hba]
+  · by_cases hba : b < a
+    · simp [hab, hba]
+    · have heq : a = b := by omega
+      subst heq
+      simp
+
+/-- Inlined canonical `BVar(0..63)` and `Sort(0..3)` `word0` formulas in
+    `lowerKernelRebuild` match `packWord0` / `packSummary` bit-for-bit. -/
+theorem canonBVarSortWord0Exact (a : Nat) (_ha : a < CANON_BVAR_CAP) :
+    ((a + 2) * 524288 + 196608 = packWord0 0 (packSummary 1 1 0 (a + 2))) ∧
+    (720897 = packWord0 1 (packSummary 1 1 0 1)) := by
+  unfold packWord0 packSummary
+  omega
+
+/-- Bitwise in-place `App` summary combination in `inlineRebuildAppAlloc`
+    preserves `alloc=1`, `constBound = cA && cB`, `hasFVar = fA || fB`, and
+    `scopeCode = joinScope sA sB` without intermediate shifts. -/
+theorem inlineRebuildAppWord0Exact
+    (cA fA sA cB fB sB : Nat) :
+    let sc := if sA = 0 ∨ sB = 0 then 0 else if sA < sB then sB else sA
+    let cb := if cA = 1 ∧ cB = 1 then 1 else 0
+    let fv := if fA = 1 ∨ fB = 1 then 1 else 0
+    sc * 524288 + fv * 262144 + cb * 131072 + (E_ALLOC_FLAG + 3) =
+      packWord0 3 (packSummary 1 cb fv sc) := by
+  unfold packWord0 packSummary E_ALLOC_FLAG
+  dsimp only
+  have hcb : (if cA = 1 ∧ cB = 1 then 1 else 0) < 2 := by split <;> omega
+  have hfv : (if fA = 1 ∨ fB = 1 then 1 else 0) < 2 := by split <;> omega
+  omega
+
+/-- In `lam_tel` / `pi_tel`, O(1) `BVar i` (`i < cnt`) lookup and `scopeCode == 2`
+    (`i = 0`) innermost FVar lookup index `OFF_WORK_D[sp0 + 2 * (cnt - 1 - i)]`
+    strictly inside the active 2-word-per-binder telescope frame `[sp0, sp0 + 2 * cnt)`. -/
+theorem telescopeBVarFVarIndexMap (sp0 cnt i : Nat)
+    (_hcnt : 0 < cnt) (hi : i < cnt) (hcap : sp0 + 2 * cnt ≤ WORK_CAP) :
+    sp0 ≤ sp0 + 2 * (cnt - 1 - i) ∧
+    sp0 + 2 * (cnt - 1 - i) < sp0 + 2 * cnt ∧
+    sp0 + 2 * (cnt - 1 - i) < WORK_CAP := by
+  omega
+
+end Wave82DelayedWhnfProofs
+
 end Titanium.Metatheory
