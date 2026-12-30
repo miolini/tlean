@@ -176,8 +176,8 @@ def OFF_SU_LV : Nat := OFF_SU_E + 2
 def OFF_SU_GEN : Nat := OFF_SU_E + 3
 def OFF_SU_RES : Nat := OFF_SU_E + 4
 
-def EI_CAP : Nat := 262144
-def EI_MASK : Nat := 262143
+def EI_CAP : Nat := 1048576
+def EI_MASK : Nat := 1048575
 
 /-- Slot selection is independent of the subsequent full key comparison.
     The same subexpression at different traversal depths can have different fuel. -/
@@ -192,15 +192,9 @@ def transformXor : Nat → Nat → Nat → Nat
 def transformSlot (base fuel capacity : Nat) : Nat :=
   transformXor 64 base (fuel * TRANSFORM_FUEL_MIX) % capacity
 
-def OFF_EI_E : Nat := 670000000
-def OFF_EI_VAL : Nat := OFF_EI_E + 1
-def OFF_EI_IDX : Nat := OFF_EI_E + 2
-def OFF_EI_GEN : Nat := OFF_EI_E + 3
-def OFF_EI_RES : Nat := OFF_EI_E + 4
-
 def OFF_REBUILD : Nat := 495000000
 def REBUILD_CAP : Nat := 4194304
-def OFF_LEVEL_CELL : Nat := OFF_EI_E + EI_CAP * transformWords
+def OFF_LEVEL_CELL : Nat := 670000000
 def LEVEL_CELL_CAP : Nat := 131072
 def EL_CAP : Nat := 262144
 def EL_MASK : Nat := 262143
@@ -239,8 +233,13 @@ def OFF_FVAR_VAL : Nat := OFF_FVAR_TY + FVAR_CAP
 def FVAR_MEMO_CAP : Nat := 65536
 def FVAR_MEMO_MASK : Nat := FVAR_MEMO_CAP - 1
 def FVAR_MEMO_STRIDE : Nat := 5
-def OFF_FVAR_MEMO : Nat := 90000000
-def K_HEAP_WORDS : Nat := OFF_FVAR_VAL + FVAR_CAP
+def OFF_FVAR_MEMO : Nat := OFF_FVAR_VAL + FVAR_CAP
+def OFF_EI_E : Nat := 100000000
+def OFF_EI_VAL : Nat := OFF_EI_E + 1
+def OFF_EI_IDX : Nat := OFF_EI_E + 2
+def OFF_EI_GEN : Nat := OFF_EI_E + 3
+def OFF_EI_RES : Nat := OFF_EI_E + 4
+def K_HEAP_WORDS : Nat := OFF_FVAR_MEMO + FVAR_MEMO_CAP * FVAR_MEMO_STRIDE
 
 /-- The arithmetic suffix and the second row array exist only in the
     export allocation. The layout theorem checks their boundary. -/
@@ -1030,7 +1029,10 @@ def lowerKernelAbstract1 : MLIRFunc :=
           , .constI64 (R "c9") 9
           , .cmpi64 (R "has_f") .ugt (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .ugt (R "e") (R "c0")
-          , .andi1 (R "go") (R "has_f") (R "ez") ]
+          , .constI64 (R "ecap_a") E_CAP
+          , .cmpi64 (R "e_inb") .ult (R "e") (R "ecap_a")
+          , .andi1 (R "go0") (R "has_f") (R "ez")
+          , .andi1 (R "go") (R "go0") (R "e_inb") ]
       , .ifI64 (R "res") (R "go")
           [ .ops [ .cmpi64 (R "hit_fv") .eq (R "e") (R "fv") ]
           , .ifI64 (R "r_hit") (R "hit_fv")
@@ -1168,6 +1170,203 @@ def lowerKernelAbstract1 : MLIRFunc :=
                   ] (R "icache")
               ] (R "r_skip")
           ] (R "r_hit")
+          [] (R "e")
+      ]
+    retVal := R "res"
+  }
+
+/-- Batch-abstract `count` closed free variables stored in `OFF_WORK_A[0 .. count-1]`
+    (where `OFF_WORK_A[count - 1]` maps to `bvar idx`) in `e`; O(1) skip when `hasFVar(e) == 0`. -/
+def lowerKernelAbstractMany : MLIRFunc :=
+  { name := "tlean_k_abstract_many"
+    params := [(R "st", .ptr), (R "e", .i64), (R "count", .i64), (R "idx", .i64), (R "fuel", .i64), (R "mkey", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
+          , .constI64 (R "c9") 9
+          , .constI64 (R "fvarTag_am") E_FVAR_TAG
+          , .cmpi64 (R "has_f") .ugt (R "fuel") (R "c0")
+          , .cmpi64 (R "ez") .ugt (R "e") (R "c0")
+          , .cmpi64 (R "cz") .ugt (R "count") (R "c0")
+          , .constI64 (R "ecap_a") E_CAP
+          , .cmpi64 (R "e_inb") .ult (R "e") (R "ecap_a")
+          , .andi1 (R "go0") (R "has_f") (R "ez")
+          , .andi1 (R "go1") (R "go0") (R "cz")
+          , .andi1 (R "go") (R "go1") (R "e_inb") ]
+      , .ifI64 (R "res") (R "go")
+          [ .ops
+              (readHasFVar (R "e") (R "hasFv") 20 ++
+               [ .cmpi64 (R "no_fv") .eq (R "hasFv") (R "c0") ])
+          , .ifI64 (R "r_skip") (R "no_fv")
+              [] (R "e")
+              [ .ops
+                  (stLoadArr (R "tg") OFF_E_TAG (R "e") 30 ++
+                   [ .cmpi64 (R "is_fvar") .eq (R "tg") (R "fvarTag_am") ])
+              , .ifI64 (R "r_fvar") (R "is_fvar")
+                  [ .whileStmts "abs_scan" [R "c0", R "c0"]
+                      [R "si", R "hit_bv"]
+                      [ .cmpi64 (R "s_lt") .ult (R "si") (R "count")
+                      , .cmpi64 (R "s_nh") .eq (R "hit_bv") (R "c0")
+                      , .andi1 (R "s_go") (R "s_lt") (R "s_nh") ]
+                      (R "s_go")
+                      [R "bsi", R "bhit"]
+                      [ .ops
+                          (stLoadArr (R "sfv") OFF_WORK_A (R "bsi") 2500 ++
+                           [ .cmpi64 (R "seq") .eq (R "e") (R "sfv")
+                           , .subi64 (R "cm1_s") (R "count") (R "c1")
+                           , .subi64 (R "rel_s") (R "cm1_s") (R "bsi")
+                           , .addi64 (R "bvi_s") (R "idx") (R "rel_s")
+                           , .addi64 (R "bvi_p1") (R "bvi_s") (R "c1")
+                           , .selectI64 (R "nhit") (R "seq") (R "bvi_p1") (R "bhit")
+                           , .addi64 (R "bsi1") (R "bsi") (R "c1") ]) ]
+                      [R "bsi1", R "nhit"]
+                  , .ops [ .cmpi64 (R "did_hit") .ugt (.proj "abs_scan" 1) (R "c0") ]
+                  , .ifI64 (R "r_bv_hit") (R "did_hit")
+                      [ .ops
+                          [ .subi64 (R "bvi_f") (.proj "abs_scan" 1) (R "c1")
+                          , .callI64 (R "bv") "tlean_k_rebuild" [R "st", R "c0", R "bvi_f", R "c0", R "c0"] ] ]
+                      (R "bv") [] (R "e")
+                  ] (R "r_bv_hit")
+                  [ .ops [ .cmpi64 (R "mk_z") .eq (R "mkey") (R "c0") ]
+                  , .ifI64 (R "useKey") (R "mk_z")
+                      [ .ops
+                          (stLoadConst (R "mid") K_MANY_ID 190 ++
+                           [ .addi64 (R "mid1") (R "mid") (R "c1")
+                           , .constI64 (R "absManyTag") 6917529027641081856
+                           , .addi64 (R "nmk") (R "absManyTag") (R "mid1") ] ++
+                           stStoreConst K_MANY_ID (R "mid1") 195) ]
+                      (R "nmk") [] (R "mkey")
+                  , .ops
+                      ([ .constI64 (R "ih1") 2654435761
+                       , .constI64 (R "ih2") 40503
+                       , .constI64 (R "ih3") 65537
+                       , .constI64 (R "memo_full") EI_MASK
+                       , .constI64 (R "memo_base") K_EXPORT_MASK
+                       , .gepI64 (R "memo_addr") (R "st") (R "memo_base")
+                       , .loadI64Ptr (R "memo_limit") (R "memo_addr")
+                       , .constI64 (R "memo_zero") 0
+                       , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
+                       , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
+                       , .selectI64 (R "imask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
+                       , .mulI64 (R "im1") (R "e") (R "ih1")
+                       , .mulI64 (R "im2") (R "useKey") (R "ih2")
+                       , .mulI64 (R "im3") (R "idx") (R "ih3")
+                       , .xori64 (R "ix1") (R "im1") (R "im2")
+                       , .xori64 (R "ix2") (R "ix1") (R "im3")
+                       , .andi64 (R "islot") (R "ix2") (R "imask")
+                       ] ++
+                       stLoadConst (R "ei_gen") K_SU_GEN 200 ++
+                       [ .constI64 (R "memoRowWidth") transformWords
+                       , .mulI64 (R "memoRowIndex") (R "islot") (R "memoRowWidth") ] ++
+                       stLoadArr (R "ice") OFF_EI_E (R "memoRowIndex") 210 ++
+                       stLoadArr (R "icv") OFF_EI_VAL (R "memoRowIndex") 220 ++
+                       stLoadArr (R "ici") OFF_EI_IDX (R "memoRowIndex") 230 ++
+                       stLoadArr (R "icgn") OFF_EI_GEN (R "memoRowIndex") 240 ++
+                       stLoadArr (R "icrs") OFF_EI_RES (R "memoRowIndex") 250 ++
+                       [ .cmpi64 (R "ig_nz") .ugt (R "ei_gen") (R "c0")
+                       , .cmpi64 (R "ih_g") .eq (R "icgn") (R "ei_gen")
+                       , .cmpi64 (R "ih_e") .eq (R "ice") (R "e")
+                       , .cmpi64 (R "ih_v") .eq (R "icv") (R "useKey")
+                       , .cmpi64 (R "ih_i") .eq (R "ici") (R "idx")
+                       , .cmpi64 (R "ih_r") .ugt (R "icrs") (R "c0")
+                       , .andi1 (R "ia2") (R "ih_g") (R "ih_e")
+                       , .andi1 (R "ia3") (R "ih_v") (R "ih_i")
+                       , .andi1 (R "ia4") (R "ia2") (R "ia3")
+                       , .andi1 (R "ia5") (R "ia4") (R "ih_r")
+                       , .andi1 (R "ei_hit") (R "ig_nz") (R "ia5")
+                       ])
+                  , .ifI64 (R "icache") (R "ei_hit")
+                      [] (R "icrs")
+                      [ .ops
+                          ([ .subi64 (R "f1") (R "fuel") (R "c1")
+                           , .addi64 (R "idx1") (R "idx") (R "c1") ] ++
+                           stLoadArr (R "a") OFF_E_A (R "e") 40 ++
+                           stLoadArr (R "b") OFF_E_B (R "e") 50 ++
+                           stLoadArr (R "c") OFF_E_C (R "e") 60 ++
+                           [ .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
+                           , .cmpi64 (R "is_lam") .eq (R "tg") (R "c4")
+                           , .cmpi64 (R "is_pi") .eq (R "tg") (R "c5")
+                           , .ori1 (R "is_bnd") (R "is_lam") (R "is_pi")
+                           , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
+                           , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9") ])
+                      , .ifI64 (R "r_app") (R "is_app")
+                          [ .ops
+                              [ .callI64 (R "na") "tlean_k_abstract_many" [R "st", R "a", R "count", R "idx", R "f1", R "useKey"]
+                              , .callI64 (R "nb") "tlean_k_abstract_many" [R "st", R "b", R "count", R "idx", R "f1", R "useKey"]
+                              , .cmpi64 (R "ae") .eq (R "na") (R "a")
+                              , .cmpi64 (R "be") .eq (R "nb") (R "b")
+                              , .andi1 (R "same_ab") (R "ae") (R "be") ]
+                          , .ifI64 (R "napp") (R "same_ab")
+                              [] (R "e")
+                              [ .ops [ .callI64 (R "napp_a") "tlean_k_rebuild" [R "st", R "c3", R "na", R "nb", R "c0"] ] ]
+                              (R "napp_a")
+                          ] (R "napp")
+                          [ .ifI64 (R "r_bnd") (R "is_bnd")
+                              [ .ops
+                                  [ .callI64 (R "na") "tlean_k_abstract_many" [R "st", R "a", R "count", R "idx", R "f1", R "useKey"]
+                                  , .callI64 (R "nb") "tlean_k_abstract_many" [R "st", R "b", R "count", R "idx1", R "f1", R "useKey"]
+                                  , .cmpi64 (R "ae") .eq (R "na") (R "a")
+                                  , .cmpi64 (R "be") .eq (R "nb") (R "b")
+                                  , .andi1 (R "same_ab") (R "ae") (R "be") ]
+                              , .ifI64 (R "nbnd") (R "same_ab")
+                                  [] (R "e")
+                                  [ .ops [ .callI64 (R "nbnd_a") "tlean_k_rebuild" [R "st", R "tg", R "na", R "nb", R "c"] ] ]
+                                  (R "nbnd_a")
+                              ] (R "nbnd")
+                              [ .ifI64 (R "r_let") (R "is_let")
+                                  [ .ops
+                                      [ .callI64 (R "na") "tlean_k_abstract_many" [R "st", R "a", R "count", R "idx", R "f1", R "useKey"]
+                                      , .callI64 (R "nb") "tlean_k_abstract_many" [R "st", R "b", R "count", R "idx", R "f1", R "useKey"]
+                                      , .callI64 (R "nc") "tlean_k_abstract_many" [R "st", R "c", R "count", R "idx1", R "f1", R "useKey"]
+                                      , .cmpi64 (R "ae") .eq (R "na") (R "a")
+                                      , .cmpi64 (R "be") .eq (R "nb") (R "b")
+                                      , .cmpi64 (R "ce") .eq (R "nc") (R "c")
+                                      , .andi1 (R "same_ab") (R "ae") (R "be")
+                                      , .andi1 (R "same_abc") (R "same_ab") (R "ce") ]
+                                  , .ifI64 (R "nlet") (R "same_abc")
+                                      [] (R "e")
+                                      [ .ops [ .callI64 (R "nlet_a") "tlean_k_rebuild" [R "st", R "c6", R "na", R "nb", R "nc"] ] ]
+                                      (R "nlet_a")
+                                  ] (R "nlet")
+                                  [ .ifI64 (R "r_proj") (R "is_proj")
+                                      [ .ops
+                                          [ .callI64 (R "nc") "tlean_k_abstract_many" [R "st", R "c", R "count", R "idx", R "f1", R "useKey"]
+                                          , .cmpi64 (R "ce") .eq (R "nc") (R "c") ]
+                                      , .ifI64 (R "nprj") (R "ce")
+                                          [] (R "e")
+                                          [ .ops [ .callI64 (R "nprj_a") "tlean_k_rebuild" [R "st", R "c9", R "a", R "b", R "nc"] ] ]
+                                          (R "nprj_a")
+                                      ] (R "nprj")
+                                      [] (R "e")
+                                  ] (R "r_proj")
+                              ] (R "r_let")
+                          ] (R "r_bnd")
+                      , .ops
+                          (stLoadConst (R "ei_kerr") K_ERR 260 ++
+                           [ .cmpi64 (R "icomp_ok") .ugt (R "r_app") (R "c0")
+                           , .cmpi64 (R "ike_0") .eq (R "ei_kerr") (R "c0")
+                           , .andi1 (R "ist1") (R "ig_nz") (R "icomp_ok")
+                           , .andi1 (R "ido_st") (R "ist1") (R "ike_0") ])
+                      , .ifI64 (R "icache_miss") (R "ido_st")
+                          [ .ops
+                              (stStoreArr OFF_EI_E (R "memoRowIndex") (R "e") 270 ++
+                               stStoreArr OFF_EI_VAL (R "memoRowIndex") (R "useKey") 280 ++
+                               stStoreArr OFF_EI_IDX (R "memoRowIndex") (R "idx") 290 ++
+                               stStoreArr OFF_EI_GEN (R "memoRowIndex") (R "ei_gen") 300 ++
+                               stStoreArr OFF_EI_RES (R "memoRowIndex") (R "r_app") 310)
+                          ]
+                          (R "r_app") [] (R "r_app")
+                      ] (R "icache_miss")
+                  ] (R "icache")
+              ] (R "r_fvar")
+          ] (R "r_skip")
           [] (R "e")
       ]
     retVal := R "res"
@@ -1768,8 +1967,11 @@ def lowerKernelELift : MLIRFunc :=
           , .cmpi64 (R "dz") .eq (R "delta") (R "c0")
           , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
+          , .constI64 (R "ecap_m1") (E_CAP - 1)
+          , .cmpi64 (R "e_oob") .ugt (R "e") (R "ecap_m1")
           , .ori1 (R "ret_e1") (R "dz") (R "f0")
-          , .ori1 (R "baseCase") (R "ret_e1") (R "ez")
+          , .ori1 (R "baseCase0") (R "ret_e1") (R "ez")
+          , .ori1 (R "baseCase") (R "baseCase0") (R "e_oob")
           , .constI64 (R "radix") 4294967296
           ] ++ scopeUnchanged (R "cutoff") ++
            [ .ori1 (R "noChange") (R "ez") (R "unchanged")
@@ -2001,7 +2203,10 @@ private def lowerKernelEInstMode (many : Bool) : MLIRFunc :=
           , .constI64 (R "radix") 4294967296
           , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
-          , .ori1 (R "baseCase") (R "f0") (R "ez")
+          , .constI64 (R "ecap_m1") (E_CAP - 1)
+          , .cmpi64 (R "e_oob") .ugt (R "e") (R "ecap_m1")
+          , .ori1 (R "baseCase0") (R "f0") (R "ez")
+          , .ori1 (R "baseCase") (R "baseCase0") (R "e_oob")
           ] ++ scopeUnchanged (R "idx") ++
            [ .ori1 (R "noChange") (R "ez") (R "unchanged") ])
       , .ifI64 (R "res") (R "ret_e")
@@ -2266,8 +2471,11 @@ def lowerKernelEManyWork : MLIRFunc :=
            , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
            , .cmpi64 (R "ez") .eq (R "e") (R "c0")
            , .cmpi64 (R "cz") .eq (R "count") (R "c0")
+           , .constI64 (R "ecap_m1") (E_CAP - 1)
+           , .cmpi64 (R "e_oob") .ugt (R "e") (R "ecap_m1")
            , .ori1 (R "ec_z") (R "ez") (R "cz")
-           , .ori1 (R "baseCase") (R "f0") (R "ec_z")
+           , .ori1 (R "baseCase0") (R "f0") (R "ec_z")
+           , .ori1 (R "baseCase") (R "baseCase0") (R "e_oob")
            ] ++ scopeUnchanged (R "idx") ++
            [ .ori1 (R "noChange") (R "ec_z") (R "unchanged") ])
       , .ifI64 (R "res") (R "ret_e")
@@ -3202,7 +3410,8 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                                , .cmpi64 (R "nb_fv1") .ugt (R "nb_hf1") (R "c0")
                                                                , .ori1 (R "nb_open0") (R "nb_o0") (R "nb_o1")
                                                                , .ori1 (R "nb_open1") (R "nb_fv0") (R "nb_fv1")
-                                                               , .andi1 (R "nb_open_add") (R "np_add") (R "nb_open1")
+                                                               , .ori1 (R "np_add_cmp") (R "np_add") (R "np_45")
+                                                               , .andi1 (R "nb_open_add") (R "np_add_cmp") (R "nb_open1")
                                                                , .ori1 (R "nb_open") (R "nb_open0") (R "nb_open_add")
                                                                , .cmpi64 (R "nb_stable") .eq (R "nb_start") (R "nb_end")
                                                                , .ori1 (R "nb_fallback") (R "memo_fixed") (R "nb_open")
@@ -4082,6 +4291,206 @@ def lowerKernelIsProofEq : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- FVar-mode binder definitional equality (`Lam`/`Pi`) with O(1) non-dependent fast-path
+    and telescope-batched `e_many_work` opening. Shared by `bndFast` and `r_binder`. -/
+private def lowerDeqBinderFv (tagReg domReg b1Reg b2Reg : Reg) (tidBase : Nat) (isFast : Bool) : List MLIRStmt :=
+  let r (k : Nat) := Reg.tmp (tidBase + 300 + k)
+  let telName := if isFast then "fbnd_tel" else "deq_tel"
+  let cpaName := if isFast then "fbnd_cpa" else "deq_cpa"
+  let cpbName := if isFast then "fbnd_cpb" else "deq_cpb"
+  let resReg := if isFast then R "fbnd_res" else R "deq_res"
+  [ .ops
+      (readScopeCode b1Reg (r 0) tidBase ++
+       readScopeCode b2Reg (r 1) (tidBase + 10) ++
+       [ .cmpi64 (r 2) .eq (r 0) (R "c1")
+       , .cmpi64 (r 3) .eq (r 1) (R "c1")
+       , .andi1 (r 4) (r 2) (r 3) ])
+  , .ifI64 resReg (r 4)
+      [ .ops [ .callI64 (r 5) "tlean_k_is_def_eq" [R "st", b1Reg, b2Reg, R "f1"] ] ]
+      (r 5)
+      [ .ops
+          (stLoadConst (r 6) K_SPINE_SP (tidBase + 20) ++
+           stLoadConst (r 7) K_FVAR_DEPTH (tidBase + 30) ++
+           [ .constI64 (r 8) WORK_CAP
+           , .constI64 (r 9) E_CAP
+           , .callI64 (r 10) "tlean_k_mint_fvar" [R "st", domReg, R "c0"]
+           , .cmpi64 (r 11) .ugt (r 10) (R "c0")
+           , .addi64 (r 12) (r 6) (R "c1")
+           , .cmpi64 (r 13) .ult (r 12) (r 8)
+           , .andi1 (r 14) (r 11) (r 13) ])
+      , .ifI64 (r 15) (r 14)
+          [ .ops
+              ([ .addi64 (r 16) (r 7) (R "c1") ] ++
+               stStoreArr OFF_WORK_D (r 6) (r 10) (tidBase + 40) ++
+               stStoreConst K_SPINE_SP (r 12) (tidBase + 50) ++
+               stStoreConst K_FVAR_DEPTH (r 16) (tidBase + 60))
+          , .whileStmts telName [b1Reg, b2Reg, R "c1", R "c1", R "f1"]
+              [r 17, r 18, r 19, r 20, r 21]
+              ([ .cmpi64 (r 22) .eq (r 20) (R "c1")
+               , .cmpi64 (r 23) .ugt (r 21) (R "c1")
+               , .cmpi64 (r 24) .eq (r 17) (r 18)
+               , .selectI64 (r 25) (r 24) (R "c1") (R "c0")
+               , .cmpi64 (r 26) .eq (r 25) (R "c0")
+               , .cmpi64 (r 27) .ugt (r 17) (R "c0")
+               , .cmpi64 (r 28) .ugt (r 18) (R "c0")
+               , .cmpi64 (r 29) .ult (r 17) (r 9)
+               , .cmpi64 (r 30) .ult (r 18) (r 9)
+               , .andi1 (r 31) (r 22) (r 23)
+               , .andi1 (r 32) (r 31) (r 26)
+               , .andi1 (r 33) (r 27) (r 29)
+               , .andi1 (r 34) (r 28) (r 30)
+               , .andi1 (r 35) (r 33) (r 34)
+               , .andi1 (r 36) (r 32) (r 35)
+               , .selectI64 (r 37) (r 33) (r 17) (R "c0")
+               , .selectI64 (r 38) (r 34) (r 18) (R "c0") ] ++
+               stLoadArr (r 39) OFF_E_TAG (r 37) (tidBase + 70) ++
+               stLoadArr (r 40) OFF_E_TAG (r 38) (tidBase + 80) ++
+               readScopeCode (r 37) (r 41) (tidBase + 90) ++
+               readScopeCode (r 38) (r 42) (tidBase + 100) ++
+               [ .cmpi64 (r 43) .eq (r 39) tagReg
+               , .cmpi64 (r 44) .eq (r 40) tagReg
+               , .andi1 (r 45) (r 43) (r 44)
+               , .cmpi64 (r 46) .eq (r 41) (R "c1")
+               , .cmpi64 (r 47) .eq (r 42) (R "c1")
+               , .andi1 (r 48) (r 46) (r 47)
+               , .selectI64 (r 49) (r 48) (R "c1") (R "c0")
+               , .cmpi64 (r 50) .eq (r 49) (R "c0")
+               , .addi64 (r 51) (r 6) (r 19)
+               , .addi64 (r 52) (r 51) (R "c1")
+               , .cmpi64 (r 53) .ult (r 52) (r 8)
+               , .cmpi64 (r 54) .ult (r 19) (r 8)
+               , .andi1 (r 55) (r 53) (r 54)
+               , .andi1 (r 56) (r 45) (r 50)
+               , .andi1 (r 57) (r 56) (r 55)
+               , .andi1 (r 58) (r 36) (r 57) ])
+              (r 58)
+              [r 59, r 60, r 61, r 62, r 63]
+              [ .ops
+                  (stLoadArr (r 64) OFF_E_A (r 59) (tidBase + 110) ++
+                   stLoadArr (r 65) OFF_E_B (r 59) (tidBase + 120) ++
+                   stLoadArr (r 66) OFF_E_A (r 60) (tidBase + 130) ++
+                   stLoadArr (r 67) OFF_E_B (r 60) (tidBase + 140) ++
+                   readScopeCode (r 64) (r 68) (tidBase + 150) ++
+                   readScopeCode (r 66) (r 69) (tidBase + 160) ++
+                   [ .subi64 (r 70) (r 63) (R "c1")
+                   , .cmpi64 (r 71) .eq (r 68) (R "c1")
+                   , .cmpi64 (r 72) .eq (r 69) (R "c1")
+                   , .andi1 (r 73) (r 71) (r 72) ])
+              , .ifI64 (r 74) (r 73)
+                  [] (R "c0")
+                  [ .whileI64 cpaName [R "c0"]
+                      [r 75]
+                      [ .cmpi64 (r 76) .ult (r 75) (r 61) ]
+                      (r 76)
+                      [r 77]
+                      ([ .addi64 (r 78) (r 6) (r 77) ] ++
+                       stLoadArr (r 79) OFF_WORK_D (r 78) (tidBase + 170) ++
+                       stStoreArr OFF_WORK_A (r 77) (r 79) (tidBase + 180) ++
+                       [ .addi64 (r 80) (r 77) (R "c1") ])
+                      [r 80]
+                  ]
+                  (R "c0")
+              , .ifI64 (r 81) (r 71)
+                  [] (r 64)
+                  [ .ops [ .callI64 (r 82) "tlean_k_e_many_work" [R "st", r 64, r 61, R "c0", R "termDepth", R "c0"] ] ]
+                  (r 82)
+              , .ifI64 (r 83) (r 72)
+                  [] (r 66)
+                  [ .ops [ .callI64 (r 84) "tlean_k_e_many_work" [R "st", r 66, r 61, R "c0", R "termDepth", R "c0"] ] ]
+                  (r 84)
+              , .ops
+                  [ .cmpi64 (r 85) .eq (r 81) (r 83) ]
+              , .ifI64 (r 86) (r 85)
+                  [] (R "c1")
+                  [ .ops [ .callI64 (r 87) "tlean_k_is_def_eq" [R "st", r 81, r 83, r 70] ] ]
+                  (r 87)
+              , .ops [ .cmpi64 (r 88) .eq (r 86) (R "c1") ]
+              , .ifI64 (r 89) (r 88)
+                  [ .ops
+                      [ .callI64 (r 90) "tlean_k_mint_fvar" [R "st", r 81, R "c0"]
+                      , .cmpi64 (r 91) .ugt (r 90) (R "c0") ]
+                  , .ifI64 (r 92) (r 91)
+                      [ .ops
+                          ([ .addi64 (r 93) (r 6) (r 61)
+                           , .addi64 (r 94) (r 61) (R "c1")
+                           , .addi64 (r 95) (r 93) (R "c1")
+                           , .addi64 (r 96) (r 7) (r 94) ] ++
+                           stStoreArr OFF_WORK_D (r 93) (r 90) (tidBase + 190) ++
+                           stStoreConst K_SPINE_SP (r 95) (tidBase + 200) ++
+                           stStoreConst K_FVAR_DEPTH (r 96) (tidBase + 210)) ]
+                      (R "c1") [] (R "c0")
+                  ]
+                  (r 92) [] (R "c0")
+              , .ops
+                  [ .cmpi64 (r 97) .eq (r 89) (R "c1")
+                  , .selectI64 (r 98) (r 97) (r 65) (r 59)
+                  , .selectI64 (r 99) (r 97) (r 67) (r 60)
+                  , .addi64 (r 100) (r 61) (R "c1")
+                  , .selectI64 (r 101) (r 97) (r 100) (r 61) ]
+              ]
+              [r 98, r 99, r 101, r 89, r 70]
+          , .ops [ .cmpi64 (r 102) .eq (.proj telName 3) (R "c1") ]
+          , .ifI64 (r 103) (r 102)
+              [ .ops [ .cmpi64 (r 104) .eq (.proj telName 0) (.proj telName 1) ]
+              , .ifI64 (r 105) (r 104)
+                  [] (R "c1")
+                  [ .ops
+                      (readScopeCode (.proj telName 0) (r 106) (tidBase + 220) ++
+                       readScopeCode (.proj telName 1) (r 107) (tidBase + 230) ++
+                       [ .cmpi64 (r 108) .eq (r 106) (R "c1")
+                       , .cmpi64 (r 109) .eq (r 107) (R "c1")
+                       , .andi1 (r 110) (r 108) (r 109)
+                       , .cmpi64 (r 111) .eq (.proj telName 2) (R "c1") ])
+                  , .ifI64 (r 112) (r 110)
+                      [] (R "c0")
+                      [ .ifI64 (r 113) (r 111)
+                          [] (R "c0")
+                          [ .whileI64 cpbName [R "c0"]
+                              [r 114]
+                              [ .cmpi64 (r 115) .ult (r 114) (.proj telName 2) ]
+                              (r 115)
+                              [r 116]
+                              ([ .addi64 (r 117) (r 6) (r 116) ] ++
+                               stLoadArr (r 118) OFF_WORK_D (r 117) (tidBase + 240) ++
+                               stStoreArr OFF_WORK_A (r 116) (r 118) (tidBase + 250) ++
+                               [ .addi64 (r 119) (r 116) (R "c1") ])
+                              [r 119]
+                          ]
+                          (R "c0")
+                      ]
+                      (R "c0")
+                  , .ifI64 (r 120) (r 108)
+                      [] (.proj telName 0)
+                      [ .ifI64 (r 121) (r 111)
+                          [ .ops [ .callI64 (r 122) "tlean_k_e_inst" [R "st", .proj telName 0, r 10, R "c0", R "termDepth"] ] ]
+                          (r 122)
+                          [ .ops [ .callI64 (r 123) "tlean_k_e_many_work" [R "st", .proj telName 0, .proj telName 2, R "c0", R "termDepth", R "c0"] ] ]
+                          (r 123)
+                      ]
+                      (r 121)
+                  , .ifI64 (r 124) (r 109)
+                      [] (.proj telName 1)
+                      [ .ifI64 (r 125) (r 111)
+                          [ .ops [ .callI64 (r 126) "tlean_k_e_inst" [R "st", .proj telName 1, r 10, R "c0", R "termDepth"] ] ]
+                          (r 126)
+                          [ .ops [ .callI64 (r 127) "tlean_k_e_many_work" [R "st", .proj telName 1, .proj telName 2, R "c0", R "termDepth", R "c0"] ] ]
+                          (r 127)
+                      ]
+                      (r 125)
+                  , .ops [ .callI64 (r 128) "tlean_k_is_def_eq" [R "st", r 120, r 124, .proj telName 4] ]
+                  ]
+                  (r 128)
+              ]
+              (r 105) [] (R "c0")
+          , .ops
+              (stStoreConst K_FVAR_DEPTH (r 7) (tidBase + 260) ++
+               stStoreConst K_SPINE_SP (r 6) (tidBase + 270))
+          ]
+          (r 103) [] (R "c0")
+      ]
+      (r 15)
+  ]
+
 /-- Check structural + WHNF + proof-irrelevance + function-eta definitional equality. -/
 def lowerKernelIsDefEq : MLIRFunc :=
   { name := "tlean_k_is_def_eq"
@@ -4429,19 +4838,25 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           , .ops [ .cmpi64 (R "bndDomOk") .eq (R "bndDom") (R "c1") ]
                                           , .ifI64 (R "bndBod") (R "bndDomOk")
                                               [ .ifI64 (R "bndSameBod") (R "rb_eq") [] (R "c1")
-                                                  [ .ops
-                                                      ([ .constI64 (R "ctxcap_f") CTX_CAP ] ++
-                                                       stLoadConst (R "clen_f") K_CTX_LEN 175 ++
-                                                       [ .cmpi64 (R "cok_f") .ult (R "clen_f") (R "ctxcap_f") ])
-                                                  , .ifI64 (R "bndOpen") (R "cok_f")
+                                                  [ .ops [ .cmpi64 (R "fbnd_ctx0") .eq (R "d_depth") (R "c0") ]
+                                                  , .ifI64 (R "bndOpen") (R "fbnd_ctx0")
+                                                      (lowerDeqBinderFv (R "rt1") (R "ra1") (R "rb1") (R "rb2") 2500 true)
+                                                      (R "fbnd_res")
                                                       [ .ops
-                                                          (pushKernelBinder (R "clen_f") (R "ra1") 185 ++
-                                                           [ .addi64 (R "clen_fp") (R "clen_f") (R "c1") ] ++
-                                                           stStoreConst K_CTX_LEN (R "clen_fp") 195 ++
-                                                           [ .callI64 (R "bndBodEq") "tlean_k_is_def_eq" [R "st", R "rb1", R "rb2", R "f1"] ] ++
-                                                           stStoreConst K_CTX_LEN (R "clen_f") 205)
+                                                          ([ .constI64 (R "ctxcap_f") CTX_CAP ] ++
+                                                           stLoadConst (R "clen_f") K_CTX_LEN 175 ++
+                                                           [ .cmpi64 (R "cok_f") .ult (R "clen_f") (R "ctxcap_f") ])
+                                                      , .ifI64 (R "bndOpenCtx") (R "cok_f")
+                                                          [ .ops
+                                                              (pushKernelBinder (R "clen_f") (R "ra1") 185 ++
+                                                               [ .addi64 (R "clen_fp") (R "clen_f") (R "c1") ] ++
+                                                               stStoreConst K_CTX_LEN (R "clen_fp") 195 ++
+                                                               [ .callI64 (R "bndBodEq") "tlean_k_is_def_eq" [R "st", R "rb1", R "rb2", R "f1"] ] ++
+                                                               stStoreConst K_CTX_LEN (R "clen_f") 205)
+                                                          ]
+                                                          (R "bndBodEq") [] (R "c0")
                                                       ]
-                                                      (R "bndBodEq") [] (R "c0")
+                                                      (R "bndOpenCtx")
                                                   ]
                                                   (R "bndOpen")
                                               ]
@@ -4450,11 +4865,20 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           (R "bndBod")
                                           [ .ifI64 (R "zeta") (R "pairTrial")
                                               [ .ops
-                                                  [ .callI64 (R "bodyLeft") "tlean_k_e_inst"
-                                                      [R "st", R "rc1", R "rb1", R "c0", R "termDepth"]
-                                                  , .callI64 (R "bodyRight") "tlean_k_e_inst"
-                                                      [R "st", R "rc2", R "rb2", R "c0", R "termDepth"]
-                                                  , .callI64 (R "bodyEq") "tlean_k_is_def_eq"
+                                                  (readScopeCode (R "rc1") (R "rc1_sc") 176 ++
+                                                   readScopeCode (R "rc2") (R "rc2_sc") 177 ++
+                                                   [ .cmpi64 (R "rc1_cl") .eq (R "rc1_sc") (R "c1")
+                                                   , .cmpi64 (R "rc2_cl") .eq (R "rc2_sc") (R "c1") ])
+                                              , .ifI64 (R "bodyLeft") (R "rc1_cl")
+                                                  [] (R "rc1")
+                                                  [ .ops [ .callI64 (R "bodyLeft_i") "tlean_k_e_inst" [R "st", R "rc1", R "rb1", R "c0", R "termDepth"] ] ]
+                                                  (R "bodyLeft_i")
+                                              , .ifI64 (R "bodyRight") (R "rc2_cl")
+                                                  [] (R "rc2")
+                                                  [ .ops [ .callI64 (R "bodyRight_i") "tlean_k_e_inst" [R "st", R "rc2", R "rb2", R "c0", R "termDepth"] ] ]
+                                                  (R "bodyRight_i")
+                                              , .ops
+                                                  [ .callI64 (R "bodyEq") "tlean_k_is_def_eq"
                                                       [R "st", R "bodyLeft", R "bodyRight", R "f1"] ] ]
                                               (R "bodyEq") [] (R "c0") ]
                                           (R "zeta")
@@ -4606,35 +5030,8 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           , .ifI64 (R "r_binder2") (R "ed1")
                                               [ .ops [ .cmpi64 (R "deq_ctx0") .eq (R "d_depth") (R "c0") ]
                                               , .ifI64 (R "r_binder2_fv") (R "deq_ctx0")
-                                                  [ .ops
-                                                      [ .callI64 (R "fv_deq") "tlean_k_mint_fvar" [R "st", R "a1", R "c0"]
-                                                      , .cmpi64 (R "fv_ok") .ugt (R "fv_deq") (R "c0") ]
-                                                  , .ifI64 (R "r_binder3") (R "fv_ok")
-                                                      [ .ops
-                                                          (readScopeCode (R "b1") (R "b1_sc") 180 ++
-                                                           readScopeCode (R "b2") (R "b2_sc") 190 ++
-                                                           [ .cmpi64 (R "b1_cl") .eq (R "b1_sc") (R "c1")
-                                                           , .cmpi64 (R "b2_cl") .eq (R "b2_sc") (R "c1") ])
-                                                      , .ifI64 (R "b1_open") (R "b1_cl")
-                                                          [] (R "b1")
-                                                          [ .ops [ .callI64 (R "b1_i") "tlean_k_e_inst" [R "st", R "b1", R "fv_deq", R "c0", R "termDepth"] ] ]
-                                                          (R "b1_i")
-                                                      , .ifI64 (R "b2_open") (R "b2_cl")
-                                                          [] (R "b2")
-                                                          [ .ops [ .callI64 (R "b2_i") "tlean_k_e_inst" [R "st", R "b2", R "fv_deq", R "c0", R "termDepth"] ] ]
-                                                          (R "b2_i")
-                                                      , .ops
-                                                          (stLoadConst (R "fd_deq") K_FVAR_DEPTH 220 ++
-                                                           [ .addi64 (R "fd_deq_p") (R "fd_deq") (R "c1") ] ++
-                                                           stStoreConst K_FVAR_DEPTH (R "fd_deq_p") 225 ++
-                                                           [ .callI64 (R "ec_fv") "tlean_k_is_def_eq" [R "st", R "b1_open", R "b2_open", R "f1"] ] ++
-                                                           stStoreConst K_FVAR_DEPTH (R "fd_deq") 230)
-                                                      ]
-                                                      (R "ec_fv")
-                                                      []
-                                                      (R "c0")
-                                                  ]
-                                                  (R "r_binder3")
+                                                  (lowerDeqBinderFv (R "t1") (R "a1") (R "b1") (R "b2") 2000 false)
+                                                  (R "deq_res")
                                                   [ .ops
                                                       ([ .constI64 (R "ctxcap2") CTX_CAP ] ++
                                                        stLoadConst (R "clen2") K_CTX_LEN 170 ++
@@ -4694,30 +5091,56 @@ def lowerKernelIsDefEq : MLIRFunc :=
                           ]
                       , .ifI64 (R "r_eta") (R "any_lam")
                           [ .ops
-                              ([ .selectI64 (R "lam_dom") (R "w1_lam") (R "a1") (R "a2")
-                               , .selectI64 (R "lam_bod") (R "w1_lam") (R "b1") (R "b2")
-                               , .selectI64 (R "oth") (R "w1_lam") (R "w2") (R "w1")
-                               , .constI64 (R "ctxcap3") CTX_CAP
-                               ] ++
-                               stLoadConst (R "clen3") K_CTX_LEN 210 ++
-                               [ .cmpi64 (R "cok3") .ult (R "clen3") (R "ctxcap3") ])
-                          , .ifI64 (R "r_eta2") (R "cok3")
+                              [ .selectI64 (R "lam_dom") (R "w1_lam") (R "a1") (R "a2")
+                              , .selectI64 (R "lam_bod") (R "w1_lam") (R "b1") (R "b2")
+                              , .selectI64 (R "oth") (R "w1_lam") (R "w2") (R "w1")
+                              , .cmpi64 (R "eta_ctx0") .eq (R "d_depth") (R "c0") ]
+                          , .ifI64 (R "r_eta_fv") (R "eta_ctx0")
                               [ .ops
-                                  ([ .callI64 (R "oth_l") "tlean_k_e_lift" [R "st", R "oth", R "c0", R "c1", R "termDepth"]
-                                   , .callI64 (R "bv0") "tlean_k_rebuild" [R "st", R "c0", R "c0", R "c0", R "c0"]
-                                   , .callI64 (R "oth_app") "tlean_k_rebuild" [R "st", R "c3", R "oth_l", R "bv0", R "c0"]
-                                   ] ++
-                                   pushKernelBinder (R "clen3") (R "lam_dom") 220 ++
-                                   [ .addi64 (R "clen3p") (R "clen3") (R "c1") ] ++
-                                   stStoreConst K_CTX_LEN (R "clen3p") 230 ++
-                                   [ .callI64 (R "eta_eq") "tlean_k_is_def_eq" [R "st", R "lam_bod", R "oth_app", R "f1"] ] ++
-                                   stStoreConst K_CTX_LEN (R "clen3") 240)
+                                  [ .callI64 (R "fv_eta") "tlean_k_mint_fvar" [R "st", R "lam_dom", R "c0"]
+                                  , .cmpi64 (R "fv_eta_ok") .ugt (R "fv_eta") (R "c0") ]
+                              , .ifI64 (R "r_eta_fv2") (R "fv_eta_ok")
+                                  [ .ops
+                                      (readScopeCode (R "lam_bod") (R "eta_sc") 3100 ++
+                                       [ .cmpi64 (R "eta_cl") .eq (R "eta_sc") (R "c1") ])
+                                  , .ifI64 (R "eta_lb") (R "eta_cl")
+                                      [] (R "lam_bod")
+                                      [ .ops [ .callI64 (R "eta_lbi") "tlean_k_e_inst" [R "st", R "lam_bod", R "fv_eta", R "c0", R "termDepth"] ] ]
+                                      (R "eta_lbi")
+                                  , .ops
+                                      ([ .callI64 (R "oth_app_fv") "tlean_k_rebuild" [R "st", R "c3", R "oth", R "fv_eta", R "c0"] ] ++
+                                       stLoadConst (R "fd_eta") K_FVAR_DEPTH 3110 ++
+                                       [ .addi64 (R "fd_eta_p") (R "fd_eta") (R "c1") ] ++
+                                       stStoreConst K_FVAR_DEPTH (R "fd_eta_p") 3120 ++
+                                       [ .callI64 (R "eta_eq_fv") "tlean_k_is_def_eq" [R "st", R "eta_lb", R "oth_app_fv", R "f1"] ] ++
+                                       stStoreConst K_FVAR_DEPTH (R "fd_eta") 3130)
+                                  ]
+                                  (R "eta_eq_fv") [] (R "c0")
                               ]
-                              (R "eta_eq")
-                              []
-                              (R "c0")
+                              (R "r_eta_fv2")
+                              [ .ops
+                                  ([ .constI64 (R "ctxcap3") CTX_CAP ] ++
+                                   stLoadConst (R "clen3") K_CTX_LEN 210 ++
+                                   [ .cmpi64 (R "cok3") .ult (R "clen3") (R "ctxcap3") ])
+                              , .ifI64 (R "r_eta2") (R "cok3")
+                                  [ .ops
+                                      ([ .callI64 (R "oth_l") "tlean_k_e_lift" [R "st", R "oth", R "c0", R "c1", R "termDepth"]
+                                       , .callI64 (R "bv0") "tlean_k_rebuild" [R "st", R "c0", R "c0", R "c0", R "c0"]
+                                       , .callI64 (R "oth_app") "tlean_k_rebuild" [R "st", R "c3", R "oth_l", R "bv0", R "c0"]
+                                       ] ++
+                                       pushKernelBinder (R "clen3") (R "lam_dom") 220 ++
+                                       [ .addi64 (R "clen3p") (R "clen3") (R "c1") ] ++
+                                       stStoreConst K_CTX_LEN (R "clen3p") 230 ++
+                                       [ .callI64 (R "eta_eq") "tlean_k_is_def_eq" [R "st", R "lam_bod", R "oth_app", R "f1"] ] ++
+                                       stStoreConst K_CTX_LEN (R "clen3") 240)
+                                  ]
+                                  (R "eta_eq")
+                                  []
+                                  (R "c0")
+                              ]
+                              (R "r_eta2")
                           ]
-                          (R "r_eta2")
+                          (R "r_eta_fv")
                           [ .ops
                               [ .cmpi64 (R "w1_nat") .eq (R "t1") (R "c7")
                               , .cmpi64 (R "w2_nat") .eq (R "t2") (R "c7")
@@ -5049,6 +5472,453 @@ private def checkedLetBody : List MLIRStmt :=
           (R "eagerLet") ]
       (R "chosenLet") [] (R "c0") ]
 
+/-- FVar-mode `Lam` type inference with O(1) non-dependent fast-path and
+    single-pass telescope opening/abstraction via `e_many_work` + `abstract_many`. -/
+private def lowerInferLamFv (inferFn : String) (checkDom : Bool) : List MLIRStmt :=
+  [ .ops
+      (readScopeCode (R "b") (R "lb_sc") 160 ++
+       [ .cmpi64 (R "lb_cl") .eq (R "lb_sc") (R "c1") ])
+  , .ifI64 (R "ret_lam_fv") (R "lb_cl")
+      (if checkDom then
+        [ .ops
+            ([ .callI64 (R "tdom") inferFn [R "st", R "a", R "f1"]
+             , .callI64 (R "tdomw") "tlean_k_whnf" [R "st", R "tdom", R "f128_k"]
+             ] ++
+             stLoadArr (R "tdtg") OFF_E_TAG (R "tdomw") 140 ++
+             [ .cmpi64 (R "td_srt") .eq (R "tdtg") (R "c1")
+             , .cmpi64 (R "td_nz") .ugt (R "tdom") (R "c0")
+             , .andi1 (R "lok") (R "td_srt") (R "td_nz")
+             ])
+        , .ifI64 (R "r_lam_cl") (R "lok")
+            [ .ops
+                [ .callI64 (R "tbod") inferFn [R "st", R "b", R "f1"]
+                , .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ]
+            , .ifI64 (R "r_lam_cl2") (R "tb_ok")
+                [ .ops [ .callI64 (R "ret_lam_cl") "tlean_k_rebuild" [R "st", R "c5", R "a", R "tbod", R "c"] ] ]
+                (R "ret_lam_cl") [] (R "c0")
+            ]
+            (R "r_lam_cl2") [] (R "c0")
+        ]
+      else
+        [ .ops
+            [ .callI64 (R "tbod") inferFn [R "st", R "b", R "f1"]
+            , .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ]
+        , .ifI64 (R "r_lam_cl2") (R "tb_ok")
+            [ .ops [ .callI64 (R "ret_lam_cl") "tlean_k_rebuild" [R "st", R "c5", R "a", R "tbod", R "c"] ] ]
+            (R "ret_lam_cl") [] (R "c0")
+        ])
+      (if checkDom then R "r_lam_cl" else R "r_lam_cl2")
+      [ .ops
+          (stLoadConst (R "lt_sp0") K_SPINE_SP 1600 ++
+           stLoadConst (R "lt_fd0") K_FVAR_DEPTH 1610 ++
+           [ .constI64 (R "lt_wcap") WORK_CAP ])
+      , .whileStmts "lam_tel" [R "e", R "c0", R "c1", R "fuel"]
+          [R "lt_cur", R "lt_cnt", R "lt_ok", R "lt_f"]
+          ([ .cmpi64 (R "lt_ok1") .eq (R "lt_ok") (R "c1")
+           , .cmpi64 (R "lt_f1") .ugt (R "lt_f") (R "c1")
+           , .cmpi64 (R "lt_pos") .ugt (R "lt_cur") (R "c0")
+           , .cmpi64 (R "lt_inb") .ult (R "lt_cur") (R "ecap")
+           , .andi1 (R "lt_a0") (R "lt_ok1") (R "lt_f1")
+           , .andi1 (R "lt_a1") (R "lt_pos") (R "lt_inb")
+           , .andi1 (R "lt_a2") (R "lt_a0") (R "lt_a1")
+           , .selectI64 (R "lt_slot") (R "lt_a1") (R "lt_cur") (R "c0") ] ++
+           stLoadArr (R "lt_tg") OFF_E_TAG (R "lt_slot") 1620 ++
+           [ .cmpi64 (R "lt_islam") .eq (R "lt_tg") (R "c4")
+           , .addi64 (R "lt_cnt1") (R "lt_cnt") (R "c1")
+           , .constI64 (R "lt_c2") 2
+           , .mulI64 (R "lt_wneed") (R "lt_cnt1") (R "lt_c2")
+           , .addi64 (R "lt_spneed") (R "lt_sp0") (R "lt_wneed")
+           , .cmpi64 (R "lt_sproom") .ult (R "lt_spneed") (R "lt_wcap")
+           , .cmpi64 (R "lt_wroom") .ult (R "lt_cnt") (R "lt_wcap")
+           , .andi1 (R "lt_r0") (R "lt_sproom") (R "lt_wroom")
+           , .andi1 (R "lt_r1") (R "lt_islam") (R "lt_r0")
+           , .andi1 (R "lt_go") (R "lt_a2") (R "lt_r1") ])
+          (R "lt_go")
+          [R "blt_cur", R "blt_cnt", R "blt_ok", R "blt_f"]
+          [ .ops
+              (stLoadArr (R "blt_a") OFF_E_A (R "blt_cur") 1630 ++
+               stLoadArr (R "blt_b") OFF_E_B (R "blt_cur") 1640 ++
+               readScopeCode (R "blt_a") (R "blt_asc") 1650 ++
+               [ .subi64 (R "blt_f1") (R "blt_f") (R "c1")
+               , .cmpi64 (R "blt_z") .eq (R "blt_cnt") (R "c0")
+               , .cmpi64 (R "blt_acl") .eq (R "blt_asc") (R "c1")
+               , .ori1 (R "blt_askip") (R "blt_z") (R "blt_acl") ])
+          , .ifI64 (R "blt_a_open") (R "blt_askip")
+              [] (R "blt_a")
+              [ .whileI64 "lam_cp_a" [R "c0"]
+                  [R "lcai"]
+                  [ .cmpi64 (R "lcai_lt") .ult (R "lcai") (R "blt_cnt") ]
+                  (R "lcai_lt")
+                  [R "blcai"]
+                  ([ .constI64 (R "lc_c2") 2
+                   , .mulI64 (R "lc_off") (R "blcai") (R "lc_c2")
+                   , .addi64 (R "lc_src") (R "lt_sp0") (R "lc_off") ] ++
+                   stLoadArr (R "lc_fv") OFF_WORK_D (R "lc_src") 1660 ++
+                   stStoreArr OFF_WORK_A (R "blcai") (R "lc_fv") 1670 ++
+                   [ .addi64 (R "blcai1") (R "blcai") (R "c1") ])
+                  [R "blcai1"]
+              , .ops [ .callI64 (R "blt_ao") "tlean_k_e_many_work" [R "st", R "blt_a", R "blt_cnt", R "c0", R "termDepth", R "c0"] ]
+              ]
+              (R "blt_ao")
+          , .ops
+              (if checkDom then
+                [ .callI64 (R "blt_tdom") inferFn [R "st", R "blt_a_open", R "blt_f1"]
+                , .callI64 (R "blt_tdomw") "tlean_k_whnf" [R "st", R "blt_tdom", R "f128_k"]
+                ] ++
+                stLoadArr (R "blt_tdtg") OFF_E_TAG (R "blt_tdomw") 1680 ++
+                [ .cmpi64 (R "blt_td_srt") .eq (R "blt_tdtg") (R "c1")
+                , .cmpi64 (R "blt_td_nz") .ugt (R "blt_tdom") (R "c0")
+                , .andi1 (R "blt_dok") (R "blt_td_srt") (R "blt_td_nz") ]
+              else
+                [ .cmpi64 (R "blt_dok") .ugt (R "blt_a_open") (R "c0") ])
+          , .ifI64 (R "blt_step_ok") (R "blt_dok")
+              [ .ops
+                  [ .callI64 (R "blt_fv") "tlean_k_mint_fvar" [R "st", R "blt_a_open", R "c0"]
+                  , .cmpi64 (R "blt_fv_ok") .ugt (R "blt_fv") (R "c0") ]
+              , .ifI64 (R "blt_fv_res") (R "blt_fv_ok")
+                  [ .ops
+                      ([ .constI64 (R "blt_c2") 2
+                       , .mulI64 (R "blt_doff") (R "blt_cnt") (R "blt_c2")
+                       , .addi64 (R "blt_d0") (R "lt_sp0") (R "blt_doff")
+                       , .addi64 (R "blt_d1") (R "blt_d0") (R "c1")
+                       , .addi64 (R "blt_cnt1") (R "blt_cnt") (R "c1")
+                       , .addi64 (R "blt_sp1") (R "blt_d1") (R "c1")
+                       , .addi64 (R "blt_fd1") (R "lt_fd0") (R "blt_cnt1") ] ++
+                       stStoreArr OFF_WORK_D (R "blt_d0") (R "blt_fv") 1690 ++
+                       stStoreArr OFF_WORK_D (R "blt_d1") (R "blt_cur") 1700 ++
+                       stStoreConst K_SPINE_SP (R "blt_sp1") 1710 ++
+                       stStoreConst K_FVAR_DEPTH (R "blt_fd1") 1720) ]
+                  (R "c1") [] (R "c0")
+              ]
+              (R "blt_fv_res") [] (R "c0")
+          , .ops
+              [ .cmpi64 (R "blt_cont") .eq (R "blt_step_ok") (R "c1")
+              , .selectI64 (R "nlt_cur") (R "blt_cont") (R "blt_b") (R "blt_cur")
+              , .addi64 (R "blt_cnt_p1") (R "blt_cnt") (R "c1")
+              , .selectI64 (R "nlt_cnt") (R "blt_cont") (R "blt_cnt_p1") (R "blt_cnt") ]
+          ]
+          [R "nlt_cur", R "nlt_cnt", R "blt_step_ok", R "blt_f1"]
+      , .ops
+          [ .cmpi64 (R "lt_tok1") .eq (.proj "lam_tel" 2) (R "c1")
+          , .cmpi64 (R "lt_has") .ugt (.proj "lam_tel" 1) (R "c0")
+          , .andi1 (R "lt_good") (R "lt_tok1") (R "lt_has") ]
+      , .ifI64 (R "lt_ret") (R "lt_good")
+          [ .ops
+              (readScopeCode (.proj "lam_tel" 0) (R "lt_isc") 1730 ++
+               [ .cmpi64 (R "lt_icl") .eq (R "lt_isc") (R "c1") ])
+          , .ifI64 (R "lt_inner_open") (R "lt_icl")
+              [] (.proj "lam_tel" 0)
+              [ .ops [ .cmpi64 (R "lt_one") .eq (.proj "lam_tel" 1) (R "c1") ]
+              , .ifI64 (R "lt_open_sel") (R "lt_one")
+                  [ .ops
+                      (stLoadArr (R "lt_fv0") OFF_WORK_D (R "lt_sp0") 1740 ++
+                       [ .callI64 (R "lt_o1") "tlean_k_e_inst" [R "st", .proj "lam_tel" 0, R "lt_fv0", R "c0", R "termDepth"] ]) ]
+                  (R "lt_o1")
+                  [ .whileI64 "lam_cp_b" [R "c0"]
+                      [R "lcbi"]
+                      [ .cmpi64 (R "lcbi_lt") .ult (R "lcbi") (.proj "lam_tel" 1) ]
+                      (R "lcbi_lt")
+                      [R "blcbi"]
+                      ([ .constI64 (R "lcb_c2") 2
+                       , .mulI64 (R "lcb_off") (R "blcbi") (R "lcb_c2")
+                       , .addi64 (R "lcb_src") (R "lt_sp0") (R "lcb_off") ] ++
+                       stLoadArr (R "lcb_fv") OFF_WORK_D (R "lcb_src") 1750 ++
+                       stStoreArr OFF_WORK_A (R "blcbi") (R "lcb_fv") 1760 ++
+                       [ .addi64 (R "blcbi1") (R "blcbi") (R "c1") ])
+                      [R "blcbi1"]
+                  , .ops [ .callI64 (R "lt_on") "tlean_k_e_many_work" [R "st", .proj "lam_tel" 0, .proj "lam_tel" 1, R "c0", R "termDepth", R "c0"] ]
+                  ]
+                  (R "lt_on")
+              ]
+              (R "lt_open_sel")
+          , .ops
+              ([ .callI64 (R "tbod") inferFn [R "st", R "lt_inner_open", .proj "lam_tel" 3] ] ++
+               stStoreConst K_FVAR_DEPTH (R "lt_fd0") 1770 ++
+               [ .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ])
+          , .ifI64 (R "r_lam4") (R "tb_ok")
+              [ .ops
+                  (readHasFVar (R "tbod") (R "tb_hf") 1780 ++
+                   [ .cmpi64 (R "tb_nhf") .eq (R "tb_hf") (R "c0") ])
+              , .ifI64 (R "tbod_abs") (R "tb_nhf")
+                  [] (R "tbod")
+                  [ .ops [ .cmpi64 (R "lt_one_a") .eq (.proj "lam_tel" 1) (R "c1") ]
+                  , .ifI64 (R "lt_abs_sel") (R "lt_one_a")
+                      [ .ops
+                          (stLoadArr (R "lt_fv0a") OFF_WORK_D (R "lt_sp0") 1790 ++
+                           [ .callI64 (R "tb_abs1") "tlean_k_abstract1" [R "st", R "tbod", R "lt_fv0a", R "c0", R "termDepth"] ]) ]
+                      (R "tb_abs1")
+                      [ .whileI64 "lam_cp_abs" [R "c0"]
+                          [R "lcai_a"]
+                          [ .cmpi64 (R "lca_lt") .ult (R "lcai_a") (.proj "lam_tel" 1) ]
+                          (R "lca_lt")
+                          [R "blca"]
+                          ([ .constI64 (R "lca_c2") 2
+                           , .mulI64 (R "lca_off") (R "blca") (R "lca_c2")
+                           , .addi64 (R "lca_src") (R "lt_sp0") (R "lca_off") ] ++
+                           stLoadArr (R "lca_fv") OFF_WORK_D (R "lca_src") 1800 ++
+                           stStoreArr OFF_WORK_A (R "blca") (R "lca_fv") 1810 ++
+                           [ .addi64 (R "blca1") (R "blca") (R "c1") ])
+                          [R "blca1"]
+                      , .ops [ .callI64 (R "tb_absn") "tlean_k_abstract_many" [R "st", R "tbod", .proj "lam_tel" 1, R "c0", R "termDepth", R "c0"] ]
+                      ]
+                      (R "tb_absn")
+                  ]
+                  (R "lt_abs_sel")
+              , .whileStmts "lam_reb" [.proj "lam_tel" 1, R "tbod_abs"]
+                  [R "lr_i", R "lr_acc"]
+                  [ .cmpi64 (R "lr_gt") .ugt (R "lr_i") (R "c0") ]
+                  (R "lr_gt")
+                  [R "blr_i", R "blr_acc"]
+                  [ .ops
+                      ([ .subi64 (R "lr_idx") (R "blr_i") (R "c1")
+                       , .constI64 (R "lr_c2") 2
+                       , .mulI64 (R "lr_off") (R "lr_idx") (R "lr_c2")
+                       , .addi64 (R "lr_slot0") (R "lt_sp0") (R "lr_off")
+                       , .addi64 (R "lr_slot1") (R "lr_slot0") (R "c1") ] ++
+                       stLoadArr (R "lr_node") OFF_WORK_D (R "lr_slot1") 1820 ++
+                       stLoadArr (R "lr_a") OFF_E_A (R "lr_node") 1830 ++
+                       stLoadArr (R "lr_c") OFF_E_C (R "lr_node") 1840 ++
+                       [ .callI64 (R "lr_nacc") "tlean_k_rebuild" [R "st", R "c5", R "lr_a", R "blr_acc", R "lr_c"] ]) ]
+                  [R "lr_idx", R "lr_nacc"]
+              ]
+              (.proj "lam_reb" 1) [] (R "c0")
+          ]
+          (R "r_lam4") [] (R "c0")
+      , .ops
+          (stStoreConst K_FVAR_DEPTH (R "lt_fd0") 1850 ++
+           stStoreConst K_SPINE_SP (R "lt_sp0") 1860)
+      ]
+      (R "lt_ret")
+  ]
+
+/-- FVar-mode `Pi` type inference with O(1) non-dependent fast-path and
+    single-pass telescope opening via `e_many_work`. -/
+private def lowerInferPiFv (inferFn : String) : List MLIRStmt :=
+  [ .ops
+      (readScopeCode (R "b") (R "pb_sc") 220 ++
+       [ .cmpi64 (R "pb_cl") .eq (R "pb_sc") (R "c1") ])
+  , .ifI64 (R "ret_pi2_fv") (R "pb_cl")
+      [ .ops
+          ([ .callI64 (R "pdom") inferFn [R "st", R "a", R "f1"]
+           , .callI64 (R "pdomw") "tlean_k_whnf" [R "st", R "pdom", R "f128_k"]
+           ] ++
+           stLoadArr (R "pdtg") OFF_E_TAG (R "pdomw") 190 ++
+           stLoadArr (R "u1") OFF_E_A (R "pdomw") 200 ++
+           [ .cmpi64 (R "pd_srt") .eq (R "pdtg") (R "c1")
+           , .cmpi64 (R "pd_nz") .ugt (R "pdom") (R "c0")
+           , .andi1 (R "pok") (R "pd_srt") (R "pd_nz") ])
+      , .ifI64 (R "r_pi_cl") (R "pok")
+          [ .ops
+              ([ .callI64 (R "pbod") inferFn [R "st", R "b", R "f1"]
+               , .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f128_k"] ] ++
+               stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 250 ++
+               stLoadArr (R "u2") OFF_E_A (R "pbodw") 260 ++
+               [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")
+               , .cmpi64 (R "pb_nz") .ugt (R "pbod") (R "c0")
+               , .andi1 (R "pb_ok") (R "pb_srt") (R "pb_nz") ])
+          , .ifI64 (R "r_pi_cl2") (R "pb_ok")
+              [ .ops
+                  [ .callI64 (R "uim") "tlean_k_pi_level" [R "st", R "u1", R "u2"]
+                  , .callI64 (R "ret_pi_cl") "tlean_k_alloc_e" [R "st", R "c1", R "uim", R "c0", R "c0"] ] ]
+              (R "ret_pi_cl") [] (R "c0")
+          ]
+          (R "r_pi_cl2") [] (R "c0")
+      ]
+      (R "r_pi_cl")
+      [ .ops
+          (stLoadConst (R "pt_sp0") K_SPINE_SP 2200 ++
+           stLoadConst (R "pt_fd0") K_FVAR_DEPTH 2210 ++
+           [ .constI64 (R "pt_wcap") WORK_CAP ])
+      , .whileStmts "pi_tel" [R "e", R "c0", R "c1", R "fuel"]
+          [R "pt_cur", R "pt_cnt", R "pt_ok", R "pt_f"]
+          ([ .cmpi64 (R "pt_ok1") .eq (R "pt_ok") (R "c1")
+           , .cmpi64 (R "pt_f1") .ugt (R "pt_f") (R "c1")
+           , .cmpi64 (R "pt_pos") .ugt (R "pt_cur") (R "c0")
+           , .cmpi64 (R "pt_inb") .ult (R "pt_cur") (R "ecap")
+           , .andi1 (R "pt_a0") (R "pt_ok1") (R "pt_f1")
+           , .andi1 (R "pt_a1") (R "pt_pos") (R "pt_inb")
+           , .andi1 (R "pt_a2") (R "pt_a0") (R "pt_a1")
+           , .selectI64 (R "pt_slot") (R "pt_a1") (R "pt_cur") (R "c0") ] ++
+           stLoadArr (R "pt_tg") OFF_E_TAG (R "pt_slot") 2220 ++
+           [ .cmpi64 (R "pt_ispi") .eq (R "pt_tg") (R "c5")
+           , .addi64 (R "pt_cnt1") (R "pt_cnt") (R "c1")
+           , .constI64 (R "pt_c2") 2
+           , .mulI64 (R "pt_wneed") (R "pt_cnt1") (R "pt_c2")
+           , .addi64 (R "pt_spneed") (R "pt_sp0") (R "pt_wneed")
+           , .cmpi64 (R "pt_sproom") .ult (R "pt_spneed") (R "pt_wcap")
+           , .cmpi64 (R "pt_wroom") .ult (R "pt_cnt") (R "pt_wcap")
+           , .andi1 (R "pt_r0") (R "pt_sproom") (R "pt_wroom")
+           , .andi1 (R "pt_r1") (R "pt_ispi") (R "pt_r0")
+           , .andi1 (R "pt_go") (R "pt_a2") (R "pt_r1") ])
+          (R "pt_go")
+          [R "bpt_cur", R "bpt_cnt", R "bpt_ok", R "bpt_f"]
+          [ .ops
+              (stLoadArr (R "bpt_a") OFF_E_A (R "bpt_cur") 2230 ++
+               stLoadArr (R "bpt_b") OFF_E_B (R "bpt_cur") 2240 ++
+               readScopeCode (R "bpt_a") (R "bpt_asc") 2250 ++
+               [ .subi64 (R "bpt_f1") (R "bpt_f") (R "c1")
+               , .cmpi64 (R "bpt_z") .eq (R "bpt_cnt") (R "c0")
+               , .cmpi64 (R "bpt_acl") .eq (R "bpt_asc") (R "c1")
+               , .ori1 (R "bpt_askip") (R "bpt_z") (R "bpt_acl") ])
+          , .ifI64 (R "bpt_a_open") (R "bpt_askip")
+              [] (R "bpt_a")
+              [ .whileI64 "pi_cp_a" [R "c0"]
+                  [R "pcai"]
+                  [ .cmpi64 (R "pcai_lt") .ult (R "pcai") (R "bpt_cnt") ]
+                  (R "pcai_lt")
+                  [R "bpcai"]
+                  ([ .constI64 (R "pc_c2") 2
+                   , .mulI64 (R "pc_off") (R "bpcai") (R "pc_c2")
+                   , .addi64 (R "pc_src") (R "pt_sp0") (R "pc_off") ] ++
+                   stLoadArr (R "pc_fv") OFF_WORK_D (R "pc_src") 2260 ++
+                   stStoreArr OFF_WORK_A (R "bpcai") (R "pc_fv") 2270 ++
+                   [ .addi64 (R "bpcai1") (R "bpcai") (R "c1") ])
+                  [R "bpcai1"]
+              , .ops [ .callI64 (R "bpt_ao") "tlean_k_e_many_work" [R "st", R "bpt_a", R "bpt_cnt", R "c0", R "termDepth", R "c0"] ]
+              ]
+              (R "bpt_ao")
+          , .ops
+              ([ .callI64 (R "bpt_pdom") inferFn [R "st", R "bpt_a_open", R "bpt_f1"]
+               , .callI64 (R "bpt_pdomw") "tlean_k_whnf" [R "st", R "bpt_pdom", R "f128_k"] ] ++
+               stLoadArr (R "bpt_pdtg") OFF_E_TAG (R "bpt_pdomw") 2280 ++
+               stLoadArr (R "bpt_u1") OFF_E_A (R "bpt_pdomw") 2290 ++
+               [ .cmpi64 (R "bpt_pd_srt") .eq (R "bpt_pdtg") (R "c1")
+               , .cmpi64 (R "bpt_pd_nz") .ugt (R "bpt_pdom") (R "c0")
+               , .andi1 (R "bpt_dok") (R "bpt_pd_srt") (R "bpt_pd_nz") ])
+          , .ifI64 (R "bpt_step_ok") (R "bpt_dok")
+              [ .ops
+                  [ .callI64 (R "bpt_fv") "tlean_k_mint_fvar" [R "st", R "bpt_a_open", R "c0"]
+                  , .cmpi64 (R "bpt_fv_ok") .ugt (R "bpt_fv") (R "c0") ]
+              , .ifI64 (R "bpt_fv_res") (R "bpt_fv_ok")
+                  [ .ops
+                      ([ .constI64 (R "bpt_c2") 2
+                       , .mulI64 (R "bpt_doff") (R "bpt_cnt") (R "bpt_c2")
+                       , .addi64 (R "bpt_d0") (R "pt_sp0") (R "bpt_doff")
+                       , .addi64 (R "bpt_d1") (R "bpt_d0") (R "c1")
+                       , .addi64 (R "bpt_cnt1") (R "bpt_cnt") (R "c1")
+                       , .addi64 (R "bpt_sp1") (R "bpt_d1") (R "c1")
+                       , .addi64 (R "bpt_fd1") (R "pt_fd0") (R "bpt_cnt1") ] ++
+                       stStoreArr OFF_WORK_D (R "bpt_d0") (R "bpt_fv") 2300 ++
+                       stStoreArr OFF_WORK_D (R "bpt_d1") (R "bpt_u1") 2310 ++
+                       stStoreConst K_SPINE_SP (R "bpt_sp1") 2320 ++
+                       stStoreConst K_FVAR_DEPTH (R "bpt_fd1") 2330) ]
+                  (R "c1") [] (R "c0")
+              ]
+              (R "bpt_fv_res") [] (R "c0")
+          , .ops
+              [ .cmpi64 (R "bpt_cont") .eq (R "bpt_step_ok") (R "c1")
+              , .selectI64 (R "npt_cur") (R "bpt_cont") (R "bpt_b") (R "bpt_cur")
+              , .addi64 (R "bpt_cnt_p1") (R "bpt_cnt") (R "c1")
+              , .selectI64 (R "npt_cnt") (R "bpt_cont") (R "bpt_cnt_p1") (R "bpt_cnt") ]
+          ]
+          [R "npt_cur", R "npt_cnt", R "bpt_step_ok", R "bpt_f1"]
+      , .ops
+          [ .cmpi64 (R "pt_tok1") .eq (.proj "pi_tel" 2) (R "c1")
+          , .cmpi64 (R "pt_has") .ugt (.proj "pi_tel" 1) (R "c0")
+          , .andi1 (R "pt_good") (R "pt_tok1") (R "pt_has") ]
+      , .ifI64 (R "pt_ret") (R "pt_good")
+          [ .ops
+              (readScopeCode (.proj "pi_tel" 0) (R "pt_isc") 2340 ++
+               [ .cmpi64 (R "pt_icl") .eq (R "pt_isc") (R "c1") ])
+          , .ifI64 (R "pt_inner_open") (R "pt_icl")
+              [] (.proj "pi_tel" 0)
+              [ .ops [ .cmpi64 (R "pt_one") .eq (.proj "pi_tel" 1) (R "c1") ]
+              , .ifI64 (R "pt_open_sel") (R "pt_one")
+                  [ .ops
+                      (stLoadArr (R "pt_fv0") OFF_WORK_D (R "pt_sp0") 2350 ++
+                       [ .callI64 (R "pt_o1") "tlean_k_e_inst" [R "st", .proj "pi_tel" 0, R "pt_fv0", R "c0", R "termDepth"] ]) ]
+                  (R "pt_o1")
+                  [ .whileI64 "pi_cp_b" [R "c0"]
+                      [R "pcbi"]
+                      [ .cmpi64 (R "pcbi_lt") .ult (R "pcbi") (.proj "pi_tel" 1) ]
+                      (R "pcbi_lt")
+                      [R "bpcbi"]
+                      ([ .constI64 (R "pcb_c2") 2
+                       , .mulI64 (R "pcb_off") (R "bpcbi") (R "pcb_c2")
+                       , .addi64 (R "pcb_src") (R "pt_sp0") (R "pcb_off") ] ++
+                       stLoadArr (R "pcb_fv") OFF_WORK_D (R "pcb_src") 2360 ++
+                       stStoreArr OFF_WORK_A (R "bpcbi") (R "pcb_fv") 2370 ++
+                       [ .addi64 (R "bpcbi1") (R "bpcbi") (R "c1") ])
+                      [R "bpcbi1"]
+                  , .ops [ .callI64 (R "pt_on") "tlean_k_e_many_work" [R "st", .proj "pi_tel" 0, .proj "pi_tel" 1, R "c0", R "termDepth", R "c0"] ]
+                  ]
+                  (R "pt_on")
+              ]
+              (R "pt_open_sel")
+          , .ops
+              ([ .callI64 (R "pbod") inferFn [R "st", R "pt_inner_open", .proj "pi_tel" 3]
+               , .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f128_k"] ] ++
+               stStoreConst K_FVAR_DEPTH (R "pt_fd0") 2380 ++
+               stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 2390 ++
+               stLoadArr (R "u2") OFF_E_A (R "pbodw") 2400 ++
+               [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")
+               , .cmpi64 (R "pb_nz") .ugt (R "pbod") (R "c0")
+               , .andi1 (R "pb_ok") (R "pb_srt") (R "pb_nz") ])
+          , .ifI64 (R "r_pi3") (R "pb_ok")
+              [ .whileStmts "pi_lvl" [.proj "pi_tel" 1, R "u2"]
+                  [R "pl_i", R "pl_u"]
+                  [ .cmpi64 (R "pl_gt") .ugt (R "pl_i") (R "c0") ]
+                  (R "pl_gt")
+                  [R "bpl_i", R "bpl_u"]
+                  [ .ops
+                      ([ .subi64 (R "pl_idx") (R "bpl_i") (R "c1")
+                       , .constI64 (R "pl_c2") 2
+                       , .mulI64 (R "pl_off") (R "pl_idx") (R "pl_c2")
+                       , .addi64 (R "pl_slot0") (R "pt_sp0") (R "pl_off")
+                       , .addi64 (R "pl_slot1") (R "pl_slot0") (R "c1") ] ++
+                       stLoadArr (R "pl_ui") OFF_WORK_D (R "pl_slot1") 2410 ++
+                       [ .callI64 (R "pl_nu") "tlean_k_pi_level" [R "st", R "pl_ui", R "bpl_u"] ]) ]
+                  [R "pl_idx", R "pl_nu"]
+              , .ops [ .callI64 (R "ret_pi_tel") "tlean_k_alloc_e" [R "st", R "c1", .proj "pi_lvl" 1, R "c0", R "c0"] ]
+              ]
+              (R "ret_pi_tel") [] (R "c0")
+          ]
+          (R "r_pi3") [] (R "c0")
+      , .ops
+          (stStoreConst K_FVAR_DEPTH (R "pt_fd0") 2420 ++
+           stStoreConst K_SPINE_SP (R "pt_sp0") 2430)
+      ]
+      (R "pt_ret")
+  ]
+
+/-- FVar-mode `Let` type inference with O(1) non-dependent fast-path when `body` is closed. -/
+private def lowerInferLetFv (inferFn : String) : List MLIRStmt :=
+  [ .ops
+      (readScopeCode (R "c") (R "lc_sc") 272 ++
+       [ .cmpi64 (R "lc_cl") .eq (R "lc_sc") (R "c1") ])
+  , .ifI64 (R "ret_let_in") (R "lc_cl")
+      [ .ops [ .callI64 (R "ltbod_cl") inferFn [R "st", R "c", R "f1"] ] ]
+      (R "ltbod_cl")
+      [ .ops
+          [ .callI64 (R "fv_let") "tlean_k_mint_fvar" [R "st", R "a", R "b"]
+          , .cmpi64 (R "fv_let_ok") .ugt (R "fv_let") (R "c0") ]
+      , .ifI64 (R "r_let3") (R "fv_let_ok")
+          [ .ops
+              ([ .callI64 (R "lc_open") "tlean_k_e_inst" [R "st", R "c", R "fv_let", R "c0", R "termDepth"] ] ++
+               stLoadConst (R "fd_let") K_FVAR_DEPTH 310 ++
+               [ .addi64 (R "fd_let_p") (R "fd_let") (R "c1") ] ++
+               stStoreConst K_FVAR_DEPTH (R "fd_let_p") 315 ++
+               [ .callI64 (R "ltbod") inferFn [R "st", R "lc_open", R "f1"] ] ++
+               stStoreConst K_FVAR_DEPTH (R "fd_let") 320 ++
+               [ .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ])
+          , .ifI64 (R "r_let4") (R "ltb_ok")
+              [ .ops
+                  (readHasFVar (R "ltbod") (R "lt_hf") 275 ++
+                   [ .cmpi64 (R "lt_nhf") .eq (R "lt_hf") (R "c0") ])
+              , .ifI64 (R "ret_let_dep") (R "lt_nhf")
+                  [] (R "ltbod")
+                  [ .ops
+                      [ .callI64 (R "lt_abs") "tlean_k_abstract1" [R "st", R "ltbod", R "fv_let", R "c0", R "termDepth"]
+                      , .callI64 (R "lt_inst") "tlean_k_e_inst" [R "st", R "lt_abs", R "b", R "c0", R "termDepth"] ] ]
+                  (R "lt_inst")
+              ]
+              (R "ret_let_dep") [] (R "c0")
+          ]
+          (R "r_let4") [] (R "c0")
+      ]
+      (R "r_let3")
+  ]
+
 /-- Bidirectional type inference (`0` on error, else inferred type `eid`) across all 9 `Expr` constructors. -/
 def lowerKernelInferType : MLIRFunc :=
   { name := "tlean_k_infer_type"
@@ -5226,54 +6096,19 @@ def lowerKernelInferType : MLIRFunc :=
                           ]
                           (R "checkedApp")
                           [ .ifI64 (R "r_lam") (R "is_lam")
-                              [ .ops
-                                  ([ .callI64 (R "tdom") "tlean_k_infer_type" [R "st", R "a", R "f1"]
-                                   , .callI64 (R "tdomw") "tlean_k_whnf" [R "st", R "tdom", R "f128_k"]
-                                   ] ++
-                                   stLoadArr (R "tdtg") OFF_E_TAG (R "tdomw") 140 ++
-                                   [ .cmpi64 (R "td_srt") .eq (R "tdtg") (R "c1")
-                                   , .cmpi64 (R "td_nz") .ugt (R "tdom") (R "c0")
-                                   , .andi1 (R "lok") (R "td_srt") (R "td_nz")
-                                   ])
-                              , .ifI64 (R "r_lam2") (R "lok")
-                                  [ .ifI64 (R "r_lam_fv") (R "m_c0")
-                                      [ .ops
-                                          [ .callI64 (R "fv_lam") "tlean_k_mint_fvar" [R "st", R "a", R "c0"]
-                                          , .cmpi64 (R "fv_lam_ok") .ugt (R "fv_lam") (R "c0") ]
-                                      , .ifI64 (R "r_lam3") (R "fv_lam_ok")
-                                          [ .ops
-                                              (readScopeCode (R "b") (R "lb_sc") 160 ++
-                                               [ .cmpi64 (R "lb_cl") .eq (R "lb_sc") (R "c1") ])
-                                          , .ifI64 (R "b_open") (R "lb_cl")
-                                              [] (R "b")
-                                              [ .ops [ .callI64 (R "b_i") "tlean_k_e_inst" [R "st", R "b", R "fv_lam", R "c0", R "termDepth"] ] ]
-                                              (R "b_i")
-                                          , .ops
-                                              (stLoadConst (R "fd_lam") K_FVAR_DEPTH 240 ++
-                                               [ .addi64 (R "fd_lam_p") (R "fd_lam") (R "c1") ] ++
-                                               stStoreConst K_FVAR_DEPTH (R "fd_lam_p") 245 ++
-                                               [ .callI64 (R "tbod") "tlean_k_infer_type" [R "st", R "b_open", R "f1"] ] ++
-                                               stStoreConst K_FVAR_DEPTH (R "fd_lam") 250 ++
-                                               [ .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ])
-                                          , .ifI64 (R "r_lam4") (R "tb_ok")
-                                              [ .ops
-                                                  (readHasFVar (R "tbod") (R "tb_hf") 170 ++
-                                                   [ .cmpi64 (R "tb_nhf") .eq (R "tb_hf") (R "c0") ])
-                                              , .ifI64 (R "tbod_abs") (R "tb_nhf")
-                                                  [] (R "tbod")
-                                                  [ .ops [ .callI64 (R "tb_abs") "tlean_k_abstract1" [R "st", R "tbod", R "fv_lam", R "c0", R "termDepth"] ] ]
-                                                  (R "tb_abs")
-                                              , .ops [ .callI64 (R "ret_lam_fv") "tlean_k_rebuild" [R "st", R "c5", R "a", R "tbod_abs", R "c"] ]
-                                              ]
-                                              (R "ret_lam_fv")
-                                              []
-                                              (R "c0")
-                                          ]
-                                          (R "r_lam4")
-                                          []
-                                          (R "c0")
-                                      ]
-                                      (R "r_lam3")
+                              [ .ifI64 (R "r_lam_fv") (R "m_c0")
+                                  (lowerInferLamFv "tlean_k_infer_type" true)
+                                  (R "ret_lam_fv")
+                                  [ .ops
+                                      ([ .callI64 (R "tdom") "tlean_k_infer_type" [R "st", R "a", R "f1"]
+                                       , .callI64 (R "tdomw") "tlean_k_whnf" [R "st", R "tdom", R "f128_k"]
+                                       ] ++
+                                       stLoadArr (R "tdtg") OFF_E_TAG (R "tdomw") 140 ++
+                                       [ .cmpi64 (R "td_srt") .eq (R "tdtg") (R "c1")
+                                       , .cmpi64 (R "td_nz") .ugt (R "tdom") (R "c0")
+                                       , .andi1 (R "lok") (R "td_srt") (R "td_nz")
+                                       ])
+                                  , .ifI64 (R "r_lam2") (R "lok")
                                       [ .ops
                                           (stLoadConst (R "clen2") K_CTX_LEN 150 ++
                                            [ .constI64 (R "ctxcap") CTX_CAP
@@ -5297,64 +6132,27 @@ def lowerKernelInferType : MLIRFunc :=
                                           (R "c0")
                                       ]
                                       (R "r_lam_ctx")
+                                      []
+                                      (R "c0")
                                   ]
-                                  (R "r_lam_fv")
-                                  []
-                                  (R "c0")
+                                  (R "r_lam2")
                               ]
-                              (R "r_lam2")
+                              (R "r_lam_fv")
                               [ .ifI64 (R "r_pi") (R "is_pi")
-                                  [ .ops
-                                      ([ .callI64 (R "pdom") "tlean_k_infer_type" [R "st", R "a", R "f1"]
-                                       , .callI64 (R "pdomw") "tlean_k_whnf" [R "st", R "pdom", R "f128_k"]
-                                       ] ++
-                                       stLoadArr (R "pdtg") OFF_E_TAG (R "pdomw") 190 ++
-                                       stLoadArr (R "u1") OFF_E_A (R "pdomw") 200 ++
-                                       [ .cmpi64 (R "pd_srt") .eq (R "pdtg") (R "c1")
-                                       , .cmpi64 (R "pd_nz") .ugt (R "pdom") (R "c0")
-                                       , .andi1 (R "pok") (R "pd_srt") (R "pd_nz")
-                                       ])
-                                  , .ifI64 (R "r_pi2") (R "pok")
-                                      [ .ifI64 (R "r_pi_fv") (R "m_c0")
-                                          [ .ops
-                                              [ .callI64 (R "fv_pi") "tlean_k_mint_fvar" [R "st", R "a", R "c0"]
-                                              , .cmpi64 (R "fv_pi_ok") .ugt (R "fv_pi") (R "c0") ]
-                                          , .ifI64 (R "r_pi2b") (R "fv_pi_ok")
-                                              [ .ops
-                                                  (readScopeCode (R "b") (R "pb_sc") 220 ++
-                                                   [ .cmpi64 (R "pb_cl") .eq (R "pb_sc") (R "c1") ])
-                                              , .ifI64 (R "pb_open") (R "pb_cl")
-                                                  [] (R "b")
-                                                  [ .ops [ .callI64 (R "pb_i") "tlean_k_e_inst" [R "st", R "b", R "fv_pi", R "c0", R "termDepth"] ] ]
-                                                  (R "pb_i")
-                                              , .ops
-                                                  (stLoadConst (R "fd_pi") K_FVAR_DEPTH 290 ++
-                                                   [ .addi64 (R "fd_pi_p") (R "fd_pi") (R "c1") ] ++
-                                                   stStoreConst K_FVAR_DEPTH (R "fd_pi_p") 295 ++
-                                                   [ .callI64 (R "pbod") "tlean_k_infer_type" [R "st", R "pb_open", R "f1"]
-                                                   , .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f128_k"] ] ++
-                                                   stStoreConst K_FVAR_DEPTH (R "fd_pi") 300 ++
-                                                   stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 250 ++
-                                                   stLoadArr (R "u2") OFF_E_A (R "pbodw") 260 ++
-                                                   [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")
-                                                   , .cmpi64 (R "pb_nz") .ugt (R "pbod") (R "c0")
-                                                   , .andi1 (R "pb_ok") (R "pb_srt") (R "pb_nz")
-                                                   ])
-                                              , .ifI64 (R "r_pi3") (R "pb_ok")
-                                                  [ .ops
-                                                      [ .callI64 (R "uim") "tlean_k_pi_level" [R "st", R "u1", R "u2"]
-                                                      , .callI64 (R "ret_pi2_fv") "tlean_k_alloc_e" [R "st", R "c1", R "uim", R "c0", R "c0"]
-                                                      ]
-                                                  ]
-                                                  (R "ret_pi2_fv")
-                                                  []
-                                                  (R "c0")
-                                              ]
-                                              (R "r_pi3")
-                                              []
-                                              (R "c0")
-                                          ]
-                                          (R "r_pi2b")
+                                  [ .ifI64 (R "r_pi_fv") (R "m_c0")
+                                      (lowerInferPiFv "tlean_k_infer_type")
+                                      (R "ret_pi2_fv")
+                                      [ .ops
+                                          ([ .callI64 (R "pdom") "tlean_k_infer_type" [R "st", R "a", R "f1"]
+                                           , .callI64 (R "pdomw") "tlean_k_whnf" [R "st", R "pdom", R "f128_k"]
+                                           ] ++
+                                           stLoadArr (R "pdtg") OFF_E_TAG (R "pdomw") 190 ++
+                                           stLoadArr (R "u1") OFF_E_A (R "pdomw") 200 ++
+                                           [ .cmpi64 (R "pd_srt") .eq (R "pdtg") (R "c1")
+                                           , .cmpi64 (R "pd_nz") .ugt (R "pdom") (R "c0")
+                                           , .andi1 (R "pok") (R "pd_srt") (R "pd_nz")
+                                           ])
+                                      , .ifI64 (R "r_pi2") (R "pok")
                                           [ .ops
                                               (stLoadConst (R "clen3") K_CTX_LEN 210 ++
                                                [ .constI64 (R "ctxcap2") CTX_CAP
@@ -5387,12 +6185,12 @@ def lowerKernelInferType : MLIRFunc :=
                                               (R "c0")
                                           ]
                                           (R "r_pi_ctx")
+                                          []
+                                          (R "c0")
                                       ]
-                                      (R "r_pi_fv")
-                                      []
-                                      (R "c0")
+                                      (R "r_pi2")
                                   ]
-                                  (R "r_pi2")
+                                  (R "r_pi_fv")
                                   [ .ifI64 (R "r_let") (R "is_let")
                                       [ .ops
                                           ([ .callI64 (R "lty") "tlean_k_infer_type" [R "st", R "a", R "f1"]
@@ -5411,44 +6209,8 @@ def lowerKernelInferType : MLIRFunc :=
                                            ])
                                       , .ifI64 (R "r_let2") (R "zok")
                                           [ .ifI64 (R "r_let_fv") (R "m_c0")
-                                              [ .ops
-                                                  [ .callI64 (R "fv_let") "tlean_k_mint_fvar" [R "st", R "a", R "b"]
-                                                  , .cmpi64 (R "fv_let_ok") .ugt (R "fv_let") (R "c0") ]
-                                              , .ifI64 (R "r_let3") (R "fv_let_ok")
-                                                  [ .ops
-                                                      (readScopeCode (R "c") (R "lc_sc") 272 ++
-                                                       [ .cmpi64 (R "lc_cl") .eq (R "lc_sc") (R "c1") ])
-                                                  , .ifI64 (R "lc_open") (R "lc_cl")
-                                                      [] (R "c")
-                                                      [ .ops [ .callI64 (R "lc_i") "tlean_k_e_inst" [R "st", R "c", R "fv_let", R "c0", R "termDepth"] ] ]
-                                                      (R "lc_i")
-                                                  , .ops
-                                                      (stLoadConst (R "fd_let") K_FVAR_DEPTH 310 ++
-                                                       [ .addi64 (R "fd_let_p") (R "fd_let") (R "c1") ] ++
-                                                       stStoreConst K_FVAR_DEPTH (R "fd_let_p") 315 ++
-                                                       [ .callI64 (R "ltbod") "tlean_k_infer_type" [R "st", R "lc_open", R "f1"] ] ++
-                                                       stStoreConst K_FVAR_DEPTH (R "fd_let") 320 ++
-                                                       [ .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ])
-                                                  , .ifI64 (R "r_let4") (R "ltb_ok")
-                                                      [ .ops
-                                                          (readHasFVar (R "ltbod") (R "lt_hf") 275 ++
-                                                           [ .cmpi64 (R "lt_nhf") .eq (R "lt_hf") (R "c0") ])
-                                                      , .ifI64 (R "ret_let_in") (R "lt_nhf")
-                                                          [] (R "ltbod")
-                                                          [ .ops
-                                                              [ .callI64 (R "lt_abs") "tlean_k_abstract1" [R "st", R "ltbod", R "fv_let", R "c0", R "termDepth"]
-                                                              , .callI64 (R "lt_inst") "tlean_k_e_inst" [R "st", R "lt_abs", R "b", R "c0", R "termDepth"] ] ]
-                                                          (R "lt_inst")
-                                                      ]
-                                                      (R "ret_let_in")
-                                                      []
-                                                      (R "c0")
-                                                  ]
-                                                  (R "r_let4")
-                                                  []
-                                                  (R "c0")
-                                              ]
-                                              (R "r_let3")
+                                              (lowerInferLetFv "tlean_k_infer_type")
+                                              (R "ret_let_in")
                                               checkedLetBody
                                               (R "ret_let")
                                           ]
@@ -5863,43 +6625,8 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                               (R "recovered")
                               [ .ifI64 (R "r_lam") (R "is_lam")
                                   [ .ifI64 (R "r_lam_fv") (R "m_c0")
-                                      [ .ops
-                                          [ .callI64 (R "fv_lam") "tlean_k_mint_fvar" [R "st", R "a", R "c0"]
-                                          , .cmpi64 (R "fv_lam_ok") .ugt (R "fv_lam") (R "c0") ]
-                                      , .ifI64 (R "r_lam2") (R "fv_lam_ok")
-                                          [ .ops
-                                              (readScopeCode (R "b") (R "lb_sc") 160 ++
-                                               [ .cmpi64 (R "lb_cl") .eq (R "lb_sc") (R "c1") ])
-                                          , .ifI64 (R "b_open") (R "lb_cl")
-                                              [] (R "b")
-                                              [ .ops [ .callI64 (R "b_i") "tlean_k_e_inst" [R "st", R "b", R "fv_lam", R "c0", R "termDepth"] ] ]
-                                              (R "b_i")
-                                          , .ops
-                                              (stLoadConst (R "fd_flam") K_FVAR_DEPTH 330 ++
-                                               [ .addi64 (R "fd_flam_p") (R "fd_flam") (R "c1") ] ++
-                                               stStoreConst K_FVAR_DEPTH (R "fd_flam_p") 335 ++
-                                               [ .callI64 (R "tbod") "tlean_k_infer_type_fast" [R "st", R "b_open", R "f1"] ] ++
-                                               stStoreConst K_FVAR_DEPTH (R "fd_flam") 340 ++
-                                               [ .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ])
-                                          , .ifI64 (R "r_lam3") (R "tb_ok")
-                                              [ .ops
-                                                  (readHasFVar (R "tbod") (R "tb_hf") 170 ++
-                                                   [ .cmpi64 (R "tb_nhf") .eq (R "tb_hf") (R "c0") ])
-                                              , .ifI64 (R "tbod_abs") (R "tb_nhf")
-                                                  [] (R "tbod")
-                                                  [ .ops [ .callI64 (R "tb_abs") "tlean_k_abstract1" [R "st", R "tbod", R "fv_lam", R "c0", R "termDepth"] ] ]
-                                                  (R "tb_abs")
-                                              , .ops [ .callI64 (R "ret_lam_fv") "tlean_k_rebuild" [R "st", R "c5", R "a", R "tbod_abs", R "c"] ]
-                                              ]
-                                              (R "ret_lam_fv")
-                                              []
-                                              (R "c0")
-                                          ]
-                                          (R "r_lam3")
-                                          []
-                                          (R "c0")
-                                      ]
-                                      (R "r_lam2")
+                                      (lowerInferLamFv "tlean_k_infer_type_fast" false)
+                                      (R "ret_lam_fv")
                                       [ .ops
                                           (stLoadConst (R "clen2") K_CTX_LEN 150 ++
                                            [ .constI64 (R "ctxcap") CTX_CAP
@@ -5926,57 +6653,20 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                   ]
                                   (R "r_lam_fv")
                                   [ .ifI64 (R "r_pi") (R "is_pi")
-                                      [ .ops
-                                          ([ .callI64 (R "pdom") "tlean_k_infer_type_fast" [R "st", R "a", R "f1"]
-                                           , .callI64 (R "pdomw") "tlean_k_whnf" [R "st", R "pdom", R "f128_k"]
-                                           ] ++
-                                           stLoadArr (R "pdtg") OFF_E_TAG (R "pdomw") 190 ++
-                                           stLoadArr (R "u1") OFF_E_A (R "pdomw") 200 ++
-                                           [ .cmpi64 (R "pd_srt") .eq (R "pdtg") (R "c1")
-                                           , .cmpi64 (R "pd_nz") .ugt (R "pdom") (R "c0")
-                                           , .andi1 (R "pok") (R "pd_srt") (R "pd_nz")
-                                           ])
-                                      , .ifI64 (R "r_pi2") (R "pok")
-                                          [ .ifI64 (R "r_pi_fv") (R "m_c0")
-                                              [ .ops
-                                                  [ .callI64 (R "fv_pi") "tlean_k_mint_fvar" [R "st", R "a", R "c0"]
-                                                  , .cmpi64 (R "fv_pi_ok") .ugt (R "fv_pi") (R "c0") ]
-                                              , .ifI64 (R "r_pi2b") (R "fv_pi_ok")
-                                                  [ .ops
-                                                      (readScopeCode (R "b") (R "pb_sc") 220 ++
-                                                       [ .cmpi64 (R "pb_cl") .eq (R "pb_sc") (R "c1") ])
-                                                  , .ifI64 (R "pb_open") (R "pb_cl")
-                                                      [] (R "b")
-                                                      [ .ops [ .callI64 (R "pb_i") "tlean_k_e_inst" [R "st", R "b", R "fv_pi", R "c0", R "termDepth"] ] ]
-                                                      (R "pb_i")
-                                                  , .ops
-                                                      (stLoadConst (R "fd_fpi") K_FVAR_DEPTH 350 ++
-                                                       [ .addi64 (R "fd_fpi_p") (R "fd_fpi") (R "c1") ] ++
-                                                       stStoreConst K_FVAR_DEPTH (R "fd_fpi_p") 355 ++
-                                                       [ .callI64 (R "pbod") "tlean_k_infer_type_fast" [R "st", R "pb_open", R "f1"]
-                                                       , .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f128_k"] ] ++
-                                                       stStoreConst K_FVAR_DEPTH (R "fd_fpi") 360 ++
-                                                       stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 250 ++
-                                                       stLoadArr (R "u2") OFF_E_A (R "pbodw") 260 ++
-                                                       [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")
-                                                       , .cmpi64 (R "pb_nz") .ugt (R "pbod") (R "c0")
-                                                       , .andi1 (R "pb_ok") (R "pb_srt") (R "pb_nz")
-                                                       ])
-                                                  , .ifI64 (R "r_pi3") (R "pb_ok")
-                                                      [ .ops
-                                                          [ .callI64 (R "uim") "tlean_k_pi_level" [R "st", R "u1", R "u2"]
-                                                          , .callI64 (R "ret_pi2_fv") "tlean_k_alloc_e" [R "st", R "c1", R "uim", R "c0", R "c0"]
-                                                          ]
-                                                      ]
-                                                      (R "ret_pi2_fv")
-                                                      []
-                                                      (R "c0")
-                                                  ]
-                                                  (R "r_pi3")
-                                                  []
-                                                  (R "c0")
-                                              ]
-                                              (R "r_pi2b")
+                                      [ .ifI64 (R "r_pi_fv") (R "m_c0")
+                                          (lowerInferPiFv "tlean_k_infer_type_fast")
+                                          (R "ret_pi2_fv")
+                                          [ .ops
+                                              ([ .callI64 (R "pdom") "tlean_k_infer_type_fast" [R "st", R "a", R "f1"]
+                                               , .callI64 (R "pdomw") "tlean_k_whnf" [R "st", R "pdom", R "f128_k"]
+                                               ] ++
+                                               stLoadArr (R "pdtg") OFF_E_TAG (R "pdomw") 190 ++
+                                               stLoadArr (R "u1") OFF_E_A (R "pdomw") 200 ++
+                                               [ .cmpi64 (R "pd_srt") .eq (R "pdtg") (R "c1")
+                                               , .cmpi64 (R "pd_nz") .ugt (R "pdom") (R "c0")
+                                               , .andi1 (R "pok") (R "pd_srt") (R "pd_nz")
+                                               ])
+                                          , .ifI64 (R "r_pi2") (R "pok")
                                               [ .ops
                                                   (stLoadConst (R "clen3") K_CTX_LEN 210 ++
                                                    [ .constI64 (R "ctxcap2") CTX_CAP
@@ -6009,52 +6699,16 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                                   (R "c0")
                                               ]
                                               (R "r_pi_ctx")
+                                              []
+                                              (R "c0")
                                           ]
-                                          (R "r_pi_fv")
-                                          []
-                                          (R "c0")
+                                          (R "r_pi2")
                                       ]
-                                      (R "r_pi2")
+                                      (R "r_pi_fv")
                                       [ .ifI64 (R "r_let") (R "is_let")
                                           [ .ifI64 (R "r_let_fv") (R "m_c0")
-                                              [ .ops
-                                                  [ .callI64 (R "fv_let") "tlean_k_mint_fvar" [R "st", R "a", R "b"]
-                                                  , .cmpi64 (R "fv_let_ok") .ugt (R "fv_let") (R "c0") ]
-                                              , .ifI64 (R "r_let3") (R "fv_let_ok")
-                                                  [ .ops
-                                                      (readScopeCode (R "c") (R "lc_sc") 272 ++
-                                                       [ .cmpi64 (R "lc_cl") .eq (R "lc_sc") (R "c1") ])
-                                                  , .ifI64 (R "lc_open") (R "lc_cl")
-                                                      [] (R "c")
-                                                      [ .ops [ .callI64 (R "lc_i") "tlean_k_e_inst" [R "st", R "c", R "fv_let", R "c0", R "termDepth"] ] ]
-                                                      (R "lc_i")
-                                                  , .ops
-                                                      (stLoadConst (R "fd_flet") K_FVAR_DEPTH 370 ++
-                                                       [ .addi64 (R "fd_flet_p") (R "fd_flet") (R "c1") ] ++
-                                                       stStoreConst K_FVAR_DEPTH (R "fd_flet_p") 375 ++
-                                                       [ .callI64 (R "ltbod") "tlean_k_infer_type_fast" [R "st", R "lc_open", R "f1"] ] ++
-                                                       stStoreConst K_FVAR_DEPTH (R "fd_flet") 380 ++
-                                                       [ .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ])
-                                                  , .ifI64 (R "r_let4") (R "ltb_ok")
-                                                      [ .ops
-                                                          (readHasFVar (R "ltbod") (R "lt_hf") 275 ++
-                                                           [ .cmpi64 (R "lt_nhf") .eq (R "lt_hf") (R "c0") ])
-                                                      , .ifI64 (R "ret_let_in") (R "lt_nhf")
-                                                          [] (R "ltbod")
-                                                          [ .ops
-                                                              [ .callI64 (R "lt_abs") "tlean_k_abstract1" [R "st", R "ltbod", R "fv_let", R "c0", R "termDepth"]
-                                                              , .callI64 (R "lt_inst") "tlean_k_e_inst" [R "st", R "lt_abs", R "b", R "c0", R "termDepth"] ] ]
-                                                          (R "lt_inst")
-                                                      ]
-                                                      (R "ret_let_in")
-                                                      []
-                                                      (R "c0")
-                                                  ]
-                                                  (R "r_let4")
-                                                  []
-                                                  (R "c0")
-                                              ]
-                                              (R "r_let3")
+                                              (lowerInferLetFv "tlean_k_infer_type_fast")
+                                              (R "ret_let_in")
                                               [ .ops
                                                   [ .callI64 (R "zbod") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "termDepth"]
                                                   , .callI64 (R "ret_let_c") "tlean_k_infer_type_fast" [R "st", R "zbod", R "f1"]
@@ -7683,6 +8337,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelRebuild
   , lowerKernelMintFVar
   , lowerKernelAbstract1
+  , lowerKernelAbstractMany
   , lowerKernelPoolCons, lowerKernelLevelCons
   , lowerKernelPoolLen
   , lowerKernelPoolNth

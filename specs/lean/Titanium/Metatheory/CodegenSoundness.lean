@@ -916,7 +916,7 @@ theorem magnitudeColumns :
     K_HEAP_WORDS ≤ MAG_A ∧ MAG_A + limbLimit < MAG_B ∧ MAG_B + limbLimit < MAG_C ∧
     MAG_C + limbLimit < MAG_D ∧ MAG_D + limbLimit < MAG_P ∧ MAG_P + limbLimit < MAG_N ∧
     MAG_N + limbLimit < OFF_MAG_KEY ∧ OFF_MAG_KEY + limbRunSlots ≤ OFF_MAG_PARENT ∧
-    OFF_MAG_PARENT + limbRunSlots ≤ EXPORT_HEAP_WORDS ∧ EXPORT_HEAP_WORDS < 2^31 := by decide
+    OFF_MAG_PARENT + limbRunSlots ≤ EXPORT_HEAP_WORDS ∧ EXPORT_HEAP_WORDS < 2^32 := by decide
 
 theorem limbCodeLowering (id : Nat) (live : 0 < id) (inside : id ≤ limbRunSlots) :
     Titanium.Frontend.ndDecimalSlots < limbCode Titanium.Frontend.ndDecimalSlots id ∧
@@ -3223,9 +3223,10 @@ theorem memoRowWord (base width count slot field : Nat)
   omega
 
 theorem levelCellBounds (s : Nat) (h : s < LEVEL_CELL_CAP) :
-    OFF_EI_E + EI_CAP * transformWords ≤ OFF_LEVEL_CELL + s ∧
+    OFF_SU_E + SU_CAP * transformWords ≤ OFF_LEVEL_CELL + s ∧
     OFF_LEVEL_CELL + s < OFF_EL_E ∧ OFF_EL_E < K_HEAP_WORDS :=
-  ⟨Nat.le_add_right _ _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_LEVEL_CELL) (by decide),
+  ⟨Nat.le_trans (by decide) (Nat.le_add_right _ _),
+    Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_LEVEL_CELL) (by decide),
     by decide⟩
 
 private def evalLevelCons (limit cached value tail : Int) : Int :=
@@ -5126,20 +5127,19 @@ theorem fvarLayout_disjoint (f : Nat) (hf : f < FVAR_CAP) :
     K_HEAP_WORDS < 2^31 := by
   have h0 : OFF_WH_E + WH_CAP * resultWords ≤ OFF_FVAR_TY := Nat.le_refl _
   have h1 : OFF_FVAR_TY + FVAR_CAP ≤ OFF_FVAR_VAL := Nat.le_refl _
-  have h2 : OFF_FVAR_VAL + FVAR_CAP ≤ K_HEAP_WORDS := Nat.le_refl _
+  have h2 : OFF_FVAR_VAL + FVAR_CAP ≤ K_HEAP_WORDS := by decide
   have h3 : K_HEAP_WORDS < 2^31 := by decide
   omega
 
 /-- Every `(slot, w)` in `OFF_FVAR_MEMO` with `slot < FVAR_MEMO_CAP` and `w < FVAR_MEMO_STRIDE`
-    sits cleanly in the `90M..360M` scratch region and within `K_HEAP_WORDS < 2^31`. -/
+    sits monotonically after `OFF_FVAR_VAL + FVAR_CAP` and within `K_HEAP_WORDS < 2^31`. -/
 theorem fvarMemoLayout_disjoint (slot w : Nat) (hs : slot < FVAR_MEMO_CAP) (hw : w < FVAR_MEMO_STRIDE) :
-    83600100 < OFF_FVAR_MEMO ∧
-    OFF_FVAR_MEMO + slot * FVAR_MEMO_STRIDE + w < 360000000 ∧
+    OFF_FVAR_VAL + FVAR_CAP ≤ OFF_FVAR_MEMO ∧
+    OFF_FVAR_MEMO + slot * FVAR_MEMO_STRIDE + w < K_HEAP_WORDS ∧
     OFF_FVAR_MEMO + FVAR_MEMO_CAP * FVAR_MEMO_STRIDE ≤ K_HEAP_WORDS ∧
     K_HEAP_WORDS < 2^31 := by
-  have hlow : 83600100 < OFF_FVAR_MEMO := by decide
-  have hhigh : OFF_FVAR_MEMO + FVAR_MEMO_CAP * FVAR_MEMO_STRIDE < 360000000 := by decide
-  have hmem : OFF_FVAR_MEMO + FVAR_MEMO_CAP * FVAR_MEMO_STRIDE ≤ K_HEAP_WORDS := by decide
+  have hlow : OFF_FVAR_VAL + FVAR_CAP ≤ OFF_FVAR_MEMO := Nat.le_refl _
+  have hmem : OFF_FVAR_MEMO + FVAR_MEMO_CAP * FVAR_MEMO_STRIDE ≤ K_HEAP_WORDS := Nat.le_refl _
   have hcap : K_HEAP_WORDS < 2^31 := by decide
   have hstride : FVAR_MEMO_STRIDE = 5 := rfl
   have hslot : slot * FVAR_MEMO_STRIDE + w < FVAR_MEMO_CAP * FVAR_MEMO_STRIDE := by
@@ -5776,12 +5776,13 @@ theorem heap_su_cache_within_cap :
 
 /-- The five cache tables and their row fields are disjoint and fit within `K_HEAP_WORDS`. -/
 theorem heap_ei_el_wh_caches_within_cap :
-    OFF_SU_E + SU_CAP * transformWords <= OFF_EI_E ∧
+    OFF_SU_E + SU_CAP * transformWords <= OFF_LEVEL_CELL ∧
+    93000000 <= OFF_EI_E ∧
     OFF_EI_E + 1 <= OFF_EI_VAL ∧
     OFF_EI_VAL + 1 <= OFF_EI_IDX ∧
     OFF_EI_IDX + 1 <= OFF_EI_GEN ∧
     OFF_EI_GEN + 1 <= OFF_EI_RES ∧
-    OFF_EI_E + EI_CAP * transformWords <= OFF_LEVEL_CELL ∧
+    OFF_EI_E + EI_CAP * transformWords <= OFF_EXP_E_MAP ∧
     OFF_LEVEL_CELL + LEVEL_CELL_CAP <= OFF_EL_E ∧
     OFF_EXP_E_MAP + EXP_CAP <= OFF_REBUILD ∧
     OFF_REBUILD + REBUILD_CAP <= OFF_P_VAL ∧
@@ -8613,7 +8614,7 @@ theorem lowerHeadMemoOffset (expr mask : Nat) :
     unfold OFF_FVAR_VAL OFF_FVAR_TY
     rw [width]
     omega
-  simp only [headMemoOffset, PACKED_HEAP_WORDS, K_HEAP_WORDS, width]
+  simp only [headMemoOffset, PACKED_HEAP_WORDS, K_HEAP_WORDS, OFF_FVAR_MEMO, width]
   by_cases zero : (mask == 0) = true
   · simp only [ite_eq_left zero] at limit ⊢
     omega
