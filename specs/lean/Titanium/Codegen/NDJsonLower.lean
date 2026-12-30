@@ -157,6 +157,7 @@ private def ndZeroName : Nat := 83000012
 private def ndSuccName : Nat := 83000013
 private def ndReflName : Nat := 83000015
 private def ndLineWord : Nat := 83000016
+private def ndTraceProp : Nat := 83000019
 private def ndKind : Nat := 83200000
 private def ndValue : Nat := 83300000
 private def ndEnd : Nat := 83400000
@@ -872,6 +873,11 @@ private def nspine (slot : NX) (kind : Nat) : NX := ncall "tlean_nd_spine" [slot
 
 private def ndCommittedMark : Nat := 46
 
+def ndExactGen : Nat := OFF_OCC_FUEL + OCC_CAP
+def ndExactLeft : Nat := ndExactGen + ndExactCapacity
+def ndExactRight : Nat := ndExactLeft + ndExactCapacity
+def ndExactBudget : Nat := ndExactRight + ndExactCapacity
+
 /-- Roll back only complete, successful declaration checks. Its roots
     must predate this allocation interval. The new root stamp is strictly
     newer than every binder installed in this or an earlier interval.
@@ -887,20 +893,131 @@ private def ndReleaseScratch : MLIRFunc :=
   let val := nget OFF_C_VAL name
   let high := nread K_BINDER_NEXT
   let limit := nc typeMemoBase
+  let mask := nread K_EXPORT_MASK
+  let idMask := nc (typeMemoBase - 1)
   let fresh := nbranch (nlt high limit) (ninc high) limit
   let clearScratch := nloop "clearTy" ["go","slot"] [nlt mark stop, mark]
     [ nseq [nput OFF_E_TY_CACHE (nv "slot") (nc 0), nlt (ninc (nv "slot")) stop]
     , ninc (nv "slot") ] 1
+  let tableCap := nbranch mask (ninc (nand mask (nc EL_MASK))) (nc EL_CAP)
+  let clearTables :=
+    let slot := nv "slot"
+    let row5 := nmul slot (nc 5)
+    let row4 := nmul slot (nc 4)
+    let row3 := nmul slot (nc 3)
+    nloop "clearTables" ["go","slot"] [nlt (nc 0) tableCap, nc 0]
+      [ nseq
+          [ nbranch (nget OFF_EL_RES row5)
+              (nbranch (nany [nnot (nlt (nget OFF_EL_E row5) mark),
+                              nnot (nlt (nget OFF_EL_RES row5) mark)])
+                (nput OFF_EL_RES row5 (nc 0)) (nc 0))
+              (nc 0)
+          , nbranch (nget OFF_EI_RES row5)
+              (nbranch (nany [nnot (nlt (nget OFF_EI_E row5) mark),
+                              nnot (nlt (nget OFF_EI_VAL row5) mark),
+                              nnot (nlt (nget OFF_EI_RES row5) mark)])
+                (nput OFF_EI_RES row5 (nc 0)) (nc 0))
+              (nc 0)
+          , nbranch (nget OFF_SU_RES row5)
+              (nbranch (nany [nnot (nlt (nget OFF_SU_E row5) mark),
+                              nnot (nlt (nget OFF_SU_RES row5) mark)])
+                (nput OFF_SU_RES row5 (nc 0)) (nc 0))
+              (nc 0)
+          , nbranch (nget (OFF_DEQ_E1 + 2) row4)
+              (nbranch (nany [nnot (nlt (nget OFF_DEQ_E1 row4) mark),
+                              nnot (nlt (nget (OFF_DEQ_E1 + 1) row4) mark)])
+                (nput (OFF_DEQ_E1 + 2) row4 (nc 0)) (nc 0))
+              (nc 0)
+          , nbranch (nget OFF_IF_RES row3)
+              (nbranch (nany [nnot (nlt (nand (nget OFF_IF_E row3) idMask) mark),
+                              nnot (nlt (nget OFF_IF_RES row3) mark)])
+                (nput OFF_IF_RES row3 (nc 0)) (nc 0))
+              (nc 0)
+          , nlt (ninc slot) tableCap ]
+      , ninc slot ] 1
+  let clearExact :=
+    let slot := nv "slot"
+    nloop "clearExact" ["go","slot"] [nc 1, nc 0]
+      [ nseq
+          [ nbranch (nget ndExactGen slot)
+              (nbranch (nany [nnot (nlt (nget ndExactLeft slot) mark),
+                              nnot (nlt (nget ndExactRight slot) mark)])
+                (nput ndExactGen slot (nc 0)) (nc 0))
+              (nc 0)
+          , nlt (ninc slot) (nc ndExactCapacity) ]
+      , ninc slot ] 1
+  let whOffset := nbranch mask (nc (OFF_STREAM_WH - OFF_WH_E)) (nc 0)
+  let whLimit := nbranch mask
+    (nbranch (nlt mask (nc 16384)) (ninc mask)
+      (nbranch (nlt stop (nc WH_STREAM_CAP)) stop (nc WH_STREAM_CAP)))
+    (nc WH_CAP)
+  let clearWh :=
+    let slot := nv "slot"
+    let idx := nadd whOffset (nmul slot (nc 3))
+    nloop "clearWh" ["go","slot"] [nlt (nc 0) whLimit, nc 0]
+      [ nseq
+          [ nbind "resT" (nget OFF_WH_RES idx)
+          , nbranch (nv "resT")
+              (nbranch (nany [nnot (nlt (nget OFF_WH_E idx) mark),
+                              nnot (nlt (nand (nv "resT") idMask) mark)])
+                (nput OFF_WH_RES idx (nc 0)) (nc 0))
+              (nc 0)
+          , nlt (ninc slot) whLimit ]
+      , ninc slot ] 1
   let advance := nseq
     [ nbind "fresh" fresh
-    , nset K_BINDER_NEXT (nv "fresh"), nset K_SU_GEN (ninc gen)
+    , nset K_BINDER_NEXT (nv "fresh")
     , clearScratch
+    , clearTables
+    , clearExact
+    , clearWh
     , nset K_ENEXT mark ]
   let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
     nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nnot (nread K_ERR)]
   nfunction "tlean_nd_release" ["name","mark"]
     (nbranch (nall [nlt (nc 0) mark,nlt (nplus mark ndScratchLimit) stop,nrange name 1 C_CAP])
       (nbranch eligible advance (nc 0)) (nc 0))
+
+private def ndTraceRejectDecl : MLIRFunc :=
+  let r := Reg.named
+  { name := "tlean_trace_reject_decl"
+    params :=
+      [ (r "st", .ptr), (r "nameId", .i64), (r "declIdx", .i64), (r "mode", .i64)
+      , (r "ok", .i64), (r "kerr", .i64), (r "propOk", .i64)
+      ]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (r "c0") 0
+          , .constI64 (r "c1") 1
+          , .constI64 (r "c96") 96
+          , .constI64 (r "nl") 10
+          , .constI64 (r "cLineOff") (ndLineWord * 8)
+          , .gepI8 (r "linePtr") (r "st") (r "cLineOff")
+          , .addrOf (r "s0") "str_tr_decl"
+          , .callI64 (r "p0") "tlean_trace_put_str" [r "st", r "c0", r "s0"]
+          , .callI64 (r "p1") "tlean_trace_put_u64" [r "st", r "p0", r "declIdx"]
+          , .addrOf (r "s1") "str_tr_nameid"
+          , .callI64 (r "p2") "tlean_trace_put_str" [r "st", r "p1", r "s1"]
+          , .callI64 (r "p3") "tlean_trace_put_u64" [r "st", r "p2", r "nameId"]
+          , .addrOf (r "s2") "str_tr_mode"
+          , .callI64 (r "p4") "tlean_trace_put_str" [r "st", r "p3", r "s2"]
+          , .callI64 (r "p5") "tlean_trace_put_u64" [r "st", r "p4", r "mode"]
+          , .addrOf (r "s3") "str_tr_ok"
+          , .callI64 (r "p6") "tlean_trace_put_str" [r "st", r "p5", r "s3"]
+          , .callI64 (r "p7") "tlean_trace_put_u64" [r "st", r "p6", r "ok"]
+          , .addrOf (r "s4") "str_tr_kerr"
+          , .callI64 (r "p8") "tlean_trace_put_str" [r "st", r "p7", r "s4"]
+          , .callI64 (r "p9") "tlean_trace_put_u64" [r "st", r "p8", r "kerr"]
+          , .addrOf (r "s5") "str_tr_prop"
+          , .callI64 (r "p10") "tlean_trace_put_str" [r "st", r "p9", r "s5"]
+          , .callI64 (r "p11") "tlean_trace_put_u64" [r "st", r "p10", r "propOk"]
+          , .callI64 (r "p13") "tlean_trace_put_byte" [r "st", r "p11", r "nl"]
+          , .callI64 (r "rc") "tlean_trace_flush" [r "st", r "p13"]
+          ]
+      ]
+    retVal := r "c0" }
 
 private def ndReadDecl : MLIRFunc :=
   let x := nv "x"
@@ -918,8 +1035,10 @@ private def ndReadDecl : MLIRFunc :=
     [ nbind "typeId" (nget OFF_C_TY name)
     , nbind "sort" (ncall "tlean_k_infer_type" [nv "typeId",nc streamTermDepth])
     , nbind "wh" (ncall "tlean_k_whnf" [nv "sort",nc 256])
-    , nrequire (nall [nis (nget OFF_E_TAG (nv "wh")) 1,
-        ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"),nc 256], nnot (nread K_ERR)]) ]
+    , nbind "propOk" (nall [nis (nget OFF_E_TAG (nv "wh")) 1,
+        ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"),nc 256], nnot (nread K_ERR)])
+    , nset ndTraceProp (nv "propOk")
+    , nrequire (nv "propOk") ]
   nfunction "tlean_nd_decl" ["x","mode"]
     (nseq
       [ nbind "name" (ndecl x)
@@ -932,10 +1051,16 @@ private def ndReadDecl : MLIRFunc :=
       , nbind "priorLetProof" (nread K_LET_PROOF)
       , nset K_LET_PROOF (nis mode 1)
       , nset ndCommittedMark (nv "mark")
+      , nset ndTraceProp (nc 2)
       , ncommit 4262 0
+      , nbind "commitOk" nok
       , nset K_LET_PROOF (nv "priorLetProof")
       , nbranch (nand nok (nis mode 0)) (ncall "tlean_nd_register_op" [name]) (nc 0)
       , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
+      , nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
+          (ncall "tlean_trace_reject_decl"
+            [name, nread ndCommitted, mode, nv "commitOk", nread K_ERR, nread ndTraceProp])
+          (nc 0)
       , nset ndCommittedMark (nc 0)
       , nbranch (nand nok (nlt (nc 0) mode))
           (nseq [nput OFF_CHECKED_THEOREM name
@@ -1237,7 +1362,9 @@ private def ndFastIe : MLIRFunc :=
       , nbind "pend" (nfragment [125,125])
       , nbranch (nall [nv "popen",nv "ps",nv "ptn",nv "pend",neqv ncur len,
           nvalidIndex i,nlt idx (nc ndTokenBound),nlt s i,nlt (nc 0) tn,nlt tn (nread ndNames)])
-          (nshortRow (nc 170) i [tn,idx,ninc s]) (nc 0) ]
+          (nseq [nbind "slot" (ndIntern tn),
+            nbranch (nand nok (nnot (neqv (nv "slot") (nread ndHole))))
+              (nshortRow (nc 170) i [nv "slot",idx,ninc s]) (nc 0)]) (nc 0) ]
   let fastSort :=
     let u := nv "u"
     nseq
@@ -1281,7 +1408,9 @@ private def ndFastLevel : MLIRFunc :=
       [ nbind "popen" (nfragment [112,97,114,97,109,34,58]),nbind "p" nindex
       , nbind "pend" (nfragment [125])
       , nbranch (nall [nv "popen",nv "pend",validId,nlt (nc 0) p,nlt p (nread ndNames)])
-          (nlevelRow 688 id [p]) (nc 0) ]
+          (nseq [nbind "slot" (ndIntern p),
+            nbranch (nand nok (nnot (neqv (nv "slot") (nread ndHole))))
+              (nlevelRow 688 id [nv "slot"]) (nc 0)]) (nc 0) ]
   let fastPair := fun (tag : Nat) (pfx : List Nat) =>
     let a := nv "a"
     let b := nv "b"
@@ -2756,10 +2885,6 @@ private def kOne : NX := ncall "tlean_k_rebuild_level" [nc 1,nc 0,nc 0]
 
 /-- Match signature syntax without delta reduction, proof irrelevance
     or eta. Compare every universe argument. Ignore binder names and annotations. -/
-def ndExactGen : Nat := OFF_OCC_FUEL + OCC_CAP
-def ndExactLeft : Nat := ndExactGen + ndExactCapacity
-def ndExactRight : Nat := ndExactLeft + ndExactCapacity
-def ndExactBudget : Nat := ndExactRight + ndExactCapacity
 
 private def ndExactMemo (test : NX) : NX :=
   let x := nv "x"
@@ -7045,6 +7170,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndBitCase
   , ndBitCounter
   , ndBitEntry
-  , ndBitCheck ]
+  , ndBitCheck
+  , ndTraceRejectDecl ]
 
 end Titanium.Codegen

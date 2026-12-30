@@ -2850,18 +2850,32 @@ def lowerMainCLI : MLIRFunc :=
                   [ .cmpi64 (R "is_a4") .eq (R "argc64") (R "c4")
                   , .gepPtr (R "a4_p1") (R "argv") (R "c1")
                   , .loadPtr (R "a4_arg1") (R "a4_p1")
+                  , .gepPtr (R "a4_p2") (R "argv") (R "c2")
+                  , .loadPtr (R "a4_arg2") (R "a4_p2")
+                  , .gepPtr (R "a4_p3") (R "argv") (R "c3")
+                  , .loadPtr (R "a4_arg3") (R "a4_p3")
                   , .addrOf (R "p_sh_flag") "str_flag_self_host"
                   , .callExtern (R "cmp_sh") "strcmp" [R "a4_arg1", R "p_sh_flag"] [.ptr, .ptr] .i32
                   , .cmpi32 (R "is_sh_f") .eq (R "cmp_sh") (R "rc0")
                   , .andi1 (R "is_sh") (R "is_a4") (R "is_sh_f")
+                  , .addrOf (R "p_tr_flag") "str_flag_trace_reject"
+                  , .addrOf (R "p_ex_flag") "str_flag_check_export"
+                  , .callExtern (R "cmp_tr1") "strcmp" [R "a4_arg1", R "p_tr_flag"] [.ptr, .ptr] .i32
+                  , .callExtern (R "cmp_ex2") "strcmp" [R "a4_arg2", R "p_ex_flag"] [.ptr, .ptr] .i32
+                  , .cmpi32 (R "is_tr1") .eq (R "cmp_tr1") (R "rc0")
+                  , .cmpi32 (R "is_ex2") .eq (R "cmp_ex2") (R "rc0")
+                  , .andi1 (R "is_trex_a") (R "is_tr1") (R "is_ex2")
+                  , .callExtern (R "cmp_ex1") "strcmp" [R "a4_arg1", R "p_ex_flag"] [.ptr, .ptr] .i32
+                  , .callExtern (R "cmp_tr3") "strcmp" [R "a4_arg3", R "p_tr_flag"] [.ptr, .ptr] .i32
+                  , .cmpi32 (R "is_ex1") .eq (R "cmp_ex1") (R "rc0")
+                  , .cmpi32 (R "is_tr3") .eq (R "cmp_tr3") (R "rc0")
+                  , .andi1 (R "is_trex_b") (R "is_ex1") (R "is_tr3")
+                  , .ori1 (R "is_trex_f") (R "is_trex_a") (R "is_trex_b")
+                  , .andi1 (R "is_trex") (R "is_a4") (R "is_trex_f")
                   ]
               , .ifI64 (R "sh_cli_rc") (R "is_sh")
                   [ .ops
-                      [ .gepPtr (R "a4_p2") (R "argv") (R "c2")
-                      , .loadPtr (R "a4_arg2") (R "a4_p2")
-                      , .gepPtr (R "a4_p3") (R "argv") (R "c3")
-                      , .loadPtr (R "a4_arg3") (R "a4_p3")
-                      , .callI64 (R "sh_rc") "tlean_self_host" [R "a4_arg2", R "a4_arg3"]
+                      [ .callI64 (R "sh_rc") "tlean_self_host" [R "a4_arg2", R "a4_arg3"]
                       , .cmpi64 (R "sh_is0") .eq (R "sh_rc") (R "c0")
                       , .cmpi64 (R "sh_is1") .eq (R "sh_rc") (R "c1")
                       ]
@@ -2889,8 +2903,60 @@ def lowerMainCLI : MLIRFunc :=
                       (R "sh_err_diag")
                   ]
                   (R "sh_diag")
-                  [ .ops [ .callI64 (R "gt3_lrc") "tlean_cli_check_lean_args" [R "argc64", R "argv"] ] ]
-                  (R "gt3_lrc")
+                  [ .ifI64 (R "trex_rc") (R "is_trex")
+                      [ .ifI64 (R "tr_exp_rc") (R "is_trex_a")
+                          [ .ops
+                              [ .addrOf (R "p_tr_dash_a") "str_dash"
+                              , .callExtern (R "cmp_tr_dash_a") "strcmp" [R "a4_arg3", R "p_tr_dash_a"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_tr_dash_a") .eq (R "cmp_tr_dash_a") (R "rc0")
+                              ]
+                          , .ifI64 (R "tr_a_rc") (R "is_tr_dash_a")
+                              [ .ops [ .callI64 (R "tr_sin_a") "tlean_check_export_full_stdin_trace" [R "c1"] ] ]
+                              (R "tr_sin_a")
+                              [ .ops [ .callI64 (R "tr_f_a") "tlean_check_export_full_file_trace" [R "a4_arg3", R "c1"] ] ]
+                              (R "tr_f_a")
+                          ]
+                          (R "tr_a_rc")
+                          [ .ops
+                              [ .addrOf (R "p_tr_dash_b") "str_dash"
+                              , .callExtern (R "cmp_tr_dash_b") "strcmp" [R "a4_arg2", R "p_tr_dash_b"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_tr_dash_b") .eq (R "cmp_tr_dash_b") (R "rc0")
+                              ]
+                          , .ifI64 (R "tr_b_rc") (R "is_tr_dash_b")
+                              [ .ops [ .callI64 (R "tr_sin_b") "tlean_check_export_full_stdin_trace" [R "c1"] ] ]
+                              (R "tr_sin_b")
+                              [ .ops [ .callI64 (R "tr_f_b") "tlean_check_export_full_file_trace" [R "a4_arg2", R "c1"] ] ]
+                              (R "tr_f_b")
+                          ]
+                          (R "tr_b_rc")
+                      , .ops
+                          [ .cmpi64 (R "tr_is0") .eq (R "tr_exp_rc") (R "c0")
+                          , .cmpi64 (R "tr_is1") .eq (R "tr_exp_rc") (R "c1")
+                          ]
+                      , .ifI64 (R "tr_diag") (R "tr_is0")
+                          []
+                          (R "c0")
+                          [ .ifI64 (R "tr_err_diag") (R "tr_is1")
+                              [ .ops
+                                  [ .addrOf (R "p_tr_err_exp") "str_err_export"
+                                  , .callExtern (R "tr_pex_rc") "puts" [R "p_tr_err_exp"] [.ptr] .i32
+                                  ]
+                              ]
+                              (R "c1")
+                              [ .ops
+                                  [ .addrOf (R "p_tr_err_io") "str_err_io"
+                                  , .callExtern (R "tr_peio_rc") "puts" [R "p_tr_err_io"] [.ptr] .i32
+                                  ]
+                              ]
+                              (R "c2")
+                          ]
+                          (R "tr_err_diag")
+                      ]
+                      (R "tr_diag")
+                      [ .ops [ .callI64 (R "gt3_lrc") "tlean_cli_check_lean_args" [R "argc64", R "argv"] ] ]
+                      (R "gt3_lrc")
+                  ]
+                  (R "trex_rc")
               ]
               (R "sh_cli_rc")
               [ .ops
@@ -3394,6 +3460,21 @@ def driverGlobals : List GlobalStr :=
   , { sym := "str_flag_check_tebc", text := "--check-tebc" }
   , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
   , { sym := "str_flag_check_export", text := "--check-export" }
+  , { sym := "str_flag_trace_reject", text := "--trace-reject" }
+  , { sym := "str_tr_kdef", text := "[trace-reject] kDEF nameId=" }
+  , { sym := "str_tr_dty", text := " dty=" }
+  , { sym := "str_tr_dtg", text := " dtyw_tag=" }
+  , { sym := "str_tr_dv", text := " dv=" }
+  , { sym := "str_tr_deq", text := " deq=" }
+  , { sym := "str_tr_kerr", text := " kerr=" }
+  , { sym := "str_tr_decl", text := "[trace-reject] decl=" }
+  , { sym := "str_tr_nameid", text := " nameId=" }
+  , { sym := "str_tr_mode", text := " mode=" }
+  , { sym := "str_tr_ok", text := " commit_ok=" }
+  , { sym := "str_tr_prop", text := " checkProp=" }
+  , { sym := "str_tr_json", text := " json=" }
+  , { sym := "str_dev_stderr", text := "/dev/stderr" }
+  , { sym := "str_w", text := "w" }
   , { sym := "str_flag_check_olean", text := "--check-olean" }
   , { sym := "str_flag_inspect_olean", text := "--inspect-olean" }
   , { sym := "str_flag_verify_olean_kernel", text := "--verify-olean-kernel" }

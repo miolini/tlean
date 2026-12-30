@@ -28,6 +28,9 @@ def OFF_MAG_PACK_INDEX : Nat := MAG_PACK_USED + 1
 def OFF_MAG_PACK_DATA : Nat := OFF_MAG_PACK_INDEX + magIndexSlots
 def PACKED_HEAP_WORDS : Nat := OFF_STREAM_WH + WH_STREAM_CAP * resultWords
 
+def K_TRACE_REJECT : Nat := 83000017
+def K_TRACE_BUF : Nat := 83000100
+
 def EXP_U_CAP : Nat := 524288
 def EXP_CAP : Nat := 134217728
 def EXP_TOK_CAP : Nat := 4096
@@ -595,8 +598,18 @@ def lowerExportFullLine : MLIRFunc :=
                                                    stStoreArrE OFF_C_NPARAMS (R "st0") (R "dnp") 570)
                                               ]
                                               (R "c0")
-                                              []
-                                              (R "c1")
+                                              [ .ops
+                                                  (stLoadConstE (R "tr_on") K_TRACE_REJECT 580 ++
+                                                   stLoadConstE (R "tr_kerr") K_ERR 590 ++
+                                                   [ .cmpi64 (R "tr_nz") .ugt (R "tr_on") (R "c0") ])
+                                              , .ifI64 (R "tr_rc") (R "tr_nz")
+                                                  [ .ops [ .callI64 (R "tr_d") "tlean_trace_reject_kdef"
+                                                      [R "st", R "st0", R "dty", R "dtg", R "dv", R "deq", R "tr_kerr"] ] ]
+                                                  (R "c1")
+                                                  []
+                                                  (R "c1")
+                                              ]
+                                              (R "tr_rc")
                                           ]
                                           (R "r_def3")
                                           []
@@ -1002,9 +1015,192 @@ def lowerExportLegacyStream : MLIRFunc :=
 
 /-- Select NDJSON on the first nonblank opening brace. An invalid NDJSON
     document cannot fall back to the legacy checker. -/
-def lowerExportHeapBody : MLIRFunc :=
-  { name := "tlean_check_export_heap"
-    params := [(R "fp", .ptr), (R "use_stdin", .i64), (R "st", .ptr)]
+def lowerTracePutByte : MLIRFunc :=
+  { name := "tlean_trace_put_byte"
+    params := [(R "st", .ptr), (R "pos", .i64), (R "ch", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "cBuf") K_TRACE_BUF
+          , .constI64 (R "c1") 1
+          , .constI64 (R "cMax") 480
+          , .cmpi64 (R "ok") .ult (R "pos") (R "cMax")
+          , .gepI64 (R "buf") (R "st") (R "cBuf")
+          ]
+      , .ifI64 (R "res") (R "ok")
+          [ .ops
+              [ .gepI8 (R "dst") (R "buf") (R "pos")
+              , .trunci64to8 (R "b") (R "ch")
+              , .storeI8Ptr (R "b") (R "dst")
+              , .addi64 (R "nxt") (R "pos") (R "c1")
+              ]
+          ]
+          (R "nxt")
+          []
+          (R "pos")
+      ]
+    retVal := R "res" }
+
+def lowerTracePutU64 : MLIRFunc :=
+  { name := "tlean_trace_put_u64"
+    params := [(R "st", .ptr), (R "pos", .i64), (R "val", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c10") 10
+          , .constI64 (R "c48") 48
+          , .constI64 (R "cBuf") K_TRACE_BUF
+          , .constI64 (R "cTmp") 256
+          , .gepI64 (R "buf") (R "st") (R "cBuf")
+          , .cmpi64 (R "is0") .eq (R "val") (R "c0")
+          ]
+      , .ifI64 (R "res") (R "is0")
+          [ .ops [ .callI64 (R "p0") "tlean_trace_put_byte" [R "st", R "pos", R "c48"] ] ]
+          (R "p0")
+          [ .whileI64 "digits" [R "val", R "c0"] [R "cur", R "cnt"]
+              [ .cmpi64 (R "go") .ugt (R "cur") (R "c0") ]
+              (R "go")
+              [R "bcur", R "bcnt"]
+              [ .remui64 (R "d") (R "bcur") (R "c10")
+              , .addi64 (R "dc") (R "d") (R "c48")
+              , .addi64 (R "toff") (R "cTmp") (R "bcnt")
+              , .gepI8 (R "tdst") (R "buf") (R "toff")
+              , .trunci64to8 (R "tb") (R "dc")
+              , .storeI8Ptr (R "tb") (R "tdst")
+              , .divui64 (R "ncur") (R "bcur") (R "c10")
+              , .addi64 (R "ncnt") (R "bcnt") (R "c1")
+              ]
+              [R "ncur", R "ncnt"]
+          , .whileI64 "emit" [R "pos", .proj "digits" 1] [R "epos", R "ecnt"]
+              [ .cmpi64 (R "ego") .ugt (R "ecnt") (R "c0") ]
+              (R "ego")
+              [R "bpos", R "becnt"]
+              [ .subi64 (R "idx") (R "becnt") (R "c1")
+              , .addi64 (R "soff") (R "cTmp") (R "idx")
+              , .gepI8 (R "src") (R "buf") (R "soff")
+              , .loadI8Ptr (R "sb") (R "src")
+              , .extui8to64 (R "sch") (R "sb")
+              , .callI64 (R "npos") "tlean_trace_put_byte" [R "st", R "bpos", R "sch"]
+              ]
+              [R "npos", R "idx"]
+          ]
+          (.proj "emit" 0)
+      ]
+    retVal := R "res" }
+
+def lowerTracePutStr : MLIRFunc :=
+  { name := "tlean_trace_put_str"
+    params := [(R "st", .ptr), (R "pos", .i64), (R "sptr", .ptr)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          ]
+      , .whileStmts "pstr" [R "pos", R "c0", R "c1"] [R "p", R "i", R "go"]
+          [ .cmpi64 (R "cont") .eq (R "go") (R "c1") ]
+          (R "cont")
+          [R "bp", R "bi", R "bgo"]
+          [ .ops
+              [ .gepI8 (R "sp") (R "sptr") (R "bi")
+              , .loadI8Ptr (R "b") (R "sp")
+              , .extui8to64 (R "ch") (R "b")
+              , .cmpi64 (R "nz") .ugt (R "ch") (R "c0")
+              , .selectI64 (R "ngo") (R "nz") (R "c1") (R "c0")
+              , .addi64 (R "ni") (R "bi") (R "c1")
+              ]
+          , .ifI64 (R "np") (R "nz")
+              [ .ops [ .callI64 (R "p1") "tlean_trace_put_byte" [R "st", R "bp", R "ch"] ] ]
+              (R "p1")
+              []
+              (R "bp")
+          ]
+          [R "np", R "ni", R "ngo"]
+      ]
+    retVal := .proj "pstr" 0 }
+
+def lowerTraceFlush : MLIRFunc :=
+  { name := "tlean_trace_flush"
+    params := [(R "st", .ptr), (R "len", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "cBuf") K_TRACE_BUF
+          , .gepI64 (R "buf") (R "st") (R "cBuf")
+          , .addrOf (R "p_err") "str_dev_stderr"
+          , .addrOf (R "p_w") "str_w"
+          , .callExtern (R "fp") "fopen" [R "p_err", R "p_w"] [.ptr, .ptr] .ptr
+          , .nullPtr (R "np")
+          , .ptrNe (R "ok") (R "fp") (R "np")
+          ]
+      , .ifI64 (R "rc") (R "ok")
+          [ .whileStmts "fl" [R "c0"] [R "i"]
+              [ .cmpi64 (R "go") .ult (R "i") (R "len") ]
+              (R "go")
+              [R "bi"]
+              [ .ops
+                  [ .gepI8 (R "sp") (R "buf") (R "bi")
+                  , .loadI8Ptr (R "b") (R "sp")
+                  , .extui8to64 (R "ch64") (R "b")
+                  , .trunci64to32 (R "ch32") (R "ch64")
+                  , .callExtern (R "pc") "fputc" [R "ch32", R "fp"] [.i32, .ptr] .i32
+                  , .addi64 (R "ni") (R "bi") (R "c1")
+                  ]
+              ]
+              [R "ni"]
+          , .ops [ .callExtern (R "fcl") "fclose" [R "fp"] [.ptr] .i32 ]
+          ]
+          (R "c0")
+          []
+          (R "c0")
+      ]
+    retVal := R "rc" }
+
+def lowerTraceRejectKDef : MLIRFunc :=
+  { name := "tlean_trace_reject_kdef"
+    params :=
+      [ (R "st", .ptr), (R "nameId", .i64), (R "dty", .i64), (R "dtg", .i64)
+      , (R "dv", .i64), (R "deq", .i64), (R "kerr", .i64)
+      ]
+    retTy := .i64
+    ops :=
+      [ .constI64 (R "c0") 0
+      , .constI64 (R "nl") 10
+      , .addrOf (R "s0") "str_tr_kdef"
+      , .callI64 (R "p0") "tlean_trace_put_str" [R "st", R "c0", R "s0"]
+      , .callI64 (R "p1") "tlean_trace_put_u64" [R "st", R "p0", R "nameId"]
+      , .addrOf (R "s1") "str_tr_dty"
+      , .callI64 (R "p2") "tlean_trace_put_str" [R "st", R "p1", R "s1"]
+      , .callI64 (R "p3") "tlean_trace_put_u64" [R "st", R "p2", R "dty"]
+      , .addrOf (R "s2") "str_tr_dtg"
+      , .callI64 (R "p4") "tlean_trace_put_str" [R "st", R "p3", R "s2"]
+      , .callI64 (R "p5") "tlean_trace_put_u64" [R "st", R "p4", R "dtg"]
+      , .addrOf (R "s3") "str_tr_dv"
+      , .callI64 (R "p6") "tlean_trace_put_str" [R "st", R "p5", R "s3"]
+      , .callI64 (R "p7") "tlean_trace_put_u64" [R "st", R "p6", R "dv"]
+      , .addrOf (R "s4") "str_tr_deq"
+      , .callI64 (R "p8") "tlean_trace_put_str" [R "st", R "p7", R "s4"]
+      , .callI64 (R "p9") "tlean_trace_put_u64" [R "st", R "p8", R "deq"]
+      , .addrOf (R "s5") "str_tr_kerr"
+      , .callI64 (R "p10") "tlean_trace_put_str" [R "st", R "p9", R "s5"]
+      , .callI64 (R "p11") "tlean_trace_put_u64" [R "st", R "p10", R "kerr"]
+      , .callI64 (R "p12") "tlean_trace_put_byte" [R "st", R "p11", R "nl"]
+      , .callI64 (R "rc") "tlean_trace_flush" [R "st", R "p12"]
+      ]
+    stmts := []
+    retVal := R "c0" }
+
+def lowerExportHeapTrace : MLIRFunc :=
+  { name := "tlean_check_export_heap_trace"
+    params := [(R "fp", .ptr), (R "use_stdin", .i64), (R "st", .ptr), (R "trace", .i64)]
     retTy := .i64
     ops := []
     stmts :=
@@ -1023,7 +1219,8 @@ def lowerExportHeapBody : MLIRFunc :=
       , .ifI64 (R "checked") (R "alloc")
           [ .ops
               ([ .callI64 (R "init") "tlean_k_init" [R "st"] ] ++
-               stStoreArrE OFF_EXP_U_DEF (R "c0") (R "c1") 10)
+               stStoreArrE OFF_EXP_U_DEF (R "c0") (R "c1") 10 ++
+               stStoreConstE K_TRACE_REJECT (R "trace") 20)
           , .whileI64 "look" [R "c1",R "c0"] [R "more",R "last"]
               [.cmpi64 (R "reading") .eq (R "more") (R "c1")] (R "reading")
               [R "was_space",R "prev"]
@@ -1056,6 +1253,17 @@ def lowerExportHeapBody : MLIRFunc :=
     retVal := R "checked"
   }
 
+def lowerExportHeapBody : MLIRFunc :=
+  { name := "tlean_check_export_heap"
+    params := [(R "fp", .ptr), (R "use_stdin", .i64), (R "st", .ptr)]
+    retTy := .i64
+    ops :=
+      [ .constI64 (R "c0") 0
+      , .callI64 (R "rc") "tlean_check_export_heap_trace" [R "fp", R "use_stdin", R "st", R "c0"]
+      ]
+    stmts := []
+    retVal := R "rc" }
+
 /-- Select the Linux mapping ABI only after a successful platform query.
     Other hosts use the zero-filled allocator. -/
 def lowerExportHost : MLIRFunc :=
@@ -1087,9 +1295,9 @@ def lowerExportHost : MLIRFunc :=
 
 /-- Map the sparse columns privately. A failed mapping or failed release
     cannot yield a successful check. The reader rejects a null pointer. -/
-def lowerExportFullStream : MLIRFunc :=
-  { name := "tlean_check_export_full_stream"
-    params := [(R "fp", .ptr), (R "use_stdin", .i64)]
+def lowerExportFullStreamTrace : MLIRFunc :=
+  { name := "tlean_check_export_full_stream_trace"
+    params := [(R "fp", .ptr), (R "use_stdin", .i64), (R "trace", .i64)]
     retTy := .i64
     ops := []
     stmts :=
@@ -1114,7 +1322,7 @@ def lowerExportFullStream : MLIRFunc :=
               , .cmpi64 (R "ok") .ult (R "addr") (R "failed") ]
           , .ifI64 (R "status") (R "ok")
               [ .ops
-                  [ .callI64 (R "reader") "tlean_check_export_heap" [R "fp",R "use_stdin",R "mapped"]
+                  [ .callI64 (R "reader") "tlean_check_export_heap_trace" [R "fp",R "use_stdin",R "mapped",R "trace"]
                   , .callExtern (R "release") "munmap" [R "mapped",R "bytes"] [.ptr,.i64] .i32
                   , .constI32 (R "z") 0
                   , .cmpi32 (R "released") .eq (R "release") (R "z")
@@ -1123,15 +1331,26 @@ def lowerExportFullStream : MLIRFunc :=
           (R "status")
           [ .ops
               [ .callExtern (R "st") "calloc" [R "one",R "bytes"] [.i64,.i64] .ptr
-              , .callI64 (R "fallback") "tlean_check_export_heap" [R "fp",R "use_stdin",R "st"]
+              , .callI64 (R "fallback") "tlean_check_export_heap_trace" [R "fp",R "use_stdin",R "st",R "trace"]
               , .callVoidExtern "free" [R "st"] [.ptr] ] ]
           (R "fallback") ]
     retVal := R "verdict" }
 
-/-- Check a `.export` file via `@tlean_check_export_full_stream`. -/
-def lowerExportFullFile : MLIRFunc :=
-  { name := "tlean_check_export_full_file"
-    params := [(R "path", .ptr)]
+def lowerExportFullStream : MLIRFunc :=
+  { name := "tlean_check_export_full_stream"
+    params := [(R "fp", .ptr), (R "use_stdin", .i64)]
+    retTy := .i64
+    ops :=
+      [ .constI64 (R "c0") 0
+      , .callI64 (R "rc") "tlean_check_export_full_stream_trace" [R "fp", R "use_stdin", R "c0"]
+      ]
+    stmts := []
+    retVal := R "rc" }
+
+/-- Check a `.export` file via `@tlean_check_export_full_stream_trace`. -/
+def lowerExportFullFileTrace : MLIRFunc :=
+  { name := "tlean_check_export_full_file_trace"
+    params := [(R "path", .ptr), (R "trace", .i64)]
     retTy := .i64
     ops := []
     stmts :=
@@ -1147,7 +1366,7 @@ def lowerExportFullFile : MLIRFunc :=
           []
           (R "c2")
           [ .ops
-              [ .callI64 (R "rc") "tlean_check_export_full_stream" [R "fp", R "c0"]
+              [ .callI64 (R "rc") "tlean_check_export_full_stream_trace" [R "fp", R "c0", R "trace"]
               , .callExtern (R "fc") "fclose" [R "fp"] [.ptr] .i32
               ]
           ]
@@ -1156,16 +1375,42 @@ def lowerExportFullFile : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Check a `.export` file via `@tlean_check_export_full_stream`. -/
+def lowerExportFullFile : MLIRFunc :=
+  { name := "tlean_check_export_full_file"
+    params := [(R "path", .ptr)]
+    retTy := .i64
+    ops :=
+      [ .constI64 (R "c0") 0
+      , .callI64 (R "rc") "tlean_check_export_full_file_trace" [R "path", R "c0"]
+      ]
+    stmts := []
+    retVal := R "rc"
+  }
+
+/-- Check `.export` from stdin via `@tlean_check_export_full_stream_trace`. -/
+def lowerExportFullStdinTrace : MLIRFunc :=
+  { name := "tlean_check_export_full_stdin_trace"
+    params := [(R "trace", .i64)]
+    retTy := .i64
+    ops :=
+      [ .nullPtr (R "np")
+      , .constI64 (R "c1") 1
+      , .callI64 (R "rc") "tlean_check_export_full_stream_trace" [R "np", R "c1", R "trace"]
+      ]
+    retVal := R "rc"
+  }
+
 /-- Check `.export` from stdin via `@tlean_check_export_full_stream`. -/
 def lowerExportFullStdin : MLIRFunc :=
   { name := "tlean_check_export_full_stdin"
     params := []
     retTy := .i64
     ops :=
-      [ .nullPtr (R "np")
-      , .constI64 (R "c1") 1
-      , .callI64 (R "rc") "tlean_check_export_full_stream" [R "np", R "c1"]
+      [ .constI64 (R "c0") 0
+      , .callI64 (R "rc") "tlean_check_export_full_stdin_trace" [R "c0"]
       ]
+    stmts := []
     retVal := R "rc"
   }
 
@@ -1173,10 +1418,19 @@ def exportLowerFuncs : List MLIRFunc :=
   [ lowerExportFullLine
   , lowerExportGet
   , lowerExportLegacyStream
+  , lowerTracePutByte
+  , lowerTracePutU64
+  , lowerTracePutStr
+  , lowerTraceFlush
+  , lowerTraceRejectKDef
+  , lowerExportHeapTrace
   , lowerExportHeapBody
   , lowerExportHost
+  , lowerExportFullStreamTrace
   , lowerExportFullStream
+  , lowerExportFullFileTrace
   , lowerExportFullFile
+  , lowerExportFullStdinTrace
   , lowerExportFullStdin
   ]
 
