@@ -102,12 +102,45 @@ private def nloop (label : String) (names : List String) (init step : List NX) (
            (.tmp (next+1)) (names.map Reg.named) b.1 b.2.1 ],
      Reg.proj label out, b.2.2)
 
-private def nget (base : Nat) (x : NX) : NX :=
+private def ngetExprWord (wordOff : Nat) (x : NX) : NX :=
   fun i =>
-    let a := nadd (nc base) x i
-    let n := a.2.2
-    (a.1 ++ [.ops [.gepI64 (.tmp n) (.named "st") a.2.1, .loadI64Ptr (.tmp (n+1)) (.tmp n)]],
-     Reg.tmp (n+1), n+2)
+    let rx := x i
+    let n := rx.2.2
+    (rx.1 ++ [.ops
+      [ .constI64 (.tmp n) (OFF_E_AOS + wordOff)
+      , .constI64 (.tmp (n + 1)) 2
+      , .shli64 (.tmp (n + 2)) rx.2.1 (.tmp (n + 1))
+      , .addi64 (.tmp (n + 3)) (.tmp n) (.tmp (n + 2))
+      , .gepI64 (.tmp (n + 4)) (.named "st") (.tmp (n + 3))
+      , .loadI64Ptr (.tmp (n + 5)) (.tmp (n + 4))
+      ]],
+     Reg.tmp (n + 5), n + 6)
+
+private def nget (base : Nat) (x : NX) : NX :=
+  if base == OFF_E_TAG then
+    fun i =>
+      let w := ngetExprWord 0 x i
+      let n := w.2.2
+      (w.1 ++ [.ops [.constI64 (.tmp n) E_TAG_MASK, .andi64 (.tmp (n + 1)) w.2.1 (.tmp n)]],
+       Reg.tmp (n + 1), n + 2)
+  else if base == OFF_E_A then
+    ngetExprWord 1 x
+  else if base == OFF_E_B then
+    ngetExprWord 2 x
+  else if base == OFF_E_C then
+    ngetExprWord 3 x
+  else if base == OFF_E_DEF then
+    fun i =>
+      let w := ngetExprWord 0 x i
+      let n := w.2.2
+      (w.1 ++ [.ops [.constI64 (.tmp n) E_DEF_SHIFT, .shrui64 (.tmp (n + 1)) w.2.1 (.tmp n)]],
+       Reg.tmp (n + 1), n + 2)
+  else
+    fun i =>
+      let a := nadd (nc base) x i
+      let n := a.2.2
+      (a.1 ++ [.ops [.gepI64 (.tmp n) (.named "st") a.2.1, .loadI64Ptr (.tmp (n+1)) (.tmp n)]],
+       Reg.tmp (n+1), n+2)
 
 private def nput (base : Nat) (x y : NX) : NX :=
   fun i =>

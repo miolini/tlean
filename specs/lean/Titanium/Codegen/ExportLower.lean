@@ -44,11 +44,23 @@ def OFF_EXP_E_MAP : Nat := 360000000
 def OFF_EXP_TOK : Nat := 82942880
 
 private def stLoadArrE (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
-  [ .constI64 (.tmp tid) baseOff
-  , .addi64 (.tmp (tid + 1)) (.tmp tid) idx
-  , .gepI64 (.tmp (tid + 2)) (R "st") (.tmp (tid + 1))
-  , .loadI64Ptr dst (.tmp (tid + 2))
-  ]
+  if baseOff == OFF_E_TAG then
+    let m := 8000000 + tid * 16
+    [ .constI64 (.tmp m) OFF_E_AOS
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr (.tmp (m + 5)) (.tmp (m + 4))
+    , .constI64 (.tmp (m + 6)) E_TAG_MASK
+    , .andi64 dst (.tmp (m + 5)) (.tmp (m + 6))
+    ]
+  else
+    [ .constI64 (.tmp tid) baseOff
+    , .addi64 (.tmp (tid + 1)) (.tmp tid) idx
+    , .gepI64 (.tmp (tid + 2)) (R "st") (.tmp (tid + 1))
+    , .loadI64Ptr dst (.tmp (tid + 2))
+    ]
 
 private def stStoreArrE (baseOff : Nat) (idx val : Reg) (tid : Nat) : List MLIROp :=
   [ .constI64 (.tmp tid) baseOff

@@ -17,18 +17,60 @@ private def stStoreOL (off : Nat) (val : Reg) (tid : Nat) : List MLIROp :=
   ]
 
 private def stLoadOLArr (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
-  [ .constI64 (Reg.tmp tid) baseOff
-  , .addi64 (Reg.tmp (tid + 1)) (Reg.tmp tid) idx
-  , .gepI64 (Reg.tmp (tid + 2)) (R "st") (Reg.tmp (tid + 1))
-  , .loadI64Ptr dst (Reg.tmp (tid + 2))
-  ]
+  let m := 5000000 + tid * 16
+  if baseOff == OFF_E_TAG then
+    [ .constI64 (.tmp m) OFF_E_AOS
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr (.tmp (m + 5)) (.tmp (m + 4))
+    , .constI64 (.tmp (m + 6)) E_TAG_MASK
+    , .andi64 dst (.tmp (m + 5)) (.tmp (m + 6))
+    ]
+  else if baseOff == OFF_E_A || baseOff == OFF_E_B || baseOff == OFF_E_C then
+    let w := if baseOff == OFF_E_A then 1 else if baseOff == OFF_E_B then 2 else 3
+    [ .constI64 (.tmp m) (OFF_E_AOS + w)
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr dst (.tmp (m + 4))
+    ]
+  else if baseOff == OFF_E_DEF then
+    [ .constI64 (.tmp m) OFF_E_AOS
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr (.tmp (m + 5)) (.tmp (m + 4))
+    , .constI64 (.tmp (m + 6)) E_DEF_SHIFT
+    , .shrui64 dst (.tmp (m + 5)) (.tmp (m + 6))
+    ]
+  else
+    [ .constI64 (Reg.tmp tid) baseOff
+    , .addi64 (Reg.tmp (tid + 1)) (Reg.tmp tid) idx
+    , .gepI64 (Reg.tmp (tid + 2)) (R "st") (Reg.tmp (tid + 1))
+    , .loadI64Ptr dst (Reg.tmp (tid + 2))
+    ]
 
 private def stStoreOLArr (baseOff : Nat) (idx : Reg) (val : Reg) (tid : Nat) : List MLIROp :=
-  [ .constI64 (Reg.tmp tid) baseOff
-  , .addi64 (Reg.tmp (tid + 1)) (Reg.tmp tid) idx
-  , .gepI64 (Reg.tmp (tid + 2)) (R "st") (Reg.tmp (tid + 1))
-  , .storeI64Ptr val (Reg.tmp (tid + 2))
-  ]
+  let m := 5000000 + tid * 16
+  if baseOff == OFF_E_A || baseOff == OFF_E_B || baseOff == OFF_E_C then
+    let w := if baseOff == OFF_E_A then 1 else if baseOff == OFF_E_B then 2 else 3
+    [ .constI64 (.tmp m) (OFF_E_AOS + w)
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .storeI64Ptr val (.tmp (m + 4))
+    ]
+  else
+    [ .constI64 (Reg.tmp tid) baseOff
+    , .addi64 (Reg.tmp (tid + 1)) (Reg.tmp tid) idx
+    , .gepI64 (Reg.tmp (tid + 2)) (R "st") (Reg.tmp (tid + 1))
+    , .storeI64Ptr val (Reg.tmp (tid + 2))
+    ]
 
 private def emitAsciiStep (buf : Reg) (pos : Reg) (idx : Nat) (b : Nat) (tid : Nat) : List MLIROp :=
   [ .constI64 (Reg.tmp tid) idx

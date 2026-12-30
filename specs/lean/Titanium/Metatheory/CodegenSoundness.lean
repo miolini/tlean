@@ -38,7 +38,7 @@ theorem legacyDigitFits (literal : Bool) (acc d v : Nat)
     omega
 
 theorem expressionMapLayout :
-    OFF_E_TAG + E_CAP ≤ OFF_EXP_E_MAP ∧ OFF_EXP_E_MAP + EXP_CAP ≤ OFF_P_VAL ∧
+    OFF_EXP_E_MAP + EXP_CAP ≤ OFF_P_VAL ∧
     Titanium.Frontend.ndCompactLimit = EXP_CAP ∧ C_CAP < EXP_CAP := by
   decide
 
@@ -2964,11 +2964,13 @@ theorem occurrenceTableLayout :
     typeMemoBase = 4294967296 := by decide
 
 private def probeConstructor (dom result mode : Int) : Int :=
-  let mem := [(Reg.named "__heap", [(OFF_E_TAG + 1, 5), (OFF_E_A + 1, dom),
-    (OFF_E_B + 1, result), (OFF_E_TAG + 2, 2), (OFF_E_A + 2, 11),
-    (OFF_E_TAG + 3, 1), (OFF_E_TAG + 4, 5), (OFF_E_A + 4, 2), (OFF_E_B + 4, 3),
-    (OFF_E_TAG + 5, 3), (OFF_E_A + 5, 2), (OFF_E_B + 5, 3),
-    (OFF_E_TAG + 6, 3), (OFF_E_A + 6, 3), (OFF_E_B + 6, 2)])]
+  let mem := [(Reg.named "__heap", [
+    (OFF_E_AOS + 4, 5), (OFF_E_AOS + 5, dom), (OFF_E_AOS + 6, result),
+    (OFF_E_AOS + 8, 2), (OFF_E_AOS + 9, 11),
+    (OFF_E_AOS + 12, 1),
+    (OFF_E_AOS + 16, 5), (OFF_E_AOS + 17, 2), (OFF_E_AOS + 18, 3),
+    (OFF_E_AOS + 20, 3), (OFF_E_AOS + 21, 2), (OFF_E_AOS + 22, 3),
+    (OFF_E_AOS + 24, 3), (OFF_E_AOS + 25, 3), (OFF_E_AOS + 26, 2)])]
   let fn := lowerKernelHasNegOcc
   (evalFuncStatefulMem 5 2 [(fn.name, fn)] fn [0, 11, 1, mode, 4] mem []).1
 
@@ -2985,9 +2987,10 @@ theorem generatedConstructorGuards :
   exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
 
 private def probeNestedOccurrence (tag a b c fuel : Int) : Int :=
-  let mem := [(Reg.named "__heap", [(OFF_E_TAG + 1, tag), (OFF_E_A + 1, a),
-    (OFF_E_B + 1, b), (OFF_E_C + 1, c), (OFF_E_TAG + 2, 2), (OFF_E_A + 2, 11),
-    (OFF_E_TAG + 3, 1)])]
+  let mem := [(Reg.named "__heap", [
+    (OFF_E_AOS + 4, tag), (OFF_E_AOS + 5, a), (OFF_E_AOS + 6, b), (OFF_E_AOS + 7, c),
+    (OFF_E_AOS + 8, 2), (OFF_E_AOS + 9, 11),
+    (OFF_E_AOS + 12, 1)])]
   let fn := lowerKernelHasNegOcc
   (evalFuncStatefulMem 4 2 [(fn.name, fn)] fn [0, 11, 1, 1, fuel] mem []).1
 
@@ -3104,7 +3107,7 @@ private def probeFuelKey (lift : Bool) (stored fuel : Int) : Int :=
     else
     [(OFF_EI_E + slot * transformWords, 1), (OFF_EI_IDX + slot * transformWords, stored), (OFF_EI_VAL + slot * transformWords, 2),
      (OFF_EI_GEN + slot * transformWords, 1), (OFF_EI_RES + slot * transformWords, 3)]
-  let mem := [(Reg.named "__heap", [(K_SU_GEN, 1), (OFF_E_TAG + 1, 1)] ++ entries)]
+  let mem := [(Reg.named "__heap", [(K_SU_GEN, 1), (OFF_E_AOS + 4, 1)] ++ entries)]
   let fn := if lift then lowerKernelELift else lowerKernelEInst
   let args := if lift then [0, 1, 0, 1, fuel] else [0, 1, 2, 0, fuel]
   (evalFuncStatefulMem 3 2 [] fn args mem []).1
@@ -3595,8 +3598,8 @@ theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
 private def evalRebuildWindow (next stored : Int) : Int :=
   let mem : List (Reg × List (Nat × Int)) :=
     [(Reg.named "__heap", [(K_ENEXT, next), (K_EXPORT_MASK, 262143),
-      (OFF_REBUILD + 524295, 3221225473), (OFF_E_DEF + 1, 1), (OFF_E_TAG + 1, 7),
-      (OFF_E_A + 1, stored), (OFF_E_B + 1, 0), (OFF_E_C + 1, 0)])]
+      (OFF_REBUILD + 524295, 3221225473), (OFF_E_AOS + 4, packWord0 7 1),
+      (OFF_E_AOS + 5, stored), (OFF_E_AOS + 6, 0), (OFF_E_AOS + 7, 0)])]
   let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
   (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 7, 524288, 0, 0] mem []).1
 
@@ -3610,8 +3613,9 @@ theorem rebuildExpandedHitAndMiss :
 
 private def evalRebuild (next idx defined origTag origA origB origC : Int) : Int :=
   let mem : List (Reg × List (Nat × Int)) :=
-    [(Reg.named "__heap", [(K_ENEXT, next), (OFF_REBUILD, idx), (OFF_E_DEF + 1, defined),
-      (OFF_E_TAG + 1, origTag), (OFF_E_A + 1, origA), (OFF_E_B + 1, origB), (OFF_E_C + 1, origC)])]
+    [(Reg.named "__heap", [(K_ENEXT, next), (OFF_REBUILD, idx),
+      (OFF_E_AOS + 4, Int.ofNat (packWord0 origTag.toNat defined.toNat)),
+      (OFF_E_AOS + 5, origA), (OFF_E_AOS + 6, origB), (OFF_E_AOS + 7, origC)])]
   let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
   (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 0, 0, 0, 0] mem []).1
 
@@ -5022,36 +5026,117 @@ theorem mvar_base_matches_spec : S_MVAR_BASE = Titanium.Frontend.mvarBase := rfl
 /-- Transitive `.olean` import depth limit accommodates deep Mathlib DAGs (>= 256). -/
 theorem imp_max_depth_deep_dag : 256 <= S_IMP_MAX_DEPTH := by decide
 
-/-- The level arena follows the expression tags and frontend caches. -/
+/-- The level arena follows the frontend caches and precedes the AoS expression arena. -/
 theorem heap_level_arrays :
-    OFF_E_TAG + E_CAP ≤ OFF_U_TAG ∧
     OFF_ZK_RES + ZK_CAP ≤ OFF_U_TAG ∧
     678000000 ≤ OFF_U_TAG ∧
     OFF_U_TAG + U_CAP ≤ OFF_U_A ∧ OFF_U_A + U_CAP ≤ OFF_U_B ∧
-    OFF_U_B + U_CAP ≤ OFF_U_DEF ∧ OFF_U_DEF + U_CAP ≤ OFF_E_A := by decide
+    OFF_U_B + U_CAP ≤ OFF_U_DEF ∧ OFF_U_DEF + U_CAP ≤ OFF_E_AOS := by decide
 
 /-- Every successful allocation indexes four separate in-bounds words. -/
 theorem levelSlotBounds (i : Nat) (hi : i < U_CAP) :
     OFF_U_TAG + i < OFF_U_A ∧ OFF_U_A + i < OFF_U_B ∧
-    OFF_U_B + i < OFF_U_DEF ∧ OFF_U_DEF + i < OFF_E_A := by
+    OFF_U_B + i < OFF_U_DEF ∧ OFF_U_DEF + i < OFF_E_AOS := by
   exact ⟨Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _,
     Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _⟩
 
-/-- Expression tags precede the pool. All five payload and cache arrays follow levels. -/
+/-- Contiguous 32-byte AoS expression arena and type cache follow levels. -/
 theorem heap_expression_arrays :
-    OFF_E_TAG + E_CAP ≤ OFF_P_VAL ∧ OFF_E_A + E_CAP ≤ OFF_E_B ∧
-    OFF_U_DEF + U_CAP ≤ OFF_E_A ∧ OFF_E_B + E_CAP ≤ OFF_E_C ∧
-    OFF_E_C + E_CAP ≤ OFF_E_DEF ∧ OFF_E_DEF + E_CAP ≤ OFF_E_TY_CACHE ∧
+    OFF_U_DEF + U_CAP ≤ OFF_E_AOS ∧
+    OFF_E_AOS + E_CAP * E_AOS_STRIDE ≤ OFF_E_TY_CACHE ∧
     OFF_E_TY_CACHE + E_CAP ≤ K_HEAP_WORDS := by decide
 
 theorem expressionSlotBounds (i : Nat) (hi : i < E_CAP) :
-    OFF_E_TAG + i < OFF_P_VAL ∧ OFF_E_A + i < OFF_E_B ∧
-    OFF_E_B + i < OFF_E_C ∧ OFF_E_C + i < OFF_E_DEF ∧
-    OFF_E_DEF + i < OFF_E_TY_CACHE ∧ OFF_E_TY_CACHE + i < K_HEAP_WORDS := by
-  exact ⟨Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi _) heap_expression_arrays.1,
-    Nat.add_lt_add_left hi _,
-    Nat.add_lt_add_left hi _, Nat.add_lt_add_left hi _,
-    Nat.add_lt_add_left hi _, Nat.lt_of_lt_of_le (Nat.add_lt_add_left hi OFF_E_TY_CACHE) (by decide)⟩
+    OFF_U_DEF + U_CAP ≤ OFF_E_AOS + i * E_AOS_STRIDE ∧
+    OFF_E_AOS + i * E_AOS_STRIDE + 3 < OFF_E_TY_CACHE ∧
+    OFF_E_TY_CACHE + i < K_HEAP_WORDS := by
+  have h0 : OFF_U_DEF + U_CAP ≤ OFF_E_AOS := heap_expression_arrays.1
+  have h1 : OFF_E_AOS + E_CAP * E_AOS_STRIDE ≤ OFF_E_TY_CACHE := heap_expression_arrays.2.1
+  have h2 : OFF_E_TY_CACHE + E_CAP ≤ K_HEAP_WORDS := heap_expression_arrays.2.2
+  have hstride : E_AOS_STRIDE = 4 := rfl
+  rw [hstride] at h1 ⊢
+  omega
+
+/-- Disjointness and bounds of the 32-byte AoS expression arena. -/
+theorem exprAoSLayout_disjoint (i j w v : Nat)
+    (hi : i < E_CAP) (_hj : j < E_CAP) (hw : w < E_AOS_STRIDE) (hv : v < E_AOS_STRIDE) :
+    OFF_U_DEF + U_CAP ≤ OFF_E_AOS ∧
+    OFF_E_AOS + i * E_AOS_STRIDE + w < OFF_E_TY_CACHE ∧
+    OFF_E_TY_CACHE + i < K_HEAP_WORDS ∧
+    K_HEAP_WORDS < 2^31 ∧
+    (OFF_E_AOS + i * E_AOS_STRIDE + w = OFF_E_AOS + j * E_AOS_STRIDE + v → i = j ∧ w = v) := by
+  have h0 : OFF_U_DEF + U_CAP ≤ OFF_E_AOS := heap_expression_arrays.1
+  have h1 : OFF_E_AOS + E_CAP * E_AOS_STRIDE ≤ OFF_E_TY_CACHE := heap_expression_arrays.2.1
+  have h2 : OFF_E_TY_CACHE + E_CAP ≤ K_HEAP_WORDS := heap_expression_arrays.2.2
+  have h3 : K_HEAP_WORDS < 2^31 := by decide
+  have hstride : E_AOS_STRIDE = 4 := rfl
+  rw [hstride] at h1 hw hv ⊢
+  refine ⟨h0, ?_, ?_, h3, ?_⟩
+  · omega
+  · omega
+  · intro heq
+    omega
+
+/-- Round-trip correctness of `packWord0` for 16-bit tag and 48-bit summary/flags. -/
+theorem packWord0_roundtrip (tag defSummary : Nat)
+    (htag : tag < 2^16) (hdef : defSummary < 2^48) :
+    unpackTag (packWord0 tag defSummary) = tag ∧
+    unpackDef (packWord0 tag defSummary) = defSummary ∧
+    packWord0 tag defSummary < 2^64 := by
+  unfold packWord0 unpackTag unpackDef
+  omega
+
+/-- Bitwise MLIR operations (`shli64`, `andi64`, `ori64`, `shrui64`) match `packWord0`, `unpackTag`, `unpackDef`. -/
+theorem packWord0_bitwise_eq (tag defSummary w : Nat) (htag : tag < 2^16) :
+    ((defSummary <<< E_DEF_SHIFT) ||| (tag &&& E_TAG_MASK)) = packWord0 tag defSummary ∧
+    (w &&& E_TAG_MASK) = unpackTag w ∧
+    (w >>> E_DEF_SHIFT) = unpackDef w := by
+  unfold packWord0 unpackTag unpackDef E_DEF_SHIFT E_TAG_MASK
+  have hpow : (65535 : Nat) = 2^16 - 1 := rfl
+  have h_and_tag : tag &&& 65535 = tag := by
+    rw [hpow, Nat.and_two_pow_sub_one_eq_mod, Nat.mod_eq_of_lt htag]
+  have h_and_w : w &&& 65535 = w % 65536 := by
+    rw [hpow, Nat.and_two_pow_sub_one_eq_mod]
+  have h_shr_w : w >>> 16 = w / 65536 := by
+    rw [Nat.shiftRight_eq_div_pow]
+  refine ⟨?_, h_and_w, h_shr_w⟩
+  rw [h_and_tag, Nat.mod_eq_of_lt htag]
+  apply Nat.eq_of_testBit_eq
+  intro k
+  simp only [Nat.testBit_or, Nat.testBit_shiftLeft]
+  by_cases hk : k < 16
+  · have hdvd : 2^k ∣ 65536 := by
+      have h16 : (65536 : Nat) = 2^16 := by decide
+      rw [h16]; exact Nat.pow_dvd_pow 2 (Nat.le_of_lt hk)
+    have heven : 2 ∣ 65536 / 2^k := by
+      have h16 : (65536 : Nat) = 2^16 := by decide
+      rw [h16, Nat.pow_div (Nat.le_of_lt hk) (by decide)]
+      have hpos : 0 < 16 - k := Nat.sub_pos_of_lt hk
+      rw [← Nat.sub_add_cancel hpos, Nat.pow_succ]
+      exact Nat.dvd_mul_left 2 _
+    have hdiv : (defSummary * 65536 + tag) / 2^k = 2 * (defSummary * (65536 / 2^k / 2)) + tag / 2^k := by
+      have h1 : defSummary * 65536 = 2^k * (defSummary * (65536 / 2^k)) := by
+        calc defSummary * 65536
+            = defSummary * (2^k * (65536 / 2^k)) := by rw [Nat.mul_div_cancel' hdvd]
+          _ = 2^k * (defSummary * (65536 / 2^k)) := Nat.mul_left_comm _ _ _
+      have h2 : defSummary * (65536 / 2^k) = 2 * (defSummary * (65536 / 2^k / 2)) := by
+        calc defSummary * (65536 / 2^k)
+            = defSummary * (2 * (65536 / 2^k / 2)) := by rw [Nat.mul_div_cancel' heven]
+          _ = 2 * (defSummary * (65536 / 2^k / 2)) := Nat.mul_left_comm _ _ _
+      rw [Nat.add_comm, h1, Nat.add_mul_div_left _ _ (Nat.pow_pos (by decide)), Nat.add_comm, h2]
+    simp only [Nat.not_le_of_gt hk, decide_false, Bool.false_and, Bool.false_or]
+    simp only [Nat.testBit, Nat.shiftRight_eq_div_pow, hdiv, Nat.one_and_eq_mod_two, Nat.mul_add_mod]
+  · have hk16 : 16 ≤ k := Nat.le_of_not_lt hk
+    have htagk : tag.testBit k = false :=
+      Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le htag (Nat.pow_le_pow_right (by decide) hk16))
+    simp only [hk16, decide_true, Bool.true_and, htagk, Bool.or_false]
+    simp only [Nat.testBit, Nat.shiftRight_eq_div_pow]
+    have hsub : 2^k = 65536 * 2^(k - 16) := by
+      have h16 : (65536 : Nat) = 2^16 := by decide
+      rw [h16, ← Nat.pow_add, Nat.add_sub_of_le hk16]
+    rw [hsub, ← Nat.div_div_eq_div_mul]
+    have hdiv65536 : (defSummary * 65536 + tag) / 65536 = defSummary := by omega
+    rw [hdiv65536]
 
 /-- Expanded kernel `P` arena does not overlap symbol tables. -/
 theorem heap_p_before_sym : OFF_P_NEXT + P_CAP <= OFF_S_SYM_HASH := by decide
@@ -6350,9 +6435,10 @@ theorem appSummaryWord (a b : Nat) (left right : Bool)
   cases left <;> cases right <;> exact scopeWordUpdate (Expr.scopeJoin a b) _ small
 
 theorem scopeStorageBounds {e : Nat} (he : e < E_CAP) :
-    OFF_E_C + e < OFF_E_DEF ∧ OFF_E_DEF + e < OFF_E_TY_CACHE ∧ K_HEAP_WORDS < 2^31 := by
+    OFF_E_AOS + e * E_AOS_STRIDE + 3 < OFF_E_TY_CACHE ∧
+    OFF_E_TY_CACHE + e < K_HEAP_WORDS ∧ K_HEAP_WORDS < 2^31 := by
   have h := expressionSlotBounds e he
-  exact ⟨h.2.2.2.1, h.2.2.2.2.1, by decide⟩
+  exact ⟨h.2.1, h.2.2, by decide⟩
 
 /-- A raw carrier lookup can take a head beta step before inspecting
     the constant. The substitution has exactly the kernel WHNF result. -/
@@ -6644,8 +6730,8 @@ theorem rewriteBinderTail (bits used j : Nat) :
   rw [Nat.mul_add, Nat.shiftRight_add]
 
 theorem constBoundStorage (e : Nat) (he : e < E_CAP) :
-    OFF_E_DEF + e < OFF_E_TY_CACHE ∧ C_CAP ≤ S_MVAR_BASE :=
-  ⟨(scopeStorageBounds he).2.1, by decide⟩
+    OFF_E_AOS + e * E_AOS_STRIDE < OFF_E_TY_CACHE ∧ C_CAP ≤ S_MVAR_BASE :=
+  ⟨Nat.lt_of_le_of_lt (Nat.le_add_right _ 3) (scopeStorageBounds he).1, by decide⟩
 
 /-- The substitution may change any constant at or above the cutoff.
     Its action on a certified tree is independent of every assignment. -/

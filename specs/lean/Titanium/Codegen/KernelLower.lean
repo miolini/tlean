@@ -73,12 +73,26 @@ def OFF_U_B : Nat := OFF_U_A + U_CAP
 def OFF_U_DEF : Nat := OFF_U_B + U_CAP
 
 def E_CAP : Nat := 260046848
-def OFF_E_TAG : Nat := 96000000
-def OFF_E_A : Nat := OFF_U_DEF + U_CAP
-def OFF_E_B : Nat := OFF_E_A + E_CAP
-def OFF_E_C : Nat := OFF_E_B + E_CAP
-def OFF_E_DEF : Nat := OFF_E_C + E_CAP
-def OFF_E_TY_CACHE : Nat := OFF_E_DEF + E_CAP
+def E_AOS_STRIDE : Nat := 4
+def E_TAG_BITS : Nat := 16
+def E_TAG_MASK : Nat := 65535
+def E_DEF_SHIFT : Nat := 16
+def E_ALLOC_FLAG : Nat := 65536
+def OFF_E_AOS : Nat := OFF_U_DEF + U_CAP
+def OFF_E_TY_CACHE : Nat := OFF_E_AOS + E_CAP * E_AOS_STRIDE
+/-- Legacy field selector tokens for wrapper dispatch into `OFF_E_AOS`.
+    No SoA arrays are allocated at these values. -/
+def OFF_E_TAG : Nat := OFF_E_AOS
+def OFF_E_A : Nat := OFF_E_AOS + 1
+def OFF_E_B : Nat := OFF_E_AOS + 2
+def OFF_E_C : Nat := OFF_E_AOS + 3
+def OFF_E_DEF : Nat := OFF_E_AOS + 4
+
+def packWord0 (tag defSummary : Nat) : Nat :=
+  defSummary * 65536 + tag % 65536
+
+def unpackTag (w : Nat) : Nat := w % 65536
+def unpackDef (w : Nat) : Nat := w / 65536
 
 def C_CAP : Nat := 2097152
 def OFF_C_DEF : Nat := 40000000
@@ -233,19 +247,65 @@ private def stStoreConst (off : Nat) (val : Reg) (tid : Nat) : List MLIROp :=
   , .storeI64Ptr val (.tmp (tid + 1))
   ]
 
-private def stLoadArr (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
-  [ .constI64 (.tmp tid) baseOff
-  , .addi64 (.tmp (tid + 1)) (.tmp tid) idx
-  , .gepI64 (.tmp (tid + 2)) (R "st") (.tmp (tid + 1))
-  , .loadI64Ptr dst (.tmp (tid + 2))
+private def stLoadExprWord (dst : Reg) (wordOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
+  let m := 8000000 + tid * 16
+  [ .constI64 (.tmp m) (OFF_E_AOS + wordOff)
+  , .constI64 (.tmp (m + 1)) 2
+  , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+  , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+  , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+  , .loadI64Ptr dst (.tmp (m + 4))
   ]
 
-private def stStoreArr (baseOff : Nat) (idx val : Reg) (tid : Nat) : List MLIROp :=
-  [ .constI64 (.tmp tid) baseOff
-  , .addi64 (.tmp (tid + 1)) (.tmp tid) idx
-  , .gepI64 (.tmp (tid + 2)) (R "st") (.tmp (tid + 1))
-  , .storeI64Ptr val (.tmp (tid + 2))
+private def stStoreExprWord (wordOff : Nat) (idx val : Reg) (tid : Nat) : List MLIROp :=
+  let m := 8000000 + tid * 16
+  [ .constI64 (.tmp m) (OFF_E_AOS + wordOff)
+  , .constI64 (.tmp (m + 1)) 2
+  , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+  , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+  , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+  , .storeI64Ptr val (.tmp (m + 4))
   ]
+
+private def stLoadArr (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
+  if baseOff == OFF_E_TAG then
+    let m := 8000000 + tid * 16 + 8
+    stLoadExprWord (.tmp m) 0 idx tid ++
+    [ .constI64 (.tmp (m + 1)) E_TAG_MASK
+    , .andi64 dst (.tmp m) (.tmp (m + 1))
+    ]
+  else if baseOff == OFF_E_A then
+    stLoadExprWord dst 1 idx tid
+  else if baseOff == OFF_E_B then
+    stLoadExprWord dst 2 idx tid
+  else if baseOff == OFF_E_C then
+    stLoadExprWord dst 3 idx tid
+  else if baseOff == OFF_E_DEF then
+    let m := 8000000 + tid * 16 + 8
+    stLoadExprWord (.tmp m) 0 idx tid ++
+    [ .constI64 (.tmp (m + 1)) E_DEF_SHIFT
+    , .shrui64 dst (.tmp m) (.tmp (m + 1))
+    ]
+  else
+    [ .constI64 (.tmp tid) baseOff
+    , .addi64 (.tmp (tid + 1)) (.tmp tid) idx
+    , .gepI64 (.tmp (tid + 2)) (R "st") (.tmp (tid + 1))
+    , .loadI64Ptr dst (.tmp (tid + 2))
+    ]
+
+private def stStoreArr (baseOff : Nat) (idx val : Reg) (tid : Nat) : List MLIROp :=
+  if baseOff == OFF_E_A then
+    stStoreExprWord 1 idx val tid
+  else if baseOff == OFF_E_B then
+    stStoreExprWord 2 idx val tid
+  else if baseOff == OFF_E_C then
+    stStoreExprWord 3 idx val tid
+  else
+    [ .constI64 (.tmp tid) baseOff
+    , .addi64 (.tmp (tid + 1)) (.tmp tid) idx
+    , .gepI64 (.tmp (tid + 2)) (R "st") (.tmp (tid + 1))
+    , .storeI64Ptr val (.tmp (tid + 2))
+    ]
 
 /-- Every installed binder gets a fresh stamp. Replacing a sibling at
     the same depth cannot expose an earlier memo. At saturation all
@@ -393,13 +453,14 @@ def lowerKernelAllocU : MLIRFunc :=
     zero for all three fields. -/
 def readScopeCode (e dst : Reg) (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
-  stLoadArr (r 0) OFF_E_DEF e (n + 1) ++
-  [ .constI64 (r 5) 2, .shrui64 dst (r 0) (r 5) ]
+  stLoadExprWord (r 0) 0 e (n + 1) ++
+  [ .constI64 (r 5) (E_DEF_SHIFT + 2), .shrui64 dst (r 0) (r 5) ]
 
 def readConstBound (e dst : Reg) (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
-  stLoadArr (r 0) OFF_E_DEF e (n + 1) ++
-  [ .constI64 (r 5) 1, .shrui64 (r 6) (r 0) (r 5), .andi64 dst (r 6) (r 5) ]
+  stLoadExprWord (r 0) 0 e (n + 1) ++
+  [ .constI64 (r 5) (E_DEF_SHIFT + 1), .shrui64 (r 6) (r 0) (r 5)
+  , .constI64 (r 7) 1, .andi64 dst (r 6) (r 7) ]
 
 /-- Only earlier arena entries supply child summaries. This also guards
     payloads of literals and constants, which are not expression IDs. -/
@@ -487,8 +548,13 @@ private def allocateScopeCode : List MLIROp :=
   , .shli64 (R "hi") (R "code") (R "two")
   , .shli64 (R "cert") (R "below") (R "c1")
   , .addi64 (R "flags") (R "cert") (R "c1")
-  , .addi64 (R "summary") (R "hi") (R "flags") ] ++
-  stStoreArr OFF_E_DEF (R "id") (R "summary") 280
+  , .addi64 (R "summary") (R "hi") (R "flags")
+  , .constI64 (R "defShift") E_DEF_SHIFT
+  , .constI64 (R "tagMask") E_TAG_MASK
+  , .shli64 (R "defHi") (R "summary") (R "defShift")
+  , .andi64 (R "tagLo") (R "tag") (R "tagMask")
+  , .ori64 (R "word0") (R "defHi") (R "tagLo") ] ++
+  stStoreExprWord 0 (R "id") (R "word0") 280
 
 /-- Test the premise of scopePreserves before entering either recursive
     walk. Unknown codes, invalid slots and large cutoffs use the normal path. -/
@@ -521,8 +587,13 @@ private def allocateAppScope : List MLIROp :=
   , .shli64 (R "appHigh") (R "appScope") (R "appShift")
   , .shli64 (R "appCert") (R "appBelow") (R "c1")
   , .addi64 (R "appFlags") (R "appCert") (R "c1")
-  , .addi64 (R "appSummary") (R "appHigh") (R "appFlags") ] ++
-  stStoreArr OFF_E_DEF (R "id") (R "appSummary") 17200
+  , .addi64 (R "appSummary") (R "appHigh") (R "appFlags")
+  , .constI64 (R "appDefShift") E_DEF_SHIFT
+  , .constI64 (R "appTagMask") E_TAG_MASK
+  , .shli64 (R "appDefHi") (R "appSummary") (R "appDefShift")
+  , .andi64 (R "appTagLo") (R "tag") (R "appTagMask")
+  , .ori64 (R "appWord0") (R "appDefHi") (R "appTagLo") ] ++
+  stStoreExprWord 0 (R "id") (R "appWord0") 17200
 
 /-- Allocate an expression node `(tag, a, b, c)` in `%st`; sets `K_ERR=1` and returns `0` on overflow. -/
 def lowerKernelAllocE : MLIRFunc :=
@@ -542,10 +613,9 @@ def lowerKernelAllocE : MLIRFunc :=
           [ .ops
               ([ .addi64 (R "nxt") (R "id") (R "c1") ] ++
                stStoreConst K_ENEXT (R "nxt") 20 ++
-               stStoreArr OFF_E_TAG (R "id") (R "tag") 30 ++
-               stStoreArr OFF_E_A (R "id") (R "a") 40 ++
-               stStoreArr OFF_E_B (R "id") (R "b") 50 ++
-               stStoreArr OFF_E_C (R "id") (R "c") 60 ++
+               stStoreExprWord 1 (R "id") (R "a") 40 ++
+               stStoreExprWord 2 (R "id") (R "b") 50 ++
+               stStoreExprWord 3 (R "id") (R "c") 60 ++
                [ .constI64 (R "appTag") 3, .cmpi64 (R "isApp") .eq (R "tag") (R "appTag") ])
           , .ifI64 (R "published") (R "isApp")
               [ .ops allocateAppScope ] (R "id")
@@ -571,14 +641,28 @@ private def rebuildMatch (id : Reg) (n : Nat) : List MLIROp :=
   , .cmpi64 (r 2) .ult id (R "cap")
   , .andi1 (r 3) (r 0) (r 1)
   , .andi1 (r 4) (r 3) (r 2)
-  , .selectI64 (r 5) (r 4) id (R "zero") ] ++
-  stLoadArr (r 6) OFF_E_DEF (r 5) (n + 30) ++
-  stLoadArr (r 7) OFF_E_TAG (r 5) (n + 40) ++
-  stLoadArr (r 8) OFF_E_A (r 5) (n + 50) ++
-  stLoadArr (r 9) OFF_E_B (r 5) (n + 60) ++
-  stLoadArr (r 10) OFF_E_C (r 5) (n + 70) ++
-  [ .andi64 (r 11) (r 6) (R "one")
-  , .cmpi64 (r 12) .eq (r 11) (R "one")
+  , .selectI64 (r 5) (r 4) id (R "zero")
+  , .constI64 (r 30) OFF_E_AOS
+  , .constI64 (r 31) 2
+  , .shli64 (r 32) (r 5) (r 31)
+  , .addi64 (r 33) (r 30) (r 32)
+  , .gepI64 (r 34) (R "st") (r 33)
+  , .loadI64Ptr (r 6) (r 34)
+  , .addi64 (r 35) (r 33) (R "one")
+  , .gepI64 (r 36) (R "st") (r 35)
+  , .loadI64Ptr (r 8) (r 36)
+  , .addi64 (r 37) (r 33) (r 31)
+  , .gepI64 (r 38) (R "st") (r 37)
+  , .loadI64Ptr (r 9) (r 38)
+  , .constI64 (r 39) 3
+  , .addi64 (r 40) (r 33) (r 39)
+  , .gepI64 (r 41) (R "st") (r 40)
+  , .loadI64Ptr (r 10) (r 41)
+  , .constI64 (r 42) E_ALLOC_FLAG
+  , .constI64 (r 43) E_TAG_MASK
+  , .andi64 (r 11) (r 6) (r 42)
+  , .cmpi64 (r 12) .eq (r 11) (r 42)
+  , .andi64 (r 7) (r 6) (r 43)
   , .cmpi64 (r 13) .eq (r 7) (R "tag")
   , .cmpi64 (r 14) .eq (r 8) (R "a")
   , .cmpi64 (r 15) .eq (r 9) (R "b")

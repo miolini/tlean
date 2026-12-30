@@ -23,18 +23,89 @@ private def stStoreSP (idx : Nat) (val : Reg) (tid : Nat) : List MLIROp :=
   ]
 
 private def stLoadSPArr (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
-  [ .constI64 (Reg.tmp tid) baseOff
-  , .addi64 (Reg.tmp (tid + 1)) (Reg.tmp tid) idx
-  , .gepI64 (Reg.tmp (tid + 2)) (R "st") (Reg.tmp (tid + 1))
-  , .loadI64Ptr dst (Reg.tmp (tid + 2))
-  ]
+  let m := 5000000 + tid * 16
+  if baseOff == OFF_E_TAG then
+    [ .constI64 (.tmp m) OFF_E_AOS
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr (.tmp (m + 5)) (.tmp (m + 4))
+    , .constI64 (.tmp (m + 6)) E_TAG_MASK
+    , .andi64 dst (.tmp (m + 5)) (.tmp (m + 6))
+    ]
+  else if baseOff == OFF_E_A || baseOff == OFF_E_B || baseOff == OFF_E_C then
+    let w := if baseOff == OFF_E_A then 1 else if baseOff == OFF_E_B then 2 else 3
+    [ .constI64 (.tmp m) (OFF_E_AOS + w)
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr dst (.tmp (m + 4))
+    ]
+  else if baseOff == OFF_E_DEF then
+    [ .constI64 (.tmp m) OFF_E_AOS
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr (.tmp (m + 5)) (.tmp (m + 4))
+    , .constI64 (.tmp (m + 6)) E_DEF_SHIFT
+    , .shrui64 dst (.tmp (m + 5)) (.tmp (m + 6))
+    ]
+  else
+    [ .constI64 (Reg.tmp tid) baseOff
+    , .addi64 (Reg.tmp (tid + 1)) (Reg.tmp tid) idx
+    , .gepI64 (Reg.tmp (tid + 2)) (R "st") (Reg.tmp (tid + 1))
+    , .loadI64Ptr dst (Reg.tmp (tid + 2))
+    ]
 
 private def stStoreSPArr (baseOff : Nat) (idx : Reg) (val : Reg) (tid : Nat) : List MLIROp :=
-  [ .constI64 (Reg.tmp tid) baseOff
-  , .addi64 (Reg.tmp (tid + 1)) (Reg.tmp tid) idx
-  , .gepI64 (Reg.tmp (tid + 2)) (R "st") (Reg.tmp (tid + 1))
-  , .storeI64Ptr val (Reg.tmp (tid + 2))
-  ]
+  let m := 5000000 + tid * 16
+  if baseOff == OFF_E_TAG then
+    [ .constI64 (.tmp m) OFF_E_AOS
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr (.tmp (m + 5)) (.tmp (m + 4))
+    , .constI64 (.tmp (m + 6)) E_DEF_SHIFT
+    , .shrui64 (.tmp (m + 7)) (.tmp (m + 5)) (.tmp (m + 6))
+    , .shli64 (.tmp (m + 8)) (.tmp (m + 7)) (.tmp (m + 6))
+    , .constI64 (.tmp (m + 9)) E_TAG_MASK
+    , .andi64 (.tmp (m + 10)) val (.tmp (m + 9))
+    , .ori64 (.tmp (m + 11)) (.tmp (m + 8)) (.tmp (m + 10))
+    , .storeI64Ptr (.tmp (m + 11)) (.tmp (m + 4))
+    ]
+  else if baseOff == OFF_E_DEF then
+    [ .constI64 (.tmp m) OFF_E_AOS
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .loadI64Ptr (.tmp (m + 5)) (.tmp (m + 4))
+    , .constI64 (.tmp (m + 6)) E_TAG_MASK
+    , .andi64 (.tmp (m + 7)) (.tmp (m + 5)) (.tmp (m + 6))
+    , .constI64 (.tmp (m + 8)) E_DEF_SHIFT
+    , .shli64 (.tmp (m + 9)) val (.tmp (m + 8))
+    , .ori64 (.tmp (m + 10)) (.tmp (m + 9)) (.tmp (m + 7))
+    , .storeI64Ptr (.tmp (m + 10)) (.tmp (m + 4))
+    ]
+  else if baseOff == OFF_E_A || baseOff == OFF_E_B || baseOff == OFF_E_C then
+    let w := if baseOff == OFF_E_A then 1 else if baseOff == OFF_E_B then 2 else 3
+    [ .constI64 (.tmp m) (OFF_E_AOS + w)
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 3))
+    , .storeI64Ptr val (.tmp (m + 4))
+    ]
+  else
+    [ .constI64 (Reg.tmp tid) baseOff
+    , .addi64 (Reg.tmp (tid + 1)) (Reg.tmp tid) idx
+    , .gepI64 (Reg.tmp (tid + 2)) (R "st") (Reg.tmp (tid + 1))
+    , .storeI64Ptr val (Reg.tmp (tid + 2))
+    ]
 
 private def bumpZonkGen (tid : Nat) : List MLIROp :=
   stLoadSP (.tmp tid) K_ZONK_GEN (tid + 1) ++

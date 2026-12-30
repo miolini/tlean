@@ -150,12 +150,15 @@ theorem eval_tlean_k_infer_type_sort0 :
           , .constI64 (R "f4") 4
           , .callI64 (R "s0") "tlean_k_alloc_e" [R "st", R "c1", R "c0", R "c0", R "c0"]
           , .callI64 (R "ts0") "tlean_k_infer_type" [R "st", R "s0", R "f4"]
-          , .constI64 (R "otg") OFF_E_TAG
-          , .addi64 (R "ptg_idx") (R "otg") (R "ts0")
-          , .gepI64 (R "ptg") (R "st") (R "ptg_idx")
-          , .loadI64Ptr (R "tg") (R "ptg")
-          , .constI64 (R "oa") OFF_E_A
-          , .addi64 (R "pa_idx") (R "oa") (R "ts0")
+          , .constI64 (R "oaos") OFF_E_AOS
+          , .constI64 (R "c2") 2
+          , .shli64 (R "ts0_4") (R "ts0") (R "c2")
+          , .addi64 (R "pbase") (R "oaos") (R "ts0_4")
+          , .gepI64 (R "pw0") (R "st") (R "pbase")
+          , .loadI64Ptr (R "w0") (R "pw0")
+          , .constI64 (R "tmask") E_TAG_MASK
+          , .andi64 (R "tg") (R "w0") (R "tmask")
+          , .addi64 (R "pa_idx") (R "pbase") (R "c1")
           , .gepI64 (R "pa") (R "st") (R "pa_idx")
           , .loadI64Ptr (R "u_in") (R "pa")
           , .cmpi64 (R "ok1") .eq (R "tg") (R "c1")
@@ -253,7 +256,7 @@ theorem eval_tlean_k_reg_rec_ok :
       [ (R "__heap",
           [ (K_UNEXT, 1)
           , (K_ENEXT, 2)
-          , (OFF_E_TAG + 1, 1)
+          , (OFF_E_AOS + 4, packWord0 1 1)
           , (OFF_C_DEF + 12, 4)
           , (OFF_P_VAL + 1, 1)
           , (OFF_P_NEXT + 2, 1)
@@ -280,13 +283,13 @@ theorem eval_tlean_k_reduce_rec_iota :
           , (OFF_P_NEXT + 2, 1)
           , (OFF_P_VAL + 3, 12)
           , (OFF_P_NEXT + 3, 2)
-          , (OFF_E_TAG + 1, 2)
-          , (OFF_E_A + 1, 12)
-          , (OFF_E_TAG + 2, 2)
-          , (OFF_E_A + 2, 13)
-          , (OFF_E_TAG + 3, 3)
-          , (OFF_E_A + 3, 2)
-          , (OFF_E_B + 3, 1)
+          , (OFF_E_AOS + 4, packWord0 2 1)
+          , (OFF_E_AOS + 5, 12)
+          , (OFF_E_AOS + 8, packWord0 2 1)
+          , (OFF_E_AOS + 9, 13)
+          , (OFF_E_AOS + 12, packWord0 3 1)
+          , (OFF_E_AOS + 13, 2)
+          , (OFF_E_AOS + 14, 1)
           ]) ]
     (evalFuncStatefulMem 2 2 reduceRecFnEnv lowerKernelReduceRec [0, 3, 0] initMem []).1 = 1 :=
   rfl
