@@ -4287,3 +4287,11 @@
 - [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`KernelEnvLifecycle` 4864 distinct / 30017 total, `ExprArenaSafety` 22522/41847, `StreamRelease` 4422/19382, `NativeKernelSafety` 14580/59293).
 - [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `94b7346ed92b01e18bbdee52bdc5a16589cde4d6648c6bdb1c88e7e4aaa1eea4`, anti-quine passed.
 - [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 25.04s / 135.68G instr (-31.1% instr vs 196.93G baseline); `cslib_repro.ndjson` 32.98s / 376.37G; `mathlib_repro.ndjson` 5.57s / 54.65G; `fueled-chain` 0.69s / 9.35G; `magma-list-pair-n21` 7.62s / 35.32G (`mathlib_repro2.ndjson` `tensorQuotientEquiv` still >120s prior to Wave 5).
+
+## 2026-12-30 - Wave 6B: compact 32-byte AoS Expr arena (777d130)
+
+- Commit `777d130`: Replaced 5 strided SoA expression arrays with a compact 32-byte AoS Expr arena (`OFF_E_AOS`, `E_AOS_STRIDE = 4`: `word0 = packWord0(tag, defSummary)`, `word1 = a`, `word2 = b`, `word3 = c`) across `KernelLower`, `NDJsonLower`, `ExportLower`, `OleanLower`, and `SurfaceParseLower`; added `ExportHeap.{tla,cfg}` AoS bounds/overlap invariants (`ExportHeap_AoS_Mutant`) and `CodegenSoundness`/`CodegenKernelSoundness` proofs (`exprAoSLayout_disjoint`, `packWord0_roundtrip`, `packWord0_bitwise_eq`).
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (115/115): 1042 Kernel (0 axioms), 1414 Frontend (0 axioms), 1835 Metatheory, 1507 Codegen lowering (0 axioms), 78 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`ExportHeap` 241 distinct / 635 total, `ExportHeap_Mutant` & `ExportHeap_AoS_Mutant` caught).
+- [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `ee343de94c50f9812e7a6e689e3ee82b21ffa6bfd7b52bbcb755c718913f0532`, anti-quine passed.
+- [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 22.93s / 891.1 MB RSS / 133.99G instr; `magma-list-pair-n21` 5.77s / 1,938.7 MB / 34.20G; `cslib_repro` 28.88s / 382.62G; `mathlib_repro` 4.91s / 55.30G; `fueled-chain` 0.60s / 9.44G; `short-circuit-and` 0.67s / 3.88G; `grind-field-kernel-cancel` 2.06s / 14.64G.
