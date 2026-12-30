@@ -7,8 +7,8 @@ EXTENDS Naturals
 \* Release bumps root in O(1) without table scans; Perm = 1 entries survive while scratch/open entries are invalidated.
 \* Mutant (ReuseBinder = TRUE) allows Perm = 1 on scratch/open entries, violating NoReleasedHit.
 CONSTANTS Limit, Rounds, Mark, ReuseBinder
-VARIABLES round, high, root, binder, endAt, saved, owner, scope, keyId, resId, committed
-vars == <<round, high, root, binder, endAt, saved, owner, scope, keyId, resId, committed>>
+VARIABLES round, high, root, binder, endAt, saved, owner, scope, keyId, resId, committed, hasFVar, keyHasFVar
+vars == <<round, high, root, binder, endAt, saved, owner, scope, keyId, resId, committed, hasFVar, keyHasFVar>>
 Perm == 1
 Stamp == IF binder = 0 THEN root ELSE binder
 Advance(n) == IF n < Limit THEN n+1 ELSE Limit
@@ -17,30 +17,31 @@ Init ==
   /\ round = 0 /\ high = 2 /\ root = 2 /\ binder = 0 /\ endAt = Mark
   /\ saved = Limit /\ owner = 0 /\ scope = 0
   /\ keyId = Mark - 1 /\ resId = Mark - 1 /\ committed = FALSE
+  /\ hasFVar = FALSE /\ keyHasFVar = FALSE
 Allocate ==
   /\ endAt = Mark /\ endAt' = Mark+1
-  /\ UNCHANGED <<round, high, root, binder, saved, owner, scope, keyId, resId, committed>>
+  /\ UNCHANGED <<round, high, root, binder, saved, owner, scope, keyId, resId, committed, hasFVar, keyHasFVar>>
 Push ==
   /\ binder = 0 /\ high < Limit
   /\ binder' = Advance(high) /\ high' = Advance(high)
-  /\ UNCHANGED <<round, root, endAt, saved, owner, scope, keyId, resId, committed>>
+  /\ UNCHANGED <<round, root, endAt, saved, owner, scope, keyId, resId, committed, hasFVar, keyHasFVar>>
 Pop ==
   /\ binder > 0 /\ binder' = 0
-  /\ UNCHANGED <<round, high, root, endAt, saved, owner, scope, keyId, resId, committed>>
+  /\ UNCHANGED <<round, high, root, endAt, saved, owner, scope, keyId, resId, committed, hasFVar, keyHasFVar>>
 Remember ==
   /\ endAt > Mark /\ Stamp < Limit
-  /\ \E k \in {Mark - 1, Mark}, r \in {Mark - 1, Mark} :
-       /\ keyId' = k /\ resId' = r
-       /\ saved' = (IF binder = 0 /\ k < Mark /\ r < Mark THEN 1 ELSE (IF ReuseBinder THEN 1 ELSE Stamp))
+  /\ \E k \in {Mark - 1, Mark}, r \in {Mark - 1, Mark}, hf \in BOOLEAN :
+       /\ keyId' = k /\ resId' = r /\ hasFVar' = hf /\ keyHasFVar' = hf
+       /\ saved' = (IF binder = 0 /\ k < Mark /\ r < Mark /\ ~hf THEN 1 ELSE (IF ReuseBinder THEN 1 ELSE Stamp))
        /\ owner' = round /\ scope' = binder
-       /\ committed' = (IF binder = 0 /\ k < Mark /\ r < Mark THEN TRUE ELSE FALSE)
+       /\ committed' = (IF binder = 0 /\ k < Mark /\ r < Mark /\ ~hf THEN TRUE ELSE FALSE)
   /\ UNCHANGED <<round, high, root, binder, endAt>>
 Release ==
   /\ endAt > Mark /\ binder = 0 /\ round < Rounds
   /\ round' = round + 1 /\ endAt' = Mark
   /\ root' = Advance(high)
   /\ high' = Advance(Advance(high))
-  /\ UNCHANGED <<binder, saved, owner, scope, keyId, resId, committed>>
+  /\ UNCHANGED <<binder, saved, owner, scope, keyId, resId, committed, hasFVar, keyHasFVar>>
 
 Next == Allocate \/ Push \/ Pop \/ Remember \/ Release \/ UNCHANGED vars
 Hit == endAt > Mark /\ Stamp < Limit /\ (saved = Perm \/ Stamp = saved)
@@ -49,8 +50,8 @@ Bounds ==
   /\ root <= high /\ binder <= high /\ high <= Limit
   /\ owner <= round /\ saved <= Limit /\ scope <= Limit
   /\ keyId \in {Mark - 1, Mark} /\ resId \in {Mark - 1, Mark}
-  /\ committed \in BOOLEAN
-NoReleasedHit == Hit => owner = round \/ (keyId < Mark /\ resId < Mark /\ scope = 0)
+  /\ committed \in BOOLEAN /\ hasFVar \in BOOLEAN /\ keyHasFVar \in BOOLEAN
+NoReleasedHit == Hit => owner = round \/ (keyId < Mark /\ resId < Mark /\ scope = 0 /\ ~keyHasFVar)
 NoRevival == root = Limit => ~Hit
-CommittedPreserved == committed => (saved = Perm /\ keyId < Mark /\ resId < Mark /\ scope = 0)
+CommittedPreserved == committed => (saved = Perm /\ keyId < Mark /\ resId < Mark /\ scope = 0 /\ ~keyHasFVar)
 =========================================================================

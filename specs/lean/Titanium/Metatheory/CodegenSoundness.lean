@@ -5086,6 +5086,66 @@ theorem packWord0_roundtrip (tag defSummary : Nat)
   unfold packWord0 unpackTag unpackDef
   omega
 
+/-- Round-trip correctness of `packSummary` for `(alloc, constBound, hasFVar, scopeCode)` in 48-bit `defSummary`. -/
+theorem packSummary_roundtrip (alloc constBound hasFVar scopeCode : Nat)
+    (ha : alloc < 2) (hb : constBound < 2) (hf : hasFVar < 2) (hs : scopeCode < 2^45) :
+    unpackAlloc (packSummary alloc constBound hasFVar scopeCode) = alloc ∧
+    unpackConstBound (packSummary alloc constBound hasFVar scopeCode) = constBound ∧
+    unpackHasFVar (packSummary alloc constBound hasFVar scopeCode) = hasFVar ∧
+    unpackScopeCode (packSummary alloc constBound hasFVar scopeCode) = scopeCode ∧
+    packSummary alloc constBound hasFVar scopeCode < 2^48 := by
+  unfold packSummary unpackAlloc unpackConstBound unpackHasFVar unpackScopeCode
+  omega
+
+/-- Combined round-trip of `packWord0` and `packSummary` with `hasFVar` bit disjointness. -/
+theorem packWord0_fvar_roundtrip (tag alloc constBound hasFVar scopeCode : Nat)
+    (htag : tag < 2^16) (ha : alloc < 2) (hb : constBound < 2) (hf : hasFVar < 2) (hs : scopeCode < 2^45) :
+    let s := packSummary alloc constBound hasFVar scopeCode
+    let w := packWord0 tag s
+    unpackTag w = tag ∧
+    unpackAlloc (unpackDef w) = alloc ∧
+    unpackConstBound (unpackDef w) = constBound ∧
+    unpackHasFVar (unpackDef w) = hasFVar ∧
+    unpackScopeCode (unpackDef w) = scopeCode ∧
+    w < 2^64 := by
+  have hs_rt := packSummary_roundtrip alloc constBound hasFVar scopeCode ha hb hf hs
+  have hw_rt := packWord0_roundtrip tag (packSummary alloc constBound hasFVar scopeCode) htag hs_rt.2.2.2.2
+  refine ⟨hw_rt.1, ?_, ?_, ?_, ?_, hw_rt.2.2⟩
+  · rw [hw_rt.2.1]; exact hs_rt.1
+  · rw [hw_rt.2.1]; exact hs_rt.2.1
+  · rw [hw_rt.2.1]; exact hs_rt.2.2.1
+  · rw [hw_rt.2.1]; exact hs_rt.2.2.2.1
+
+/-- FVar type and value arrays are pairwise disjoint after `OFF_WH_E` and fit strictly within `K_HEAP_WORDS < 2^31`. -/
+theorem fvarLayout_disjoint (f : Nat) (hf : f < FVAR_CAP) :
+    OFF_WH_E + WH_CAP * resultWords ≤ OFF_FVAR_TY ∧
+    OFF_FVAR_TY + FVAR_CAP ≤ OFF_FVAR_VAL ∧
+    OFF_FVAR_VAL + FVAR_CAP ≤ K_HEAP_WORDS ∧
+    OFF_FVAR_TY + f < OFF_FVAR_VAL ∧
+    OFF_FVAR_VAL + f < K_HEAP_WORDS ∧
+    K_HEAP_WORDS < 2^31 := by
+  have h0 : OFF_WH_E + WH_CAP * resultWords ≤ OFF_FVAR_TY := Nat.le_refl _
+  have h1 : OFF_FVAR_TY + FVAR_CAP ≤ OFF_FVAR_VAL := Nat.le_refl _
+  have h2 : OFF_FVAR_VAL + FVAR_CAP ≤ K_HEAP_WORDS := Nat.le_refl _
+  have h3 : K_HEAP_WORDS < 2^31 := by decide
+  omega
+
+/-- An `E_FVAR` node has `scopeCode = 1` and `hasFVar = 1`; for any cutoff `c : Nat`,
+    `scopeCode < c + 2` holds without lifting, so `lift` is the identity. -/
+theorem fvar_lookup_closed_no_lift (fid c : Nat) :
+    let w := packWord0 E_FVAR_TAG (packSummary 1 1 1 1)
+    unpackTag w = E_FVAR_TAG ∧
+    unpackHasFVar (unpackDef w) = 1 ∧
+    unpackScopeCode (unpackDef w) = 1 ∧
+    unpackScopeCode (unpackDef w) < c + 2 ∧
+    (fid > 0 → fid < FVAR_CAP → OFF_FVAR_TY + fid < OFF_FVAR_VAL) := by
+  have hrt := packWord0_fvar_roundtrip E_FVAR_TAG 1 1 1 1 (by decide) (by decide) (by decide) (by decide) (by decide)
+  refine ⟨hrt.1, hrt.2.2.2.1, hrt.2.2.2.2.1, ?_, ?_⟩
+  · rw [hrt.2.2.2.2.1]; omega
+  · intro _ hf
+    have h1 : OFF_FVAR_TY + FVAR_CAP ≤ OFF_FVAR_VAL := by decide
+    omega
+
 /-- Bitwise MLIR operations (`shli64`, `andi64`, `ori64`, `shrui64`) match `packWord0`, `unpackTag`, `unpackDef`. -/
 theorem packWord0_bitwise_eq (tag defSummary w : Nat) (htag : tag < 2^16) :
     ((defSummary <<< E_DEF_SHIFT) ||| (tag &&& E_TAG_MASK)) = packWord0 tag defSummary ∧
@@ -8532,6 +8592,10 @@ theorem lowerHeadMemoOffset (expr mask : Nat) :
   have limit := (lowerHeadMemoSlot expr mask).2
   have order : OFF_WH_E ≤ OFF_STREAM_WH := by decide
   have width : resultWords = 3 := rfl
+  have fvarBound : OFF_WH_E + WH_CAP * 3 ≤ OFF_FVAR_VAL + FVAR_CAP := by
+    unfold OFF_FVAR_VAL OFF_FVAR_TY
+    rw [width]
+    omega
   simp only [headMemoOffset, PACKED_HEAP_WORDS, K_HEAP_WORDS, width]
   by_cases zero : (mask == 0) = true
   · simp only [ite_eq_left zero] at limit ⊢

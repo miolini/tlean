@@ -364,4 +364,41 @@ theorem scratch_dirty_release_sound
   have h2 : high + 1 < typeMemoBase := hRoom
   cases dirty <;> simp [h1, h2] <;> omega
 
+/-- `@tlean_k_abstract1` skips traversal in O(1) when `hasFVar == 0`. -/
+theorem abstract1_no_fvar_skip :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 1)))
+          ]) ]
+    let env := [lowerKernelRebuild, lowerKernelAbstract1].map (fun f => (f.name, f))
+    (evalFuncStatefulMem 2 1 env lowerKernelAbstract1 [0, 1, 2, 0, 10] initMem []).1 = 1 :=
+  rfl
+
+set_option maxRecDepth 40000 in
+set_option maxHeartbeats 1600000 in
+/-- `@tlean_k_infer_type` on `E_FVAR(fid)` returns `OFF_FVAR_TY[fid]` in O(1). -/
+theorem eval_tlean_k_infer_type_fvar :
+    let testFn : MLIRFunc :=
+      { name := "test_infer_fvar"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .callI64 (R "init") "tlean_k_init" [R "st"]
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "f4") 4
+          , .callI64 (R "s0") "tlean_k_alloc_e" [R "st", R "c1", R "c0", R "c0", R "c0"]
+          , .callI64 (R "fv") "tlean_k_mint_fvar" [R "st", R "s0", R "c0"]
+          , .callI64 (R "ty") "tlean_k_infer_type" [R "st", R "fv", R "f4"]
+          , .cmpi64 (R "ok") .eq (R "ty") (R "s0")
+          , .selectI64 (R "out") (R "ok") (R "c1") (R "c0")
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "out" }
+    evalFuncStateful 2 (("test_infer_fvar", testFn) :: ("tlean_k_mint_fvar", lowerKernelMintFVar) :: ("tlean_k_abstract1", lowerKernelAbstract1) :: inferFnEnv) testFn [] [] = 1 :=
+  rfl
+
 end Titanium.Metatheory

@@ -934,6 +934,7 @@ private def ndReleaseScratch : MLIRFunc :=
     , nset K_BINDER_NEXT nextHigh
     , nset K_CTX_EPOCH nextHigh
     , nset K_SU_GEN (ninc gen)
+    , nset K_FVAR_NEXT (nc 1)
     , nset K_ENEXT mark ]
   let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
     nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nlt (ninc high) limit,nnot (nread K_ERR)]
@@ -3437,7 +3438,7 @@ private def kPreferBody : MLIRFunc :=
             nnot (neqv (nget OFF_E_A x) (nget OFF_E_A y)),nnot related]) (nc 0)) (nc 1) ]
   let projection := nbranch (tag body 9)
     (nall [tag target 0,nis (nget OFF_E_A target) 0,different]) (nc 0)
-  let closed := nis (ndiv (nget OFF_E_DEF body) (nc 4)) 1
+  let closed := nis (ndiv (nget OFF_E_DEF body) (nc 8)) 1
   let inspect := nseq
     [ nbind "binder" remaining
     , nbranch (tag (nv "binder") 4)
@@ -3534,7 +3535,7 @@ private def kConversionHead : MLIRFunc :=
     [ nbind "before" (nread K_WH_TRIPS)
     , nbind "reduced" (ncall "tlean_k_whnf" [root,limit])
     , nbind "increase" (nall [neqv root next,nlt limit (nc 8192),
-        nis (ndiv (nget OFF_E_DEF root) (nc 4)) 1])
+        nis (ndiv (nget OFF_E_DEF root) (nc 8)) 1])
     , nbranch (nall [nlt (nv "before") (nread K_WH_TRIPS),
         nor (nnot (neqv root next)) (nv "increase"),
         nlt (nc 0) next,nnot (nread K_ERR)]) (nminus count 1) (nc 0) ]
@@ -4844,7 +4845,7 @@ private def ndWitnessFamilies : MLIRFunc :=
       [ nrequire (neqv (ninc (nread gTotal)) (nread gMinors))
       , nrequire (gSame (gChild first 5 0) (gChild ty 5 0))
       , nset gIndexDomain (gChild (gChild ty 5 1) 5 0), nset gHasWitness (nc 0)
-      , nrequire (nis (ndiv (nget OFF_E_DEF dom) (nc 4)) 1)
+      , nrequire (nis (ndiv (nget OFF_E_DEF dom) (nc 8)) 1)
       , nbind "direct" (gChild (gChild first 5 1) 5 0)
       , nbind "aux" (gChild (gTail first (nc 2)) 5 0)
       , nset gCarrier (gChild (gChild (nv "aux") 5 0) 3 0)
@@ -5588,7 +5589,7 @@ private def ndIndexedMinor : MLIRFunc :=
     , nbind "start" (gChild (gTail (nread gFirst) d) 5 0)
     , nbind "target" ctorTail,nbind "result" (loopValue "fields" 4)
     , nbind "targetIndex" (gChild (nv "target") 3 1)
-    , nrequire (nall [nis (ndiv (nget OFF_E_DEF index) (nc 4)) 1,
+    , nrequire (nall [nis (ndiv (nget OFF_E_DEF index) (nc 8)) 1,
         gSame (gChild (nv "target") 3 0) (kApp (kConst (nread K_GROUP)) (gVar nf)),
         gSame (gChild (nv "result") 3 0) (kApp (gVar (nminus endDepth 2)) index)])
     , nbind "major" (gChild (nv "result") 3 1)
@@ -6130,7 +6131,7 @@ private def kTailTrial : MLIRFunc :=
   let worker := nv "worker"
   let ctor := nv "ctor"
   let proj := nv "proj"
-  let closed := fun (e : NX) => nis (ndiv (nget OFF_E_DEF e) (nc 4)) 1
+  let closed := fun (e : NX) => nis (ndiv (nget OFF_E_DEF e) (nc 8)) 1
   let variableAt := fun (e : NX) (i : Nat) => nand (tag e 0) (nis (fn e) i)
   let trial := kApp (ncall "tlean_k_rebuild"
     [nc 9,fn proj,arg proj,kApp worker (kApp2 ctor (kBvar 2) (kBvar 1))])
@@ -6382,7 +6383,7 @@ private def kContract : MLIRFunc :=
   let major := nadd (nadd (nadd (nget OFF_C_REC_NP id) (nget OFF_C_REC_NMOT id))
     (nget OFF_C_REC_NMIN id)) (nget OFF_C_REC_NIDX id)
   let closedRec := nbranch (nall [nis kind 5,nnot held,nlt (nc 96) fuel,
-    nis (ndiv (nget OFF_E_DEF app) (nc 4)) 1]) (nlt (ninc major) size) (nc 0)
+    nis (ndiv (nget OFF_E_DEF app) (nc 8)) 1]) (nlt (ninc major) size) (nc 0)
   let constant := nseq
     [ nbind "kind" (nget OFF_C_DEF id)
     , nbranch (nor (nis kind 3) (nand (nis kind 4) (nnot (neqv id (nread K_NAT_SUCC_CID))))) (nc 2)
@@ -6679,7 +6680,7 @@ private def ndDivision : MLIRFunc :=
     only locate candidates. The captured parts of the worker and its
     pair constructor must be closed under the three fresh variables. -/
 private def ndBitClosed (e : NX) : NX :=
-  nand (ndDivLive e) (nis (ndiv (nget OFF_E_DEF e) (nc 4)) 1)
+  nand (ndDivLive e) (nis (ndiv (nget OFF_E_DEF e) (nc 8)) 1)
 
 private def ndBitAt (slot : Nat) (x y : NX) : NX := kApp2 (kConst (nread slot)) x y
 
