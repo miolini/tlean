@@ -507,6 +507,11 @@ def lowerKInitPrelude : MLIRFunc :=
            stStoreSArr K_NAT_SUB_CID (R "c0") (R "kcsub") 12830 ++
            stStoreSArr K_NAT_DIV_CID (R "c0") (R "kcdiv") 12840 ++
            stStoreSArr K_NAT_MOD_CID (R "c0") (R "kcmod") 12850 ++
+           stStoreSArr OFF_C_NAT_BUILTIN (R "kca") (R "c2") 12860 ++
+           stStoreSArr OFF_C_NAT_BUILTIN (R "kcm") (R "c2") 12870 ++
+           stStoreSArr OFF_C_NAT_BUILTIN (R "kcsub") (R "c2") 12880 ++
+           stStoreSArr OFF_C_NAT_BUILTIN (R "kcdiv") (R "c2") 12890 ++
+           stStoreSArr OFF_C_NAT_BUILTIN (R "kcmod") (R "c2") 12900 ++
            stStoreSArr K_STR_CID (R "c0") (R "kcstr") 100 ++
            stStoreSArr K_EQ_CID (R "c0") (R "kceq") 110 ++
            -- Register Nat (1), Nat.zero (2), Nat.succ (3), Nat.add (4), String (5)
@@ -516,9 +521,9 @@ def lowerKInitPrelude : MLIRFunc :=
            , .callI64 (R "tyNatAdd") "tlean_k_alloc_e" [R "st", R "c5", R "eNat", R "tyNatSucc", R "c0"]
            ] ++
            regConstOps SCID_NAT 1 (R "eType0") (R "c0") (R "c0") 0 0 0 120 ++
-           regConstOps SCID_NAT_ZERO 1 (R "eNat") (R "c0") (R "c0") 0 0 0 220 ++
-           regConstOps SCID_NAT_SUCC 1 (R "tyNatSucc") (R "c0") (R "c0") 0 0 0 320 ++
-           regConstOps SCID_NAT_ADD 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 420 ++
+           regConstOps SCID_NAT_ZERO 4 (R "eNat") (R "c0") (R "c0") 0 0 0 220 ++
+           regConstOps SCID_NAT_SUCC 4 (R "tyNatSucc") (R "c0") (R "c0") 0 0 0 320 ++
+           regConstOps SCID_NAT_ADD 6 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 420 ++
            regConstOps SCID_STR 1 (R "eType0") (R "c0") (R "c0") 0 0 0 520 ++
            -- PUnit (6), PUnit.unit (7)
            [ .constI64 (R "cPU") SCID_PUNIT
@@ -1090,10 +1095,10 @@ def lowerKInitPrelude : MLIRFunc :=
            stStoreSArr OFF_C_IND_NP (R "cIff_st") (R "c2") 38530 ++
            regConstOps SCID_EXISTS 3 (R "tyEx") (R "c0") (R "up1") 1 1 1 3900 ++
            regConstOps SCID_EXISTS_INTRO 4 (R "tyEI") (R "c0") (R "up1") 1 1 0 4000 ++
-           regConstOps SCID_NAT_SUB 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4100 ++
-           regConstOps SCID_NAT_MUL 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4200 ++
-           regConstOps SCID_NAT_DIV 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4300 ++
-           regConstOps SCID_NAT_MOD 1 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 12300 ++
+           regConstOps SCID_NAT_SUB 6 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4100 ++
+           regConstOps SCID_NAT_MUL 6 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4200 ++
+           regConstOps SCID_NAT_DIV 6 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 4300 ++
+           regConstOps SCID_NAT_MOD 6 (R "tyNatAdd") (R "c0") (R "c0") 0 0 0 12300 ++
            regConstOps SCID_NAT_LE 1 (R "tyNN2P") (R "c0") (R "c0") 0 0 0 4500 ++
            -- Nat.lt m n reduces to Nat.le (Nat.succ m) n.
            [ .constI64 (R "ltSuccId") SCID_NAT_SUCC

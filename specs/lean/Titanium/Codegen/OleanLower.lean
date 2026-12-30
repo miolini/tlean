@@ -1133,10 +1133,15 @@ def lowerOleanLoadConst : MLIRFunc :=
                                , .selectI64 (R "nxt_npow") (R "is_ol_npow") (R "cid") (R "cur_npow")
                                , .selectI64 (R "nxt_nbeq") (R "is_ol_nbeq") (R "cid") (R "cur_nbeq")
                                , .selectI64 (R "nxt_nble") (R "is_ol_nble") (R "cid") (R "cur_nble")
+                               , .ori1 (R "is_ol_nb0") (R "is_ol_npow") (R "is_ol_nbeq")
+                               , .ori1 (R "is_ol_nb") (R "is_ol_nb0") (R "is_ol_nble")
                                ] ++
                                stStoreOL K_NAT_POW_CID (R "nxt_npow") 640 ++
                                stStoreOL K_NAT_BEQ_CID (R "nxt_nbeq") 650 ++
                                stStoreOL K_NAT_BLE_CID (R "nxt_nble") 660 ++
+                               stLoadOLArr (R "cur_ol_nb") OFF_C_NAT_BUILTIN (R "cid") 670 ++
+                               [ .selectI64 (R "nxt_ol_nb") (R "is_ol_nb") (R "c2") (R "cur_ol_nb") ] ++
+                               stStoreOLArr OFF_C_NAT_BUILTIN (R "cid") (R "nxt_ol_nb") 680 ++
                                [ .cmpi64 (R "is_d1") .eq (R "ctag") (R "c1")
                                , .cmpi64 (R "is_d2") .eq (R "ctag") (R "c2")
                                , .ori1 (R "is_df") (R "is_d1") (R "is_d2")
