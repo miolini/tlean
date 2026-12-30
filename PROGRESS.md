@@ -4279,3 +4279,11 @@
 - [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`StreamRelease` 4422 distinct / 19382 total, mutant caught in 37 distinct).
 - [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `c4777ac256bfdd33c3796705e20177db91db75f0ffb91d8641fb1c95f5bd6378`, anti-quine passed.
 - [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 26.51s / 157.48G instr; `cslib_repro.ndjson` 30.38s / 343.92G; `mathlib_repro.ndjson` 5.43s / 54.82G; `fueled-chain` 0.55s / 8.90G; `magma-list-pair-n21` 7.86s / 39.34G; `app-lam` 0.01s / 0.083G.
+
+## 2026-12-30 - Wave 4B: spine-in-place whnf, closed/level-free skips, and soundness proofs (c7124d6)
+
+- Commit `c7124d6`: Spine-in-place `tlean_k_whnf`, `tlean_k_reduce_rec_spine`, and `tlean_k_reduce_nat_args` on `OFF_WORK_*`, closed and level-parameter-free short-circuits before table probes, and Lean 4 soundness proofs in `CodegenKernelSoundness`, `CodegenSoundness`, and `ReduceSoundness`.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (115/115): 1042 Kernel (0 axioms), 1414 Frontend (0 axioms), 1832 Metatheory, 1498 Codegen lowering (0 axioms), 78 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`KernelEnvLifecycle` 4864 distinct / 30017 total, `ExprArenaSafety` 22522/41847, `StreamRelease` 4422/19382, `NativeKernelSafety` 14580/59293).
+- [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `94b7346ed92b01e18bbdee52bdc5a16589cde4d6648c6bdb1c88e7e4aaa1eea4`, anti-quine passed.
+- [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 25.04s / 135.68G instr (-31.1% instr vs 196.93G baseline); `cslib_repro.ndjson` 32.98s / 376.37G; `mathlib_repro.ndjson` 5.57s / 54.65G; `fueled-chain` 0.69s / 9.35G; `magma-list-pair-n21` 7.62s / 35.32G (`mathlib_repro2.ndjson` `tensorQuotientEquiv` still >120s prior to Wave 5).
