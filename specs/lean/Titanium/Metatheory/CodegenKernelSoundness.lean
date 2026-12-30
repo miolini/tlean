@@ -19,10 +19,12 @@ def eInstFnEnv : List (String × MLIRFunc) :=
 
 def whnfFnEnv : List (String × MLIRFunc) :=
   [lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst,
+   lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow,
    lowerKernelReduceNatArgs, lowerKernelReduceRecSpine, lowerKernelWhnf].map (fun f => (f.name, f))
 
 def inferFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE, lowerKernelInferType].map (fun f => (f.name, f))
+  [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE,
+   lowerKernelRebuild, lowerKernelInferType].map (fun f => (f.name, f))
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 800000 in
@@ -238,13 +240,14 @@ theorem eval_tlean_k_infer_type_memo_hit :
   rfl
 
 def regRecFnEnv : List (String × MLIRFunc) :=
-  [ lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE, lowerKernelPoolLen
-  , lowerKernelWhnf, lowerKernelInferType, lowerKernelRegRec
+  [ lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE, lowerKernelRebuild, lowerKernelPoolLen
+  , lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow, lowerKernelWhnf, lowerKernelInferType, lowerKernelRegRec
   ].map (fun f => (f.name, f))
 
 def reduceRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocE, lowerKernelPoolCons, lowerKernelLevelCons, lowerKernelPoolLen, lowerKernelPoolNth
-  , lowerKernelRebuild, lowerKernelESubstU, lowerKernelWhnf, lowerKernelReflMajor
+  , lowerKernelRebuild, lowerKernelESubstU, lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow
+  , lowerKernelWhnf, lowerKernelReflMajor
   , lowerKernelReduceRec
   ].map (fun f => (f.name, f))
 
@@ -263,7 +266,7 @@ theorem eval_tlean_k_reg_rec_ok :
           , (OFF_P_VAL + 3, 12)
           , (OFF_P_NEXT + 3, 2)
           ]) ]
-    let r := evalFuncStatefulMem 3 2 regRecFnEnv lowerKernelRegRec [0, 13, 1, 0, 0, 0, 0, 3, 0] initMem []
+    let r := evalFuncStatefulMem 4 2 regRecFnEnv lowerKernelRegRec [0, 13, 1, 0, 0, 0, 0, 3, 0] initMem []
     r.1 = 1 ∧
     listGetInt (memGet r.2.1 (R "__heap")) (OFF_C_DEF + 13) = 5 ∧
     listGetInt (memGet r.2.1 (R "__heap")) (OFF_C_REC_RULES + 13) = 3 :=

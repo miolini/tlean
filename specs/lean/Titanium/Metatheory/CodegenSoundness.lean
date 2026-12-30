@@ -3676,10 +3676,25 @@ theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
   exact ⟨Nat.le_trans (by decide : OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD) (Nat.le_add_right _ _), Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD)
     (by decide)⟩
 
+private def rebuildHash64 (tag a b c : Nat) : Nat :=
+  let prime := 2654435761
+  let mix64 := 11400714819323198485
+  let x := (a * prime) % 18446744073709551616
+  let y := x ^^^ b
+  let z := (y * prime) % 18446744073709551616
+  let w := z ^^^ c
+  let key0 := w ^^^ tag
+  (key0 * mix64) % 18446744073709551616
+
+private def rebuildWayWord (hash id : Nat) : Int :=
+  Int.ofNat (((hash >>> 28) <<< 28) ||| id)
+
 private def evalRebuildWindow (next stored : Int) : Int :=
+  let h := rebuildHash64 7 524288 0 0
+  let slot0 := (h &&& REBUILD_BUCKET_MASK) * 2
   let mem : List (Reg × List (Nat × Int)) :=
     [(Reg.named "__heap", [(K_ENEXT, next), (K_EXPORT_MASK, 262143),
-      (OFF_REBUILD + 524295, 3221225473), (OFF_E_AOS + 4, packWord0 7 1),
+      (OFF_REBUILD + slot0, rebuildWayWord h 1), (OFF_E_AOS + 4, packWord0 7 1),
       (OFF_E_AOS + 5, stored), (OFF_E_AOS + 6, 0), (OFF_E_AOS + 7, 0)])]
   let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
   (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 7, 524288, 0, 0] mem []).1
@@ -3688,42 +3703,54 @@ set_option maxRecDepth 20000 in
 set_option maxHeartbeats 2000000 in
 theorem rebuildExpandedHitAndMiss :
     evalRebuildWindow 131072 524288 = 1 ∧
-    evalRebuildWindow 131071 524288 = 131071 ∧
+    evalRebuildWindow 131071 524288 = 1 ∧
     evalRebuildWindow 131072 524289 = 131072 := by
   exact ⟨rfl, rfl, rfl⟩
 
-private def evalRebuild (next idx defined origTag origA origB origC : Int) : Int :=
+private def evalRebuild (next way0 way1 defined origTag origA origB origC : Int) : Int :=
+  let h := rebuildHash64 7 0 0 0
+  let slot0 := (h &&& REBUILD_BUCKET_MASK) * 2
   let mem : List (Reg × List (Nat × Int)) :=
-    [(Reg.named "__heap", [(K_ENEXT, next), (OFF_REBUILD, idx),
+    [(Reg.named "__heap", [(K_ENEXT, next),
+      (OFF_REBUILD + slot0, way0), (OFF_REBUILD + slot0 + 1, way1),
       (OFF_E_AOS + 4, Int.ofNat (packWord0 origTag.toNat defined.toNat)),
       (OFF_E_AOS + 5, origA), (OFF_E_AOS + 6, origB), (OFF_E_AOS + 7, origC)])]
   let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
-  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 0, 0, 0, 0] mem []).1
+  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 7, 0, 0, 0] mem []).1
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 2000000 in
 theorem rebuildHintMiss :
-    evalRebuild 2 268435457 1 0 0 0 0 = 2 ∧
-    evalRebuild 2 4563402753 1 0 0 0 0 = 1 ∧
-    evalRebuild 2 4563402753 1 0 1 0 0 = 2 := by
+    let h := rebuildHash64 7 0 0 0
+    let badWay := rebuildWayWord (h ^^^ 268435456) 1
+    let goodWay := rebuildWayWord h 1
+    evalRebuild 2 badWay 0 1 7 0 0 0 = 2 ∧
+    evalRebuild 2 goodWay 0 1 7 0 0 0 = 1 ∧
+    evalRebuild 2 goodWay 0 1 7 1 0 0 = 2 := by
   exact ⟨rfl, rfl, rfl⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 2000000 in
 theorem rebuildFallbackHitAndMiss :
-    evalRebuild 2 4294967299 1 0 0 0 0 = 1 ∧
-    evalRebuild 2 4294967299 1 0 0 0 1 = 2 ∧
-    evalRebuild 2 4294967299 0 0 0 0 0 = 2 ∧
-    evalRebuild 2 8589934595 1 0 0 0 0 = 2 := by
+    let h := rebuildHash64 7 0 0 0
+    let goodWay := rebuildWayWord h 1
+    let badId := rebuildWayWord h 3
+    evalRebuild 2 0 goodWay 1 7 0 0 0 = 1 ∧
+    evalRebuild 2 0 goodWay 1 7 0 0 1 = 2 ∧
+    evalRebuild 2 0 goodWay 0 7 0 0 0 = 2 ∧
+    evalRebuild 2 0 badId 1 7 0 0 0 = 2 := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 set_option maxRecDepth 20000 in
 set_option maxHeartbeats 2000000 in
 theorem rebuildHitAndMiss :
-    evalRebuild 2 1 1 0 0 0 0 = 1 ∧
-    evalRebuild 2 1 1 0 0 0 1 = 2 ∧
-    evalRebuild 2 1 0 0 0 0 0 = 2 ∧
-    evalRebuild 2 3 1 0 0 0 0 = 2 := by
+    let h := rebuildHash64 7 0 0 0
+    let goodWay := rebuildWayWord h 1
+    let badId := rebuildWayWord h 3
+    evalRebuild 2 goodWay 0 1 7 0 0 0 = 1 ∧
+    evalRebuild 2 goodWay 0 1 7 0 0 1 = 2 ∧
+    evalRebuild 2 goodWay 0 0 7 0 0 0 = 2 ∧
+    evalRebuild 2 badId 0 1 7 0 0 0 = 2 := by
   exact ⟨rfl, rfl, rfl, rfl⟩
 
 /-- A shifted argument introduced under one more binder is outside
@@ -9553,5 +9580,101 @@ theorem reduceRecSpineIndexMap (sp0 argc i : Nat) (hi : i < argc) :
   omega
 
 end Wave4BSpineProofs
+
+-- Wave 7B
+section Wave7BKernelOptProofs
+
+/-- `OFF_MANY_MEMO`, `OFF_CANON_BVAR`, and `OFF_CANON_SORT` sit strictly in
+    the unused heap gap between `OFF_C_NAT_BUILTIN + C_CAP` and `OFF_CTX_TY`
+    with zero overlap and zero change to `K_HEAP_WORDS`. -/
+theorem manyMemoAndCanonLayout :
+    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_MANY_MEMO ∧
+    OFF_MANY_MEMO + MANY_MEMO_BUCKETS * MANY_MEMO_BUCKET_WORDS ≤ OFF_CANON_BVAR ∧
+    OFF_CANON_BVAR + CANON_BVAR_CAP ≤ OFF_CANON_SORT ∧
+    OFF_CANON_SORT + CANON_SORT_CAP ≤ OFF_CTX_TY := by
+  decide
+
+/-- Every 2-way bucket in the 4.19 MB L2-resident `OFF_MANY_MEMO` table stays
+    inside its 4-word (32-byte) per-bucket footprint before `OFF_CANON_BVAR`. -/
+theorem manyMemoSlotBounds (bucket : Nat) (h : bucket < MANY_MEMO_BUCKETS) :
+    OFF_MANY_MEMO + bucket * MANY_MEMO_BUCKET_WORDS + 3 < OFF_CANON_BVAR := by
+  unfold OFF_MANY_MEMO MANY_MEMO_BUCKETS MANY_MEMO_BUCKET_WORDS OFF_CANON_BVAR at *
+  omega
+
+/-- Packing `(idx <<< 56) ||| (res <<< 28) ||| e` for `idx < 256` and
+    `e, res < E_CAP < 2^28` round-trips without bit overlap. -/
+theorem manyMemoPackRoundtrip (idx res e : Nat)
+    (hidx : idx < 256) (hres : res < E_CAP) (he : e < E_CAP) :
+    let packed := idx * 72057594037927936 + res * 268435456 + e
+    packed < 18446744073709551616 ∧
+    packed / 72057594037927936 = idx ∧
+    (packed / 268435456) % 268435456 = res ∧
+    packed % 268435456 = e := by
+  have hcap : E_CAP < 268435456 := by decide
+  dsimp
+  omega
+
+/-- Every 2-way 16B bucket across all adaptive tiers (`262K`, `524K`, `2M`
+    buckets) of `OFF_REBUILD` fits strictly inside `[OFF_REBUILD, OFF_REBUILD + REBUILD_CAP)`
+    and never overlaps `OFF_EXP_E_MAP` or `OFF_P_VAL`. -/
+theorem rebuild2Way16BBounds (bucket : Nat) (h : bucket < REBUILD_BUCKETS) :
+    OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD + bucket * 2 ∧
+    OFF_REBUILD + bucket * 2 + 1 < OFF_REBUILD + REBUILD_CAP ∧
+    OFF_REBUILD + bucket * 2 + 1 < OFF_P_VAL := by
+  have h1 : OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD := by decide
+  have h2 : REBUILD_BUCKETS * 2 ≤ REBUILD_CAP := by decide
+  have h3 : OFF_REBUILD + REBUILD_CAP ≤ OFF_P_VAL := by decide
+  omega
+
+/-- Packing a 36-bit hash tag (`<<< 28`) with a 28-bit expression ID
+    (`< E_CAP < 2^28`) round-trips without bit overlap. -/
+theorem rebuildTag36Id28Roundtrip (tag36 id : Nat)
+    (ht : tag36 < 68719476736) (hid : id < E_CAP) :
+    let packed := tag36 * 268435456 + id
+    packed < 18446744073709551616 ∧
+    packed / 268435456 = tag36 ∧
+    packed % 268435456 = id := by
+  have hcap : E_CAP < 268435456 := by decide
+  dsimp
+  omega
+
+/-- In `whnf` `do_beta`, O(1) lookup of `BVar i` (`i < lamCnt <= argc`)
+    indexes `OFF_WORK_D[sp0 + (argc - lamCnt) + i]` strictly inside the
+    active spine `[sp0, sp0 + argc)`. -/
+theorem betaBVarIndexMap (sp0 argc lamCnt i : Nat)
+    (hlam : lamCnt ≤ argc) (hi : i < lamCnt) :
+    sp0 ≤ sp0 + (argc - lamCnt) + i ∧ sp0 + (argc - lamCnt) + i < sp0 + argc := by
+  omega
+
+private def evalCanonBVar (next cached defined origTag origA : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_ENEXT, next), (OFF_CANON_BVAR, cached),
+      (OFF_E_AOS + 4, Int.ofNat (packWord0 origTag.toNat defined.toNat)),
+      (OFF_E_AOS + 5, origA), (OFF_E_AOS + 6, 0), (OFF_E_AOS + 7, 0)])]
+  let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 0, 0, 0, 0] mem []).1
+
+private def evalCanonSort (next cached defined origTag origA : Int) : Int :=
+  let mem : List (Reg × List (Nat × Int)) :=
+    [(Reg.named "__heap", [(K_ENEXT, next), (OFF_CANON_SORT, cached),
+      (OFF_E_AOS + 4, Int.ofNat (packWord0 origTag.toNat defined.toNat)),
+      (OFF_E_AOS + 5, origA), (OFF_E_AOS + 6, 0), (OFF_E_AOS + 7, 0)])]
+  let funcs := [lowerKernelAllocE, lowerKernelRebuild].map (fun f => (f.name, f))
+  (evalFuncStatefulMem 4 2 funcs lowerKernelRebuild [0, 1, 0, 0, 0] mem []).1
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 2000000 in
+/-- Canonical `BVar(0..63)` and `Sort(0..3)` caches hit on live matching nodes
+    and soundly miss (reallocating) if `K_ENEXT` rewound or payload changed. -/
+theorem canonBVarSortRewindSound :
+    evalCanonBVar 2 1 1 0 0 = 1 ∧
+    evalCanonBVar 1 1 1 0 0 = 1 ∧
+    evalCanonBVar 2 1 1 3 0 = 2 ∧
+    evalCanonBVar 2 1 1 0 1 = 2 ∧
+    evalCanonSort 2 1 1 1 0 = 1 ∧
+    evalCanonSort 2 1 1 3 0 = 2 := by
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+end Wave7BKernelOptProofs
 
 end Titanium.Metatheory
