@@ -4295,3 +4295,12 @@
 - [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`ExportHeap` 241 distinct / 635 total, `ExportHeap_Mutant` & `ExportHeap_AoS_Mutant` caught).
 - [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `ee343de94c50f9812e7a6e689e3ee82b21ffa6bfd7b52bbcb755c718913f0532`, anti-quine passed.
 - [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 22.93s / 891.1 MB RSS / 133.99G instr; `magma-list-pair-n21` 5.77s / 1,938.7 MB / 34.20G; `cslib_repro` 28.88s / 382.62G; `mathlib_repro` 4.91s / 55.30G; `fueled-chain` 0.60s / 9.44G; `short-circuit-and` 0.67s / 3.88G; `grind-field-kernel-cancel` 2.06s / 14.64G.
+
+
+## 2026-12-30 - Wave 6C: locally-nameless closed FVars + lazy let context (5cc63c1)
+
+- Commit `5cc63c1`: Implemented locally-nameless closed `E_FVAR` (`tag=11`) with `hasFVar` bit in `word0`, `OFF_FVAR_TY`/`OFF_FVAR_VAL` (`FVAR_CAP=131072`, reset on `ndReleaseScratch`), `perm=1` `hasFVar==0` guards across all 7 caches, lazy FVar zeta in `whnf`, DAG-memoized `tlean_k_abstract1`, and inline `readScopeCode` in `tlean_k_e_many_work`, plus `ExportHeap`/`StreamRelease`/`ExprArenaSafety` IronTLA models and `CodegenSoundness`/`CodegenKernelSoundness` proofs.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (115/115): 1042 Kernel (0 axioms), 1414 Frontend (0 axioms), 1841 Metatheory, 1521 Codegen lowering (0 axioms), 78 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`ExportHeap` 721 distinct / 2043 total, `StreamRelease` 8750 / 55690, `ExprArenaSafety` 28958 / 54035).
+- [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `726df1cb1d7d87504805cb06226b3aef494c83eca78f2a03bb3f02a60145adb3`, anti-quine passed.
+- [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 23.59s / 117.33G instr; `mathlib_repro` 2.29s / 11.78G; `mathlib_repro2` (`tensorQuotientEquiv`) PASS 1.14s / 5.42G; `cedar_repro` PASS 0.78s / 4.06G; `cslib_repro` 26.50s / 328.32G; `fueled-chain` 0.19s / 1.16G; `magma-list-pair-n21` 6.85s / 34.22G.
