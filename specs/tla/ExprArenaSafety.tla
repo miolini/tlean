@@ -4,11 +4,11 @@ EXTENDS Naturals
 CONSTANTS MaxNodes, MaxScopes, MaxConsts, MaxFVars
 
 VARIABLES nextId, curScope, nextScope, ctxLen, ctxScopes, scopePar, scopeDom,
-          validNode, nodeKind, nodeScope, nodeHasFVar, child1, child2,
+          validNode, nodeKind, nodeScope, nodeHasFVar, nodeHasUParam, child1, child2,
           fvarCount, fvarTy, fvarVal, nConsts, constTy, done
 
 vars == <<nextId, curScope, nextScope, ctxLen, ctxScopes, scopePar, scopeDom,
-          validNode, nodeKind, nodeScope, nodeHasFVar, child1, child2,
+          validNode, nodeKind, nodeScope, nodeHasFVar, nodeHasUParam, child1, child2,
           fvarCount, fvarTy, fvarVal, nConsts, constTy, done>>
 
 NodeIds == 0 .. (MaxNodes - 1)
@@ -29,6 +29,7 @@ TypeOK ==
   /\ nodeKind \in [NodeIds -> {"none", "leaf", "fvar", "app", "binder"}]
   /\ nodeScope \in [NodeIds -> ScopeIds]
   /\ nodeHasFVar \in [NodeIds -> BOOLEAN]
+  /\ nodeHasUParam \in [NodeIds -> BOOLEAN]
   /\ child1 \in [NodeIds -> 0 .. MaxNodes]
   /\ child2 \in [NodeIds -> 0 .. MaxNodes]
   /\ fvarCount \in 0 .. MaxFVars
@@ -70,6 +71,13 @@ HasFVarSound ==
       /\ (nodeKind[i] = "app" => (nodeHasFVar[i] <=> (nodeHasFVar[child1[i]] \/ nodeHasFVar[child2[i]])))
       /\ (nodeKind[i] = "binder" => (nodeHasFVar[i] <=> (nodeHasFVar[child1[i]] \/ nodeHasFVar[child2[i]])))
 
+HasUParamSound ==
+  \A i \in NodeIds :
+    (i < nextId /\ validNode[i]) =>
+      /\ (nodeKind[i] = "fvar" => ~nodeHasUParam[i])
+      /\ (nodeKind[i] = "app" => (nodeHasUParam[i] <=> (nodeHasUParam[child1[i]] \/ nodeHasUParam[child2[i]])))
+      /\ (nodeKind[i] = "binder" => (nodeHasUParam[i] <=> (nodeHasUParam[child1[i]] \/ nodeHasUParam[child2[i]])))
+
 ClosedConsts ==
   \A c \in ConstIds :
     (c < nConsts) =>
@@ -87,6 +95,7 @@ Init ==
   /\ nodeKind = [i \in NodeIds |-> "none"]
   /\ nodeScope = [i \in NodeIds |-> 0]
   /\ nodeHasFVar = [i \in NodeIds |-> FALSE]
+  /\ nodeHasUParam = [i \in NodeIds |-> FALSE]
   /\ child1 = [i \in NodeIds |-> 0]
   /\ child2 = [i \in NodeIds |-> 0]
   /\ fvarCount = 0
@@ -99,13 +108,15 @@ Init ==
 AllocLeaf ==
   /\ ~done
   /\ nextId < MaxNodes
-  /\ validNode' = [validNode EXCEPT ![nextId] = TRUE]
-  /\ nodeKind' = [nodeKind EXCEPT ![nextId] = "leaf"]
-  /\ nodeScope' = [nodeScope EXCEPT ![nextId] = curScope]
-  /\ nodeHasFVar' = [nodeHasFVar EXCEPT ![nextId] = FALSE]
-  /\ child1' = [child1 EXCEPT ![nextId] = 0]
-  /\ child2' = [child2 EXCEPT ![nextId] = 0]
-  /\ nextId' = nextId + 1
+  /\ \E up \in BOOLEAN :
+       /\ validNode' = [validNode EXCEPT ![nextId] = TRUE]
+       /\ nodeKind' = [nodeKind EXCEPT ![nextId] = "leaf"]
+       /\ nodeScope' = [nodeScope EXCEPT ![nextId] = curScope]
+       /\ nodeHasFVar' = [nodeHasFVar EXCEPT ![nextId] = FALSE]
+       /\ nodeHasUParam' = [nodeHasUParam EXCEPT ![nextId] = up]
+       /\ child1' = [child1 EXCEPT ![nextId] = 0]
+       /\ child2' = [child2 EXCEPT ![nextId] = 0]
+       /\ nextId' = nextId + 1
   /\ UNCHANGED <<curScope, nextScope, ctxLen, ctxScopes, scopePar, scopeDom, fvarCount, fvarTy, fvarVal, nConsts, constTy, done>>
 
 AllocFVar ==
@@ -122,6 +133,7 @@ AllocFVar ==
        /\ nodeKind' = [nodeKind EXCEPT ![nextId] = "fvar"]
        /\ nodeScope' = [nodeScope EXCEPT ![nextId] = 0]
        /\ nodeHasFVar' = [nodeHasFVar EXCEPT ![nextId] = TRUE]
+       /\ nodeHasUParam' = [nodeHasUParam EXCEPT ![nextId] = FALSE]
        /\ child1' = [child1 EXCEPT ![nextId] = fvarCount]
        /\ child2' = [child2 EXCEPT ![nextId] = 0]
        /\ nextId' = nextId + 1
@@ -140,6 +152,7 @@ AllocApp ==
        /\ nodeKind' = [nodeKind EXCEPT ![nextId] = "app"]
        /\ nodeScope' = [nodeScope EXCEPT ![nextId] = curScope]
        /\ nodeHasFVar' = [nodeHasFVar EXCEPT ![nextId] = nodeHasFVar[f] \/ nodeHasFVar[a]]
+       /\ nodeHasUParam' = [nodeHasUParam EXCEPT ![nextId] = nodeHasUParam[f] \/ nodeHasUParam[a]]
        /\ child1' = [child1 EXCEPT ![nextId] = f]
        /\ child2' = [child2 EXCEPT ![nextId] = a]
        /\ nextId' = nextId + 1
@@ -158,6 +171,7 @@ AllocBinder ==
        /\ nodeKind' = [nodeKind EXCEPT ![nextId] = "binder"]
        /\ nodeScope' = [nodeScope EXCEPT ![nextId] = curScope]
        /\ nodeHasFVar' = [nodeHasFVar EXCEPT ![nextId] = nodeHasFVar[d] \/ nodeHasFVar[b]]
+       /\ nodeHasUParam' = [nodeHasUParam EXCEPT ![nextId] = nodeHasUParam[d] \/ nodeHasUParam[b]]
        /\ child1' = [child1 EXCEPT ![nextId] = d]
        /\ child2' = [child2 EXCEPT ![nextId] = b]
        /\ nextId' = nextId + 1
@@ -178,14 +192,14 @@ PushCtx ==
             /\ ctxLen' = ctxLen + 1
             /\ curScope' = newSc
             /\ nextScope' = newSc
-       /\ UNCHANGED <<nextId, validNode, nodeKind, nodeScope, nodeHasFVar, child1, child2, fvarCount, fvarTy, fvarVal, nConsts, constTy, done>>
+       /\ UNCHANGED <<nextId, validNode, nodeKind, nodeScope, nodeHasFVar, nodeHasUParam, child1, child2, fvarCount, fvarTy, fvarVal, nConsts, constTy, done>>
 
 PopCtx ==
   /\ ~done
   /\ ctxLen > 0
   /\ curScope' = ctxScopes[ctxLen - 1]
   /\ ctxLen' = ctxLen - 1
-  /\ UNCHANGED <<nextId, nextScope, ctxScopes, scopePar, scopeDom, validNode, nodeKind, nodeScope, nodeHasFVar, child1, child2, fvarCount, fvarTy, fvarVal, nConsts, constTy, done>>
+  /\ UNCHANGED <<nextId, nextScope, ctxScopes, scopePar, scopeDom, validNode, nodeKind, nodeScope, nodeHasFVar, nodeHasUParam, child1, child2, fvarCount, fvarTy, fvarVal, nConsts, constTy, done>>
 
 CommitConst ==
   /\ ~done
@@ -195,12 +209,12 @@ CommitConst ==
        /\ ty < nextId /\ validNode[ty] /\ nodeScope[ty] = 0 /\ ~nodeHasFVar[ty]
        /\ constTy' = [constTy EXCEPT ![nConsts] = ty]
        /\ nConsts' = nConsts + 1
-       /\ UNCHANGED <<nextId, curScope, nextScope, ctxLen, ctxScopes, scopePar, scopeDom, validNode, nodeKind, nodeScope, nodeHasFVar, child1, child2, fvarCount, fvarTy, fvarVal, done>>
+       /\ UNCHANGED <<nextId, curScope, nextScope, ctxLen, ctxScopes, scopePar, scopeDom, validNode, nodeKind, nodeScope, nodeHasFVar, nodeHasUParam, child1, child2, fvarCount, fvarTy, fvarVal, done>>
 
 Halt ==
   /\ ~done
   /\ done' = TRUE
-  /\ UNCHANGED <<nextId, curScope, nextScope, ctxLen, ctxScopes, scopePar, scopeDom, validNode, nodeKind, nodeScope, nodeHasFVar, child1, child2, fvarCount, fvarTy, fvarVal, nConsts, constTy>>
+  /\ UNCHANGED <<nextId, curScope, nextScope, ctxLen, ctxScopes, scopePar, scopeDom, validNode, nodeKind, nodeScope, nodeHasFVar, nodeHasUParam, child1, child2, fvarCount, fvarTy, fvarVal, nConsts, constTy>>
 
 Done ==
   /\ done

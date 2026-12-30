@@ -250,7 +250,7 @@ def regRecFnEnv : List (String × MLIRFunc) :=
 def reduceRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocE, lowerKernelPoolCons, lowerKernelLevelCons, lowerKernelPoolLen, lowerKernelPoolNth
   , lowerKernelRebuild, lowerKernelELift, lowerKernelEInst, lowerKernelEManyWork, lowerKernelEnvSubst
-  , lowerKernelESubstU, lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow
+  , lowerKernelIsIdUSubst, lowerKernelESubstUWork, lowerKernelESubstU, lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow
   , lowerKernelWhnf, lowerKernelReflMajor
   , lowerKernelReduceRec
   ].map (fun f => (f.name, f))
@@ -375,7 +375,7 @@ theorem scratch_dirty_release_sound
 theorem abstract1_no_fvar_skip :
     let initMem : List (Reg × List (Nat × Int)) :=
       [ (R "__heap",
-          [ (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 1)))
+          [ (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 0 1)))
           ]) ]
     let env := [lowerKernelRebuild, lowerKernelAbstract1].map (fun f => (f.name, f))
     (evalFuncStatefulMem 2 1 env lowerKernelAbstract1 [0, 1, 2, 0, 10] initMem []).1 = 1 :=
@@ -450,12 +450,12 @@ theorem eval_tlean_k_env_subst_sound :
           [ (K_ENEXT, 5)
           , (OFF_WORK_C + 0, 1)
           , (OFF_WORK_C + 1, 4)
-          , (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 1)))
-          , (OFF_E_AOS + 8, Int.ofNat (packWord0 0 (packSummary 1 1 0 2)))
+          , (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 8, Int.ofNat (packWord0 0 (packSummary 1 1 0 0 2)))
           , (OFF_E_AOS + 9, 0)
-          , (OFF_E_AOS + 12, Int.ofNat (packWord0 0 (packSummary 1 1 0 3)))
+          , (OFF_E_AOS + 12, Int.ofNat (packWord0 0 (packSummary 1 1 0 0 3)))
           , (OFF_E_AOS + 13, 1)
-          , (OFF_E_AOS + 16, Int.ofNat (packWord0 1 (packSummary 1 1 0 1)))
+          , (OFF_E_AOS + 16, Int.ofNat (packWord0 1 (packSummary 1 1 0 0 1)))
           ]) ]
     let env := [lowerKernelAllocE, lowerKernelRebuild, lowerKernelEnvSubst].map (fun f => (f.name, f))
     (evalFuncStatefulMem 2 2 env lowerKernelEnvSubst [0, 1, 2, 4] initMem []).1 = 1 ∧
@@ -471,13 +471,13 @@ theorem eval_tlean_k_whnf_delayed_beta :
     let initMem : List (Reg × List (Nat × Int)) :=
       [ (R "__heap",
           [ (K_ENEXT, 5)
-          , (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 1)))
-          , (OFF_E_AOS + 8, Int.ofNat (packWord0 0 (packSummary 1 1 0 2)))
+          , (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 8, Int.ofNat (packWord0 0 (packSummary 1 1 0 0 2)))
           , (OFF_E_AOS + 9, 0)
-          , (OFF_E_AOS + 12, Int.ofNat (packWord0 4 (packSummary 1 1 0 1)))
+          , (OFF_E_AOS + 12, Int.ofNat (packWord0 4 (packSummary 1 1 0 0 1)))
           , (OFF_E_AOS + 13, 1)
           , (OFF_E_AOS + 14, 2)
-          , (OFF_E_AOS + 16, Int.ofNat (packWord0 3 (packSummary 1 1 0 1)))
+          , (OFF_E_AOS + 16, Int.ofNat (packWord0 3 (packSummary 1 1 0 0 1)))
           , (OFF_E_AOS + 17, 3)
           , (OFF_E_AOS + 18, 1)
           ]) ]

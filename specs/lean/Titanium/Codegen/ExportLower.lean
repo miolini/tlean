@@ -326,7 +326,7 @@ def lowerExportFullLine : MLIRFunc :=
                                           ]
                                       , .ifI64 (R "r_es2") (R "es_ok")
                                           [ .ops
-                                              ([ .callI64 (R "ke1") "tlean_k_alloc_e" [R "st", R "c1", R "u1k", R "c0", R "c0"]
+                                              ([ .callI64 (R "ke1") "tlean_k_alloc_commit_e" [R "st", R "c1", R "u1k", R "c0", R "c0"]
                                                , .cmpi64 (R "ke1_nz") .ugt (R "ke1") (R "c0")
                                                ] ++
                                                stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke1") 240 ++
@@ -340,7 +340,7 @@ def lowerExportFullLine : MLIRFunc :=
                                       [ .ifI64 (R "r_ev") (R "is_ev")
                                           [ .ifI64 (R "r_ev2") (R "nt2")
                                               [ .ops
-                                                  ([ .callI64 (R "ke2") "tlean_k_alloc_e" [R "st", R "c0", R "t1", R "c0", R "c0"]
+                                                  ([ .callI64 (R "ke2") "tlean_k_alloc_commit_e" [R "st", R "c0", R "t1", R "c0", R "c0"]
                                                    , .cmpi64 (R "ke2_nz") .ugt (R "ke2") (R "c0")
                                                    ] ++
                                                    stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke2") 260 ++
@@ -354,7 +354,7 @@ def lowerExportFullLine : MLIRFunc :=
                                           [ .ifI64 (R "r_en") (R "is_en")
                                               [ .ifI64 (R "r_en2") (R "nt2")
                                                   [ .ops
-                                                      ([ .callI64 (R "ke3") "tlean_k_alloc_e" [R "st", R "c7", R "t1", R "c0", R "c0"]
+                                                      ([ .callI64 (R "ke3") "tlean_k_alloc_commit_e" [R "st", R "c7", R "t1", R "c0", R "c0"]
                                                        , .cmpi64 (R "ke3_nz") .ugt (R "ke3") (R "c0")
                                                        ] ++
                                                        stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke3") 280 ++
@@ -374,7 +374,7 @@ def lowerExportFullLine : MLIRFunc :=
                                                       ]
                                                   , .ifI64 (R "r_ea2") (R "ea_ok")
                                                       [ .ops
-                                                          ([ .callI64 (R "ke4") "tlean_k_alloc_e" [R "st", R "c3", R "e1k", R "e2k", R "c0"]
+                                                          ([ .callI64 (R "ke4") "tlean_k_alloc_commit_e" [R "st", R "c3", R "e1k", R "e2k", R "c0"]
                                                            , .cmpi64 (R "ke4_nz") .ugt (R "ke4") (R "c0")
                                                            ] ++
                                                            stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke4") 300 ++
@@ -395,7 +395,7 @@ def lowerExportFullLine : MLIRFunc :=
                                                       , .ifI64 (R "r_elp2") (R "el_ok")
                                                           [ .ops
                                                               ([ .selectI64 (R "ltg") (R "is_el") (R "c4") (R "c5")
-                                                               , .callI64 (R "ke5") "tlean_k_alloc_e" [R "st", R "ltg", R "e3k", R "e4k", R "t1"]
+                                                               , .callI64 (R "ke5") "tlean_k_alloc_commit_e" [R "st", R "ltg", R "e3k", R "e4k", R "t1"]
                                                                , .cmpi64 (R "ke5_nz") .ugt (R "ke5") (R "c0")
                                                                ] ++
                                                                stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke5") 320 ++
@@ -417,7 +417,7 @@ def lowerExportFullLine : MLIRFunc :=
                                                               ]
                                                           , .ifI64 (R "r_ez2") (R "ez_ok")
                                                               [ .ops
-                                                                  ([ .callI64 (R "ke6") "tlean_k_alloc_e" [R "st", R "c6", R "e2k", R "e3k", R "e4k"]
+                                                                  ([ .callI64 (R "ke6") "tlean_k_alloc_commit_e" [R "st", R "c6", R "e2k", R "e3k", R "e4k"]
                                                                    , .cmpi64 (R "ke6_nz") .ugt (R "ke6") (R "c0")
                                                                    ] ++
                                                                    stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke6") 340 ++
@@ -436,7 +436,7 @@ def lowerExportFullLine : MLIRFunc :=
                                                                   ]
                                                               , .ifI64 (R "r_ej2") (R "ej_ok")
                                                                   [ .ops
-                                                                      ([ .callI64 (R "ke7") "tlean_k_alloc_e" [R "st", R "c9", R "t1", R "t2", R "e3k"]
+                                                                      ([ .callI64 (R "ke7") "tlean_k_alloc_commit_e" [R "st", R "c9", R "t1", R "t2", R "e3k"]
                                                                        , .cmpi64 (R "ke7_nz") .ugt (R "ke7") (R "c0")
                                                                        ] ++
                                                                        stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke7") 360 ++
@@ -476,13 +476,13 @@ def lowerExportFullLine : MLIRFunc :=
                                                                        [ .cmpi64 (R "ud1") .eq (R "ud") (R "c1")
                                                                        , .andi1 (R "uok") (R "ult") (R "ud1")
                                                                        , .selectI64 (R "neok") (R "uok") (R "c1") (R "c0")
-                                                                       , .callI64 (R "nepool") "tlean_k_pool_cons" [R "st", R "uk", R "bepool"]
+                                                                       , .callI64 (R "nepool") "tlean_k_level_cons" [R "st", R "uk", R "bepool"]
                                                                        ])
                                                                       [R "bei1", R "nepool", R "neok"]
                                                                   , .ops [ .cmpi64 (R "ecl_ok") .eq (.proj "ecl" 2) (R "c1") ]
                                                                   , .ifI64 (R "r_ec2") (R "ecl_ok")
                                                                       [ .ops
-                                                                          ([ .callI64 (R "ke8") "tlean_k_alloc_e" [R "st", R "c2", R "t1", (.proj "ecl" 1), R "c0"]
+                                                                          ([ .callI64 (R "ke8") "tlean_k_alloc_commit_e" [R "st", R "c2", R "t1", (.proj "ecl" 1), R "c0"]
                                                                            , .cmpi64 (R "ke8_nz") .ugt (R "ke8") (R "c0")
                                                                            ] ++
                                                                            stStoreArrE OFF_EXP_E_MAP (R "st0") (R "ke8") 410 ++

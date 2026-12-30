@@ -5244,35 +5244,38 @@ theorem packWord0_roundtrip (tag defSummary : Nat)
   unfold packWord0 unpackTag unpackDef
   omega
 
-/-- Round-trip correctness of `packSummary` for `(alloc, constBound, hasFVar, scopeCode)` in 48-bit `defSummary`. -/
-theorem packSummary_roundtrip (alloc constBound hasFVar scopeCode : Nat)
-    (ha : alloc < 2) (hb : constBound < 2) (hf : hasFVar < 2) (hs : scopeCode < 2^45) :
-    unpackAlloc (packSummary alloc constBound hasFVar scopeCode) = alloc ∧
-    unpackConstBound (packSummary alloc constBound hasFVar scopeCode) = constBound ∧
-    unpackHasFVar (packSummary alloc constBound hasFVar scopeCode) = hasFVar ∧
-    unpackScopeCode (packSummary alloc constBound hasFVar scopeCode) = scopeCode ∧
-    packSummary alloc constBound hasFVar scopeCode < 2^48 := by
-  unfold packSummary unpackAlloc unpackConstBound unpackHasFVar unpackScopeCode
+/-- Round-trip correctness of `packSummary` for `(alloc, constBound, hasFVar, hasLevelParam, scopeCode)` in 48-bit `defSummary`. -/
+theorem packSummary_roundtrip (alloc constBound hasFVar hasLevelParam scopeCode : Nat)
+    (ha : alloc < 2) (hb : constBound < 2) (hf : hasFVar < 2) (hl : hasLevelParam < 2) (hs : scopeCode < 2^44) :
+    unpackAlloc (packSummary alloc constBound hasFVar hasLevelParam scopeCode) = alloc ∧
+    unpackConstBound (packSummary alloc constBound hasFVar hasLevelParam scopeCode) = constBound ∧
+    unpackHasFVar (packSummary alloc constBound hasFVar hasLevelParam scopeCode) = hasFVar ∧
+    unpackHasLevelParam (packSummary alloc constBound hasFVar hasLevelParam scopeCode) = hasLevelParam ∧
+    unpackScopeCode (packSummary alloc constBound hasFVar hasLevelParam scopeCode) = scopeCode ∧
+    packSummary alloc constBound hasFVar hasLevelParam scopeCode < 2^48 := by
+  unfold packSummary unpackAlloc unpackConstBound unpackHasFVar unpackHasLevelParam unpackScopeCode
   omega
 
-/-- Combined round-trip of `packWord0` and `packSummary` with `hasFVar` bit disjointness. -/
-theorem packWord0_fvar_roundtrip (tag alloc constBound hasFVar scopeCode : Nat)
-    (htag : tag < 2^16) (ha : alloc < 2) (hb : constBound < 2) (hf : hasFVar < 2) (hs : scopeCode < 2^45) :
-    let s := packSummary alloc constBound hasFVar scopeCode
+/-- Combined round-trip of `packWord0` and `packSummary` with `hasFVar` and `hasLevelParam` bit disjointness. -/
+theorem packWord0_fvar_roundtrip (tag alloc constBound hasFVar hasLevelParam scopeCode : Nat)
+    (htag : tag < 2^16) (ha : alloc < 2) (hb : constBound < 2) (hf : hasFVar < 2) (hl : hasLevelParam < 2) (hs : scopeCode < 2^44) :
+    let s := packSummary alloc constBound hasFVar hasLevelParam scopeCode
     let w := packWord0 tag s
     unpackTag w = tag ∧
     unpackAlloc (unpackDef w) = alloc ∧
     unpackConstBound (unpackDef w) = constBound ∧
     unpackHasFVar (unpackDef w) = hasFVar ∧
+    unpackHasLevelParam (unpackDef w) = hasLevelParam ∧
     unpackScopeCode (unpackDef w) = scopeCode ∧
     w < 2^64 := by
-  have hs_rt := packSummary_roundtrip alloc constBound hasFVar scopeCode ha hb hf hs
-  have hw_rt := packWord0_roundtrip tag (packSummary alloc constBound hasFVar scopeCode) htag hs_rt.2.2.2.2
-  refine ⟨hw_rt.1, ?_, ?_, ?_, ?_, hw_rt.2.2⟩
+  have hs_rt := packSummary_roundtrip alloc constBound hasFVar hasLevelParam scopeCode ha hb hf hl hs
+  have hw_rt := packWord0_roundtrip tag (packSummary alloc constBound hasFVar hasLevelParam scopeCode) htag hs_rt.2.2.2.2.2
+  refine ⟨hw_rt.1, ?_, ?_, ?_, ?_, ?_, hw_rt.2.2⟩
   · rw [hw_rt.2.1]; exact hs_rt.1
   · rw [hw_rt.2.1]; exact hs_rt.2.1
   · rw [hw_rt.2.1]; exact hs_rt.2.2.1
   · rw [hw_rt.2.1]; exact hs_rt.2.2.2.1
+  · rw [hw_rt.2.1]; exact hs_rt.2.2.2.2.1
 
 /-- FVar type and value arrays are pairwise disjoint after `OFF_WH_E` and fit strictly within `K_HEAP_WORDS < 2^31`. -/
 theorem fvarLayout_disjoint (f : Nat) (hf : f < FVAR_CAP) :
@@ -5307,15 +5310,15 @@ theorem fvarMemoLayout_disjoint (slot w : Nat) (hs : slot < FVAR_MEMO_CAP) (hw :
 /-- An `E_FVAR` node has `scopeCode = 1` and `hasFVar = 1`; for any cutoff `c : Nat`,
     `scopeCode < c + 2` holds without lifting, so `lift` is the identity. -/
 theorem fvar_lookup_closed_no_lift (fid c : Nat) :
-    let w := packWord0 E_FVAR_TAG (packSummary 1 1 1 1)
+    let w := packWord0 E_FVAR_TAG (packSummary 1 1 1 0 1)
     unpackTag w = E_FVAR_TAG ∧
     unpackHasFVar (unpackDef w) = 1 ∧
     unpackScopeCode (unpackDef w) = 1 ∧
     unpackScopeCode (unpackDef w) < c + 2 ∧
     (fid > 0 → fid < FVAR_CAP → OFF_FVAR_TY + fid < OFF_FVAR_VAL) := by
-  have hrt := packWord0_fvar_roundtrip E_FVAR_TAG 1 1 1 1 (by decide) (by decide) (by decide) (by decide) (by decide)
-  refine ⟨hrt.1, hrt.2.2.2.1, hrt.2.2.2.2.1, ?_, ?_⟩
-  · rw [hrt.2.2.2.2.1]; omega
+  have hrt := packWord0_fvar_roundtrip E_FVAR_TAG 1 1 1 0 1 (by decide) (by decide) (by decide) (by decide) (by decide) (by decide)
+  refine ⟨hrt.1, hrt.2.2.2.1, hrt.2.2.2.2.2.1, ?_, ?_⟩
+  · rw [hrt.2.2.2.2.2.1]; omega
   · intro _ hf
     have h1 : OFF_FVAR_TY + FVAR_CAP ≤ OFF_FVAR_VAL := by decide
     omega
@@ -9772,27 +9775,30 @@ theorem symmetricDeqKeySound (a b : Nat) :
       simp
 
 /-- Inlined canonical `BVar(0..63)` and `Sort(0..3)` `word0` formulas in
-    `lowerKernelRebuild` match `packWord0` / `packSummary` bit-for-bit. -/
-theorem canonBVarSortWord0Exact (a : Nat) (_ha : a < CANON_BVAR_CAP) :
-    ((a + 2) * 524288 + 196608 = packWord0 0 (packSummary 1 1 0 (a + 2))) ∧
-    (720897 = packWord0 1 (packSummary 1 1 0 1)) := by
+    `lowerKernelRebuild` match `packWord0` / `packSummary` bit-for-bit,
+    including dynamic `hasLevelParam` (`hp < 2`) on `Sort(0..3)`. -/
+theorem canonBVarSortWord0Exact (a hp : Nat) (_ha : a < CANON_BVAR_CAP) (hhp : hp < 2) :
+    ((a + 2) * 1048576 + 196608 = packWord0 0 (packSummary 1 1 0 0 (a + 2))) ∧
+    (1245185 + hp * 524288 = packWord0 1 (packSummary 1 1 0 hp 1)) := by
   unfold packWord0 packSummary
   omega
 
 /-- Bitwise in-place `App` summary combination in `inlineRebuildAppAlloc`
-    preserves `alloc=1`, `constBound = cA && cB`, `hasFVar = fA || fB`, and
-    `scopeCode = joinScope sA sB` without intermediate shifts. -/
+    preserves `alloc=1`, `constBound = cA && cB`, `hasFVar = fA || fB`,
+    `hasLevelParam = lA || lB`, and `scopeCode = joinScope sA sB`. -/
 theorem inlineRebuildAppWord0Exact
-    (cA fA sA cB fB sB : Nat) :
+    (cA fA lA sA cB fB lB sB : Nat) :
     let sc := if sA = 0 ∨ sB = 0 then 0 else if sA < sB then sB else sA
     let cb := if cA = 1 ∧ cB = 1 then 1 else 0
     let fv := if fA = 1 ∨ fB = 1 then 1 else 0
-    sc * 524288 + fv * 262144 + cb * 131072 + (E_ALLOC_FLAG + 3) =
-      packWord0 3 (packSummary 1 cb fv sc) := by
+    let lp := if lA = 1 ∨ lB = 1 then 1 else 0
+    sc * 1048576 + lp * 524288 + fv * 262144 + cb * 131072 + (E_ALLOC_FLAG + 3) =
+      packWord0 3 (packSummary 1 cb fv lp sc) := by
   unfold packWord0 packSummary E_ALLOC_FLAG
   dsimp only
   have hcb : (if cA = 1 ∧ cB = 1 then 1 else 0) < 2 := by split <;> omega
   have hfv : (if fA = 1 ∨ fB = 1 then 1 else 0) < 2 := by split <;> omega
+  have hlp : (if lA = 1 ∨ lB = 1 then 1 else 0) < 2 := by split <;> omega
   omega
 
 /-- In `lam_tel` / `pi_tel`, O(1) `BVar i` (`i < cnt`) lookup and `scopeCode == 2`
@@ -9806,5 +9812,82 @@ theorem telescopeBVarFVarIndexMap (sp0 cnt i : Nat)
   omega
 
 end Wave82DelayedWhnfProofs
+
+section Wave8R1R2SplitArenaProofs
+
+/-- Split Committed/Scratch arena partition bounds and watermark headroom:
+    Committed `[1 .. E_COMMIT_CAP)` and Scratch `[E_SCRATCH_BASE .. E_CAP)` are
+    disjoint, `ndExprBound + 1 ≤ E_COMMIT_CAP`, and high watermarks leave ample
+    headroom before `E_CAP` and `FVAR_CAP`. -/
+theorem splitArenaPartition_disjoint :
+    1 < E_COMMIT_CAP ∧
+    Titanium.Frontend.ndExprBound + 1 ≤ E_COMMIT_CAP ∧
+    E_COMMIT_CAP = E_SCRATCH_BASE ∧
+    E_SCRATCH_BASE + ND_SCRATCH_HIGH_WATERMARK < E_CAP ∧
+    ND_FVAR_HIGH_WATERMARK < FVAR_CAP ∧
+    K_COMMIT_NEXT ≠ K_ENEXT ∧
+    K_COMMIT_NEXT ≠ K_COMMITTED_MARK := by
+  decide
+
+/-- `OFF_U_DEF[u]` bit encoding `(defined = 1, uHasParam = hp)` round-trips cleanly
+    and keeps `defined` bit 0 set for both `hp = 0` and `hp = 1`. -/
+theorem uDefHasParamRoundtrip (hp : Nat) (hhp : hp < 2) :
+    let w := 1 + hp * 2
+    w % 2 = 1 ∧ (w / 2) % 2 = hp := by
+  omega
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1200000 in
+/-- `@tlean_k_alloc_commit_e` in streaming mode (`K_EXPORT_MASK > 0`) allocates
+    strictly in `[1 .. E_COMMIT_CAP)` via `K_COMMIT_NEXT` without disturbing
+    the Scratch cursor `K_ENEXT >= E_SCRATCH_BASE`. -/
+theorem eval_tlean_k_alloc_commit_e_split :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "__heap",
+          [ (K_EXPORT_MASK, 2047)
+          , (K_COMMIT_NEXT, 1)
+          , (K_ENEXT, Int.ofNat E_SCRATCH_BASE)
+          ]) ]
+    let funcs := [lowerKernelAllocE, lowerKernelAllocCommitE].map (fun f => (f.name, f))
+    let r := evalFuncStatefulMem 2 2 funcs lowerKernelAllocCommitE [0, 0, 0, 0, 0] initMem []
+    r.1 = 1 ∧
+    listGetInt (memGet r.2.1 (Reg.named "__heap")) K_COMMIT_NEXT = 2 ∧
+    listGetInt (memGet r.2.1 (Reg.named "__heap")) K_ENEXT = Int.ofNat E_SCRATCH_BASE :=
+  ⟨rfl, rfl, rfl⟩
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1200000 in
+/-- `@tlean_k_is_id_usubst` returns `1` on `[u] -> [Level.param u]` and `0` on
+    `[u] -> [Level.zero]`. -/
+theorem eval_tlean_k_is_id_usubst_sound :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "__heap",
+          [ (OFF_P_VAL + 1, 7)
+          , (OFF_P_NEXT + 1, 0)
+          , (OFF_P_VAL + 2, 1)
+          , (OFF_P_NEXT + 2, 0)
+          , (OFF_U_TAG + 1, 4)
+          , (OFF_U_A + 1, 7)
+          , (OFF_P_VAL + 3, 2)
+          , (OFF_P_NEXT + 3, 0)
+          , (OFF_U_TAG + 2, 0)
+          ]) ]
+    let funcs := [lowerKernelIsIdUSubst].map (fun f => (f.name, f))
+    (evalFuncStatefulMem 2 2 funcs lowerKernelIsIdUSubst [0, 1, 2] initMem []).1 = 1 ∧
+    (evalFuncStatefulMem 2 2 funcs lowerKernelIsIdUSubst [0, 1, 3] initMem []).1 = 0 :=
+  ⟨rfl, rfl⟩
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1200000 in
+/-- `@tlean_k_e_subst_u` skips in O(1) when `hasLevelParam == 0` in `word0`. -/
+theorem eval_tlean_k_e_subst_u_no_param_skip :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (Reg.named "__heap",
+          [ (OFF_E_AOS + 4, Int.ofNat (packWord0 3 (packSummary 1 1 0 0 1))) ]) ]
+    let funcs := [lowerKernelIsIdUSubst, lowerKernelESubstUWork, lowerKernelESubstU].map (fun f => (f.name, f))
+    (evalFuncStatefulMem 2 2 funcs lowerKernelESubstU [0, 1, 1, 2, 16] initMem []).1 = 1 :=
+  rfl
+
+end Wave8R1R2SplitArenaProofs
 
 end Titanium.Metatheory

@@ -67,6 +67,7 @@ def K_MANY_ID : Nat := 83600085
 def K_COMMITTED_MARK : Nat := 46
 def K_FVAR_NEXT : Nat := 47
 def K_FVAR_DEPTH : Nat := 48
+def K_COMMIT_NEXT : Nat := 49
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -75,6 +76,10 @@ def OFF_U_B : Nat := OFF_U_A + U_CAP
 def OFF_U_DEF : Nat := OFF_U_B + U_CAP
 
 def E_CAP : Nat := 260046848
+def E_COMMIT_CAP : Nat := 140000000
+def E_SCRATCH_BASE : Nat := 140000000
+def ND_SCRATCH_HIGH_WATERMARK : Nat := 24000000
+def ND_FVAR_HIGH_WATERMARK : Nat := 3145728
 def E_AOS_STRIDE : Nat := 4
 def E_TAG_BITS : Nat := 16
 def E_TAG_MASK : Nat := 65535
@@ -82,6 +87,8 @@ def E_DEF_SHIFT : Nat := 16
 def E_ALLOC_FLAG : Nat := 65536
 def E_FVAR_TAG : Nat := 11
 def E_HAS_FVAR_FLAG : Nat := 262144
+def E_HAS_UPARAM_FLAG : Nat := 524288
+def E_SCOPE_SHIFT : Nat := E_DEF_SHIFT + 4
 def OFF_E_AOS : Nat := OFF_U_DEF + U_CAP
 def OFF_E_TY_CACHE : Nat := OFF_E_AOS + E_CAP * E_AOS_STRIDE
 /-- Legacy field selector tokens for wrapper dispatch into `OFF_E_AOS`.
@@ -98,13 +105,14 @@ def packWord0 (tag defSummary : Nat) : Nat :=
 def unpackTag (w : Nat) : Nat := w % 65536
 def unpackDef (w : Nat) : Nat := w / 65536
 
-def packSummary (alloc constBound hasFVar scopeCode : Nat) : Nat :=
-  alloc % 2 + (constBound % 2) * 2 + (hasFVar % 2) * 4 + scopeCode * 8
+def packSummary (alloc constBound hasFVar hasLevelParam scopeCode : Nat) : Nat :=
+  alloc % 2 + (constBound % 2) * 2 + (hasFVar % 2) * 4 + (hasLevelParam % 2) * 8 + scopeCode * 16
 
 def unpackAlloc (s : Nat) : Nat := s % 2
 def unpackConstBound (s : Nat) : Nat := (s / 2) % 2
 def unpackHasFVar (s : Nat) : Nat := (s / 4) % 2
-def unpackScopeCode (s : Nat) : Nat := s / 8
+def unpackHasLevelParam (s : Nat) : Nat := (s / 8) % 2
+def unpackScopeCode (s : Nat) : Nat := s / 16
 
 def C_CAP : Nat := 2097152
 def OFF_C_DEF : Nat := 40000000
@@ -212,7 +220,7 @@ def REBUILD_BUCKET_MASK_MED : Nat := 524287
 def REBUILD_BUCKET_MASK_LARGE : Nat := 2097151
 def REBUILD_BUCKET_MASK : Nat := 262143
 def OFF_LEVEL_CELL : Nat := 670000000
-def LEVEL_CELL_CAP : Nat := 131072
+def LEVEL_CELL_CAP : Nat := 1048576
 def EL_CAP : Nat := 262144
 def EL_MASK : Nat := 262143
 def OFF_EL_E : Nat := 672000000
@@ -486,6 +494,7 @@ def lowerKernelInit : MLIRFunc :=
            stStoreConst K_EQ_REFL_CID (R "c0") 85 ++
            stStoreConst K_UNEXT (R "c1") 20 ++
            stStoreConst K_ENEXT (R "c1") 30 ++
+           stStoreConst K_COMMIT_NEXT (R "c1") 35 ++
            stStoreConst K_PNEXT (R "c1") 40 ++
            stStoreConst K_CNEXT (R "c1") 50 ++
            stStoreConst K_CTX_LEN (R "c0") 60 ++
@@ -507,7 +516,8 @@ def lowerKernelInit : MLIRFunc :=
     retVal := R "c1"
   }
 
-/-- Allocate a universe level node `(tag, a, b)` in `%st`; sets `K_ERR=1` and returns `0` on overflow. -/
+/-- Allocate a universe level node `(tag, a, b)` in `%st`; sets `K_ERR=1` and returns `0` on overflow.
+    Bit 0 of `OFF_U_DEF[id]` records allocation (`1`); bit 1 records `uHasParam` (`2`). -/
 def lowerKernelAllocU : MLIRFunc :=
   { name := "tlean_k_alloc_u"
     params := [(R "st", .ptr), (R "tag", .i64), (R "a", .i64), (R "b", .i64)]
@@ -517,18 +527,43 @@ def lowerKernelAllocU : MLIRFunc :=
       [ .ops
           ([ .constI64 (R "c0") 0
            , .constI64 (R "c1") 1
+           , .constI64 (R "c2") 2
+           , .constI64 (R "c3") 3
+           , .constI64 (R "c4") 4
            , .constI64 (R "ucap") U_CAP
            ] ++
            stLoadConst (R "id") K_UNEXT 10 ++
            [ .cmpi64 (R "ok") .ult (R "id") (R "ucap") ])
       , .ifI64 (R "res") (R "ok")
           [ .ops
-              ([ .addi64 (R "nxt") (R "id") (R "c1") ] ++
+              ([ .addi64 (R "nxt") (R "id") (R "c1")
+               , .cmpi64 (R "ua_lt") .ult (R "a") (R "id")
+               , .cmpi64 (R "ua_pos") .ugt (R "a") (R "c0")
+               , .andi1 (R "ua_ok") (R "ua_lt") (R "ua_pos")
+               , .selectI64 (R "ua_sl") (R "ua_ok") (R "a") (R "c0")
+               , .cmpi64 (R "ub_lt") .ult (R "b") (R "id")
+               , .cmpi64 (R "ub_pos") .ugt (R "b") (R "c0")
+               , .andi1 (R "ub_ok") (R "ub_lt") (R "ub_pos")
+               , .selectI64 (R "ub_sl") (R "ub_ok") (R "b") (R "c0") ] ++
+               stLoadArr (R "ua_def") OFF_U_DEF (R "ua_sl") 100 ++
+               stLoadArr (R "ub_def") OFF_U_DEF (R "ub_sl") 110 ++
+               [ .andi64 (R "ua_hp") (R "ua_def") (R "c2")
+               , .andi64 (R "ub_hp") (R "ub_def") (R "c2")
+               , .ori64 (R "uab_hp") (R "ua_hp") (R "ub_hp")
+               , .cmpi64 (R "u_is_s") .eq (R "tag") (R "c1")
+               , .cmpi64 (R "u_is_m") .eq (R "tag") (R "c2")
+               , .cmpi64 (R "u_is_im") .eq (R "tag") (R "c3")
+               , .cmpi64 (R "u_is_p") .eq (R "tag") (R "c4")
+               , .ori1 (R "u_is_bin") (R "u_is_m") (R "u_is_im")
+               , .selectI64 (R "u_hp0") (R "u_is_p") (R "c2") (R "c0")
+               , .selectI64 (R "u_hp1") (R "u_is_s") (R "ua_hp") (R "u_hp0")
+               , .selectI64 (R "u_hp") (R "u_is_bin") (R "uab_hp") (R "u_hp1")
+               , .ori64 (R "u_def_v") (R "c1") (R "u_hp") ] ++
                stStoreConst K_UNEXT (R "nxt") 20 ++
                stStoreArr OFF_U_TAG (R "id") (R "tag") 30 ++
                stStoreArr OFF_U_A (R "id") (R "a") 40 ++
                stStoreArr OFF_U_B (R "id") (R "b") 50 ++
-               stStoreArr OFF_U_DEF (R "id") (R "c1") 60)
+               stStoreArr OFF_U_DEF (R "id") (R "u_def_v") 60)
           ]
           (R "id")
           [ .ops
@@ -540,13 +575,13 @@ def lowerKernelAllocU : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- The three low bits record allocation, the constant certificate, and hasFVar.
-    The remaining bits give the scope code. An unused word decodes to
-    zero for all four fields. -/
+/-- The four low summary bits record allocation, the constant certificate,
+    hasFVar, and hasLevelParam. The remaining 44 bits give the scope code.
+    An unused word decodes to zero for all five fields. -/
 def readScopeCode (e dst : Reg) (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
   stLoadExprWord (r 0) 0 e (n + 1) ++
-  [ .constI64 (r 5) (E_DEF_SHIFT + 3), .shrui64 dst (r 0) (r 5) ]
+  [ .constI64 (r 5) E_SCOPE_SHIFT, .shrui64 dst (r 0) (r 5) ]
 
 def readConstBound (e dst : Reg) (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
@@ -560,23 +595,32 @@ def readHasFVar (e dst : Reg) (n : Nat) : List MLIROp :=
   [ .constI64 (r 5) (E_DEF_SHIFT + 2), .shrui64 (r 6) (r 0) (r 5)
   , .constI64 (r 7) 1, .andi64 dst (r 6) (r 7) ]
 
+def readHasLevelParam (e dst : Reg) (n : Nat) : List MLIROp :=
+  let r (i : Nat) := Reg.tmp (n + i)
+  stLoadExprWord (r 0) 0 e (n + 1) ++
+  [ .constI64 (r 5) (E_DEF_SHIFT + 3), .shrui64 (r 6) (r 0) (r 5)
+  , .constI64 (r 7) 1, .andi64 dst (r 6) (r 7) ]
+
 /-- Only earlier arena entries supply child summaries. This also guards
     payloads of literals and constants, which are not expression IDs.
     Fused into a single `word0` load per child. -/
-private def childScopeCode (child dst below hasFv : Reg) (n m p : Nat) : List MLIROp :=
+private def childScopeCode (child dst below hasFv hasLp : Reg) (n m p q : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
   [ .cmpi64 (r 0) .ult child (R "id"), .cmpi64 (r 1) .ugt child (R "c0")
   , .andi1 (r 2) (r 0) (r 1)
   , .selectI64 (r 3) (r 2) child (R "c0") ] ++
   stLoadExprWord (r 4) 0 (r 3) (n + 5) ++
-  [ .constI64 (r 6) (E_DEF_SHIFT + 3), .shrui64 (r 7) (r 4) (r 6)
+  [ .constI64 (r 6) E_SCOPE_SHIFT, .shrui64 (r 7) (r 4) (r 6)
   , .constI64 (r 8) (E_DEF_SHIFT + 1), .shrui64 (r 9) (r 4) (r 8)
   , .constI64 (r 10) 1, .andi64 (.tmp (m + 10)) (r 9) (r 10)
   , .constI64 (r 11) (E_DEF_SHIFT + 2), .shrui64 (r 12) (r 4) (r 11)
   , .andi64 (.tmp (p + 10)) (r 12) (r 10)
+  , .constI64 (r 13) (E_DEF_SHIFT + 3), .shrui64 (r 14) (r 4) (r 13)
+  , .andi64 (.tmp (q + 10)) (r 14) (r 10)
   , .selectI64 dst (r 2) (r 7) (R "c0")
   , .selectI64 below (r 2) (.tmp (m + 10)) (R "c0")
-  , .selectI64 hasFv (r 2) (.tmp (p + 10)) (R "c0") ]
+  , .selectI64 hasFv (r 2) (.tmp (p + 10)) (R "c0")
+  , .selectI64 hasLp (r 2) (.tmp (q + 10)) (R "c0") ]
 
 private def joinScopeCodes (a b dst : Reg) (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
@@ -595,17 +639,19 @@ def lowerNatTag (tag seven dest : Reg) (i : Nat) : List MLIROp :=
   , .cmpi64 (.tmp (i+2)) .eq tag (.tmp i)
   , .ori1 dest (.tmp (i+1)) (.tmp (i+2)) ]
 
-/-- Lower Expr.scopeCode at the only expression allocation site. Binder
-    domains and let values remain in the parent scope. -/
+/-- Lower Expr.scopeCode and summary flags (`constBound`, `hasFVar`, `hasLevelParam`)
+    at the expression allocation sites. Binder domains and let values remain in the
+    parent scope. `constLp` is precomputed for `Const` nodes with non-empty level pools. -/
 private def allocateScopeCode : List MLIROp :=
-  childScopeCode (R "a") (R "ac") (R "aBelow") (R "aFv") 100 210 310 ++
-  childScopeCode (R "b") (R "bc") (R "bBelow") (R "bFv") 120 230 330 ++
-  childScopeCode (R "c") (R "cc") (R "cBelow") (R "cFv") 140 250 350 ++
+  childScopeCode (R "a") (R "ac") (R "aBelow") (R "aFv") (R "aLp") 100 210 310 410 ++
+  childScopeCode (R "b") (R "bc") (R "bBelow") (R "bFv") (R "bLp") 120 230 330 430 ++
+  childScopeCode (R "c") (R "cc") (R "cBelow") (R "cFv") (R "cLp") 140 250 350 450 ++
   [ .constI64 (R "two") 2, .constI64 (R "three") 3
   , .constI64 (R "four") 4, .constI64 (R "five") 5
   , .constI64 (R "six") 6, .constI64 (R "seven") 7
   , .constI64 (R "eight") 8, .constI64 (R "nine") 9, .constI64 (R "fvarTag") E_FVAR_TAG
   , .constI64 (R "bound") 4294967294
+  , .constI64 (R "uCapE") U_CAP
   , .cmpi64 (R "var") .eq (R "tag") (R "c0")
   , .cmpi64 (R "sort") .eq (R "tag") (R "c1")
   , .cmpi64 (R "const") .eq (R "tag") (R "two")
@@ -638,7 +684,13 @@ private def allocateScopeCode : List MLIROp :=
   , .selectI64 (R "plain") (R "proj") (R "cc") (R "atomic")
   , .selectI64 (R "composite") (R "app") (R "pair") (R "plain")
   , .selectI64 (R "code") (R "abstract") (R "nested") (R "composite") ] ++
-  [ .constI64 (R "constCap") C_CAP
+  [ .cmpi64 (R "sortInU") .ult (R "a") (R "uCapE")
+  , .selectI64 (R "sortUSl") (R "sortInU") (R "a") (R "c0") ] ++
+  stLoadArr (R "sortUDef") OFF_U_DEF (R "sortUSl") 470 ++
+  [ .shrui64 (R "sortUSh") (R "sortUDef") (R "c1")
+  , .andi64 (R "sortULp0") (R "sortUSh") (R "c1")
+  , .selectI64 (R "sortHasLp") (R "sortInU") (R "sortULp0") (R "c0")
+  , .constI64 (R "constCap") C_CAP
   , .cmpi64 (R "inTable") .ult (R "a") (R "constCap")
   , .selectI64 (R "smallName") (R "inTable") (R "c1") (R "c0")
   , .ori1 (R "value") (R "var") (R "sort")
@@ -659,11 +711,20 @@ private def allocateScopeCode : List MLIROp :=
   , .selectI64 (R "fvPair") (R "both") (R "abFv") (R "fvLeaf")
   , .selectI64 (R "fvLet") (R "let") (R "abcFv") (R "fvPair")
   , .selectI64 (R "hasFv") (R "proj") (R "cFv") (R "fvLet")
-  , .shli64 (R "hi") (R "code") (R "three")
+  , .ori64 (R "abLp") (R "aLp") (R "bLp")
+  , .ori64 (R "abcLp") (R "abLp") (R "cLp")
+  , .selectI64 (R "lpSort") (R "sort") (R "sortHasLp") (R "c0")
+  , .selectI64 (R "lpConst") (R "const") (R "constLp") (R "lpSort")
+  , .selectI64 (R "lpPair") (R "both") (R "abLp") (R "lpConst")
+  , .selectI64 (R "lpLet") (R "let") (R "abcLp") (R "lpPair")
+  , .selectI64 (R "hasLp") (R "proj") (R "cLp") (R "lpLet")
+  , .shli64 (R "hi") (R "code") (R "four")
+  , .shli64 (R "lpBit") (R "hasLp") (R "three")
   , .shli64 (R "fvBit") (R "hasFv") (R "two")
   , .shli64 (R "cert") (R "below") (R "c1")
   , .addi64 (R "flags0") (R "fvBit") (R "cert")
-  , .addi64 (R "flags") (R "flags0") (R "c1")
+  , .addi64 (R "flags1") (R "lpBit") (R "flags0")
+  , .addi64 (R "flags") (R "flags1") (R "c1")
   , .addi64 (R "summary") (R "hi") (R "flags")
   , .constI64 (R "defShift") E_DEF_SHIFT
   , .constI64 (R "tagMask") E_TAG_MASK
@@ -684,7 +745,7 @@ private def scopeUnchanged (cutoff : Reg) : List MLIROp :=
   , .andi1 (R "validSlot") (R "allocated") (R "inRange")
   , .selectI64 (R "slot") (R "inRange") (R "e") (R "c0") ] ++
   stLoadExprWord (R "e_word0") 0 (R "slot") 5010 ++
-  [ .constI64 (R "scopeShift") (E_DEF_SHIFT + 3)
+  [ .constI64 (R "scopeShift") E_SCOPE_SHIFT
   , .shrui64 (R "scope") (R "e_word0") (R "scopeShift")
   , .cmpi64 (R "known") .ugt (R "scope") (R "c0")
   , .cmpi64 (R "scopeCut") .ult cutoff (R "radix")
@@ -699,18 +760,22 @@ private def scopeUnchanged (cutoff : Reg) : List MLIROp :=
 /-- The application case reads two child summaries. Both indices must
     satisfy the same arena bounds as in the general constructor. -/
 private def allocateAppScope : List MLIROp :=
-  childScopeCode (R "a") (R "funScope") (R "funBelow") (R "funFv") 17100 17120 17310 ++
-  childScopeCode (R "b") (R "argScope") (R "argBelow") (R "argFv") 17140 17160 17330 ++
+  childScopeCode (R "a") (R "funScope") (R "funBelow") (R "funFv") (R "funLp") 17100 17120 17310 17410 ++
+  childScopeCode (R "b") (R "argScope") (R "argBelow") (R "argFv") (R "argLp") 17140 17160 17330 17430 ++
   joinScopeCodes (R "funScope") (R "argScope") (R "appScope") 17180 ++
-  [ .constI64 (R "appThree") 3
+  [ .constI64 (R "appFour") 4
+  , .constI64 (R "appThree") 3
   , .constI64 (R "appTwo") 2
   , .andi64 (R "appBelow") (R "funBelow") (R "argBelow")
   , .ori64 (R "appFv") (R "funFv") (R "argFv")
-  , .shli64 (R "appHigh") (R "appScope") (R "appThree")
+  , .ori64 (R "appLp") (R "funLp") (R "argLp")
+  , .shli64 (R "appHigh") (R "appScope") (R "appFour")
+  , .shli64 (R "appLpBit") (R "appLp") (R "appThree")
   , .shli64 (R "appFvBit") (R "appFv") (R "appTwo")
   , .shli64 (R "appCert") (R "appBelow") (R "c1")
   , .addi64 (R "appFlags0") (R "appFvBit") (R "appCert")
-  , .addi64 (R "appFlags") (R "appFlags0") (R "c1")
+  , .addi64 (R "appFlags1") (R "appLpBit") (R "appFlags0")
+  , .addi64 (R "appFlags") (R "appFlags1") (R "c1")
   , .addi64 (R "appSummary") (R "appHigh") (R "appFlags")
   , .constI64 (R "appDefShift") E_DEF_SHIFT
   , .constI64 (R "appTagMask") E_TAG_MASK
@@ -719,7 +784,50 @@ private def allocateAppScope : List MLIROp :=
   , .ori64 (R "appWord0") (R "appDefHi") (R "appTagLo") ] ++
   stStoreExprWord 0 (R "id") (R "appWord0") 17200
 
-/-- Allocate an expression node `(tag, a, b, c)` in `%st`; sets `K_ERR=1` and returns `0` on overflow. -/
+/-- Shared expression node population (`words 1..3` + `word0` summary flags)
+    for both scratch (`tlean_k_alloc_e`) and committed (`tlean_k_alloc_commit_e`) allocators. -/
+private def lowerAllocEBody : List MLIRStmt :=
+  [ .ops
+      (stStoreExprWord 1 (R "id") (R "a") 40 ++
+       stStoreExprWord 2 (R "id") (R "b") 50 ++
+       stStoreExprWord 3 (R "id") (R "c") 60 ++
+       [ .constI64 (R "appTag") 3, .cmpi64 (R "isApp") .eq (R "tag") (R "appTag") ])
+  , .ifI64 (R "published") (R "isApp")
+      [ .ops allocateAppScope ] (R "id")
+      [ .ops
+          [ .constI64 (R "constTag2") 2
+          , .cmpi64 (R "isConstAlloc") .eq (R "tag") (R "constTag2")
+          , .cmpi64 (R "constHasLvls") .ugt (R "b") (R "c0")
+          , .andi1 (R "walkConstU") (R "isConstAlloc") (R "constHasLvls") ]
+      , .ifI64 (R "constLp") (R "walkConstU")
+          [ .ops [ .constI64 (R "uCapC") U_CAP, .constI64 (R "pCapC") P_CAP, .constI64 (R "c2C") 2 ]
+          , .whileI64 "clu" [R "b", R "c0"]
+              [R "cpl", R "chp"]
+              [ .cmpi64 (R "cp_pos") .ugt (R "cpl") (R "c0")
+              , .cmpi64 (R "cp_lt") .ult (R "cpl") (R "pCapC")
+              , .cmpi64 (R "chp0") .eq (R "chp") (R "c0")
+              , .andi1 (R "cp_v") (R "cp_pos") (R "cp_lt")
+              , .andi1 (R "cp_go") (R "cp_v") (R "chp0") ]
+              (R "cp_go")
+              [R "bcpl", R "bchp"]
+              (stLoadArr (R "cpv") OFF_P_VAL (R "bcpl") 510 ++
+               stLoadArr (R "cpn") OFF_P_NEXT (R "bcpl") 520 ++
+               [ .cmpi64 (R "cpv_lt") .ult (R "cpv") (R "uCapC")
+               , .selectI64 (R "cpv_sl") (R "cpv_lt") (R "cpv") (R "c0") ] ++
+               stLoadArr (R "cpud") OFF_U_DEF (R "cpv_sl") 530 ++
+               [ .andi64 (R "cpbit") (R "cpud") (R "c2C")
+               , .cmpi64 (R "cphit0") .ugt (R "cpbit") (R "c0")
+               , .andi1 (R "cphit") (R "cpv_lt") (R "cphit0")
+               , .selectI64 (R "nchp") (R "cphit") (R "c1") (R "bchp") ])
+              [R "cpn", R "nchp"]
+          ]
+          (.proj "clu" 1) [] (R "c0")
+      , .ops allocateScopeCode
+      ] (R "id")
+  ]
+
+/-- Allocate a scratch (or non-stream) expression node `(tag, a, b, c)` in `%st`;
+    sets `K_ERR=1` and returns `0` on overflow. -/
 def lowerKernelAllocE : MLIRFunc :=
   { name := "tlean_k_alloc_e"
     params := [(R "st", .ptr), (R "tag", .i64), (R "a", .i64), (R "b", .i64), (R "c", .i64)]
@@ -734,23 +842,55 @@ def lowerKernelAllocE : MLIRFunc :=
            stLoadConst (R "id") K_ENEXT 10 ++
            [ .cmpi64 (R "ok") .ult (R "id") (R "ecap") ])
       , .ifI64 (R "res") (R "ok")
-          [ .ops
+          ([ .ops
               ([ .addi64 (R "nxt") (R "id") (R "c1") ] ++
-               stStoreConst K_ENEXT (R "nxt") 20 ++
-               stStoreExprWord 1 (R "id") (R "a") 40 ++
-               stStoreExprWord 2 (R "id") (R "b") 50 ++
-               stStoreExprWord 3 (R "id") (R "c") 60 ++
-               [ .constI64 (R "appTag") 3, .cmpi64 (R "isApp") .eq (R "tag") (R "appTag") ])
-          , .ifI64 (R "published") (R "isApp")
-              [ .ops allocateAppScope ] (R "id")
-              [ .ops allocateScopeCode ] (R "id")
-          ]
+               stStoreConst K_ENEXT (R "nxt") 20) ] ++
+           lowerAllocEBody)
           (R "published")
           [ .ops
               ([ .constI64 (R "esrc") 2 ] ++
                stStoreConst K_ERR_SRC (R "esrc") 85 ++
                stStoreConst K_ERR (R "c1") 80) ]
           (R "c0")
+      ]
+    retVal := R "res"
+  }
+
+/-- Allocate a committed expression node `(tag, a, b, c)` in `[1 .. E_COMMIT_CAP)`
+    when streaming (`K_EXPORT_MASK > 0`), or fall back to `tlean_k_alloc_e` in
+    non-stream modes (`K_EXPORT_MASK == 0`). Monotonic `K_COMMIT_NEXT` is never rewound. -/
+def lowerKernelAllocCommitE : MLIRFunc :=
+  { name := "tlean_k_alloc_commit_e"
+    params := [(R "st", .ptr), (R "tag", .i64), (R "a", .i64), (R "b", .i64), (R "c", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "ccap") E_COMMIT_CAP
+           ] ++
+           stLoadConst (R "smask") K_EXPORT_MASK 5 ++
+           [ .cmpi64 (R "isStream") .ugt (R "smask") (R "c0") ])
+      , .ifI64 (R "res") (R "isStream")
+          [ .ops
+              (stLoadConst (R "id") K_COMMIT_NEXT 10 ++
+               [ .cmpi64 (R "ok") .ult (R "id") (R "ccap") ])
+          , .ifI64 (R "cres") (R "ok")
+              ([ .ops
+                  ([ .addi64 (R "nxt") (R "id") (R "c1") ] ++
+                   stStoreConst K_COMMIT_NEXT (R "nxt") 20) ] ++
+               lowerAllocEBody)
+              (R "published")
+              [ .ops
+                  ([ .constI64 (R "esrc") 2 ] ++
+                   stStoreConst K_ERR_SRC (R "esrc") 85 ++
+                   stStoreConst K_ERR (R "c1") 80) ]
+              (R "c0")
+          ]
+          (R "cres")
+          [ .ops [ .callI64 (R "fres") "tlean_k_alloc_e" [R "st", R "tag", R "a", R "b", R "c"] ] ]
+          (R "fres")
       ]
     retVal := R "res"
   }
@@ -790,8 +930,9 @@ private def rebuildMatch (id : Reg) (n : Nat) : List MLIROp :=
   , .andi1 (r 21) (r 4) (r 20) ]
 
 /-- Inlined `App` (`tag == 3`) allocation fast-path inside `tlean_k_rebuild`,
-    combining child summary bits in place (`noUParam` at bit 17, `hasFVar` at
-    bit 18, `scopeCode` in bits 19..63) using the zeroed slot `0` invariant. -/
+    combining child summary bits in place (`constBound` at bit 17, `hasFVar` at
+    bit 18, `hasLevelParam` at bit 19, `scopeCode` in bits 20..63) using the
+    zeroed slot `0` invariant. -/
 private def inlineRebuildAppAlloc (n : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (n + i)
   [ .addi64 (r 0) (R "end") (R "one") ] ++
@@ -808,9 +949,9 @@ private def inlineRebuildAppAlloc (n : Nat) : List MLIROp :=
   , .shli64 (r 43) (r 9) (r 39)
   , .gepI64 (r 44) (R "aosBase") (r 43)
   , .loadI64Ptr (r 10) (r 44)
-  , .constI64 (r 11) (18446744073709551616 - 524288)
+  , .constI64 (r 11) (18446744073709551616 - 1048576)
   , .constI64 (r 12) 131072
-  , .constI64 (r 13) 262144
+  , .constI64 (r 13) (E_HAS_FVAR_FLAG + E_HAS_UPARAM_FLAG)
   , .constI64 (r 14) (E_ALLOC_FLAG + 3)
   , .andi64 (r 19) (r 5) (r 11)
   , .andi64 (r 27) (r 10) (r 11)
@@ -900,7 +1041,7 @@ def lowerKernelRebuild : MLIRFunc :=
                   [ .ifI64 (R "bvAllocRes") (R "endLtCap")
                       [ .ops
                           ([ .addi64 (R "bvCode") (R "a") (R "two")
-                           , .constI64 (R "bvSh") 19
+                           , .constI64 (R "bvSh") E_SCOPE_SHIFT
                            , .shli64 (R "bvHi") (R "bvCode") (R "bvSh")
                            , .constI64 (R "bvFlags") 196608
                            , .ori64 (R "bvW0") (R "bvHi") (R "bvFlags") ] ++
@@ -915,7 +1056,12 @@ def lowerKernelRebuild : MLIRFunc :=
                       [] (R "stCid")
                       [ .ifI64 (R "stAllocRes") (R "endLtCap")
                           [ .ops
-                              ([ .constI64 (R "stW0") 720897 ] ++
+                              (stLoadArr (R "stUDef") OFF_U_DEF (R "a") 55 ++
+                               [ .andi64 (R "stUBit") (R "stUDef") (R "two")
+                               , .constI64 (R "stUSh") 18
+                               , .shli64 (R "stLp") (R "stUBit") (R "stUSh")
+                               , .constI64 (R "stW0Base") 1245185
+                               , .ori64 (R "stW0") (R "stW0Base") (R "stLp") ] ++
                                inlineRebuildCanonAlloc (R "stW0") OFF_CANON_SORT 500) ]
                           (R "end") [] (R "zero") ]
                       (R "stAllocRes")
@@ -929,10 +1075,10 @@ def lowerKernelRebuild : MLIRFunc :=
       , .ifI64 (R "result") (R "hasCanon")
           [] (R "canonId")
           [ .ops
-              (stLoadConst (R "rebMark") K_COMMITTED_MARK 25 ++
-               [ .cmpi64 (R "hasScr") .ugt (R "end") (R "rebMark")
-               , .subi64 (R "scrDiff") (R "end") (R "rebMark")
-               , .selectI64 (R "scrLive") (R "hasScr") (R "scrDiff") (R "zero")
+              ([ .constI64 (R "rebBaseScr") E_SCRATCH_BASE
+               , .cmpi64 (R "inScrArena") .ult (R "end") (R "rebBaseScr")
+               , .subi64 (R "scrDiff") (R "end") (R "rebBaseScr")
+               , .selectI64 (R "scrLive") (R "inScrArena") (R "end") (R "scrDiff")
                , .constI64 (R "thrLarge") 1048576
                , .constI64 (R "bktSmall") REBUILD_BUCKET_MASK_SMALL
                , .constI64 (R "bktLarge") REBUILD_BUCKET_MASK_LARGE
@@ -1045,7 +1191,8 @@ def lowerKernelRebuildLevel : MLIRFunc :=
            stLoadArr (R "t0") OFF_U_TAG (R "safe") 40 ++
            stLoadArr (R "a0") OFF_U_A (R "safe") 50 ++
            stLoadArr (R "b0") OFF_U_B (R "safe") 60 ++
-           [ .cmpi64 (R "set") .eq (R "defined") (R "one")
+           [ .andi64 (R "defBit") (R "defined") (R "one")
+           , .cmpi64 (R "set") .eq (R "defBit") (R "one")
            , .cmpi64 (R "t1") .eq (R "t0") (R "tag")
            , .cmpi64 (R "a1") .eq (R "a0") (R "a")
            , .cmpi64 (R "b1") .eq (R "b0") (R "b")
@@ -1091,8 +1238,8 @@ def lowerKernelPoolCons : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- A direct-mapped slot is a candidate address. Check it against the
-    current frontier and both immutable fields before returning it. -/
+/-- A 2-way bucket holds two candidate pool addresses. Check each against
+    the current frontier and both immutable fields before returning it. -/
 def lowerKernelLevelCons : MLIRFunc :=
   { name := "tlean_k_level_cons"
     params := [(R "st", .ptr), (R "val", .i64), (R "next", .i64)]
@@ -1101,6 +1248,7 @@ def lowerKernelLevelCons : MLIRFunc :=
     stmts :=
       [ .ops
           ([ .constI64 (R "zero") 0
+           , .constI64 (R "one") 1
            , .constI64 (R "capacity") P_CAP
            , .constI64 (R "memo_full") (LEVEL_CELL_CAP - 1)
            , .constI64 (R "memo_base") K_EXPORT_MASK
@@ -1110,29 +1258,50 @@ def lowerKernelLevelCons : MLIRFunc :=
            , .cmpi64 (R "memo_fixed") .eq (R "memo_limit") (R "memo_zero")
            , .andi64 (R "memo_prefix") (R "memo_limit") (R "memo_full")
            , .selectI64 (R "mask") (R "memo_fixed") (R "memo_full") (R "memo_prefix")
+           , .shrui64 (R "mask2") (R "mask") (R "one")
            , .constI64 (R "prime") 2654435761
            , .mulI64 (R "scaled") (R "val") (R "prime")
            , .xori64 (R "hash") (R "scaled") (R "next")
-           , .andi64 (R "index") (R "hash") (R "mask") ] ++
-           stLoadArr (R "id") OFF_LEVEL_CELL (R "index") 10 ++
+           , .andi64 (R "bucket") (R "hash") (R "mask2")
+           , .shli64 (R "slot0") (R "bucket") (R "one")
+           , .addi64 (R "slot1") (R "slot0") (R "one") ] ++
+           stLoadArr (R "id0") OFF_LEVEL_CELL (R "slot0") 10 ++
            stLoadConst (R "limit") K_PNEXT 20 ++
-           [ .cmpi64 (R "present") .ugt (R "id") (R "zero")
-           , .cmpi64 (R "prior") .ult (R "id") (R "limit")
-           , .cmpi64 (R "small") .ult (R "id") (R "capacity")
-           , .andi1 (R "live") (R "present") (R "prior")
-           , .andi1 (R "valid") (R "live") (R "small")
-           , .selectI64 (R "safe") (R "valid") (R "id") (R "zero") ] ++
-           stLoadArr (R "v") OFF_P_VAL (R "safe") 30 ++
-           stLoadArr (R "t") OFF_P_NEXT (R "safe") 40 ++
-           [ .cmpi64 (R "headMatch") .eq (R "v") (R "val")
-           , .cmpi64 (R "tailMatch") .eq (R "t") (R "next")
-           , .andi1 (R "same") (R "headMatch") (R "tailMatch")
-           , .andi1 (R "hit") (R "valid") (R "same") ])
-      , .ifI64 (R "result") (R "hit") [] (R "id")
+           [ .cmpi64 (R "present0") .ugt (R "id0") (R "zero")
+           , .cmpi64 (R "prior0") .ult (R "id0") (R "limit")
+           , .cmpi64 (R "small0") .ult (R "id0") (R "capacity")
+           , .andi1 (R "live0") (R "present0") (R "prior0")
+           , .andi1 (R "valid0") (R "live0") (R "small0")
+           , .selectI64 (R "safe0") (R "valid0") (R "id0") (R "zero") ] ++
+           stLoadArr (R "v0") OFF_P_VAL (R "safe0") 30 ++
+           stLoadArr (R "t0") OFF_P_NEXT (R "safe0") 40 ++
+           [ .cmpi64 (R "headMatch0") .eq (R "v0") (R "val")
+           , .cmpi64 (R "tailMatch0") .eq (R "t0") (R "next")
+           , .andi1 (R "same0") (R "headMatch0") (R "tailMatch0")
+           , .andi1 (R "hit0") (R "valid0") (R "same0") ])
+      , .ifI64 (R "result") (R "hit0") [] (R "id0")
           [ .ops
-              ([ .callI64 (R "fresh") "tlean_k_pool_cons" [R "st", R "val", R "next"] ] ++
-               stStoreArr OFF_LEVEL_CELL (R "index") (R "fresh") 50) ]
-          (R "fresh") ]
+              (stLoadArr (R "id1") OFF_LEVEL_CELL (R "slot1") 60 ++
+               [ .cmpi64 (R "present1") .ugt (R "id1") (R "zero")
+               , .cmpi64 (R "prior1") .ult (R "id1") (R "limit")
+               , .cmpi64 (R "small1") .ult (R "id1") (R "capacity")
+               , .andi1 (R "live1") (R "present1") (R "prior1")
+               , .andi1 (R "valid1") (R "live1") (R "small1")
+               , .selectI64 (R "safe1") (R "valid1") (R "id1") (R "zero") ] ++
+               stLoadArr (R "v1") OFF_P_VAL (R "safe1") 70 ++
+               stLoadArr (R "t1") OFF_P_NEXT (R "safe1") 80 ++
+               [ .cmpi64 (R "headMatch1") .eq (R "v1") (R "val")
+               , .cmpi64 (R "tailMatch1") .eq (R "t1") (R "next")
+               , .andi1 (R "same1") (R "headMatch1") (R "tailMatch1")
+               , .andi1 (R "hit1") (R "valid1") (R "same1") ])
+          , .ifI64 (R "res1") (R "hit1") [] (R "id1")
+              [ .ops
+                  ([ .callI64 (R "fresh") "tlean_k_pool_cons" [R "st", R "val", R "next"] ] ++
+                   stStoreArr OFF_LEVEL_CELL (R "slot0") (R "fresh") 50 ++
+                   stStoreArr OFF_LEVEL_CELL (R "slot1") (R "id0") 90) ]
+              (R "fresh")
+          ]
+          (R "res1") ]
     retVal := R "result"
   }
 
@@ -1802,7 +1971,9 @@ def lowerKernelUIsZero : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Substitute universe parameter `u` using `(uparams, lvls)` pools (`fuel` bounded). -/
+/-- Substitute universe parameter `u` using `(uparams, lvls)` pools (`fuel` bounded).
+    Skips in O(1) when `OFF_U_DEF[u]` bit 1 (`uHasParam`) is 0, and skips
+    `tlean_k_rebuild_level` whenever children are unchanged. -/
 def lowerKernelUSubst : MLIRFunc :=
   { name := "tlean_k_u_subst"
     params := [(R "st", .ptr), (R "u", .i64), (R "uparams", .i64), (R "lvls", .i64), (R "fuel", .i64)]
@@ -1810,15 +1981,22 @@ def lowerKernelUSubst : MLIRFunc :=
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "c0") 0
-          , .constI64 (R "c1") 1
-          , .constI64 (R "c2") 2
-          , .constI64 (R "c3") 3
-          , .constI64 (R "c4") 4
-          , .cmpi64 (R "has_f") .ugt (R "fuel") (R "c0")
-          , .cmpi64 (R "nz_u") .ugt (R "u") (R "c0")
-          , .andi1 (R "go") (R "has_f") (R "nz_u")
-          ]
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "c2") 2
+           , .constI64 (R "c3") 3
+           , .constI64 (R "c4") 4
+           , .constI64 (R "ucap") U_CAP
+           , .cmpi64 (R "has_f") .ugt (R "fuel") (R "c0")
+           , .cmpi64 (R "nz_u") .ugt (R "u") (R "c0")
+           , .cmpi64 (R "in_u") .ult (R "u") (R "ucap")
+           , .andi1 (R "go0") (R "has_f") (R "nz_u")
+           , .andi1 (R "go1") (R "go0") (R "in_u")
+           , .selectI64 (R "u_sl") (R "go1") (R "u") (R "c0") ] ++
+           stLoadArr (R "u_def") OFF_U_DEF (R "u_sl") 5 ++
+           [ .andi64 (R "u_hp") (R "u_def") (R "c2")
+           , .cmpi64 (R "has_up") .ugt (R "u_hp") (R "c0")
+           , .andi1 (R "go") (R "go1") (R "has_up") ])
       , .ifI64 (R "res") (R "go")
           [ .ops
               ([ .subi64 (R "f1") (R "fuel") (R "c1") ] ++
@@ -1833,24 +2011,34 @@ def lowerKernelUSubst : MLIRFunc :=
           , .ifI64 (R "r_s") (R "is_succ")
               [ .ops
                   [ .callI64 (R "sa") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
-                  , .callI64 (R "rs") "tlean_k_rebuild_level" [R "st", R "c1", R "sa", R "c0"]
-                  ]
+                  , .cmpi64 (R "sa_eq") .eq (R "sa") (R "ua") ]
+              , .ifI64 (R "rs") (R "sa_eq") [] (R "u")
+                  [ .ops [ .callI64 (R "rs_new") "tlean_k_rebuild_level" [R "st", R "c1", R "sa", R "c0"] ] ]
+                  (R "rs_new")
               ]
               (R "rs")
               [ .ifI64 (R "r_m") (R "is_max")
                   [ .ops
                       [ .callI64 (R "ma") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
                       , .callI64 (R "mb") "tlean_k_u_subst" [R "st", R "ub", R "uparams", R "lvls", R "f1"]
-                      , .callI64 (R "rm") "tlean_k_rebuild_level" [R "st", R "c2", R "ma", R "mb"]
-                      ]
+                      , .cmpi64 (R "ma_eq") .eq (R "ma") (R "ua")
+                      , .cmpi64 (R "mb_eq") .eq (R "mb") (R "ub")
+                      , .andi1 (R "m_eq") (R "ma_eq") (R "mb_eq") ]
+                  , .ifI64 (R "rm") (R "m_eq") [] (R "u")
+                      [ .ops [ .callI64 (R "rm_new") "tlean_k_rebuild_level" [R "st", R "c2", R "ma", R "mb"] ] ]
+                      (R "rm_new")
                   ]
                   (R "rm")
                   [ .ifI64 (R "r_im") (R "is_imax")
                       [ .ops
                           [ .callI64 (R "ima") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
                           , .callI64 (R "imb") "tlean_k_u_subst" [R "st", R "ub", R "uparams", R "lvls", R "f1"]
-                          , .callI64 (R "rim") "tlean_k_rebuild_level" [R "st", R "c3", R "ima", R "imb"]
-                          ]
+                          , .cmpi64 (R "ima_eq") .eq (R "ima") (R "ua")
+                          , .cmpi64 (R "imb_eq") .eq (R "imb") (R "ub")
+                          , .andi1 (R "im_eq") (R "ima_eq") (R "imb_eq") ]
+                      , .ifI64 (R "rim") (R "im_eq") [] (R "u")
+                          [ .ops [ .callI64 (R "rim_new") "tlean_k_rebuild_level" [R "st", R "c3", R "ima", R "imb"] ] ]
+                          (R "rim_new")
                       ]
                       (R "rim")
                       [ .ifI64 (R "r_p") (R "is_param")
@@ -2485,7 +2673,7 @@ private def inlineChildEInstMode (many : Bool) (ch cut resReg : Reg) (tid : Nat)
        , .andi1 (r 4) (r 3) (r 2)
        , .selectI64 (r 5) (r 4) ch (R "c0") ] ++
        stLoadExprWord (r 6) 0 (r 5) (tid + 40) ++
-       [ .constI64 (r 7) (E_DEF_SHIFT + 3)
+       [ .constI64 (r 7) E_SCOPE_SHIFT
        , .shrui64 (r 8) (r 6) (r 7)
        , .cmpi64 (r 9) .ugt (r 8) (R "c0")
        , .cmpi64 (r 10) .ult cut (R "radix")
@@ -2847,7 +3035,7 @@ private def inlineChildEManyWork (ch cut resReg : Reg) (tid : Nat) : List MLIRSt
        , .andi1 (r 4) (r 3) (r 2)
        , .selectI64 (r 5) (r 4) ch (R "c0") ] ++
        stLoadExprWord (r 6) 0 (r 5) (tid + 50) ++
-       [ .constI64 (r 7) (E_DEF_SHIFT + 3)
+       [ .constI64 (r 7) E_SCOPE_SHIFT
        , .shrui64 (r 8) (r 6) (r 7)
        , .cmpi64 (r 9) .ugt (r 8) (R "c0")
        , .cmpi64 (r 10) .ult cut (R "radix")
@@ -3081,8 +3269,64 @@ def lowerKernelEManyWork : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Inline leaf fast-skip (`BVar`, `NatLit`, `StrLit`, `FVar`, level-empty `Const`)
-    before recursing in `tlean_k_e_subst_u`. -/
+/-- Check whether universe substitution `(uparams, lvls)` maps every bound
+    parameter name `pnm` to `Level.param pnm` (the identity substitution). -/
+def lowerKernelIsIdUSubst : MLIRFunc :=
+  { name := "tlean_k_is_id_usubst"
+    params := [(R "st", .ptr), (R "uparams", .i64), (R "lvls", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c4") 4
+          , .constI64 (R "cFuel") 1024
+          , .constI64 (R "ucap") U_CAP
+          , .constI64 (R "pcap") P_CAP ]
+      , .whileI64 "idu" [R "uparams", R "lvls", R "c1", R "cFuel"]
+          [R "up", R "lp", R "ok", R "rem"]
+          [ .cmpi64 (R "up_p") .ugt (R "up") (R "c0")
+          , .cmpi64 (R "lp_p") .ugt (R "lp") (R "c0")
+          , .cmpi64 (R "up_lt") .ult (R "up") (R "pcap")
+          , .cmpi64 (R "lp_lt") .ult (R "lp") (R "pcap")
+          , .cmpi64 (R "ok1") .eq (R "ok") (R "c1")
+          , .cmpi64 (R "rem_p") .ugt (R "rem") (R "c0")
+          , .andi1 (R "g0") (R "up_p") (R "lp_p")
+          , .andi1 (R "g1") (R "up_lt") (R "lp_lt")
+          , .andi1 (R "g2") (R "ok1") (R "rem_p")
+          , .andi1 (R "g01") (R "g0") (R "g1")
+          , .andi1 (R "go") (R "g01") (R "g2") ]
+          (R "go")
+          [R "bup", R "blp", R "bok", R "brem"]
+          (stLoadArr (R "pnm") OFF_P_VAL (R "bup") 10 ++
+           stLoadArr (R "pnxt") OFF_P_NEXT (R "bup") 20 ++
+           stLoadArr (R "lval") OFF_P_VAL (R "blp") 30 ++
+           stLoadArr (R "lnxt") OFF_P_NEXT (R "blp") 40 ++
+           [ .cmpi64 (R "lv_lt") .ult (R "lval") (R "ucap")
+           , .selectI64 (R "lv_sl") (R "lv_lt") (R "lval") (R "c0") ] ++
+           stLoadArr (R "ltg") OFF_U_TAG (R "lv_sl") 50 ++
+           stLoadArr (R "la") OFF_U_A (R "lv_sl") 60 ++
+           [ .cmpi64 (R "is_p") .eq (R "ltg") (R "c4")
+           , .cmpi64 (R "same_n") .eq (R "la") (R "pnm")
+           , .andi1 (R "m0") (R "lv_lt") (R "is_p")
+           , .andi1 (R "m1") (R "m0") (R "same_n")
+           , .selectI64 (R "nok") (R "m1") (R "c1") (R "c0")
+           , .subi64 (R "nrem") (R "brem") (R "c1") ])
+          [R "pnxt", R "lnxt", R "nok", R "nrem"]
+      , .ops
+          [ .cmpi64 (R "exhaust") .eq (.proj "idu" 3) (R "c0")
+          , .cmpi64 (R "up_rem") .ugt (.proj "idu" 0) (R "c0")
+          , .cmpi64 (R "lp_rem") .ugt (.proj "idu" 1) (R "c0")
+          , .andi1 (R "both_rem") (R "up_rem") (R "lp_rem")
+          , .andi1 (R "bail") (R "exhaust") (R "both_rem")
+          , .selectI64 (R "res") (R "bail") (R "c0") (.proj "idu" 2) ]
+      ]
+    retVal := R "res"
+  }
+
+/-- Inline `hasLevelParam == 0` fast-skip (single `word0` load) before recursing
+    into `tlean_k_e_subst_u_work`. -/
 private def inlineChildESubstU (ch resReg : Reg) (tid : Nat) : List MLIRStmt :=
   let r (i : Nat) := Reg.tmp (tid + i)
   [ .ops
@@ -3092,29 +3336,20 @@ private def inlineChildESubstU (ch resReg : Reg) (tid : Nat) : List MLIRStmt :=
        , .andi1 (r 21) (r 0) (r 1)
        , .andi1 (r 2) (r 21) (r 20)
        , .selectI64 (r 3) (r 2) ch (R "c0") ] ++
-       stLoadArr (r 4) OFF_E_TAG (r 3) (tid + 25) ++
-       stLoadArr (r 5) OFF_E_B (r 3) (tid + 35) ++
-       lowerNatTag (r 4) (R "c7") (r 6) (tid + 45) ++
-       [ .cmpi64 (r 7) .eq (r 4) (R "c0")
-       , .cmpi64 (r 8) .eq (r 4) (R "c8")
-       , .cmpi64 (r 10) .eq (r 4) (R "fvarTag_su")
-       , .cmpi64 (r 11) .eq (r 4) (R "c2")
-       , .cmpi64 (r 12) .eq (r 5) (R "c0")
-       , .andi1 (r 13) (r 11) (r 12)
-       , .ori1 (r 14) (r 7) (r 6)
-       , .ori1 (r 15) (r 8) (r 10)
-       , .ori1 (r 16) (r 14) (r 15)
-       , .ori1 (r 17) (r 16) (r 13)
-       , .andi1 (r 18) (r 2) (r 17) ])
+       stLoadExprWord (r 4) 0 (r 3) (tid + 25) ++
+       [ .constI64 (r 5) E_HAS_UPARAM_FLAG
+       , .andi64 (r 6) (r 4) (r 5)
+       , .cmpi64 (r 7) .eq (r 6) (R "c0")
+       , .andi1 (r 18) (r 2) (r 7) ])
   , .ifI64 resReg (r 18)
       [] ch
-      [ .ops [ .callI64 (r 19) "tlean_k_e_subst_u" [R "st", ch, R "uparams", R "lvls", R "f1"] ] ]
+      [ .ops [ .callI64 (r 19) "tlean_k_e_subst_u_work" [R "st", ch, R "uparams", R "lvls", R "f1"] ] ]
       (r 19)
   ]
 
-/-- Substitute universe level pool `lvls` for `uparams` throughout expression `e`. -/
-def lowerKernelESubstU : MLIRFunc :=
-  { name := "tlean_k_e_subst_u"
+/-- Recursive universe-substitution worker (assumes non-identity substitution). -/
+def lowerKernelESubstUWork : MLIRFunc :=
+  { name := "tlean_k_e_subst_u_work"
     params := [(R "st", .ptr), (R "e", .i64), (R "uparams", .i64), (R "lvls", .i64), (R "fuel", .i64)]
     retTy := .i64
     ops := []
@@ -3145,19 +3380,16 @@ def lowerKernelESubstU : MLIRFunc :=
           (finishTransform (R "noWork") 7)
           (R "finished")
           [ .ops
-              (stLoadArr (R "tg") OFF_E_TAG (R "e") 10 ++
-               stLoadArr (R "b") OFF_E_B (R "e") 30 ++
-               lowerNatTag (R "tg") (R "c7") (R "is_nat_su") 16020 ++
-               [ .cmpi64 (R "is_bv_su") .eq (R "tg") (R "c0")
-               , .cmpi64 (R "is_str_su") .eq (R "tg") (R "c8")
-               , .cmpi64 (R "is_fv_su") .eq (R "tg") (R "fvarTag_su")
+              ([ .cmpi64 (R "su_inb") .ult (R "e") (R "ecap_su")
+               , .selectI64 (R "su_sl") (R "su_inb") (R "e") (R "c0") ] ++
+               stLoadExprWord (R "e_word0") 0 (R "su_sl") 10 ++
+               [ .constI64 (R "su_lp_mask") E_HAS_UPARAM_FLAG
+               , .constI64 (R "su_tmask") E_TAG_MASK
+               , .andi64 (R "su_lp_bit") (R "e_word0") (R "su_lp_mask")
+               , .cmpi64 (R "su_no_lp") .eq (R "su_lp_bit") (R "c0")
+               , .andi1 (R "su_fast_skip") (R "su_inb") (R "su_no_lp")
+               , .andi64 (R "tg") (R "e_word0") (R "su_tmask")
                , .cmpi64 (R "is_const") .eq (R "tg") (R "c2")
-               , .cmpi64 (R "b_z_su") .eq (R "b") (R "c0")
-               , .andi1 (R "const_empty_su") (R "is_const") (R "b_z_su")
-               , .ori1 (R "su_leaf0") (R "is_bv_su") (R "is_nat_su")
-               , .ori1 (R "su_leaf1a") (R "is_str_su") (R "is_fv_su")
-               , .ori1 (R "su_leaf1") (R "su_leaf1a") (R "const_empty_su")
-               , .ori1 (R "su_fast_skip") (R "su_leaf0") (R "su_leaf1")
                ])
           , .ifI64 (R "su_skip_res") (R "su_fast_skip")
               [] (R "e")
@@ -3231,6 +3463,7 @@ def lowerKernelESubstU : MLIRFunc :=
               [ .ops
                   ([ .subi64 (R "f1") (R "fuel") (R "c1") ] ++
                    stLoadArr (R "a") OFF_E_A (R "e") 20 ++
+                   stLoadArr (R "b") OFF_E_B (R "e") 30 ++
                    stLoadArr (R "c") OFF_E_C (R "e") 40 ++
                    [ .cmpi64 (R "is_sort") .eq (R "tg") (R "c1")
                    , .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
@@ -3396,6 +3629,53 @@ def lowerKernelESubstU : MLIRFunc :=
           (R "rcache")
           ]
           (R "su_skip_res")
+      ]
+    retVal := R "res"
+  }
+
+/-- Substitute universe level pool `lvls` for `uparams` throughout expression `e`.
+    Performs O(1) `hasLevelParam == 0` skip and O(1) identity-substitution root
+    skip (`tlean_k_is_id_usubst`) before calling `tlean_k_e_subst_u_work`. -/
+def lowerKernelESubstU : MLIRFunc :=
+  { name := "tlean_k_e_subst_u"
+    params := [(R "st", .ptr), (R "e", .i64), (R "uparams", .i64), (R "lvls", .i64), (R "fuel", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "ecap_su") E_CAP
+          , .cmpi64 (R "up0") .eq (R "uparams") (R "c0")
+          , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
+          , .cmpi64 (R "ez") .eq (R "e") (R "c0")
+          , .ori1 (R "ret_e1") (R "up0") (R "f0")
+          , .ori1 (R "ret_e") (R "ret_e1") (R "ez")
+          , .ori1 (R "noWork") (R "up0") (R "ez") ]
+      , .ifI64 (R "res") (R "ret_e")
+          (finishTransform (R "noWork") 7)
+          (R "finished")
+          [ .ops
+              ([ .cmpi64 (R "su_inb") .ult (R "e") (R "ecap_su")
+               , .selectI64 (R "su_sl") (R "su_inb") (R "e") (R "c0") ] ++
+               stLoadExprWord (R "e_w0") 0 (R "su_sl") 10 ++
+               [ .constI64 (R "su_lpm") E_HAS_UPARAM_FLAG
+               , .andi64 (R "su_lpb") (R "e_w0") (R "su_lpm")
+               , .cmpi64 (R "su_nolp") .eq (R "su_lpb") (R "c0")
+               , .andi1 (R "su_skip") (R "su_inb") (R "su_nolp") ])
+          , .ifI64 (R "r_lp") (R "su_skip")
+              [] (R "e")
+              [ .ops
+                  [ .callI64 (R "is_id") "tlean_k_is_id_usubst" [R "st", R "uparams", R "lvls"]
+                  , .cmpi64 (R "id1") .eq (R "is_id") (R "c1") ]
+              , .ifI64 (R "r_id") (R "id1")
+                  [] (R "e")
+                  [ .ops [ .callI64 (R "rw") "tlean_k_e_subst_u_work" [R "st", R "e", R "uparams", R "lvls", R "fuel"] ] ]
+                  (R "rw")
+              ]
+              (R "r_id")
+          ]
+          (R "r_lp")
       ]
     retVal := R "res"
   }
@@ -3811,7 +4091,7 @@ def lowerKernelEnvSubst : MLIRFunc :=
                , .selectI64 (R "e_slot") (R "e_ok") (R "e") (R "c0") ] ++
                stLoadExprWord (R "w0") 0 (R "e_slot") 10 ++
                [ .constI64 (R "tmask") E_TAG_MASK
-               , .constI64 (R "sshift") (E_DEF_SHIFT + 3)
+               , .constI64 (R "sshift") E_SCOPE_SHIFT
                , .andi64 (R "tg") (R "w0") (R "tmask")
                , .shrui64 (R "sc") (R "w0") (R "sshift")
                , .cmpi64 (R "sc1") .eq (R "sc") (R "c1")
@@ -3933,9 +4213,13 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                ] ++
                stLoadConst (R "enext_exp") K_ENEXT 1045 ++
                [ .constI64 (R "expThresh") 65536
+               , .constI64 (R "scrBaseW") E_SCRATCH_BASE
+               , .cmpi64 (R "enext_in_scr") .ult (R "enext_exp") (R "scrBaseW")
+               , .subi64 (R "enext_scr_diff") (R "enext_exp") (R "scrBaseW")
+               , .selectI64 (R "enext_live") (R "enext_in_scr") (R "enext_exp") (R "enext_scr_diff")
                , .cmpi64 (R "exp_nz") .ugt (R "memo_limit") (R "c0")
                , .cmpi64 (R "exp_lt") .ult (R "memo_limit") (R "streamMaskMax")
-               , .cmpi64 (R "exp_ge") .ult (R "enext_exp") (R "expThresh")
+               , .cmpi64 (R "exp_ge") .ult (R "enext_live") (R "expThresh")
                , .selectI64 (R "exp_ge_i") (R "exp_ge") (R "c0") (R "c1")
                , .cmpi64 (R "exp_big") .eq (R "exp_ge_i") (R "c1")
                , .andi1 (R "exp_0") (R "exp_nz") (R "exp_lt")
@@ -4022,7 +4306,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                    [ .constI64 (R "wcap") WORK_CAP
                    , .constI64 (R "ecap_w") E_CAP
                    , .constI64 (R "tmask_w") E_TAG_MASK
-                   , .constI64 (R "sshift_w") (E_DEF_SHIFT + 3)
+                   , .constI64 (R "sshift_w") E_SCOPE_SHIFT
                    , .constI64 (R "litTag") 8
                    , .subi64 (R "fuel_m1") (R "fuel") (R "c1")
                    , .constI64 (R "c2047") 2047
@@ -9421,6 +9705,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelAllocU
   , lowerKernelRebuildLevel
   , lowerKernelAllocE
+  , lowerKernelAllocCommitE
   , lowerKernelRebuild
   , lowerKernelMintFVar
   , lowerKernelAbstract1
@@ -9440,6 +9725,8 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelEMany
   , lowerKernelClassifyNatBuiltin
   , lowerKernelEManyWork
+  , lowerKernelIsIdUSubst
+  , lowerKernelESubstUWork
   , lowerKernelESubstU
   , lowerKernelReduceNat
   , lowerKernelReduceNatArgs

@@ -525,10 +525,13 @@ private def ncommit (tag pos : Nat) : NX := ncall "tlean_nd_commit" [nc tag,nc p
 private def nrow (tag : Nat) (xs : List NX) : NX := nseq [nbegin xs, ncommit tag 1]
 private def nrecord : NX :=
   let count := nread ndExprs
+  let cur := nread K_EXPORT_MASK
+  let target := nbranch (nlt count (nc 4096)) (nc (ndMemoSmall - 1))
+    (nbranch (nlt count (nc 65536)) (nc (ndMemoMedium - 1))
+      (nc (WH_STREAM_CAP - 1)))
   nseq [nset ndCommitted (ninc (nread ndCommitted)),
-    nset K_EXPORT_MASK (nbranch (nlt count (nc 4096)) (nc (ndMemoSmall - 1))
-      (nbranch (nlt count (nc 65536)) (nc (ndMemoMedium - 1))
-        (nc (ndMemoLarge - 1))))]
+    nlet1 target (fun t =>
+      nbranch (nlt cur t) (nset K_EXPORT_MASK t) (nc 0))]
 
 private def ndArray : MLIRFunc :=
   let a := nv "a"
@@ -870,10 +873,11 @@ private def ndScopeLevelSlow : MLIRFunc :=
   let scopeHi := nsub key u
   let down := fun (child : NX) =>
     nlet1 child (fun ch =>
-      nlet1 (nget ndVisitedLevel (nand ch (nc 524287))) (fun cv =>
-        nbranch (neqv cv ch) (nc 0)
-          (nbranch (nand (nlt (nc 0) ch) (neqv cv (nadd scopeHi ch))) (nc 1)
-            (ncall "tlean_nd_scope_level" [ch, nminus (nv "fuel") 1]))))
+      nbranch (nnot (nand (nget OFF_U_DEF ch) (nc 2))) (nc 0)
+        (nlet1 (nget ndVisitedLevel (nand ch (nc 524287))) (fun cv =>
+          nbranch (neqv cv ch) (nc 0)
+            (nbranch (nand (nlt (nc 0) ch) (neqv cv (nadd scopeHi ch))) (nc 1)
+              (ncall "tlean_nd_scope_level" [ch, nminus (nv "fuel") 1])))))
   nfunction "tlean_nd_scope_level_slow" ["u","fuel","slot","key"]
     (nseq
       [ nbind "tag" (nget OFF_U_TAG u)
@@ -895,16 +899,17 @@ private def ndScopeLevel : MLIRFunc :=
   let key := nv "key"
   nfunction "tlean_nd_scope_level" ["u","fuel"]
     (nbranch (nor (nnot u) (nnot nok)) (nc 0)
-      (nseq
-        [ nbind "slot" (nand u (nc 524287))
-        , nbind "cur" (nget ndVisitedLevel slot)
-        , nbranch (neqv cur u) (nc 0)
-            (nseq
-              [ nbind "key" (nadd (nshl (nread ndScopeId) (nc 32)) u)
-              , nbranch (neqv cur key) (nc 1)
-                  (nbranch (nv "fuel")
-                    (ncall "tlean_nd_scope_level_slow" [u, nv "fuel", slot, key])
-                    nfail) ]) ]))
+      (nbranch (nnot (nand (nget OFF_U_DEF u) (nc 2))) (nc 0)
+        (nseq
+          [ nbind "slot" (nand u (nc 524287))
+          , nbind "cur" (nget ndVisitedLevel slot)
+          , nbranch (neqv cur u) (nc 0)
+              (nseq
+                [ nbind "key" (nadd (nshl (nread ndScopeId) (nc 32)) u)
+                , nbranch (neqv cur key) (nc 1)
+                    (nbranch (nv "fuel")
+                      (ncall "tlean_nd_scope_level_slow" [u, nv "fuel", slot, key])
+                      nfail) ]) ])))
 
 private def ndScopeExprSlow : MLIRFunc :=
   let e := nv "e"
@@ -915,16 +920,18 @@ private def ndScopeExprSlow : MLIRFunc :=
   let scopeHi := nsub key e
   let down := fun (child : NX) =>
     nlet1 child (fun ch =>
-      nlet1 (nget ndVisited (nand ch (nc 2097151))) (fun cv =>
-        nbranch (neqv cv ch) (nc 0)
-          (nbranch (nand (nlt (nc 0) ch) (neqv cv (nadd scopeHi ch))) (nc 1)
-            (ncall "tlean_nd_scope" [ch, nminus (nv "fuel") 1]))))
+      nbranch (nnot (nand (ngetExprWord 0 ch) (nc E_HAS_UPARAM_FLAG))) (nc 0)
+        (nlet1 (nget ndVisited (nand ch (nc 2097151))) (fun cv =>
+          nbranch (neqv cv ch) (nc 0)
+            (nbranch (nand (nlt (nc 0) ch) (neqv cv (nadd scopeHi ch))) (nc 1)
+              (ncall "tlean_nd_scope" [ch, nminus (nv "fuel") 1])))))
   let level := fun (u : NX) =>
     nlet1 u (fun lu =>
-      nlet1 (nget ndVisitedLevel (nand lu (nc 524287))) (fun cv =>
-        nbranch (neqv cv lu) (nc 0)
-          (nbranch (nand (nlt (nc 0) lu) (neqv cv (nadd scopeHi lu))) (nc 1)
-            (ncall "tlean_nd_scope_level" [lu, nc 256]))))
+      nbranch (nnot (nand (nget OFF_U_DEF lu) (nc 2))) (nc 0)
+        (nlet1 (nget ndVisitedLevel (nand lu (nc 524287))) (fun cv =>
+          nbranch (neqv cv lu) (nc 0)
+            (nbranch (nand (nlt (nc 0) lu) (neqv cv (nadd scopeHi lu))) (nc 1)
+              (ncall "tlean_nd_scope_level" [lu, nc 256])))))
   let us :=
     nseq
       [ nbind "b0" (nget OFF_E_B e)
@@ -960,20 +967,21 @@ private def ndScopeExpr : MLIRFunc :=
   let key := nv "key"
   nfunction "tlean_nd_scope" ["e","fuel"]
     (nbranch (nor (nnot e) (nnot nok)) (nc 0)
-      (nseq
-        [ nbind "slot" (nand e (nc 2097151))
-        , nbind "cur" (nget ndVisited slot)
-        , nbranch (neqv cur e) (nc 0)
-            (nseq
-              [ nbind "key" (nadd (nshl (nread ndScopeId) (nc 32)) e)
-              , nbranch (neqv cur key) (nc 1)
-                  (nbranch (nv "fuel")
-                    (nseq
-                      [ nbind "tag" (nget OFF_E_TAG e)
-                      , nbranch (nany [nnot tag, nis tag 7, nis tag 8])
-                          (nseq [nput ndVisited slot e, nc 0])
-                          (ncall "tlean_nd_scope_slow" [e, nv "fuel", slot, key, tag]) ])
-                    nfail) ]) ]))
+      (nbranch (nnot (nand (ngetExprWord 0 e) (nc E_HAS_UPARAM_FLAG))) (nc 0)
+        (nseq
+          [ nbind "slot" (nand e (nc 2097151))
+          , nbind "cur" (nget ndVisited slot)
+          , nbranch (neqv cur e) (nc 0)
+              (nseq
+                [ nbind "key" (nadd (nshl (nread ndScopeId) (nc 32)) e)
+                , nbranch (neqv cur key) (nc 1)
+                    (nbranch (nv "fuel")
+                      (nseq
+                        [ nbind "tag" (nget OFF_E_TAG e)
+                        , nbranch (nany [nnot tag, nis tag 7, nis tag 8])
+                            (nseq [nput ndVisited slot e, nc 0])
+                            (ncall "tlean_nd_scope_slow" [e, nv "fuel", slot, key, tag]) ])
+                      nfail) ]) ])))
 
 private def ncontext (obj : NX) : NX := ncall "tlean_nd_context" [obj]
 private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc streamScopeDepth]
@@ -989,23 +997,40 @@ private def ndSpine : MLIRFunc :=
 
 private def nspine (slot : NX) (kind : Nat) : NX := ncall "tlean_nd_spine" [slot,nc kind]
 
-private def ndCommittedMark : Nat := 46
-
 def ndExactGen : Nat := OFF_OCC_FUEL + OCC_CAP
 def ndExactLeft : Nat := ndExactGen + ndExactCapacity
 def ndExactRight : Nat := ndExactLeft + ndExactCapacity
 def ndExactBudget : Nat := ndExactRight + ndExactCapacity
 
-/-- Roll back only complete, successful declaration checks. Its roots
-    must predate this allocation interval. The new root stamp is strictly
-    newer than every binder installed in this or an earlier interval.
-    Bump K_TYPE_EPOCH and K_SU_GEN in O(1) so all scratch/open entries
-    are invalidated without table scans, while perm=1 committed entries
-    (< commitMark) survive across declarations. -/
+/-- Bump type/substitution/binder epochs in O(1) without rewinding the
+    committed arena. Invoked on global builtin, quotient, or mutual-group
+    registration so cached reductions cannot survive semantic rule updates. -/
+private def ndBumpEpochs : MLIRFunc :=
+  let gen := nread K_SU_GEN
+  let high := nread K_BINDER_NEXT
+  let limit := nc typeMemoBase
+  let fresh := nbranch (nlt high limit) (ninc high) limit
+  let nextHigh := nbranch (nlt (nv "fresh") limit) (ninc (nv "fresh")) limit
+  let advance := nseq
+    [ nbind "fresh" fresh
+    , nset K_TYPE_EPOCH (nv "fresh")
+    , nset K_BINDER_NEXT nextHigh
+    , nset K_CTX_EPOCH nextHigh
+    , nset K_SU_GEN (ninc gen) ]
+  nfunction "tlean_nd_bump_epochs" []
+    (nbranch (nall [nlt gen limit, nlt (ninc high) limit, nnot (nread K_ERR)]) advance (nc 0))
+
+/-- Split Committed/Scratch arena release: committed expressions live
+    monotonically in `[1 .. E_COMMIT_CAP)` and are never rewound. Scratch
+    expressions `[E_SCRATCH_BASE .. E_CAP)` and FVars persist across normal
+    declarations until either the scratch watermark (`ND_SCRATCH_HIGH_WATERMARK`)
+    or the FVar watermark (`ND_FVAR_HIGH_WATERMARK`) is reached, keeping all 7
+    kernel caches warm across thousands of declarations. -/
 private def ndReleaseScratch : MLIRFunc :=
   let mark := nv "mark"
   let name := nv "name"
   let stop := nread K_ENEXT
+  let fvn := nread K_FVAR_NEXT
   let gen := nread K_SU_GEN
   let ty := nget OFF_C_TY name
   let val := nget OFF_C_VAL name
@@ -1022,10 +1047,15 @@ private def ndReleaseScratch : MLIRFunc :=
     , nset K_FVAR_NEXT (nc 1)
     , nset K_FVAR_DEPTH (nc 0)
     , nset K_ENEXT mark ]
-  let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
-    nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nlt (ninc high) limit,nnot (nread K_ERR)]
+  let overScratch := nnot (nlt stop (nplus mark ND_SCRATCH_HIGH_WATERMARK))
+  let overFVar := nnot (nlt fvn (nc ND_FVAR_HIGH_WATERMARK))
+  let declRootsOk := nbranch (nrange name 1 C_CAP)
+    (nall [nlt (nc 0) ty, nlt ty mark, nlt val mark, nlt (nget OFF_CHECKED_THEOREM name) mark])
+    (nc 1)
+  let eligible := nall [declRootsOk, nnot (nread K_CTX_LEN), nnot (nread K_FVAR_DEPTH),
+    nlt gen limit, nlt (ninc high) limit, nnot (nread K_ERR)]
   nfunction "tlean_nd_release" ["name","mark"]
-    (nbranch (nall [nlt (nc 0) mark,nlt (nplus mark ndScratchLimit) stop,nrange name 1 C_CAP])
+    (nbranch (nand (nlt (nc 0) mark) (nor overScratch overFVar))
       (nbranch eligible advance (nc 0)) (nc 0))
 
 private def ndTraceRejectDecl : MLIRFunc :=
@@ -1097,10 +1127,8 @@ private def ndReadDecl : MLIRFunc :=
       , nrequire (ncall "tlean_nd_decl_group" [nfield x "all",name,x,mode])
       , ncontext x, nscoped (nty x), nscoped (nexpr (nfield x "value"))
       , nbegin [name,nty x,nexpr (nfield x "value")], nparams x
-      , nbind "mark" (nread K_ENEXT)
       , nbind "priorLetProof" (nread K_LET_PROOF)
       , nset K_LET_PROOF (nis mode 1)
-      , nset ndCommittedMark (nv "mark")
       , nset ndTraceProp (nc 2)
       , ncommit 4262 0
       , nbind "commitOk" nok
@@ -1112,12 +1140,11 @@ private def ndReadDecl : MLIRFunc :=
             [name, nread ndCommitted, mode, nv "commitOk",
              nadd (nmul (nread K_ERR) (nc 100)) (nread K_ERR_SRC), nread ndTraceProp])
           (nc 0)
-      , nset ndCommittedMark (nc 0)
       , nbranch (nand nok (nlt (nc 0) mode))
           (nseq [nput OFF_CHECKED_THEOREM name
               (nbranch (nand (nis mode 1) (nnot (nread ndModern))) (nget OFF_C_VAL name) (nc 0)),
             nput OFF_C_VAL name (nc 0)]) (nc 0)
-      , nbranch nok (nseq [ncall "tlean_nd_release" [name,nv "mark"],nrecord]) (nc 0) ])
+      , nbranch nok (nseq [ncall "tlean_nd_release" [name, nc E_SCRATCH_BASE],nrecord]) (nc 0) ])
 
 private def ndReadCtor : MLIRFunc :=
   let x := nv "x"
@@ -1212,7 +1239,8 @@ private def ndReadInd : MLIRFunc :=
     , neqv (nget ndKind (nfield t "isK")) (nget ndKind (nfield (ninc rs) "k")) ]
   let older := nand (nshape t 3 (ndInductiveFields false)) (nbool (nfield t "isReflexive"))
   let checked := nseq
-    [ nbind "ind" (ninc (nv "types")), nbind "ids" (nfield t "ctors")
+    [ nset K_COMMITTED_MARK (nc 0)
+    , nbind "ind" (ninc (nv "types")), nbind "ids" (nfield t "ctors")
     , nrequire (nnot (neqv (ndecl t) (nread ndHole)))
     , nrequire (nall [nbranch (nread ndModern) modern older,
         ntag (nfield t "isUnsafe") 5, nbool (nfield t "isRec"),
@@ -1250,7 +1278,8 @@ private def ndReadInd : MLIRFunc :=
         (ncall "tlean_nd_bool" [t,names]) (nc 0)
     , nbranch (nand nok (neqv (ndecl t) (nread ndEqName)))
         (ncall "tlean_nd_eq" [t,names,ninc rs]) (nc 0)
-    , nbranch nok nrecord (nc 0) ]
+    , nset K_COMMITTED_MARK (nc E_SCRATCH_BASE)
+    , nbranch nok (nseq [ncall "tlean_nd_release" [nc 0, nc E_SCRATCH_BASE], nrecord]) (nc 0) ]
   nfunction "tlean_nd_ind" ["block"]
     (nseq [nbind "types" (nfield block "types"), nbind "ctors" (nfield block "ctors"),
       nbind "recs" (nfield block "recs"),
@@ -1695,7 +1724,7 @@ private def bnum (pos : NX) : NX := nbufCall "tlean_nd_buf_num" [pos]
 private def ndCommitExprDirect (i : NX) (tag a b c : NX) (retPos : NX) : NX :=
   nseq
     [ nbind "slotI" (ninc i)
-    , nbind "ke" (ncall "tlean_k_alloc_e" [tag, a, b, c])
+    , nbind "ke" (ncall "tlean_k_alloc_commit_e" [tag, a, b, c])
     , nbranch (nand (nlt (nc 0) (nv "ke")) (nnot (nread K_ERR)))
         (nseq [nput OFF_EXP_E_MAP (nv "slotI") (nv "ke"), nset ndExprs (nv "slotI"), retPos])
         nfail ]
@@ -1850,7 +1879,7 @@ private def ndBufFastConst : MLIRFunc :=
           [ nbind "idx1" (nminus (nv "idx") 1)
           , nbind "uid" (nget OFF_EXP_TOK (nv "idx1"))
           , nbind "uk" (nget OFF_EXP_U_MAP (nv "uid"))
-          , nbind "npool" (ncall "tlean_k_pool_cons" [nv "uk", nv "pool"])
+          , nbind "npool" (ncall "tlean_k_level_cons" [nv "uk", nv "pool"])
           , nlt (nc 2) (nv "idx1") ]
       , nv "idx1"
       , nv "npool" ] 2
@@ -2307,6 +2336,9 @@ private def ndReadStream : MLIRFunc :=
   let body := nseq
     [ ncall "tlean_nd_sparse" []
     , nset K_EXPORT_MASK (nc (ndMemoSmall - 1))
+    , nset K_COMMIT_NEXT (nc 1)
+    , nset K_ENEXT (nc E_SCRATCH_BASE)
+    , nset K_COMMITTED_MARK (nc E_SCRATCH_BASE)
     , nbind "atLine" (nloop "lines" ["more","ch","len","row","pos","available"]
         [nc 1,nc 123,nc 0,nc 1,nc 0,nc 0]
         [next,nbranch (nv "again2") get (nc 0),nadd (nv "filled") (nv "bulk"),
@@ -2352,7 +2384,8 @@ private def ndCheckNat : MLIRFunc :=
             nrequire (nall [neqv (nname (ninc ids)) zero, neqv (nname (nplus ids 2)) succ,
               typeOne, isNat (nget OFF_C_TY zero), unary])]) (nc 0)
       , nbranch nok
-          (nseq [nset K_NAT_CID nat,nset K_NAT_ZERO_CID zero,nset K_NAT_SUCC_CID succ]) (nc 0) ])
+          (nseq [nset K_NAT_CID nat,nset K_NAT_ZERO_CID zero,nset K_NAT_SUCC_CID succ,
+                 ncall "tlean_nd_bump_epochs" []]) (nc 0) ])
 
 /-- Project an expression field only after matching the expected tag.
     The failure branch never interprets a literal or an index as a node. -/
@@ -2398,7 +2431,7 @@ private def ndCheckEq : MLIRFunc :=
           nis (ncount t "numParams") 2, nis (ncount t "numIndices") 1,
           ntag (nfield t "isRec") 5, ntag (nfield (nv "recursor") "k") 6])
       , nbranch nok check (nc 0)
-      , nbranch nok (nset K_EQ_REFL_CID refl) (nc 0) ])
+      , nbranch nok (nseq [nset K_EQ_REFL_CID refl, ncall "tlean_nd_bump_epochs" []]) (nc 0) ])
 
 /-- Use an immutable table of exact (parent, digit) edges. A hash
     selects only the initial probe, never the equality decision. -/
@@ -2438,7 +2471,10 @@ private def ndWideLiteral : MLIRFunc :=
     [ step, ninc p, nbranch (nv "more")
         (ncall "tlean_nd_digit_step" [nv "parent",nminus c 48]) (nv "parent") ] 2
   let install := nseq
-    [ nbind "expr" (ncall "tlean_k_pack_literal" [nv "number"])
+    [ nbind "expr0" (ncall "tlean_k_pack_literal" [nv "number"])
+    , nbind "expr" (nbranch (nand (nlt (nc 0) (nv "expr0")) (nnot (nread K_ERR)))
+        (ncall "tlean_k_alloc_commit_e" [nget OFF_E_TAG (nv "expr0"), nget OFF_E_A (nv "expr0"), nc 0, nc 0])
+        (nc 0))
     , nrequire (nand (nlt (nc 0) (nv "expr")) (nnot (nread K_ERR)))
     , nbranch nok (nput OFF_EXP_E_MAP id (nv "expr")) (nc 0) ]
   nfunction "tlean_nd_wide" ["id","start"]
@@ -2476,7 +2512,8 @@ private def ndCheckBool : MLIRFunc :=
           , nrequire (nall [nis (nget OFF_U_TAG level) 1,nnot (nget OFF_U_A level),
               neqv (nname (ninc ids)) f,neqv (nname (nplus ids 2)) y,
               kIsMono (nget OFF_C_TY f) b,kIsMono (nget OFF_C_TY y) b]) ]) (nc 0)
-      , nbranch nok (nseq [nset K_BOOL_FALSE_CID f,nset K_BOOL_TRUE_CID y]) (nc 0) ])
+      , nbranch nok (nseq [nset K_BOOL_FALSE_CID f,nset K_BOOL_TRUE_CID y,
+                           ncall "tlean_nd_bump_epochs" []]) (nc 0) ])
 
 private def ndNatCandidate : MLIRFunc :=
   let name := nv "name"
@@ -2581,7 +2618,7 @@ private def ndRegisterOp : MLIRFunc :=
           nbranch (nand (nlt (nc 0) dependency) (ncall "tlean_nd_op_type" [name,compare]))
             (nbranch (nbranch (nrange slot K_NAT_LAND_CID (K_NAT_XOR_CID+1))
                 (ncall "tlean_nd_bit_check" [name,slot]) (ncall "tlean_nd_equations" [name,slot,compare]))
-              (nput 0 slot name) (nc 0)) (nc 0)])
+              (nseq [nput 0 slot name, ncall "tlean_nd_bump_epochs" []]) (nc 0)) (nc 0)])
         (nbranch (nany [neqv name (nread ndDivName),neqv name (nread ndCoreName),
             neqv name (nread ndModName)]) (ncall "tlean_nd_division" [name]) (nc 0))])
 
@@ -3548,7 +3585,7 @@ private def kShift : MLIRFunc :=
 private def kPi (dom body : NX) : NX := kNode 5 dom body
 private def kSort (level : NX) : NX := kNode 1 level (nc 0)
 private def kNamedU (slot : Nat) (level : NX) : NX :=
-  kNode 2 (nread slot) (ncall "tlean_k_pool_cons" [level,nc 0])
+  kNode 2 (nread slot) (ncall "tlean_k_level_cons" [level,nc 0])
 private def kParam (params : NX) (i : Nat) : NX :=
   ncall "tlean_k_rebuild_level" [nc 4,nname (nplus params i),nc 0]
 private def kProp : NX := kSort (nc 0)
@@ -3752,8 +3789,8 @@ private def ndReadPrimitive : MLIRFunc :=
         (nset K_QUOT_IND_CID name)))
   let install := nseq
     [ nbegin [name,nty obj],nparams obj,ncommit 56 0
-    , nbranch (nand nok isQuot) remember (nc 0)
-    , nbranch nok nrecord (nc 0) ]
+    , nbranch (nand nok isQuot) (nseq [remember, ncall "tlean_nd_bump_epochs" []]) (nc 0)
+    , nbranch nok (nseq [ncall "tlean_nd_release" [nc 0, nc E_SCRATCH_BASE], nrecord]) (nc 0) ]
   let quarantine := nseq
     [ nbind "sort" (ncall "tlean_k_infer_type" [ty,nc 256])
     , nbind "wh" (ncall "tlean_k_whnf" [nv "sort",nc 256])
@@ -4140,7 +4177,7 @@ private def kPreferBody : MLIRFunc :=
             nnot (neqv (nget OFF_E_A x) (nget OFF_E_A y)),nnot related]) (nc 0)) (nc 1) ]
   let projection := nbranch (tag body 9)
     (nall [tag target 0,nis (nget OFF_E_A target) 0,different]) (nc 0)
-  let closed := nis (ndiv (nget OFF_E_DEF body) (nc 8)) 1
+  let closed := nis (ndiv (nget OFF_E_DEF body) (nc 16)) 1
   let inspect := nseq
     [ nbind "binder" remaining
     , nbranch (tag (nv "binder") 4)
@@ -4237,7 +4274,7 @@ private def kConversionHead : MLIRFunc :=
     [ nbind "before" (nread K_WH_TRIPS)
     , nbind "reduced" (ncall "tlean_k_whnf" [root,limit])
     , nbind "increase" (nall [neqv root next,nlt limit (nc 8192),
-        nis (ndiv (nget OFF_E_DEF root) (nc 8)) 1,
+        nis (ndiv (nget OFF_E_DEF root) (nc 16)) 1,
         nnot (nrem (ndiv (nget OFF_E_DEF root) (nc 4)) (nc 2))])
     , nbranch (nall [nlt (nv "before") (nread K_WH_TRIPS),
         nor (nnot (neqv root next)) (nv "increase"),
@@ -4307,27 +4344,35 @@ private def ndReadText : MLIRFunc :=
   let list := nv "list"
   let wrap := nv "wrap"
   let next := nget OFF_P_NEXT ptr
-  let cons := kApp2 (nv "cons") (kApp (nv "convert") (kWord (nget OFF_P_VAL ptr))) (nv "tail")
+  let cNode := fun (tag : Nat) (a b : NX) =>
+    ncall "tlean_k_alloc_commit_e" [nc tag, a, b, nc 0]
+  let cWord := fun (n : NX) => cNode 7 n (nc 0)
+  let cConst := fun (cid : NX) => cNode 2 cid (nc 0)
+  let cApp := fun (f x : NX) => cNode 3 f x
+  let cApp2 := fun (f x y : NX) => cApp (cApp f x) y
+  let cNamedU := fun (slot : Nat) (level : NX) =>
+    cNode 2 (nread slot) (ncall "tlean_k_level_cons" [level, nc 0])
+  let cons := cApp2 (nv "cons") (cApp (nv "convert") (cWord (nget OFF_P_VAL ptr))) (nv "tail")
   let check := fun (term : NX) => nrequire (nall [nlt (nc 0) term,
     nlt (nc 0) (ncall "tlean_k_infer_type" [term,nc ndLiteralFuel]),nnot (nread K_ERR)])
   let advance := nseq [nbind "cell" cons,check (nv "cell"),nand nok (nlt (nc 0) next)]
   let build := nseq
-    [ nbind "elem" (kConst (nbranch bytes (nread ndUInt8Name) (nread ndCharName)))
-    , nbind "convert" (kConst (nbranch bytes (nread ndUInt8OfNat) (nread ndCharOfNat)))
-    , nbind "nil" (kApp (kNamedU ndNilName (nc 0)) elem)
-    , nbind "cons" (kApp (kNamedU ndConsName (nc 0)) elem)
+    [ nbind "elem" (cConst (nbranch bytes (nread ndUInt8Name) (nread ndCharName)))
+    , nbind "convert" (cConst (nbranch bytes (nread ndUInt8OfNat) (nread ndCharOfNat)))
+    , nbind "nil" (cApp (cNamedU ndNilName (nc 0)) elem)
+    , nbind "cons" (cApp (cNamedU ndConsName (nc 0)) elem)
     , check (nv "nil")
     , nbind "list" (nloop "rebuild" ["go","ptr","tail"]
         [nand nok (nlt (nc 0) (nv "values")),nv "values",nv "nil"]
         [advance,next,nv "cell"] 2)
     , nbind "wrap" (nbranch nok (nbranch bytes
-        (kApp (kConst (nread ndByteMk)) (kApp2 (kNamedU ndArrayMk (nc 0)) elem list))
-        (kApp (kConst (nread ndStringOfList)) list)) (nc 0))
+        (cApp (cConst (nread ndByteMk)) (cApp2 (cNamedU ndArrayMk (nc 0)) elem list))
+        (cApp (cConst (nread ndStringOfList)) list)) (nc 0))
     , nbind "type" (nbranch nok (ncall "tlean_k_infer_type" [wrap,nc ndLiteralFuel]) (nc 0))
     , nrequire (nall [nlt (nc 0) wrap,nnot (nread K_ERR),nlt (nc 0) (nv "type"),
         kIsMono (nv "type") (nbranch bytes (nread ndByteName) (nread ndStringName))])
     , nbranch nok
-        (nseq [nbind "literal" (ncall "tlean_k_alloc_e"
+        (nseq [nbind "literal" (ncall "tlean_k_alloc_commit_e"
                   [nc 8,wrap,nget OFF_E_A (nv "type"),nv "values"]),
           nrequire (nand (nlt (nc 0) (nv "literal")) (nnot (nread K_ERR))),
           nbranch nok (nput OFF_EXP_E_MAP id (nv "literal")) (nc 0)])
@@ -4409,9 +4454,51 @@ private def kExposeInductive : MLIRFunc :=
   nfunction "tlean_k_expose_inductive" ["e","fuel"]
     (nbranch fuel openHead (nc 0))
 
+/-- Deep-copy a scratch expression DAG (`>= E_SCRATCH_BASE`) into the monotonic
+    Committed arena (`[1 .. E_COMMIT_CAP)`) before installing it into `OFF_C_TY`
+    for folded-header inductives. Committed subterms (`< E_SCRATCH_BASE`) are
+    shared directly in O(1). Rejects `E_FVAR` nodes (fail-closed). -/
+private def ndCommitTree : MLIRFunc :=
+  let e := nv "e"
+  let fuel := nv "fuel"
+  let tg := nv "tg"
+  let a := nv "a"
+  let b := nv "b"
+  let c := nv "c"
+  let f1 := nminus fuel 1
+  let recCall := fun (ch : NX) => ncall "tlean_nd_commit_tree" [ch, f1]
+  let copy := nseq
+    [ nbind "tg" (nget OFF_E_TAG e)
+    , nbind "a" (nget OFF_E_A e)
+    , nbind "b" (nget OFF_E_B e)
+    , nbind "c" (nget OFF_E_C e)
+    , nbranch (nrange tg 3 6)
+        (nseq [nbind "ca" (recCall a), nbind "cb" (recCall b),
+          nbranch (nand (nlt (nc 0) (nv "ca")) (nlt (nc 0) (nv "cb")))
+            (ncall "tlean_k_alloc_commit_e" [tg, nv "ca", nv "cb", c]) (nc 0)])
+        (nbranch (nis tg 6)
+          (nseq [nbind "ca" (recCall a), nbind "cb" (recCall b), nbind "cc" (recCall c),
+            nbranch (nall [nlt (nc 0) (nv "ca"), nlt (nc 0) (nv "cb"), nlt (nc 0) (nv "cc")])
+              (ncall "tlean_k_alloc_commit_e" [tg, nv "ca", nv "cb", nv "cc"]) (nc 0)])
+          (nbranch (nis tg 9)
+            (nseq [nbind "cc" (recCall c),
+              nbranch (nlt (nc 0) (nv "cc"))
+                (ncall "tlean_k_alloc_commit_e" [tg, a, b, nv "cc"]) (nc 0)])
+            (nbranch (nis tg 8)
+              (nseq [nbind "ca" (recCall a),
+                nbranch (nlt (nc 0) (nv "ca"))
+                  (ncall "tlean_k_alloc_commit_e" [tg, nv "ca", b, c]) (nc 0)])
+              (nbranch (nis tg E_FVAR_TAG) (nc 0)
+                (ncall "tlean_k_alloc_commit_e" [tg, a, b, c]))))) ]
+  nfunction "tlean_nd_commit_tree" ["e","fuel"]
+    (nbranch (nor (nlt e (nc E_SCRATCH_BASE)) (nnot (nlt e (nc E_CAP)))) e
+      (nbranch fuel copy (nc 0)))
+
 /-- The original type has already passed inference. A folded header
     must expose a sort, type-check again and convert to the original.
-    The export's expression map continues to hold the original term. -/
+    The export's expression map continues to hold the original term.
+    Commit any newly synthesized scratch header into the Committed arena so
+    subsequent scratch watermark resets cannot overwrite `OFF_C_TY[indCid]`. -/
 private def kInductiveView : MLIRFunc :=
   let ty := nv "ty"
   let term := nv "term"
@@ -4425,7 +4512,7 @@ private def kInductiveView : MLIRFunc :=
     , nbranch (nall [gChecked (nv "inferred"),gChecked (nv "sort"),
         nis (nget OFF_E_TAG (nv "sort")) 1])
         (nbranch (ncall "tlean_k_is_def_eq" [ty,cand,nc streamTermDepth])
-          (nbranch (gChecked cand) cand (nc 0)) (nc 0)) (nc 0) ]
+          (nbranch (gChecked cand) (ncall "tlean_nd_commit_tree" [cand, nc streamTermDepth]) (nc 0)) (nc 0)) (nc 0) ]
   let expand := nseq
     [ nbind "candidate" (ncall "tlean_k_expose_inductive" [ty,nc inductiveViewSteps])
     , nbranch (gChecked cand) check (nc 0) ]
@@ -5566,7 +5653,7 @@ private def ndWitnessFamilies : MLIRFunc :=
       [ nrequire (neqv (ninc (nread gTotal)) (nread gMinors))
       , nrequire (gSame (gChild first 5 0) (gChild ty 5 0))
       , nset gIndexDomain (gChild (gChild ty 5 1) 5 0), nset gHasWitness (nc 0)
-      , nrequire (nis (ndiv (nget OFF_E_DEF dom) (nc 8)) 1)
+      , nrequire (nis (ndiv (nget OFF_E_DEF dom) (nc 16)) 1)
       , nbind "direct" (gChild (gChild first 5 1) 5 0)
       , nbind "aux" (gChild (gTail first (nc 2)) 5 0)
       , nset gCarrier (gChild (gChild (nv "aux") 5 0) 3 0)
@@ -6308,7 +6395,7 @@ private def ndIndexedMinor : MLIRFunc :=
     , nbind "start" (gChild (gTail (nread gFirst) d) 5 0)
     , nbind "target" ctorTail,nbind "result" (loopValue "fields" 4)
     , nbind "targetIndex" (gChild (nv "target") 3 1)
-    , nrequire (nall [nis (ndiv (nget OFF_E_DEF index) (nc 8)) 1,
+    , nrequire (nall [nis (ndiv (nget OFF_E_DEF index) (nc 16)) 1,
         gSame (gChild (nv "target") 3 0) (kApp (kConst (nread K_GROUP)) (gVar nf)),
         gSame (gChild (nv "result") 3 0) (kApp (gVar (nminus endDepth 2)) index)])
     , nbind "major" (gChild (nv "result") 3 1)
@@ -6387,6 +6474,7 @@ private def ndReadGroup : MLIRFunc :=
         nlt (nval (nread gLevels)) (nc 128),nnot gActive])
     , neach "collect" ts (nput gBlockIds i (ndecl x))
     , neach "headers" ts (ncall "tlean_nd_group_header" [x])
+    , nset K_COMMITTED_MARK (nc 0)
     , nset K_GROUP (ndecl t),nset gTotal (nc 0)
     , neach "forward" ts (ncall "tlean_nd_group_forward" [x])
     , neach "install" ts (ncall "tlean_nd_group_ctors" [x,cs])
@@ -6414,7 +6502,9 @@ private def ndReadGroup : MLIRFunc :=
     , neach "publish" rs publish
     , nbranch nok (ncall "tlean_nd_certify_unary" [ts]) (nc 0)
     , nbranch nok (ncall "tlean_nd_certify_data" [ts]) (nc 0)
-    , nset K_GROUP (nc 0),nbranch nok nrecord (nc 0) ]
+    , nset K_GROUP (nc 0)
+    , nset K_COMMITTED_MARK (nc E_SCRATCH_BASE)
+    , nbranch nok (nseq [ncall "tlean_nd_bump_epochs" [], ncall "tlean_nd_release" [nc 0, nc E_SCRATCH_BASE], nrecord]) (nc 0) ]
   nfunction "tlean_nd_group" ["types","ctors","recs"]
     (nbranch (nall [ntag ts 4,ntag cs 4,ntag rs 4,nrange (nval ts) 1 128,
        nrange (nval rs) 2 128,nlt (nval cs) (nc 128),nnot (nlt (nval rs) (nval ts))])
@@ -6577,7 +6667,7 @@ private def kDischargeWorkFn : MLIRFunc :=
       [ nbind "tg" (nand w0 (nc E_TAG_MASK))
       , nbranch (nnot tg) bvarCase
           (nseq
-            [ nbind "sc" (nshr w0 (nc (E_DEF_SHIFT + 3)))
+            [ nbind "sc" (nshr w0 (nc E_SCOPE_SHIFT))
             , nbranch (nor (nis count 1) (nis sc 2))
                 (ncall "tlean_k_e_inst" [expr, nget OFF_WORK_D dBase, nc 0, nc streamTermDepth])
                 (nbranch (nis count 2) copyTwo copyLoop) ]) ])
@@ -6588,7 +6678,7 @@ private def kDischargeWork (expr dBase count : NX) : NX :=
       nbranch cnt
         (nbranch (nlt (nminus e 1) (nc (E_CAP - 1)))
           (nlet1 (ngetExprWord 0 e) (fun w0 =>
-            nbranch (nis (nshr w0 (nc (E_DEF_SHIFT + 3))) 1) e
+            nbranch (nis (nshr w0 (nc E_SCOPE_SHIFT)) 1) e
               (ncall "tlean_k_discharge_work" [e, dBase, cnt, w0])))
           e)
         e))
@@ -6621,7 +6711,7 @@ private def kDischargeAppFn : MLIRFunc :=
     (ncall "tlean_k_e_many" [expr, root, nc 0, nc streamTermDepth, count])
   let active := nseq
     [ nbind "w0" (ngetExprWord 0 expr)
-    , nbind "sc" (nshr w0 (nc (E_DEF_SHIFT + 3)))
+    , nbind "sc" (nshr w0 (nc E_SCOPE_SHIFT))
     , nbranch (nis sc 1) expr
         (nseq
           [ nbind "tg" (nand w0 (nc E_TAG_MASK))
@@ -6639,7 +6729,7 @@ private def kDischarge (expr root count : NX) : NX :=
       nbranch cnt
         (nbranch (nlt (nminus e 1) (nc (E_CAP - 1)))
           (nlet1 (ngetExprWord 0 e) (fun w0 =>
-            nbranch (nis (nshr w0 (nc (E_DEF_SHIFT + 3))) 1) e
+            nbranch (nis (nshr w0 (nc E_SCOPE_SHIFT)) 1) e
               (ncall "tlean_k_discharge_app" [e, root, cnt])))
           e)
         e))
@@ -7037,7 +7127,7 @@ private def kTailTrial : MLIRFunc :=
   let worker := nv "worker"
   let ctor := nv "ctor"
   let proj := nv "proj"
-  let closed := fun (e : NX) => nis (ndiv (nget OFF_E_DEF e) (nc 8)) 1
+  let closed := fun (e : NX) => nis (ndiv (nget OFF_E_DEF e) (nc 16)) 1
   let variableAt := fun (e : NX) (i : Nat) => nand (tag e 0) (nis (fn e) i)
   let trial := kApp (ncall "tlean_k_rebuild"
     [nc 9,fn proj,arg proj,kApp worker (kApp2 ctor (kBvar 2) (kBvar 1))])
@@ -7312,8 +7402,10 @@ private def kContract : MLIRFunc :=
     , nbranch (nv "lam") (nget OFF_E_B arg) (nc 0),nminus rem 1 ] 1
   let mask := nread K_EXPORT_MASK
   let full := nc (ndMemoLarge - 1)
+  let enextCur := nread K_ENEXT
+  let liveScr := nbranch (nlt enextCur (nc E_SCRATCH_BASE)) enextCur (nsub enextCur (nc E_SCRATCH_BASE))
   let expand := nall [nlt (nc 0) mask,nlt mask full,
-    nnot (nlt (nread K_ENEXT) (nc ndContractThreshold))]
+    nnot (nlt liveScr (nc ndContractThreshold))]
   let contract := nseq
     [ nbranch expand (nset K_EXPORT_MASK full) (nc 0)
     , nbind "fn" (evalHead head (nsub fuel size))
@@ -7325,7 +7417,7 @@ private def kContract : MLIRFunc :=
   let major := nadd (nadd (nadd (nget OFF_C_REC_NP id) (nget OFF_C_REC_NMOT id))
     (nget OFF_C_REC_NMIN id)) (nget OFF_C_REC_NIDX id)
   let closedRec := nbranch (nall [nis kind 5,nnot held,nlt (nc 96) fuel,
-    nis (ndiv (nget OFF_E_DEF app) (nc 8)) 1,
+    nis (ndiv (nget OFF_E_DEF app) (nc 16)) 1,
     nnot (nrem (ndiv (nget OFF_E_DEF app) (nc 4)) (nc 2))]) (nlt (ninc major) size) (nc 0)
   let constant := nseq
     [ nbind "kind" (nget OFF_C_DEF id)
@@ -7609,8 +7701,9 @@ private def ndDivision : MLIRFunc :=
     , nset K_CTX_LEN (nc 0),nset K_NO_TY_CACHE (nv "old")
     , nrequire (nnot (nread K_ERR))
     , nbranch (nand nok (nv "ok"))
-        (nbranch wrap (nset K_NAT_MOD_CID name)
-          (nbranch q (nset K_NAT_DIV_CID name) (nset ndCoreReady (nc 1)))) (nc 0) ]
+        (nbranch wrap (nseq [nset K_NAT_MOD_CID name, ncall "tlean_nd_bump_epochs" []])
+          (nbranch q (nseq [nset K_NAT_DIV_CID name, ncall "tlean_nd_bump_epochs" []])
+            (nset ndCoreReady (nc 1)))) (nc 0) ]
   nfunction "tlean_nd_division" ["name"]
     (nseq [nbind "quotient" (neqv name (nread ndDivName)),
       nbind "wrap" (neqv name (nread ndModName)),
@@ -7623,7 +7716,7 @@ private def ndDivision : MLIRFunc :=
     only locate candidates. The captured parts of the worker and its
     pair constructor must be closed under the three fresh variables. -/
 private def ndBitClosed (e : NX) : NX :=
-  nand (ndDivLive e) (nis (ndiv (nget OFF_E_DEF e) (nc 8)) 1)
+  nand (ndDivLive e) (nis (ndiv (nget OFF_E_DEF e) (nc 16)) 1)
 
 private def ndBitAt (slot : Nat) (x y : NX) : NX := kApp2 (kConst (nread slot)) x y
 
@@ -7867,6 +7960,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndReadLevel
   , ndReadBinder
   , ndReadExpr
+  , ndBumpEpochs
   , ndReleaseScratch
   , ndReadDecl
   , ndReadCtor
@@ -7986,6 +8080,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndReadText
   , kSameLiteral
   , kExposeInductive
+  , ndCommitTree
   , kInductiveView
   , kGroupMember
   , kNestedArg
