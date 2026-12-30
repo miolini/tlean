@@ -4271,3 +4271,11 @@
 - [MODEL-CHECKED: IronTLA] IronTLA 0.17.1 passed 40/40 models and caught 40/40 mutants (`KernelEnvLifecycle` 4864 distinct / 30017 total, `ExprArenaSafety` 22522/41847, `StreamRelease` 1220/5517, `NativeKernelSafety` 14580/59293).
 - [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `cf3141f2d3fad1c0f8e8a490672c43c2708d7bcc39efc4885f544a09108aba27`; anti-quine check passed.
 - [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`) and `cli_missing_file.sh` passed. Arena 492/492 (258/258 good, 234/234 bad). `cslib_repro.ndjson` PASS (31.24s, 360.47G instr); `mathlib_repro.ndjson` PASS (5.42s, 52.16G instr). Benchmarks: `init.ndjson` 27.29s / 164.63G instr, `fueled-chain` 0.50s / 7.97G, `app-lam` 0.05s / 0.083G, `magma-list-pair-n21` 7.07s / 38.87G.
+
+## 2026-12-30 - Wave 4A: two-epoch O(1) memoization and looseBVarRange fast-skip (8070b01)
+
+- Commit `8070b01`: Implemented two-epoch O(1) memoization (`perm=1` vs `K_TYPE_EPOCH`/`K_SU_GEN >= 2` across `OFF_E_TY_CACHE`, `OFF_EL_E`, `OFF_EI_E`, `OFF_SU_E`, `OFF_WH_E`, `OFF_DEQ_E1`, `OFF_IF_E`; O(1) `tlean_nd_release` bump), verified `looseBVarRange` fast-skip in `tlean_k_e_lift`, `tlean_k_e_inst`, `tlean_k_e_many`, and `tlean_k_e_many_work`, and updated `StreamRelease.{tla,cfg}` and `CodegenSoundness`/`CodegenKernelSoundness` proofs (`twoEpochMemo_sound`).
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (115/115): 1042 Kernel (0 axioms), 1414 Frontend (0 axioms), 1826 Metatheory, 1493 Codegen lowering (0 axioms), 78 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`StreamRelease` 4422 distinct / 19382 total, mutant caught in 37 distinct).
+- [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `c4777ac256bfdd33c3796705e20177db91db75f0ffb91d8641fb1c95f5bd6378`, anti-quine passed.
+- [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 26.51s / 157.48G instr; `cslib_repro.ndjson` 30.38s / 343.92G; `mathlib_repro.ndjson` 5.43s / 54.82G; `fueled-chain` 0.55s / 8.90G; `magma-list-pair-n21` 7.86s / 39.34G; `app-lam` 0.01s / 0.083G.
