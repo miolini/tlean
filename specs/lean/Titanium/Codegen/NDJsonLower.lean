@@ -893,84 +893,14 @@ private def ndReleaseScratch : MLIRFunc :=
   let val := nget OFF_C_VAL name
   let high := nread K_BINDER_NEXT
   let limit := nc typeMemoBase
-  let mask := nread K_EXPORT_MASK
-  let idMask := nc (typeMemoBase - 1)
   let fresh := nbranch (nlt high limit) (ninc high) limit
   let clearScratch := nloop "clearTy" ["go","slot"] [nlt mark stop, mark]
     [ nseq [nput OFF_E_TY_CACHE (nv "slot") (nc 0), nlt (ninc (nv "slot")) stop]
     , ninc (nv "slot") ] 1
-  let tableCap := nbranch mask (ninc (nand mask (nc EL_MASK))) (nc EL_CAP)
-  let clearTables :=
-    let slot := nv "slot"
-    let row5 := nmul slot (nc 5)
-    let row4 := nmul slot (nc 4)
-    let row3 := nmul slot (nc 3)
-    nloop "clearTables" ["go","slot"] [nlt (nc 0) tableCap, nc 0]
-      [ nseq
-          [ nbranch (nget OFF_EL_RES row5)
-              (nbranch (nany [nnot (nlt (nget OFF_EL_E row5) mark),
-                              nnot (nlt (nget OFF_EL_RES row5) mark)])
-                (nput OFF_EL_RES row5 (nc 0)) (nc 0))
-              (nc 0)
-          , nbranch (nget OFF_EI_RES row5)
-              (nbranch (nany [nnot (nlt (nget OFF_EI_E row5) mark),
-                              nnot (nlt (nget OFF_EI_VAL row5) mark),
-                              nnot (nlt (nget OFF_EI_RES row5) mark)])
-                (nput OFF_EI_RES row5 (nc 0)) (nc 0))
-              (nc 0)
-          , nbranch (nget OFF_SU_RES row5)
-              (nbranch (nany [nnot (nlt (nget OFF_SU_E row5) mark),
-                              nnot (nlt (nget OFF_SU_RES row5) mark)])
-                (nput OFF_SU_RES row5 (nc 0)) (nc 0))
-              (nc 0)
-          , nbranch (nget (OFF_DEQ_E1 + 2) row4)
-              (nbranch (nany [nnot (nlt (nget OFF_DEQ_E1 row4) mark),
-                              nnot (nlt (nget (OFF_DEQ_E1 + 1) row4) mark)])
-                (nput (OFF_DEQ_E1 + 2) row4 (nc 0)) (nc 0))
-              (nc 0)
-          , nbranch (nget OFF_IF_RES row3)
-              (nbranch (nany [nnot (nlt (nand (nget OFF_IF_E row3) idMask) mark),
-                              nnot (nlt (nget OFF_IF_RES row3) mark)])
-                (nput OFF_IF_RES row3 (nc 0)) (nc 0))
-              (nc 0)
-          , nlt (ninc slot) tableCap ]
-      , ninc slot ] 1
-  let clearExact :=
-    let slot := nv "slot"
-    nloop "clearExact" ["go","slot"] [nc 1, nc 0]
-      [ nseq
-          [ nbranch (nget ndExactGen slot)
-              (nbranch (nany [nnot (nlt (nget ndExactLeft slot) mark),
-                              nnot (nlt (nget ndExactRight slot) mark)])
-                (nput ndExactGen slot (nc 0)) (nc 0))
-              (nc 0)
-          , nlt (ninc slot) (nc ndExactCapacity) ]
-      , ninc slot ] 1
-  let whOffset := nbranch mask (nc (OFF_STREAM_WH - OFF_WH_E)) (nc 0)
-  let whLimit := nbranch mask
-    (nbranch (nlt mask (nc 16384)) (ninc mask)
-      (nbranch (nlt stop (nc WH_STREAM_CAP)) stop (nc WH_STREAM_CAP)))
-    (nc WH_CAP)
-  let clearWh :=
-    let slot := nv "slot"
-    let idx := nadd whOffset (nmul slot (nc 3))
-    nloop "clearWh" ["go","slot"] [nlt (nc 0) whLimit, nc 0]
-      [ nseq
-          [ nbind "resT" (nget OFF_WH_RES idx)
-          , nbranch (nv "resT")
-              (nbranch (nany [nnot (nlt (nget OFF_WH_E idx) mark),
-                              nnot (nlt (nand (nv "resT") idMask) mark)])
-                (nput OFF_WH_RES idx (nc 0)) (nc 0))
-              (nc 0)
-          , nlt (ninc slot) whLimit ]
-      , ninc slot ] 1
   let advance := nseq
     [ nbind "fresh" fresh
-    , nset K_BINDER_NEXT (nv "fresh")
+    , nset K_BINDER_NEXT (nv "fresh"), nset K_SU_GEN (ninc gen)
     , clearScratch
-    , clearTables
-    , clearExact
-    , clearWh
     , nset K_ENEXT mark ]
   let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
     nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nnot (nread K_ERR)]
