@@ -23,6 +23,7 @@ cp "$repo/tests/ndjson/Certificate38.ndjson" Certificate38.ndjson
 cp "$repo/tests/ndjson/Duplex38.ndjson" Duplex38.ndjson
 cp "$repo/tests/ndjson/Quot38.ndjson" Quot38.ndjson
 cp "$repo/tests/ndjson/Bytes38.ndjson" Bytes38.ndjson
+cp "$repo/tests/ndjson/BinderReuse38.ndjson" BinderReuse38.ndjson
 
 cat > RflClaim.lean <<'LEAN'
 theorem byComputation : decide ((7 : Int64).toInt = 7) = true := Eq.refl true
@@ -3618,6 +3619,7 @@ for stage in "$@"; do
     expect 1 "lane_bad$offset"
   done
   for name in scratchUse largeMap largeNames lastExpression wordToken wordTokenName AliasCtor telescope witnessProof witnesses blockedReduction deepSteps deepSum erasedEq discardLarge deepContext fullContext sharedChain threeScopes spaced_two compact_two reordered_two escaped_two \
+      BinderReuse38 \
       choicePair ChoiceTree hashMapNode wrappedData bothPackets etaPair etaPairRev \
       mapTrees mapJson covStore bothFirst freshCopy laterCopy twinElim coupleElim claims computedClaim \
       indexClosed indexValue \
@@ -3781,6 +3783,14 @@ wrong_shiftedWord wrong_unshiftedWord wrong_shiftedWide wrong_unshiftedWide \
   expect 1 bad_value
   line=$(awk 'END { print NR }' bad_value.ndjson)
   grep -Fqx "[tlean] NDJSON line $line" result.log
+  if grep -Fq "[trace-reject]" result.log; then
+    echo "$checker bad_value emitted [trace-reject] without --trace-reject" >&2
+    exit 1
+  fi
+  tr_rc=0
+  "$checker" --trace-reject --check-export bad_value.ndjson > trace_reject.log 2>&1 || tr_rc=$?
+  test "$tr_rc" -eq 1
+  grep -Fq "[trace-reject]" trace_reject.log
   expect 1 header_only
   grep -Fqx "[tlean] NDJSON contains no checked declaration" result.log
   for legacy in valid_recursive_nat reject_wrong_ind_result reject_non_positive_ind; do

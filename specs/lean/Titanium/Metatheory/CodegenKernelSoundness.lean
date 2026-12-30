@@ -307,4 +307,55 @@ theorem eval_tlean_k_u_eq_imax_1_1 :
     (evalFuncStatefulMem 5 2 uEqEnv lowerKernelUEq [0, 2, 1] initMem []).1 = 1 :=
   rfl
 
+/-- Context-preserving binder stamp reuse preserves epoch separation and
+    bounds while allocating strictly fresh stamps on context mismatch. -/
+theorem binder_stamp_reuse_sound
+    (oldTy ty oldParent parentStamp oldStamp ctxEpoch typeEpoch binderNext : Nat)
+    (hBound : binderNext ≤ typeMemoBase)
+    (hEpoch : ctxEpoch < binderNext ∧ typeEpoch < binderNext)
+    (hOld : oldStamp ≤ typeMemoBase) :
+    let reuse := oldTy == ty && oldParent == parentStamp &&
+      Nat.blt ctxEpoch oldStamp && Nat.blt typeEpoch oldStamp
+    let nextBinder := if binderNext < typeMemoBase then binderNext + 1 else typeMemoBase
+    let newStamp := if reuse then oldStamp else nextBinder
+    let newBinderNext := if reuse then binderNext else nextBinder
+    ctxEpoch < newStamp ∧ typeEpoch < newStamp ∧
+    newStamp ≤ typeMemoBase ∧ newBinderNext ≤ typeMemoBase ∧
+    (reuse = false → binderNext < typeMemoBase → binderNext < newStamp ∧ newStamp = newBinderNext) := by
+  dsimp only
+  by_cases hR : (oldTy == ty && oldParent == parentStamp &&
+      Nat.blt ctxEpoch oldStamp && Nat.blt typeEpoch oldStamp) = true
+  · simp only [hR, ↓reduceIte]
+    have h1 : Nat.blt ctxEpoch oldStamp = true := by
+      simp only [Bool.and_eq_true] at hR
+      exact hR.1.2
+    have h2 : Nat.blt typeEpoch oldStamp = true := by
+      simp only [Bool.and_eq_true] at hR
+      exact hR.2
+    have hc : ctxEpoch < oldStamp := by simpa [Nat.blt_eq] using h1
+    have ht : typeEpoch < oldStamp := by simpa [Nat.blt_eq] using h2
+    exact ⟨hc, ht, hOld, hBound, fun hFalse _ => by simp at hFalse⟩
+  · have hRf : (oldTy == ty && oldParent == parentStamp &&
+        Nat.blt ctxEpoch oldStamp && Nat.blt typeEpoch oldStamp) = false :=
+      Bool.eq_false_iff.mpr hR
+    simp only [hRf, Bool.false_eq_true, ↓reduceIte]
+    by_cases hLt : binderNext < typeMemoBase <;> simp [hLt] <;> omega
+
+/-- Advancing `K_TYPE_EPOCH` on dirty scratch release strictly increases the
+    root epoch (invalidating pre-release scratch-valued entries) while
+    preserving `K_TYPE_EPOCH < K_BINDER_NEXT ≤ typeMemoBase`. -/
+theorem scratch_dirty_release_sound
+    (typeEpoch high : Nat) (dirty : Bool)
+    (hInv : typeEpoch ≤ high) (hRoom : high + 1 < typeMemoBase) :
+    let fresh := if high < typeMemoBase then high + 1 else typeMemoBase
+    let nextHigh := if fresh < typeMemoBase then fresh + 1 else typeMemoBase
+    let typeEpoch' := if dirty then fresh else typeEpoch
+    let binderNext' := if dirty then nextHigh else fresh
+    typeEpoch ≤ typeEpoch' ∧ typeEpoch' < binderNext' ∧
+    binderNext' ≤ typeMemoBase ∧ (dirty = true → typeEpoch < typeEpoch') := by
+  dsimp only
+  have h1 : high < typeMemoBase := by omega
+  have h2 : high + 1 < typeMemoBase := hRoom
+  cases dirty <;> simp [h1, h2] <;> omega
+
 end Titanium.Metatheory

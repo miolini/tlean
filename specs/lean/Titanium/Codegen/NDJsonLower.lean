@@ -157,7 +157,7 @@ private def ndZeroName : Nat := 83000012
 private def ndSuccName : Nat := 83000013
 private def ndReflName : Nat := 83000015
 private def ndLineWord : Nat := 83000016
-private def ndTraceProp : Nat := 83000019
+private def ndTraceProp : Nat := 83600079
 private def ndKind : Nat := 83200000
 private def ndValue : Nat := 83300000
 private def ndEnd : Nat := 83400000
@@ -894,16 +894,20 @@ private def ndReleaseScratch : MLIRFunc :=
   let high := nread K_BINDER_NEXT
   let limit := nc typeMemoBase
   let fresh := nbranch (nlt high limit) (ninc high) limit
+  let nextHigh := nbranch (nlt (nv "fresh") limit) (ninc (nv "fresh")) limit
   let clearScratch := nloop "clearTy" ["go","slot"] [nlt mark stop, mark]
     [ nseq [nput OFF_E_TY_CACHE (nv "slot") (nc 0), nlt (ninc (nv "slot")) stop]
     , ninc (nv "slot") ] 1
   let advance := nseq
     [ nbind "fresh" fresh
-    , nset K_BINDER_NEXT (nv "fresh"), nset K_SU_GEN (ninc gen)
+    , nbranch (nread K_SCRATCH_DIRTY)
+        (nseq [nset K_TYPE_EPOCH (nv "fresh"), nset K_BINDER_NEXT nextHigh, nset K_CTX_EPOCH nextHigh, nset K_SCRATCH_DIRTY (nc 0)])
+        (nseq [nset K_BINDER_NEXT (nv "fresh"), nset K_CTX_EPOCH (nv "fresh")])
+    , nset K_SU_GEN (ninc gen)
     , clearScratch
     , nset K_ENEXT mark ]
   let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
-    nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nnot (nread K_ERR)]
+    nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nlt (ninc high) limit,nnot (nread K_ERR)]
   nfunction "tlean_nd_release" ["name","mark"]
     (nbranch (nall [nlt (nc 0) mark,nlt (nplus mark ndScratchLimit) stop,nrange name 1 C_CAP])
       (nbranch eligible advance (nc 0)) (nc 0))
@@ -989,7 +993,8 @@ private def ndReadDecl : MLIRFunc :=
       , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
       , nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
           (ncall "tlean_trace_reject_decl"
-            [name, nread ndCommitted, mode, nv "commitOk", nread K_ERR, nread ndTraceProp])
+            [name, nread ndCommitted, mode, nv "commitOk",
+             nadd (nmul (nread K_ERR) (nc 100)) (nread K_ERR_SRC), nread ndTraceProp])
           (nc 0)
       , nset ndCommittedMark (nc 0)
       , nbranch (nand nok (nlt (nc 0) mode))
@@ -1135,7 +1140,12 @@ private def ndReadInd : MLIRFunc :=
       nbind "recs" (nfield block "recs"),
       nbranch (nshape block 3 3)
         (nbranch (nall [nshape (nv "types") 4 1,ntag cs 4,nshape rs 4 1])
-          checked (ncall "tlean_nd_group" [nv "types",cs,rs])) nfail])
+          checked (ncall "tlean_nd_group" [nv "types",cs,rs])) nfail,
+      nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
+        (ncall "tlean_trace_reject_decl"
+          [nc 0, nread ndCommitted, nc 20, nok, nread K_ERR, nc 2])
+        (nc 0),
+      nok])
 
 private def ndRecord : MLIRFunc :=
   let root := nc 1
@@ -1426,7 +1436,13 @@ private def ndLine : MLIRFunc :=
       , nok ]
   let candidate := nand (nread ndHeader) (nnot (nlt len (nc 16)))
   nfunction "tlean_nd_line" ["len"]
-    (nbranch (nbranch candidate (ncall "tlean_nd_fast_expr" [len]) (nc 0)) nok ordinary)
+    (nseq
+      [ nbranch (nbranch candidate (ncall "tlean_nd_fast_expr" [len]) (nc 0)) nok ordinary
+      , nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
+          (ncall "tlean_trace_reject_decl"
+            [nread ndHeader, nread ndCommitted, nc 30, nok, nread K_ERR, len])
+          (nc 0)
+      , nok ])
 
 private def ndPuts (str : NX) : NX :=
   fun i =>
@@ -3021,7 +3037,12 @@ private def ndReadPrimitive : MLIRFunc :=
       , nrequire (nnot (nread K_ERR))
       , nbranch nok (nbranch (nv "primitive")
           (nbranch (neqv name (nread ndHole)) quarantine install)
-          (nbranch isQuot nfail (ncall "tlean_nd_prove_bool" [obj,name,ty]))) (nc 0) ])
+          (nbranch isQuot nfail (ncall "tlean_nd_prove_bool" [obj,name,ty]))) (nc 0)
+      , nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
+          (ncall "tlean_trace_reject_decl"
+            [name, nread ndCommitted, nadd (nc 10) (nv "isQuot"), nok, nread K_ERR, nc 2])
+          (nc 0)
+      , nok ])
 
 /-- Confirm that none of the constructor domains mentions the type.
     Run this check in a new traversal generation after checking the block.
@@ -4324,7 +4345,7 @@ private def kAssignLevel : MLIRFunc :=
     [ nbind "tag" (nget OFF_U_TAG u),nbind "a" (nget OFF_U_A u)
     , nbranch (nis tag 4) (nbranch (neqv a p) r u) node ]
   nfunction "tlean_k_u_assign" ["u","p","r","fuel"]
-    (nbranch u (nbranch fuel walk (nseq [nset K_ERR (nc 1),nc 0])) (nc 0))
+    (nbranch u (nbranch fuel walk (nseq [nset K_ERR_SRC (nc 8), nset K_ERR (nc 1),nc 0])) (nc 0))
 
 private def kConversionLE : MLIRFunc :=
   nfunction "tlean_k_u_cases_le" ["x","y","depth"]
@@ -5967,8 +5988,8 @@ private def kEtaCandidate : MLIRFunc :=
     [ nbind "lhs" (ncall "tlean_k_infer_type_fast" [x,fuel])
     , nbind "rhs" (ncall "tlean_k_infer_type_fast" [y,fuel])
     , nbranch (nall [gChecked (nv "lhs"),gChecked (nv "rhs"),
-        ncall "tlean_k_is_def_eq" [nv "lhs",nv "rhs",fuel]])
-        (ncall "tlean_k_under_eta" [x,y,nv "lhs",nsub total count,recursor,fuel]) (nc 0) ]
+        ncall "tlean_k_is_def_eq" [nv "lhs",nv "rhs",nminus fuel 1]])
+        (ncall "tlean_k_under_eta" [x,y,nv "lhs",nsub total count,recursor,nminus fuel 1]) (nc 0) ]
   let inspect := nseq
     [ nbind "kind" (nget OFF_C_DEF id)
     , nbind "recursor" (nis (nv "kind") 5)

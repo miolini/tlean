@@ -28,8 +28,8 @@ def OFF_MAG_PACK_INDEX : Nat := MAG_PACK_USED + 1
 def OFF_MAG_PACK_DATA : Nat := OFF_MAG_PACK_INDEX + magIndexSlots
 def PACKED_HEAP_WORDS : Nat := OFF_STREAM_WH + WH_STREAM_CAP * resultWords
 
-def K_TRACE_REJECT : Nat := 83000017
-def K_TRACE_BUF : Nat := 83000100
+def K_TRACE_REJECT : Nat := 83600078
+def K_TRACE_BUF : Nat := 83600100
 
 def EXP_U_CAP : Nat := 524288
 def EXP_CAP : Nat := 134217728
@@ -777,6 +777,19 @@ def lowerExportFullLine : MLIRFunc :=
               (R "r_ni")
           ]
           (R "r_ns")
+      , .ops
+          (stLoadConstE (R "tr_on_end") K_TRACE_REJECT 900 ++
+           stLoadConstE (R "tr_kerr_end") K_ERR 910 ++
+           [ .cmpi64 (R "res_nz") .ugt (R "res") (R "c0")
+           , .cmpi64 (R "tr_on_nz") .ugt (R "tr_on_end") (R "c0")
+           , .andi1 (R "do_tr_end") (R "res_nz") (R "tr_on_nz")
+           ])
+      , .ifI64 (R "tr_end_rc") (R "do_tr_end")
+          [ .ops [ .callI64 (R "tr_end_d") "tlean_trace_reject_exp"
+              [R "st", R "line_tag", R "ntok", R "t0", R "t1", R "t2", R "tr_kerr_end"] ] ]
+          (R "c0")
+          []
+          (R "c0")
       ]
     retVal := R "res"
   }
@@ -1264,6 +1277,40 @@ def lowerExportHeapBody : MLIRFunc :=
     stmts := []
     retVal := R "rc" }
 
+def lowerTraceRejectExp : MLIRFunc :=
+  { name := "tlean_trace_reject_exp"
+    params :=
+      [ (R "st", .ptr), (R "lineTag", .i64), (R "ntok", .i64)
+      , (R "t0", .i64), (R "t1", .i64), (R "t2", .i64), (R "kerr", .i64)
+      ]
+    retTy := .i64
+    ops :=
+      [ .constI64 (R "c0") 0
+      , .constI64 (R "nl") 10
+      , .addrOf (R "s0") "str_tr_decl"
+      , .callI64 (R "p0") "tlean_trace_put_str" [R "st", R "c0", R "s0"]
+      , .callI64 (R "p1") "tlean_trace_put_u64" [R "st", R "p0", R "lineTag"]
+      , .addrOf (R "s1") "str_tr_nameid"
+      , .callI64 (R "p2") "tlean_trace_put_str" [R "st", R "p1", R "s1"]
+      , .callI64 (R "p3") "tlean_trace_put_u64" [R "st", R "p2", R "t0"]
+      , .addrOf (R "s2") "str_tr_mode"
+      , .callI64 (R "p4") "tlean_trace_put_str" [R "st", R "p3", R "s2"]
+      , .callI64 (R "p5") "tlean_trace_put_u64" [R "st", R "p4", R "ntok"]
+      , .addrOf (R "s3") "str_tr_dty"
+      , .callI64 (R "p6") "tlean_trace_put_str" [R "st", R "p5", R "s3"]
+      , .callI64 (R "p7") "tlean_trace_put_u64" [R "st", R "p6", R "t1"]
+      , .addrOf (R "s4") "str_tr_dv"
+      , .callI64 (R "p8") "tlean_trace_put_str" [R "st", R "p7", R "s4"]
+      , .callI64 (R "p9") "tlean_trace_put_u64" [R "st", R "p8", R "t2"]
+      , .addrOf (R "s5") "str_tr_kerr"
+      , .callI64 (R "p10") "tlean_trace_put_str" [R "st", R "p9", R "s5"]
+      , .callI64 (R "p11") "tlean_trace_put_u64" [R "st", R "p10", R "kerr"]
+      , .callI64 (R "p12") "tlean_trace_put_byte" [R "st", R "p11", R "nl"]
+      , .callI64 (R "rc") "tlean_trace_flush" [R "st", R "p12"]
+      ]
+    stmts := []
+    retVal := R "c0" }
+
 /-- Select the Linux mapping ABI only after a successful platform query.
     Other hosts use the zero-filled allocator. -/
 def lowerExportHost : MLIRFunc :=
@@ -1423,6 +1470,7 @@ def exportLowerFuncs : List MLIRFunc :=
   , lowerTracePutStr
   , lowerTraceFlush
   , lowerTraceRejectKDef
+  , lowerTraceRejectExp
   , lowerExportHeapTrace
   , lowerExportHeapBody
   , lowerExportHost
