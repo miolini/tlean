@@ -191,7 +191,7 @@ private def ndNatName : Nat := 83000011
 private def ndZeroName : Nat := 83000012
 private def ndSuccName : Nat := 83000013
 private def ndReflName : Nat := 83000015
-private def ndLineWord : Nat := 83000016
+def ndLineWord : Nat := 120000000
 private def ndTraceProp : Nat := 83600079
 private def ndKind : Nat := 83200000
 private def ndValue : Nat := 83300000
@@ -1590,7 +1590,7 @@ private def ndSparsePages : MLIRFunc :=
           (r "status") [] (r "zero") ]
     retVal := r "hint" }
 
-private def ndBuffer : Nat := 83800000
+def ndBuffer : Nat := 83800000
 
 private def nfunctionBuf (name : String) (args : List String) (body : NX) : MLIRFunc :=
   let a := body 0
@@ -2180,7 +2180,11 @@ private def ndRefill : NX :=
      Reg.tmp (i+4), i+5)
 
 private def ndBufferedByte (pos : NX) : NX :=
-  nchar (nadd (nc ((ndBuffer - ndLineWord) * 8)) pos)
+  fun i =>
+    let a := nb MLIROp.gepI8 (nv "st") (nadd (nc (ndBuffer * 8)) pos) i
+    let n := a.2.2
+    (a.1 ++ [.ops [.loadI8Ptr (.tmp n) a.2.1, .extui8to64 (.tmp (n+1)) (.tmp n)]],
+     Reg.tmp (n+1), n+2)
 
 /-- The block and line buffer are disjoint. Use byte-aligned loads and
     stores at arbitrary offsets and leave the last byte of each block

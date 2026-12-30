@@ -921,8 +921,12 @@ theorem batchBytesLowering (a b c d e f g h : UInt8) :
   simp only [Titanium.Frontend.ndAnyLF, Bool.or_assoc, Bool.or_false]
 
 theorem batchStorageLowering :
-    83000016 * 8 + Titanium.Frontend.ndLineBound < 83800000 * 8 ∧
-    83800000 * 8 + Titanium.Frontend.ndReadBlock < 84000000 * 8 := by decide
+    OFF_EI_E + EI_CAP * transformWords ≤ ndLineWord ∧
+    ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 < OFF_EXP_E_MAP * 8 ∧
+    ndLineWord < OFF_STRING_EDGE ∧
+    ndLineWord * 8 + (OFF_STRING_EDGE - ndLineWord) * 8 = OFF_STRING_EDGE * 8 ∧
+    ndBuffer * 8 + Titanium.Frontend.ndReadBlock < 84000000 * 8 ∧
+    84000000 ≤ ndLineWord := by decide
 
 theorem fieldRetryLowering (name mode : Nat) (direct changed : Bool) (e : Expr) :
     positiveAfterHead name mode direct changed e =

@@ -103,7 +103,7 @@ def ndDescriptor (parent : Nat) (numeric : Bool) (value : Nat) : Nat :=
   parent * ndParentStride + (if numeric then ndComponentBase else 0) + value
 def ndNameBuckets : Nat := 1048576
 
-def ndLineBound : Nat := 1048576
+def ndLineBound : Nat := 16777216
 def ndNodeBound : Nat := 65536
 def ndDepthBound : Nat := 64
 /-- Positive kernel ids represent committed expressions. The empty
