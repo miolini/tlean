@@ -197,6 +197,82 @@ theorem exactLetIdentity (t u v w b c : Expr) :
     Expr.letE t v b = Expr.letE u w c ↔ t = u ∧ v = w ∧ b = c := by
   simp
 
+theorem exactProjFields (sameOwner sameIdx receiver : Bool) :
+    Titanium.Frontend.ndProjFields sameOwner sameIdx receiver = true ↔
+      sameOwner = true ∧ sameIdx = true ∧ receiver = true := by
+  cases sameOwner <;> cases sameIdx <;> cases receiver <;> decide
+
+theorem exactProjLowering (same : Expr → Expr → Bool)
+    (related : Expr → Expr → Prop)
+    (child : ∀ a b, same a b = true → related a b)
+    (congruent : ∀ s idx a b, related a b → related (.proj s idx a) (.proj s idx b))
+    (s1 s2 idx1 idx2 : Nat) (a b : Expr)
+    (matched : Titanium.Frontend.ndProjFields (s1 == s2) (idx1 == idx2) (same a b) = true) :
+    related (.proj s1 idx1 a) (.proj s2 idx2 b) := by
+  obtain ⟨hs, hi, hr⟩ := (exactProjFields _ _ _).mp matched
+  have hs' : s1 = s2 := beq_iff_eq.mp hs
+  have hi' : idx1 = idx2 := beq_iff_eq.mp hi
+  subst hs'
+  subst hi'
+  exact congruent s1 idx1 a b (child a b hr)
+
+theorem exactProjIdentity (s1 s2 idx1 idx2 : Nat) (a b : Expr) :
+    Expr.proj s1 idx1 a = Expr.proj s2 idx2 b ↔ s1 = s2 ∧ idx1 = idx2 ∧ a = b := by
+  simp
+
+theorem exactAtomTagLowering (tag : Nat) :
+    Titanium.Frontend.ndExactAtomTag tag = true ↔
+      tag = 7 ∨ tag = wideNatTag ∨ tag = E_FVAR_TAG := by
+  simp only [Titanium.Frontend.ndExactAtomTag, wideNatTag, E_FVAR_TAG,
+    Bool.or_eq_true, beq_iff_eq, or_assoc]
+
+theorem exactLiteralMatch (typeA typeB : Nat) (xs ys : List Nat) :
+    Titanium.Frontend.ndSameLiteral typeA typeB xs ys = true ↔
+      typeA = typeB ∧ xs = ys := by
+  simp [Titanium.Frontend.ndSameLiteral]
+
+theorem relConstMonoEmpty (cid : Nat) (predicate : Bool) (u : Nat) :
+    Titanium.Frontend.ndRelConst cid false predicate u [] = .const cid [] := rfl
+
+theorem relConstMonoRec (cid u : Nat) :
+    Titanium.Frontend.ndRelConst cid true false u [] = .const cid [.param u] := rfl
+
+theorem relConstPolyPred (cid : Nat) (prependU : Bool) (u : Nat) (levels : List Nat) :
+    Titanium.Frontend.ndRelConst cid prependU true u levels =
+      .const cid (levels.map Level.param) := by
+  simp [Titanium.Frontend.ndRelConst, Titanium.Frontend.ndRelConstLevels]
+
+theorem relConstPolyLarge (cid u : Nat) (levels : List Nat) :
+    Titanium.Frontend.ndRelConst cid true false u levels =
+      .const cid (.param u :: levels.map Level.param) := rfl
+
+theorem polyRelationGroupLowering (recursive : Bool)
+    (direct motives params levels recLevels indices : Nat) :
+    Titanium.Frontend.ndPolyRelationGroup recursive direct motives params levels recLevels indices =
+      true ↔
+      recursive = true ∧ 1 < direct ∧ direct = motives ∧ params < 32 ∧ levels < 128 ∧
+      (recLevels = levels ∨ (levels = 0 ∧ 0 < indices ∧ recLevels = 1)) := by
+  simp [Titanium.Frontend.ndPolyRelationGroup, Nat.blt_eq, and_assoc]
+
+theorem polyRelationSoundness (recursive predicate : Bool)
+    (direct motives params levels recLevels indices : Nat)
+    (hGroup : Titanium.Frontend.ndPolyRelationGroup recursive direct motives params
+      levels recLevels indices = true)
+    (hPred : Titanium.Frontend.ndPolyRelationPredicate predicate levels recLevels = true)
+    (hPoly : 0 < levels) :
+    predicate = true ∧ recLevels = levels := by
+  have hg := (polyRelationGroupLowering recursive direct motives params levels recLevels indices).mp hGroup
+  rcases hg.2.2.2.2.2 with hEq | ⟨hZero, _, _⟩
+  · have hp : predicate = (recLevels == levels) := by
+      simpa [Titanium.Frontend.ndPolyRelationPredicate] using hPred
+    rw [hEq, beq_self_eq_true] at hp
+    exact ⟨hp, hEq⟩
+  · omega
+
+theorem polyRelationOwnerMono (owner params gap indices : Nat) :
+    Titanium.Frontend.ndPolyRelationOwner owner params gap indices [] =
+      Titanium.Frontend.ndRelationOwner owner params gap indices := rfl
+
 theorem exactSignatureReuse (ok : Nat → Nat → Nat → Nat → Bool)
     (gen saved x left y right fuel budget : Nat)
     (hit : Titanium.Frontend.ndExactHit gen saved x left y right fuel budget = true)

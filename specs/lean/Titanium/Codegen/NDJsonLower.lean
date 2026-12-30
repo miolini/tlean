@@ -3542,6 +3542,10 @@ private def ndExactType : MLIRFunc :=
   let recur := fun (a : NX) (b : NX) => ncall "tlean_nd_exact" [a,b,nminus (nv "fuel") 1]
   let letFields := nbranch (recur xl yl)
     (nbranch (recur xr yr) (recur (nget OFF_E_C x) (nget OFF_E_C y)) (nc 0)) (nc 0)
+  let projFields := nbranch (nand (neqv xl yl) (neqv xr yr))
+    (recur (nget OFF_E_C x) (nget OFF_E_C y)) (nc 0)
+  let atomTag := nany [nis tag 7,nis tag wideNatTag,nis tag E_FVAR_TAG]
+  let litEq := ncall "tlean_k_literal_eq" [xr,yr,nget OFF_E_C x,nget OFF_E_C y]
   let same := nseq
     [ nbind "xl" (nget OFF_E_A x),nbind "yl" (nget OFF_E_A y)
     , nbind "xr" (nget OFF_E_B x),nbind "yr" (nget OFF_E_B y)
@@ -3550,7 +3554,10 @@ private def ndExactType : MLIRFunc :=
           (nbranch (nis tag 2) (nand (neqv xl yl) sameUs)
             (nbranch (nrange tag 3 6)
               (nbranch (recur xl yl) (recur xr yr) (nc 0))
-              (nbranch (nis tag 6) letFields (nc 0))))) ]
+              (nbranch (nis tag 6) letFields
+                (nbranch (nis tag 9) projFields
+                  (nbranch atomTag (neqv xl yl)
+                    (nbranch (nis tag 8) litEq (nc 0)))))))) ]
   nfunction "tlean_nd_exact" ["x","y","fuel"]
     (nseq [nbind "tag" (nget OFF_E_TAG x),
       nbranch (nall [nlt (nc 0) (nv "fuel"),nlt (nc 0) x,nlt (nc 0) y,
@@ -5206,8 +5213,26 @@ private def gRelVars (base low count : NX) : NX :=
 private def gRelMove (e cut gap : NX) : NX :=
   nbranch gap (ncall "tlean_k_e_lift" [e,cut,gap,nc streamTermDepth]) e
 
+/-- Build a relation family, constructor, or recursor constant applied to the
+    block's universe parameters (prepending gUParams when prependU && !gPredicate). -/
+private def ndRelConstLower : MLIRFunc :=
+  let ls := nread gLevels
+  let n := nv "left"
+  let u := ncall "tlean_k_rebuild_level" [nc 4,nname (gAt ls (nminus n 1)),nc 0]
+  let base := nloop "levels" ["more","acc","left"] [nval ls,nc 0,nval ls]
+    [nlt (nc 1) n,ncall "tlean_k_pool_cons" [u,nv "acc"],nminus n 1] 1
+  let pool := nbranch (nand (nv "prependU") (nnot (nread gPredicate)))
+    (ncall "tlean_k_pool_cons"
+      [ncall "tlean_k_rebuild_level" [nc 4,nread gUParams,nc 0],nv "base"])
+    (nv "base")
+  nfunction "tlean_nd_rel_const" ["cid","prependU"]
+    (nseq [nbind "base" base,kNode 2 (nv "cid") pool])
+
+private def gRelConst (cid prependU : NX) : NX :=
+  ncall "tlean_nd_rel_const" [cid,prependU]
+
 private def gRelFamily (owner gap n : NX) : NX :=
-  gRelVars (gRelVars (kConst owner) (nadd gap n) (nread gParams)) (nc 0) n
+  gRelVars (gRelVars (gRelConst owner (nc 0)) (nadd gap n) (nread gParams)) (nc 0) n
 
 /-- Compare parameters at the same depth or indices after moving the
     parameter references under the additional recursor binders. -/
@@ -5237,7 +5262,7 @@ private def ndRelationAtLower : MLIRFunc :=
     , nbranch nok (kApp (nv "fn") (nv "arg")) (nc 0) ]
   nfunction "tlean_nd_relation_at" ["e","owner","count","base","low"]
     (nbranch nok (nbranch n step
-      (nbranch (gSame e (gRelVars (kConst owner) low (nread gParams))) (nv "base") nfail)) (nc 0))
+      (nbranch (gSame e (gRelVars (gRelConst owner (nc 0)) low (nread gParams))) (nv "base") nfail)) (nc 0))
 
 private def gRelAt (e pos base low : NX) : NX :=
   ncall "tlean_nd_relation_at" [e,nget gOwner pos,nget gIndices pos,base,low]
@@ -6023,9 +6048,7 @@ private def ndRelationClauseLower : MLIRFunc :=
   let motive := fun (which : NX) (extra : NX) =>
     gVar (nsub (nadd (nadd gap nf) extra) (ninc which))
   let bound := nadd (nsub nf field) prior
-  let recHead := nbranch (nread gPredicate) (kConst (nget gRec slot))
-    (kNode 2 (nget gRec slot) (ncall "tlean_k_pool_cons"
-      [ncall "tlean_k_rebuild_level" [nc 4,nread gUParams,nc 0],nc 0]))
+  let recHead := gRelConst (nget gRec slot) (nc 1)
   let funHead := nbranch rule
     (gRelVars recHead (nadd nf locals) shared) (motive slot (nadd prior locals))
   let major := gRelVars (gVar (nadd (nminus bound 1) locals)) (nc 0) locals
@@ -6055,7 +6078,7 @@ private def ndRelationClauseLower : MLIRFunc :=
   let offset := nadd (nadd gap nf) extra
   let target := gLift (gRelMove (loopValue "fields" 1) nf gap) extra
   let expected := kApp (gRelAt target pos (motive pos extra) offset)
-    (gRelVars (gRelVars (kConst ctor) offset np) extra nf)
+    (gRelVars (gRelVars (gRelConst ctor (nc 0)) offset np) extra nf)
   let check := nseq
     [ nrequire (gSame (loopValue "fields" 2) (nv "out"))
     , nbind "expected" (ncall "tlean_nd_rule_expected" [rhs,nadd shared nf,nv "result"])
@@ -6291,6 +6314,8 @@ private def ndReadGroup : MLIRFunc :=
     , nput OFF_C_REC_RULES (nv "rid") (nget OFF_REC_PENDING (nv "rid"))
     , nput OFF_REC_PENDING (nv "rid") (nc 0)
     , nput OFF_C_ISPROP (nv "rid") (nc 0) ]
+  let relSameLevels := nand (ntag (nfield r "levelParams") 4)
+    (neqv (nval (nfield r "levelParams")) (nval (nread gLevels)))
   let check := nseq
     [ nset gDirect (nval ts),nset gLevels (nfield t "levelParams")
     , nset gMotives (nval rs),nset gMinors (ncount r "numMinors")
@@ -6298,17 +6323,17 @@ private def ndReadGroup : MLIRFunc :=
     , nset gShared (nadd (nread gParams) (nadd (nread gMotives) (nread gMinors)))
     , nset gRelation (nall [ntag (nfield t "isRec") 6,nlt (nc 1) (nread gDirect),
         neqv (nread gDirect) (nread gMotives),nlt (nread gParams) (nc 32),
-        nshape (nread gLevels) 4 0,nor (nshape (nfield r "levelParams") 4 0)
-          (nand (nlt (nc 0) (ncount t "numIndices")) (nshape (nfield r "levelParams") 4 1))])
+        ntag (nread gLevels) 4,nor relSameLevels
+          (nall [nnot (nval (nread gLevels)),nlt (nc 0) (ncount t "numIndices"),
+            nshape (nfield r "levelParams") 4 1])])
     , nset gRelationSeen (nc 0)
     , nset gPredicate (nbranch (nread ndModern) (ntag (nfield t "hasLargeElim") 5)
-        (nand (nread gRelation) (nshape (nfield r "levelParams") 4 0)))
+        (nand (nread gRelation) relSameLevels))
     , nset gImp (nbranch (nand (nread ndModern) (nread gPredicate))
         (nget ndKind (nfield t "isImpredicative")) (nc 0))
-    , nbranch (nread gRelation) (nrequire (neqv (nread gPredicate)
-        (nshape (nfield r "levelParams") 4 0))) (nc 0)
+    , nbranch (nread gRelation) (nrequire (neqv (nread gPredicate) relSameLevels)) (nc 0)
     , nset gUParams (nbranch (nread gPredicate) (nc 0) (nname (ninc (nfield r "levelParams"))))
-    , nbranch (nread gPredicate) (nrequire (nand (nnot (nval (nread gLevels)))
+    , nbranch (nread gPredicate) (nrequire (nand (nor (nread gRelation) (nnot (nval (nread gLevels))))
         (nbranch gIndexed (nis (nread gMotives) 2)
           (nand (nor (nread gRelation) (nnot (nread gParams)))
             (nor (nis (nread gDirect) 1) (neqv (nread gDirect) (nread gMotives))))))) (nc 0)
@@ -7732,6 +7757,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndFieldLevels
   , ndGroupTail
   , ndRelationVarsLower
+  , ndRelConstLower
   , ndRelationPrefixLower
   , ndRelationAtLower
   , ndRelationSlot

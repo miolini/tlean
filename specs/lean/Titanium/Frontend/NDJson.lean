@@ -55,6 +55,16 @@ def ndContractMask (mask frontier : Nat) : Nat :=
 def ndLetFields (ty value body : Bool) : Bool :=
   if ty then if value then body else false else false
 
+/-- Compare a projection entry by its structure name, field index, and
+    receiver expression at the same remaining depth. -/
+def ndProjFields (sameOwner sameIdx receiver : Bool) : Bool :=
+  if sameOwner && sameIdx then receiver else false
+
+/-- Scalar leaf tags (nat literal, wide nat literal, free variable) match
+    by exact payload word equality in signature comparison. -/
+def ndExactAtomTag (tag : Nat) : Bool :=
+  tag == 7 || tag == 10 || tag == 11
+
 /-- A signature comparison may re-use a positive result from the same
     expression arena generation at exactly the recorded depth. -/
 def ndExactCapacity : Nat := 32768
@@ -574,6 +584,34 @@ def ndIndexedCall (rid u shared fields field : Nat) (domains indices : List Kern
   ndRelationClose true domains
     (.app (ndRelationAt (ndRelationVars (.const rid [.param u]) (fields + domains.length) shared) indices)
       (ndRelationMajor fields 0 field domains.length))
+
+/-- Construct a relation family, constructor, or recursor constant with the
+    block's universe parameters, prepending the elimination universe for
+    large-eliminating recursors. -/
+def ndRelConstLevels (prependU predicate : Bool) (u : Nat) (levels : List Nat) :
+    List Kernel.Level :=
+  let base := levels.map Kernel.Level.param
+  if prependU && !predicate then Kernel.Level.param u :: base else base
+
+def ndRelConst (cid : Nat) (prependU predicate : Bool) (u : Nat) (levels : List Nat) :
+    Kernel.Expr :=
+  .const cid (ndRelConstLevels prependU predicate u levels)
+
+/-- Polymorphic mutual relations require matching recursor level counts
+    (Prop / predicate elimination) and keep large-eliminating indexed blocks
+    monomorphic until constructor field-level bounds are checked. -/
+def ndPolyRelationGroup (recursive : Bool) (direct motives params levels recLevels indices : Nat) :
+    Bool :=
+  recursive && Nat.blt 1 direct && direct == motives && Nat.blt params 32 &&
+    Nat.blt levels 128 &&
+    (recLevels == levels || (levels == 0 && Nat.blt 0 indices && recLevels == 1))
+
+def ndPolyRelationPredicate (predicate : Bool) (levels recLevels : Nat) : Bool :=
+  predicate == (recLevels == levels)
+
+def ndPolyRelationOwner (owner params gap indices : Nat) (levels : List Nat) : Kernel.Expr :=
+  ndRelationVars (ndRelationVars (ndRelConst owner false true 0 levels) (gap + indices) params)
+    0 indices
 
 def ndRelationRule (minor fields : Nat) (calls : List Kernel.Expr) : Kernel.Expr :=
   calls.foldl Kernel.Expr.app (ndRelationVars (.bvar minor) 0 fields)
