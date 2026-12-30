@@ -9191,4 +9191,53 @@ theorem closedDeclarationError (env : Env) (ty val : Expr) (msg : String)
 
 end OleanAndMVarSafetyProofs
 
+section Wave2KernelOptProofs
+
+/-- Bitwise unpacking in `readTypeMemo` (`shrui64 32` / `andi64 (2^32 - 1)`)
+    is exact for division and remainder by `typeMemoBase = 2^32`. -/
+theorem readTypeMemo_bitwise_equiv (w : Nat) :
+    w >>> 32 = w / typeMemoBase ∧ w &&& (typeMemoBase - 1) = w % typeMemoBase := by
+  have hbase : typeMemoBase = 2^32 := rfl
+  rw [hbase, Nat.shiftRight_eq_div_pow, Nat.and_two_pow_sub_one_eq_mod]
+  exact ⟨rfl, rfl⟩
+
+/-- `OFF_C_NAT_BUILTIN` sits in unused scratch space between `OFF_OCC_FUEL`
+    and `OFF_CTX_TY` without overlapping any existing arena. -/
+theorem natBuiltinLayout :
+    OFF_OCC_FUEL + OCC_CAP ≤ OFF_C_NAT_BUILTIN ∧
+    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_CTX_TY := by
+  decide
+
+/-- Caching DefEq failures with `dcrs >= reqFuel + 2` soundly implies
+    the recorded failure budget `recordedFuel` is at least `reqFuel`. -/
+theorem deqFailureFuelMonotone (recordedFuel reqFuel : Nat)
+    (h : reqFuel + 2 ≤ recordedFuel + 2) :
+    reqFuel ≤ recordedFuel := by
+  omega
+
+/-- 2-way set-associative `OFF_WH_E` slot indexing stays within `wmask`
+    whenever `wmask = 2^k - 1` (`k >= 1`). -/
+theorem whnfTwoWaySlotBounds (e k : Nat) (hk : 1 ≤ k) :
+    let wmask := 2^k - 1
+    let bucket := e &&& (wmask >>> 1)
+    2 * bucket + 1 ≤ wmask := by
+  cases k with
+  | zero => omega
+  | succ m =>
+    intro wmask bucket
+    have hpow : 2^(m + 1) = 2 * 2^m := by rw [Nat.pow_succ, Nat.mul_comm]
+    have hshift : wmask >>> 1 = 2^m - 1 := by
+      dsimp [wmask]
+      rw [Nat.shiftRight_eq_div_pow, Nat.pow_one, hpow]
+      have hp : 1 ≤ 2^m := Nat.pow_pos (by decide)
+      omega
+    have hlt : bucket < 2^m := by
+      dsimp [bucket]
+      rw [hshift, Nat.and_two_pow_sub_one_eq_mod]
+      exact Nat.mod_lt _ (Nat.pow_pos (by decide))
+    dsimp [wmask]
+    omega
+
+end Wave2KernelOptProofs
+
 end Titanium.Metatheory

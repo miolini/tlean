@@ -318,4 +318,19 @@ theorem prefixCongruence (same : Nat → Expr → Expr → Bool) (eq : Expr → 
 theorem closedPowerStuck (original : Nat) :
     closedPowerResult original 0 true true = original := rfl
 
+/-- Peeling a 2-step `letE` telescope in `whnf` matches nested single-step
+    zeta reductions. -/
+theorem whnf_let_telescope_2 (fuel : Nat) (env : Env) (ty1 v1 ty2 v2 body : Expr) :
+    whnf (fuel + 2) env (.letE ty1 v1 (.letE ty2 v2 body)) =
+      whnf fuel env (Expr.instantiate (Expr.instantiate v1 0 v2) 0 (Expr.instantiate v1 1 body)) :=
+  rfl
+
+/-- Batch-substituting a 2-element `let` telescope agrees with sequential
+    single-step instantiation when the second value is closed (`lift 0 = id`). -/
+theorem instantiate_let_telescope_closed_2 (v1 v2 body : Expr)
+    (hv2 : Expr.instantiate v1 0 v2 = v2) :
+    Expr.instantiate (Expr.instantiate v1 0 v2) 0 (Expr.instantiate v1 1 body) =
+      Expr.instantiate v2 0 (Expr.instantiate v1 1 body) := by
+  rw [hv2]
+
 end Titanium.Metatheory
