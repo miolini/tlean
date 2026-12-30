@@ -401,4 +401,37 @@ theorem eval_tlean_k_infer_type_fvar :
     evalFuncStateful 2 (("test_infer_fvar", testFn) :: ("tlean_k_mint_fvar", lowerKernelMintFVar) :: ("tlean_k_abstract1", lowerKernelAbstract1) :: inferFnEnv) testFn [] [] = 1 :=
   rfl
 
+set_option maxRecDepth 40000 in
+set_option maxHeartbeats 1600000 in
+/-- `@tlean_k_mint_fvar` reuses the same FVar ID at the same `(K_FVAR_DEPTH, ty, val)`
+    and mints a distinct FVar ID when `K_FVAR_DEPTH` changes. -/
+theorem eval_tlean_k_mint_fvar_depth_reuse :
+    let testFn : MLIRFunc :=
+      { name := "test_mint_fvar_reuse"
+        params := []
+        retTy := .i64
+        ops :=
+          [ .constI64 (R "sz") K_HEAP_WORDS
+          , .constI64 (R "c8") 8
+          , .callExtern (R "st") "calloc" [R "sz", R "c8"] [.i64, .i64] .ptr
+          , .callI64 (R "init") "tlean_k_init" [R "st"]
+          , .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "kfd") K_FVAR_DEPTH
+          , .callI64 (R "s0") "tlean_k_alloc_e" [R "st", R "c1", R "c0", R "c0", R "c0"]
+          , .callI64 (R "fv1") "tlean_k_mint_fvar" [R "st", R "s0", R "c0"]
+          , .callI64 (R "fv2") "tlean_k_mint_fvar" [R "st", R "s0", R "c0"]
+          , .gepI64 (R "kfd_p") (R "st") (R "kfd")
+          , .storeI64Ptr (R "c1") (R "kfd_p")
+          , .callI64 (R "fv3") "tlean_k_mint_fvar" [R "st", R "s0", R "c0"]
+          , .cmpi64 (R "same") .eq (R "fv1") (R "fv2")
+          , .cmpi64 (R "diff") .ugt (R "fv3") (R "fv1")
+          , .andi1 (R "ok") (R "same") (R "diff")
+          , .selectI64 (R "out") (R "ok") (R "c1") (R "c0")
+          , .callVoidExtern "free" [R "st"] [.ptr]
+          ]
+        retVal := R "out" }
+    evalFuncStateful 2 (("test_mint_fvar_reuse", testFn) :: ("tlean_k_mint_fvar", lowerKernelMintFVar) :: inferFnEnv) testFn [] [] = 1 :=
+  rfl
+
 end Titanium.Metatheory

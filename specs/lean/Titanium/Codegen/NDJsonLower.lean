@@ -935,6 +935,7 @@ private def ndReleaseScratch : MLIRFunc :=
     , nset K_CTX_EPOCH nextHigh
     , nset K_SU_GEN (ninc gen)
     , nset K_FVAR_NEXT (nc 1)
+    , nset K_FVAR_DEPTH (nc 0)
     , nset K_ENEXT mark ]
   let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
     nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nlt (ninc high) limit,nnot (nread K_ERR)]
@@ -3535,7 +3536,8 @@ private def kConversionHead : MLIRFunc :=
     [ nbind "before" (nread K_WH_TRIPS)
     , nbind "reduced" (ncall "tlean_k_whnf" [root,limit])
     , nbind "increase" (nall [neqv root next,nlt limit (nc 8192),
-        nis (ndiv (nget OFF_E_DEF root) (nc 8)) 1])
+        nis (ndiv (nget OFF_E_DEF root) (nc 8)) 1,
+        nnot (nrem (ndiv (nget OFF_E_DEF root) (nc 4)) (nc 2))])
     , nbranch (nall [nlt (nv "before") (nread K_WH_TRIPS),
         nor (nnot (neqv root next)) (nv "increase"),
         nlt (nc 0) next,nnot (nread K_ERR)]) (nminus count 1) (nc 0) ]
@@ -6383,7 +6385,8 @@ private def kContract : MLIRFunc :=
   let major := nadd (nadd (nadd (nget OFF_C_REC_NP id) (nget OFF_C_REC_NMOT id))
     (nget OFF_C_REC_NMIN id)) (nget OFF_C_REC_NIDX id)
   let closedRec := nbranch (nall [nis kind 5,nnot held,nlt (nc 96) fuel,
-    nis (ndiv (nget OFF_E_DEF app) (nc 8)) 1]) (nlt (ninc major) size) (nc 0)
+    nis (ndiv (nget OFF_E_DEF app) (nc 8)) 1,
+    nnot (nrem (ndiv (nget OFF_E_DEF app) (nc 4)) (nc 2))]) (nlt (ninc major) size) (nc 0)
   let constant := nseq
     [ nbind "kind" (nget OFF_C_DEF id)
     , nbranch (nor (nis kind 3) (nand (nis kind 4) (nnot (neqv id (nread K_NAT_SUCC_CID))))) (nc 2)

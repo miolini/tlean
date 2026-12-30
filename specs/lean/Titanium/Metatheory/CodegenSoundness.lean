@@ -5130,6 +5130,23 @@ theorem fvarLayout_disjoint (f : Nat) (hf : f < FVAR_CAP) :
   have h3 : K_HEAP_WORDS < 2^31 := by decide
   omega
 
+/-- Every `(slot, w)` in `OFF_FVAR_MEMO` with `slot < FVAR_MEMO_CAP` and `w < FVAR_MEMO_STRIDE`
+    sits cleanly in the `90M..360M` scratch region and within `K_HEAP_WORDS < 2^31`. -/
+theorem fvarMemoLayout_disjoint (slot w : Nat) (hs : slot < FVAR_MEMO_CAP) (hw : w < FVAR_MEMO_STRIDE) :
+    83600100 < OFF_FVAR_MEMO ∧
+    OFF_FVAR_MEMO + slot * FVAR_MEMO_STRIDE + w < 360000000 ∧
+    OFF_FVAR_MEMO + FVAR_MEMO_CAP * FVAR_MEMO_STRIDE ≤ K_HEAP_WORDS ∧
+    K_HEAP_WORDS < 2^31 := by
+  have hlow : 83600100 < OFF_FVAR_MEMO := by decide
+  have hhigh : OFF_FVAR_MEMO + FVAR_MEMO_CAP * FVAR_MEMO_STRIDE < 360000000 := by decide
+  have hmem : OFF_FVAR_MEMO + FVAR_MEMO_CAP * FVAR_MEMO_STRIDE ≤ K_HEAP_WORDS := by decide
+  have hcap : K_HEAP_WORDS < 2^31 := by decide
+  have hstride : FVAR_MEMO_STRIDE = 5 := rfl
+  have hslot : slot * FVAR_MEMO_STRIDE + w < FVAR_MEMO_CAP * FVAR_MEMO_STRIDE := by
+    rw [hstride] at hw ⊢
+    omega
+  omega
+
 /-- An `E_FVAR` node has `scopeCode = 1` and `hasFVar = 1`; for any cutoff `c : Nat`,
     `scopeCode < c + 2` holds without lifting, so `lift` is the identity. -/
 theorem fvar_lookup_closed_no_lift (fid c : Nat) :

@@ -66,6 +66,7 @@ def K_SPINE_TAIL : Nat := 83600084
 def K_MANY_ID : Nat := 83600085
 def K_COMMITTED_MARK : Nat := 46
 def K_FVAR_NEXT : Nat := 47
+def K_FVAR_DEPTH : Nat := 48
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -235,6 +236,10 @@ def OFF_WH_RES : Nat := OFF_WH_E + 2
 def FVAR_CAP : Nat := 131072
 def OFF_FVAR_TY : Nat := OFF_WH_E + WH_CAP * resultWords
 def OFF_FVAR_VAL : Nat := OFF_FVAR_TY + FVAR_CAP
+def FVAR_MEMO_CAP : Nat := 65536
+def FVAR_MEMO_MASK : Nat := FVAR_MEMO_CAP - 1
+def FVAR_MEMO_STRIDE : Nat := 5
+def OFF_FVAR_MEMO : Nat := 90000000
 def K_HEAP_WORDS : Nat := OFF_FVAR_VAL + FVAR_CAP
 
 /-- The arithmetic suffix and the second row array exist only in the
@@ -320,6 +325,24 @@ private def stStoreArr (baseOff : Nat) (idx val : Reg) (tid : Nat) : List MLIROp
     , .gepI64 (.tmp (tid + 2)) (R "st") (.tmp (tid + 1))
     , .storeI64Ptr val (.tmp (tid + 2))
     ]
+
+private def stLoadStride (dst : Reg) (baseOff stride wordOff : Nat) (idx : Reg) (tid : Nat) : List MLIROp :=
+  [ .constI64 (.tmp tid) (baseOff + wordOff)
+  , .constI64 (.tmp (tid + 1)) stride
+  , .mulI64 (.tmp (tid + 2)) idx (.tmp (tid + 1))
+  , .addi64 (.tmp (tid + 3)) (.tmp tid) (.tmp (tid + 2))
+  , .gepI64 (.tmp (tid + 4)) (R "st") (.tmp (tid + 3))
+  , .loadI64Ptr dst (.tmp (tid + 4))
+  ]
+
+private def stStoreStride (baseOff stride wordOff : Nat) (idx val : Reg) (tid : Nat) : List MLIROp :=
+  [ .constI64 (.tmp tid) (baseOff + wordOff)
+  , .constI64 (.tmp (tid + 1)) stride
+  , .mulI64 (.tmp (tid + 2)) idx (.tmp (tid + 1))
+  , .addi64 (.tmp (tid + 3)) (.tmp tid) (.tmp (tid + 2))
+  , .gepI64 (.tmp (tid + 4)) (R "st") (.tmp (tid + 3))
+  , .storeI64Ptr val (.tmp (tid + 4))
+  ]
 
 /-- Every installed binder gets a fresh stamp. Replacing a sibling at
     the same depth cannot expose an earlier memo. At saturation all
@@ -425,6 +448,7 @@ def lowerKernelInit : MLIRFunc :=
            stStoreConst K_SPINE_TAIL (R "c0") 175 ++
            stStoreConst K_MANY_ID (R "c0") 180 ++
            stStoreConst K_FVAR_NEXT (R "c1") 185 ++
+           stStoreConst K_FVAR_DEPTH (R "c0") 190 ++
            stStoreArr OFF_U_DEF (R "c0") (R "c1") 70)
       ]
     retVal := R "c1"
@@ -927,25 +951,64 @@ def lowerKernelMintFVar : MLIRFunc :=
            , .constI64 (R "c1") 1
            , .constI64 (R "fvarTag") E_FVAR_TAG
            , .constI64 (R "fcap") FVAR_CAP
+           , .constI64 (R "fmmask") FVAR_MEMO_MASK
+           , .constI64 (R "fh1") 2654435761
+           , .constI64 (R "fh2") 40503
+           , .constI64 (R "fh3") 65537
            ] ++
+           stLoadConst (R "depth") K_FVAR_DEPTH 5 ++
+           stLoadConst (R "raw_fgen") K_SU_GEN 7 ++
            stLoadConst (R "fid") K_FVAR_NEXT 10 ++
-           [ .cmpi64 (R "fid_pos") .ugt (R "fid") (R "c0")
+           [ .cmpi64 (R "fg_is_z") .eq (R "raw_fgen") (R "c0")
+           , .selectI64 (R "fgen") (R "fg_is_z") (R "c1") (R "raw_fgen")
+           , .mulI64 (R "fm1") (R "depth") (R "fh1")
+           , .mulI64 (R "fm2") (R "ty") (R "fh2")
+           , .mulI64 (R "fm3") (R "val") (R "fh3")
+           , .xori64 (R "fx1") (R "fm1") (R "fm2")
+           , .xori64 (R "fx2") (R "fx1") (R "fm3")
+           , .andi64 (R "fslot") (R "fx2") (R "fmmask")
+           ] ++
+           stLoadStride (R "fcd") OFF_FVAR_MEMO FVAR_MEMO_STRIDE 0 (R "fslot") 110 ++
+           stLoadStride (R "fcty") OFF_FVAR_MEMO FVAR_MEMO_STRIDE 1 (R "fslot") 120 ++
+           stLoadStride (R "fcval") OFF_FVAR_MEMO FVAR_MEMO_STRIDE 2 (R "fslot") 130 ++
+           stLoadStride (R "fcgen") OFF_FVAR_MEMO FVAR_MEMO_STRIDE 3 (R "fslot") 140 ++
+           stLoadStride (R "fcres") OFF_FVAR_MEMO FVAR_MEMO_STRIDE 4 (R "fslot") 150 ++
+           [ .cmpi64 (R "fg_nz") .ugt (R "fgen") (R "c0")
+           , .cmpi64 (R "fh_g") .eq (R "fcgen") (R "fgen")
+           , .cmpi64 (R "fh_d") .eq (R "fcd") (R "depth")
+           , .cmpi64 (R "fh_t") .eq (R "fcty") (R "ty")
+           , .cmpi64 (R "fh_v") .eq (R "fcval") (R "val")
+           , .cmpi64 (R "fh_r") .ugt (R "fcres") (R "c0")
+           , .andi1 (R "fa1") (R "fg_nz") (R "fh_g")
+           , .andi1 (R "fa2") (R "fh_d") (R "fh_t")
+           , .andi1 (R "fa3") (R "fh_v") (R "fh_r")
+           , .andi1 (R "fa12") (R "fa1") (R "fa2")
+           , .andi1 (R "fhit") (R "fa12") (R "fa3")
+           , .cmpi64 (R "fid_pos") .ugt (R "fid") (R "c0")
            , .cmpi64 (R "fid_cap") .ult (R "fid") (R "fcap")
            , .andi1 (R "ok") (R "fid_pos") (R "fid_cap") ])
-      , .ifI64 (R "res") (R "ok")
-          [ .ops
-              ([ .addi64 (R "nxt") (R "fid") (R "c1") ] ++
-               stStoreConst K_FVAR_NEXT (R "nxt") 20 ++
-               stStoreArr OFF_FVAR_TY (R "fid") (R "ty") 30 ++
-               stStoreArr OFF_FVAR_VAL (R "fid") (R "val") 40 ++
-               [ .callI64 (R "fv") "tlean_k_alloc_e" [R "st", R "fvarTag", R "fid", R "c0", R "c0"] ])
-          ]
-          (R "fv")
-          [ .ops
-              ([ .constI64 (R "esrc") 2 ] ++
-               stStoreConst K_ERR_SRC (R "esrc") 50 ++
-               stStoreConst K_ERR (R "c1") 60) ]
-          (R "c0")
+      , .ifI64 (R "res") (R "fhit")
+          [] (R "fcres")
+          [ .ifI64 (R "mint_res") (R "ok")
+              [ .ops
+                  ([ .addi64 (R "nxt") (R "fid") (R "c1") ] ++
+                   stStoreConst K_FVAR_NEXT (R "nxt") 20 ++
+                   stStoreArr OFF_FVAR_TY (R "fid") (R "ty") 30 ++
+                   stStoreArr OFF_FVAR_VAL (R "fid") (R "val") 40 ++
+                   [ .callI64 (R "fv") "tlean_k_alloc_e" [R "st", R "fvarTag", R "fid", R "c0", R "c0"] ] ++
+                   stStoreStride OFF_FVAR_MEMO FVAR_MEMO_STRIDE 0 (R "fslot") (R "depth") 160 ++
+                   stStoreStride OFF_FVAR_MEMO FVAR_MEMO_STRIDE 1 (R "fslot") (R "ty") 170 ++
+                   stStoreStride OFF_FVAR_MEMO FVAR_MEMO_STRIDE 2 (R "fslot") (R "val") 180 ++
+                   stStoreStride OFF_FVAR_MEMO FVAR_MEMO_STRIDE 3 (R "fslot") (R "fgen") 190 ++
+                   stStoreStride OFF_FVAR_MEMO FVAR_MEMO_STRIDE 4 (R "fslot") (R "fv") 200)
+              ]
+              (R "fv")
+              [ .ops
+                  ([ .constI64 (R "esrc") 2 ] ++
+                   stStoreConst K_ERR_SRC (R "esrc") 50 ++
+                   stStoreConst K_ERR (R "c1") 60) ]
+              (R "c0")
+          ] (R "mint_res")
       ]
     retVal := R "res"
   }
@@ -3129,11 +3192,18 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                               (stLoadConst (R "nb_end") K_WH_TRIPS 9050 ++
                                                                readScopeCode (R "nb_arg0") (R "nb_sc0") 9060 ++
                                                                readScopeCode (R "nb_arg1") (R "nb_sc1") 9075 ++
+                                                               readHasFVar (R "nb_arg0") (R "nb_hf0") 9200 ++
+                                                               readHasFVar (R "nb_arg1") (R "nb_hf1") 9210 ++
                                                                [ .subi64 (R "nb_d0") (R "nb_sc0") (R "c1")
                                                                , .subi64 (R "nb_d1") (R "nb_sc1") (R "c1")
                                                                , .cmpi64 (R "nb_o0") .ugt (R "nb_d0") (R "c0")
                                                                , .cmpi64 (R "nb_o1") .ugt (R "nb_d1") (R "c0")
-                                                               , .ori1 (R "nb_open") (R "nb_o0") (R "nb_o1")
+                                                               , .cmpi64 (R "nb_fv0") .ugt (R "nb_hf0") (R "c0")
+                                                               , .cmpi64 (R "nb_fv1") .ugt (R "nb_hf1") (R "c0")
+                                                               , .ori1 (R "nb_open0") (R "nb_o0") (R "nb_o1")
+                                                               , .ori1 (R "nb_open1") (R "nb_fv0") (R "nb_fv1")
+                                                               , .andi1 (R "nb_open_add") (R "np_add") (R "nb_open1")
+                                                               , .ori1 (R "nb_open") (R "nb_open0") (R "nb_open_add")
                                                                , .cmpi64 (R "nb_stable") .eq (R "nb_start") (R "nb_end")
                                                                , .ori1 (R "nb_fallback") (R "memo_fixed") (R "nb_open")
                                                                , .ori1 (R "nb_allowed") (R "nb_fallback") (R "nb_stable")
@@ -4554,7 +4624,11 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                                           [ .ops [ .callI64 (R "b2_i") "tlean_k_e_inst" [R "st", R "b2", R "fv_deq", R "c0", R "termDepth"] ] ]
                                                           (R "b2_i")
                                                       , .ops
-                                                          [ .callI64 (R "ec_fv") "tlean_k_is_def_eq" [R "st", R "b1_open", R "b2_open", R "f1"] ]
+                                                          (stLoadConst (R "fd_deq") K_FVAR_DEPTH 220 ++
+                                                           [ .addi64 (R "fd_deq_p") (R "fd_deq") (R "c1") ] ++
+                                                           stStoreConst K_FVAR_DEPTH (R "fd_deq_p") 225 ++
+                                                           [ .callI64 (R "ec_fv") "tlean_k_is_def_eq" [R "st", R "b1_open", R "b2_open", R "f1"] ] ++
+                                                           stStoreConst K_FVAR_DEPTH (R "fd_deq") 230)
                                                       ]
                                                       (R "ec_fv")
                                                       []
@@ -5175,8 +5249,12 @@ def lowerKernelInferType : MLIRFunc :=
                                               [ .ops [ .callI64 (R "b_i") "tlean_k_e_inst" [R "st", R "b", R "fv_lam", R "c0", R "termDepth"] ] ]
                                               (R "b_i")
                                           , .ops
-                                              [ .callI64 (R "tbod") "tlean_k_infer_type" [R "st", R "b_open", R "f1"]
-                                              , .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ]
+                                              (stLoadConst (R "fd_lam") K_FVAR_DEPTH 240 ++
+                                               [ .addi64 (R "fd_lam_p") (R "fd_lam") (R "c1") ] ++
+                                               stStoreConst K_FVAR_DEPTH (R "fd_lam_p") 245 ++
+                                               [ .callI64 (R "tbod") "tlean_k_infer_type" [R "st", R "b_open", R "f1"] ] ++
+                                               stStoreConst K_FVAR_DEPTH (R "fd_lam") 250 ++
+                                               [ .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ])
                                           , .ifI64 (R "r_lam4") (R "tb_ok")
                                               [ .ops
                                                   (readHasFVar (R "tbod") (R "tb_hf") 170 ++
@@ -5250,8 +5328,12 @@ def lowerKernelInferType : MLIRFunc :=
                                                   [ .ops [ .callI64 (R "pb_i") "tlean_k_e_inst" [R "st", R "b", R "fv_pi", R "c0", R "termDepth"] ] ]
                                                   (R "pb_i")
                                               , .ops
-                                                  ([ .callI64 (R "pbod") "tlean_k_infer_type" [R "st", R "pb_open", R "f1"]
+                                                  (stLoadConst (R "fd_pi") K_FVAR_DEPTH 290 ++
+                                                   [ .addi64 (R "fd_pi_p") (R "fd_pi") (R "c1") ] ++
+                                                   stStoreConst K_FVAR_DEPTH (R "fd_pi_p") 295 ++
+                                                   [ .callI64 (R "pbod") "tlean_k_infer_type" [R "st", R "pb_open", R "f1"]
                                                    , .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f128_k"] ] ++
+                                                   stStoreConst K_FVAR_DEPTH (R "fd_pi") 300 ++
                                                    stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 250 ++
                                                    stLoadArr (R "u2") OFF_E_A (R "pbodw") 260 ++
                                                    [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")
@@ -5341,8 +5423,12 @@ def lowerKernelInferType : MLIRFunc :=
                                                       [ .ops [ .callI64 (R "lc_i") "tlean_k_e_inst" [R "st", R "c", R "fv_let", R "c0", R "termDepth"] ] ]
                                                       (R "lc_i")
                                                   , .ops
-                                                      [ .callI64 (R "ltbod") "tlean_k_infer_type" [R "st", R "lc_open", R "f1"]
-                                                      , .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ]
+                                                      (stLoadConst (R "fd_let") K_FVAR_DEPTH 310 ++
+                                                       [ .addi64 (R "fd_let_p") (R "fd_let") (R "c1") ] ++
+                                                       stStoreConst K_FVAR_DEPTH (R "fd_let_p") 315 ++
+                                                       [ .callI64 (R "ltbod") "tlean_k_infer_type" [R "st", R "lc_open", R "f1"] ] ++
+                                                       stStoreConst K_FVAR_DEPTH (R "fd_let") 320 ++
+                                                       [ .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ])
                                                   , .ifI64 (R "r_let4") (R "ltb_ok")
                                                       [ .ops
                                                           (readHasFVar (R "ltbod") (R "lt_hf") 275 ++
@@ -5789,8 +5875,12 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                               [ .ops [ .callI64 (R "b_i") "tlean_k_e_inst" [R "st", R "b", R "fv_lam", R "c0", R "termDepth"] ] ]
                                               (R "b_i")
                                           , .ops
-                                              [ .callI64 (R "tbod") "tlean_k_infer_type_fast" [R "st", R "b_open", R "f1"]
-                                              , .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ]
+                                              (stLoadConst (R "fd_flam") K_FVAR_DEPTH 330 ++
+                                               [ .addi64 (R "fd_flam_p") (R "fd_flam") (R "c1") ] ++
+                                               stStoreConst K_FVAR_DEPTH (R "fd_flam_p") 335 ++
+                                               [ .callI64 (R "tbod") "tlean_k_infer_type_fast" [R "st", R "b_open", R "f1"] ] ++
+                                               stStoreConst K_FVAR_DEPTH (R "fd_flam") 340 ++
+                                               [ .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ])
                                           , .ifI64 (R "r_lam3") (R "tb_ok")
                                               [ .ops
                                                   (readHasFVar (R "tbod") (R "tb_hf") 170 ++
@@ -5860,8 +5950,12 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                                       [ .ops [ .callI64 (R "pb_i") "tlean_k_e_inst" [R "st", R "b", R "fv_pi", R "c0", R "termDepth"] ] ]
                                                       (R "pb_i")
                                                   , .ops
-                                                      ([ .callI64 (R "pbod") "tlean_k_infer_type_fast" [R "st", R "pb_open", R "f1"]
+                                                      (stLoadConst (R "fd_fpi") K_FVAR_DEPTH 350 ++
+                                                       [ .addi64 (R "fd_fpi_p") (R "fd_fpi") (R "c1") ] ++
+                                                       stStoreConst K_FVAR_DEPTH (R "fd_fpi_p") 355 ++
+                                                       [ .callI64 (R "pbod") "tlean_k_infer_type_fast" [R "st", R "pb_open", R "f1"]
                                                        , .callI64 (R "pbodw") "tlean_k_whnf" [R "st", R "pbod", R "f128_k"] ] ++
+                                                       stStoreConst K_FVAR_DEPTH (R "fd_fpi") 360 ++
                                                        stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 250 ++
                                                        stLoadArr (R "u2") OFF_E_A (R "pbodw") 260 ++
                                                        [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")
@@ -5935,8 +6029,12 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                                       [ .ops [ .callI64 (R "lc_i") "tlean_k_e_inst" [R "st", R "c", R "fv_let", R "c0", R "termDepth"] ] ]
                                                       (R "lc_i")
                                                   , .ops
-                                                      [ .callI64 (R "ltbod") "tlean_k_infer_type_fast" [R "st", R "lc_open", R "f1"]
-                                                      , .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ]
+                                                      (stLoadConst (R "fd_flet") K_FVAR_DEPTH 370 ++
+                                                       [ .addi64 (R "fd_flet_p") (R "fd_flet") (R "c1") ] ++
+                                                       stStoreConst K_FVAR_DEPTH (R "fd_flet_p") 375 ++
+                                                       [ .callI64 (R "ltbod") "tlean_k_infer_type_fast" [R "st", R "lc_open", R "f1"] ] ++
+                                                       stStoreConst K_FVAR_DEPTH (R "fd_flet") 380 ++
+                                                       [ .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ])
                                                   , .ifI64 (R "r_let4") (R "ltb_ok")
                                                       [ .ops
                                                           (readHasFVar (R "ltbod") (R "lt_hf") 275 ++
