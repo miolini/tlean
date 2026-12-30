@@ -333,4 +333,26 @@ theorem instantiate_let_telescope_closed_2 (v1 v2 body : Expr)
       Expr.instantiate v2 0 (Expr.instantiate v1 1 body) := by
   rw [hv2]
 
+/-- Universe level substitution leaves `bvar`s unchanged. -/
+theorem expr_substLevels_bvar (params : List Nat) (lvls : List Level) (i : Nat) :
+    Expr.substLevels params lvls (.bvar i) = .bvar i :=
+  rfl
+
+/-- Universe level substitution leaves literals unchanged. -/
+theorem expr_substLevels_lit (params : List Nat) (lvls : List Level) (l : Literal) :
+    Expr.substLevels params lvls (.lit l) = .lit l :=
+  rfl
+
+/-- Universe level substitution leaves `const`s with empty level arguments unchanged. -/
+theorem expr_substLevels_const_empty (params : List Nat) (lvls : List Level) (name : Nat) :
+    Expr.substLevels params lvls (.const name []) = .const name [] :=
+  rfl
+
+/-- Contracting a 2-lambda telescope against two spine arguments agrees with
+    nested single-step beta reductions. -/
+theorem whnf_beta_2_spine (fuel : Nat) (env : Env) (ty1 ty2 body a1 a2 : Expr) :
+    whnf (fuel + 3) env (.app (.app (.lam ty1 (.lam ty2 body)) a1) a2) =
+      whnf (fuel + 2) env (Expr.instantiate a2 0 (Expr.instantiate a1 1 body)) :=
+  rfl
+
 end Titanium.Metatheory

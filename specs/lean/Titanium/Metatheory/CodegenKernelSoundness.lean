@@ -18,7 +18,8 @@ def eInstFnEnv : List (String × MLIRFunc) :=
   [lowerKernelInit, lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst].map (fun f => (f.name, f))
 
 def whnfFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst, lowerKernelWhnf].map (fun f => (f.name, f))
+  [lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst,
+   lowerKernelReduceNatArgs, lowerKernelReduceRecSpine, lowerKernelWhnf].map (fun f => (f.name, f))
 
 def inferFnEnv : List (String × MLIRFunc) :=
   [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE, lowerKernelInferType].map (fun f => (f.name, f))
@@ -128,7 +129,7 @@ theorem eval_tlean_k_whnf_zeta :
           , .callVoidExtern "free" [R "st"] [.ptr]
           ]
         retVal := R "out" }
-    evalFuncStateful 2 (("test_whnf_z", testFn) :: whnfFnEnv) testFn [] [] = 1 :=
+    evalFuncStateful 4 (("test_whnf_z", testFn) :: whnfFnEnv) testFn [] [] = 1 :=
   rfl
 
 set_option maxRecDepth 20000 in

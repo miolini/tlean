@@ -9288,4 +9288,22 @@ theorem whnfTwoWaySlotBounds (e k : Nat) (hk : 1 ≤ k) :
 
 end Wave2KernelOptProofs
 
+section Wave4BSpineProofs
+
+/-- A reentrant `OFF_WORK_D` spine frame `[sp0 + argc, sp1]` pushed by a
+    recursive `tlean_k_whnf` call never overlaps the caller's active spine
+    `[sp0, sp0 + argc - 1]` and stays within `WORK_CAP` when guarded. -/
+theorem spineStackFramePreserved (sp0 argc sp1 i j : Nat)
+    (hi : i < argc) (hj : sp0 + argc ≤ j) (hsp1 : j < sp1) (hcap : sp1 ≤ WORK_CAP) :
+    sp0 + i < j ∧ j < WORK_CAP := by
+  omega
+
+/-- Reverse-order spine indexing `sp0 + (argc - 1 - i)` maps every argument
+    index `i < argc` strictly into `[sp0, sp0 + argc)`. -/
+theorem reduceRecSpineIndexMap (sp0 argc i : Nat) (hi : i < argc) :
+    sp0 ≤ sp0 + (argc - 1 - i) ∧ sp0 + (argc - 1 - i) < sp0 + argc := by
+  omega
+
+end Wave4BSpineProofs
+
 end Titanium.Metatheory
