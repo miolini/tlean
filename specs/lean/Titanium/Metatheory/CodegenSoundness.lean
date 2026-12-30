@@ -3408,7 +3408,7 @@ private def probeTypeMemo (epoch word endId context disabled : Int) (advance : B
       params := [(reg "st", .ptr)]
       retTy := .i64
       ops :=
-        [ .constI64 (reg "c0") 0, .constI64 (reg "e") 1, .constI64 (reg "ecap") E_CAP ] ++
+        [ .constI64 (reg "c0") 0, .constI64 (reg "c1") 1, .constI64 (reg "e") 1, .constI64 (reg "ecap") E_CAP ] ++
         (if advance then advanceTypeMemo else []) ++ readTypeMemo ++
         [ .selectI64 (reg "result") (reg "memo_hit") (reg "m_val") (reg "c0") ]
       retVal := reg "result" }
@@ -3419,13 +3419,61 @@ set_option maxHeartbeats 3000000 in
 theorem typeMemoLowered :
     probeTypeMemo 0 2 3 0 0 false = 2 ∧
     probeTypeMemo 0 2 3 0 0 true = 0 ∧
-    probeTypeMemo 1 4294967298 3 0 0 false = 2 ∧
-    probeTypeMemo 1 4294967298 3 0 0 true = 0 ∧
+    probeTypeMemo 2 8589934594 3 0 0 false = 2 ∧
+    probeTypeMemo 2 8589934594 3 0 0 true = 0 ∧
+    probeTypeMemo 2 4294967298 3 0 0 true = 2 ∧
     probeTypeMemo 1 4294967298 2 0 0 false = 0 ∧
-    probeTypeMemo 1 4294967298 3 1 0 false = 0 ∧
+    probeTypeMemo 2 4294967298 3 1 0 false = 0 ∧
     probeTypeMemo 1 4294967298 3 0 1 false = 0 ∧
     probeTypeMemo 4294967296 2 3 0 0 true = 0 := by
-  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+  exact ⟨rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Two-epoch memoization stamp: `1` for closed/root committed entries
+    (`e < commitMark ∧ res < commitMark ∧ rootOrClosed`), `epoch` (`≥ 2`) otherwise. -/
+def twoEpochStamp (commitMark e res epoch : Nat) (rootOrClosed : Bool) : Nat :=
+  if e < commitMark && res < commitMark && rootOrClosed then 1 else epoch
+
+/-- Two-epoch memoization hit predicate: matches current `epoch` (`< typeMemoBase`),
+    or matches `1` when `rootOrClosed = true`. -/
+def twoEpochHit (slotEpoch curEpoch : Nat) (rootOrClosed : Bool) : Bool :=
+  curEpoch < typeMemoBase &&
+    ((slotEpoch == curEpoch) || (slotEpoch == 1 && rootOrClosed))
+
+/-- [PROVED: Lean 4] Two-epoch O(1) memoization soundness:
+    (1) Permanent (`1`) entries are only stamped for committed `e < commitMark`, `res < commitMark`,
+        and `rootOrClosed = true`, and survive arbitrary `O(1)` epoch bumps `curEpoch' ≥ 2`.
+    (2) Non-permanent (`epoch ≥ 2`) entries are invalidated immediately when `curEpoch' > epoch`
+        without table scans. -/
+theorem twoEpochMemo_sound (commitMark e res epoch curEpoch' : Nat) (rootOrClosed : Bool)
+    (hEpoch : 2 ≤ epoch) (hBump : epoch < curEpoch') (hBound : curEpoch' < typeMemoBase) :
+    let stamp := twoEpochStamp commitMark e res epoch rootOrClosed
+    (stamp = 1 → e < commitMark ∧ res < commitMark ∧ rootOrClosed = true ∧
+      twoEpochHit stamp curEpoch' true = true) ∧
+    (stamp ≠ 1 → twoEpochHit stamp curEpoch' rootOrClosed = false) ∧
+    (twoEpochHit stamp curEpoch' rootOrClosed = true →
+      e < commitMark ∧ res < commitMark ∧ rootOrClosed = true) := by
+  dsimp only [twoEpochStamp, twoEpochHit]
+  by_cases hPerm : (e < commitMark && res < commitMark && rootOrClosed) = true
+  · simp only [hPerm, ↓reduceIte]
+    have he : e < commitMark := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hPerm
+      exact hPerm.1.1
+    have hr : res < commitMark := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hPerm
+      exact hPerm.1.2
+    have hrc : rootOrClosed = true := by
+      simp only [Bool.and_eq_true, decide_eq_true_eq] at hPerm
+      exact hPerm.2
+    refine ⟨fun _ => ⟨he, hr, hrc, ?_⟩, fun hNe => absurd rfl hNe, fun _ => ⟨he, hr, hrc⟩⟩
+    simp [hBound]
+  · have hPermF : (e < commitMark && res < commitMark && rootOrClosed) = false :=
+      Bool.eq_false_iff.mpr hPerm
+    simp only [hPermF, Bool.false_eq_true, ↓reduceIte]
+    have hNe1 : epoch ≠ 1 := by omega
+    have hNeCur : epoch ≠ curEpoch' := by omega
+    refine ⟨fun hEq => absurd hEq hNe1, fun _ => ?_, fun hHit => ?_⟩
+    · simp [hBound, hNe1, hNeCur]
+    · simp [hBound, hNe1, hNeCur] at hHit
 
 /-- A hit requires the complete expression payload, even on a slot collision. -/
 theorem rebuildSameNode (tag a b c oldTag oldA oldB oldC : Nat)

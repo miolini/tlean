@@ -3,16 +3,18 @@ EXTENDS Naturals
 
 \* Input nodes occupy 1..(Mark-1). Scratch uses Mark after each commit.
 \* Open-term binders use an increasing stamp supply (high).
-\* Closed committed entries (keyId < Mark /\ resId < Mark) preserve root across Release,
-\* while entries referencing scratch IDs (keyId >= Mark \/ resId >= Mark) are scrubbed on Release.
+\* Two-epoch mode: root >= 2, Perm = 1 for closed committed entries (keyId < Mark /\ resId < Mark /\ binder = 0).
+\* Release bumps root in O(1) without table scans; Perm = 1 entries survive while scratch/open entries are invalidated.
+\* Mutant (ReuseBinder = TRUE) allows Perm = 1 on scratch/open entries, violating NoReleasedHit.
 CONSTANTS Limit, Rounds, Mark, ReuseBinder
 VARIABLES round, high, root, binder, endAt, saved, owner, scope, keyId, resId, committed
 vars == <<round, high, root, binder, endAt, saved, owner, scope, keyId, resId, committed>>
+Perm == 1
 Stamp == IF binder = 0 THEN root ELSE binder
 Advance(n) == IF n < Limit THEN n+1 ELSE Limit
 
 Init ==
-  /\ round = 0 /\ high = 0 /\ root = 0 /\ binder = 0 /\ endAt = Mark
+  /\ round = 0 /\ high = 2 /\ root = 2 /\ binder = 0 /\ endAt = Mark
   /\ saved = Limit /\ owner = 0 /\ scope = 0
   /\ keyId = Mark - 1 /\ resId = Mark - 1 /\ committed = FALSE
 Allocate ==
@@ -29,19 +31,19 @@ Remember ==
   /\ endAt > Mark /\ Stamp < Limit
   /\ \E k \in {Mark - 1, Mark}, r \in {Mark - 1, Mark} :
        /\ keyId' = k /\ resId' = r
-       /\ saved' = Stamp /\ owner' = round /\ scope' = binder
-       /\ committed' = (IF binder = 0 /\ k < Mark /\ r < Mark THEN TRUE ELSE committed)
+       /\ saved' = (IF binder = 0 /\ k < Mark /\ r < Mark THEN 1 ELSE (IF ReuseBinder THEN 1 ELSE Stamp))
+       /\ owner' = round /\ scope' = binder
+       /\ committed' = (IF binder = 0 /\ k < Mark /\ r < Mark THEN TRUE ELSE FALSE)
   /\ UNCHANGED <<round, high, root, binder, endAt>>
 Release ==
   /\ endAt > Mark /\ binder = 0 /\ round < Rounds
   /\ round' = round + 1 /\ endAt' = Mark
-  /\ high' = Advance(high)
-  /\ root' = IF ReuseBinder THEN Advance(root) ELSE root
-  /\ saved' = IF keyId >= Mark \/ resId >= Mark THEN Limit ELSE saved
-  /\ UNCHANGED <<binder, owner, scope, keyId, resId, committed>>
+  /\ root' = Advance(high)
+  /\ high' = Advance(Advance(high))
+  /\ UNCHANGED <<binder, saved, owner, scope, keyId, resId, committed>>
 
 Next == Allocate \/ Push \/ Pop \/ Remember \/ Release \/ UNCHANGED vars
-Hit == endAt > Mark /\ Stamp < Limit /\ Stamp = saved
+Hit == endAt > Mark /\ Stamp < Limit /\ (saved = Perm \/ Stamp = saved)
 Bounds ==
   /\ round \in 0..Rounds /\ 0 < Mark /\ endAt \in Mark..(Mark+1)
   /\ root <= high /\ binder <= high /\ high <= Limit
@@ -50,5 +52,5 @@ Bounds ==
   /\ committed \in BOOLEAN
 NoReleasedHit == Hit => owner = round \/ (keyId < Mark /\ resId < Mark /\ scope = 0)
 NoRevival == root = Limit => ~Hit
-CommittedPreserved == committed => root = 0
+CommittedPreserved == committed => (saved = Perm /\ keyId < Mark /\ resId < Mark /\ scope = 0)
 =========================================================================

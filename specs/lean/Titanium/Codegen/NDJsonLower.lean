@@ -881,9 +881,9 @@ def ndExactBudget : Nat := ndExactRight + ndExactCapacity
 /-- Roll back only complete, successful declaration checks. Its roots
     must predate this allocation interval. The new root stamp is strictly
     newer than every binder installed in this or an earlier interval.
-    Keep K_TYPE_EPOCH unchanged so committed closed OFF_E_TY_CACHE
-    entries (< mark) survive across declarations, and clear scratch slots
-    in [mark, stop) before rolling back K_ENEXT. -/
+    Bump K_TYPE_EPOCH and K_SU_GEN in O(1) so all scratch/open entries
+    are invalidated without table scans, while perm=1 committed entries
+    (< commitMark) survive across declarations. -/
 private def ndReleaseScratch : MLIRFunc :=
   let mark := nv "mark"
   let name := nv "name"
@@ -895,16 +895,12 @@ private def ndReleaseScratch : MLIRFunc :=
   let limit := nc typeMemoBase
   let fresh := nbranch (nlt high limit) (ninc high) limit
   let nextHigh := nbranch (nlt (nv "fresh") limit) (ninc (nv "fresh")) limit
-  let clearScratch := nloop "clearTy" ["go","slot"] [nlt mark stop, mark]
-    [ nseq [nput OFF_E_TY_CACHE (nv "slot") (nc 0), nlt (ninc (nv "slot")) stop]
-    , ninc (nv "slot") ] 1
   let advance := nseq
     [ nbind "fresh" fresh
-    , nbranch (nread K_SCRATCH_DIRTY)
-        (nseq [nset K_TYPE_EPOCH (nv "fresh"), nset K_BINDER_NEXT nextHigh, nset K_CTX_EPOCH nextHigh, nset K_SCRATCH_DIRTY (nc 0)])
-        (nseq [nset K_BINDER_NEXT (nv "fresh"), nset K_CTX_EPOCH (nv "fresh")])
+    , nset K_TYPE_EPOCH (nv "fresh")
+    , nset K_BINDER_NEXT nextHigh
+    , nset K_CTX_EPOCH nextHigh
     , nset K_SU_GEN (ninc gen)
-    , clearScratch
     , nset K_ENEXT mark ]
   let eligible := nall [nlt (nc 0) ty,nlt ty mark,nlt val mark,
     nlt (nget OFF_CHECKED_THEOREM name) mark,nnot (nread K_CTX_LEN),nlt gen limit,nlt (ninc high) limit,nnot (nread K_ERR)]

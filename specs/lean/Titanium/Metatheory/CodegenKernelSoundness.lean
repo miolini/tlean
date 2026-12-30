@@ -220,8 +220,10 @@ theorem eval_tlean_k_infer_type_memo_hit :
           , .addi64 (R "pc_idx") (R "oc") (R "s0")
           , .gepI64 (R "pc") (R "st") (R "pc_idx")
           , .loadI64Ptr (R "cached") (R "pc")
+          , .constI64 (R "exp_hi") 8589934592
+          , .addi64 (R "exp_word") (R "exp_hi") (R "ts0")
           , .callI64 (R "ts1") "tlean_k_infer_type" [R "st", R "s0", R "f4"]
-          , .cmpi64 (R "ok1") .eq (R "cached") (R "ts0")
+          , .cmpi64 (R "ok1") .eq (R "cached") (R "exp_word")
           , .cmpi64 (R "ok2") .eq (R "ts1") (R "ts0")
           , .andi1 (R "ok") (R "ok1") (R "ok2")
           , .selectI64 (R "out") (R "ok") (R "c1") (R "c0")
