@@ -4304,3 +4304,11 @@
 - [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`ExportHeap` 721 distinct / 2043 total, `StreamRelease` 8750 / 55690, `ExprArenaSafety` 28958 / 54035).
 - [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `726df1cb1d7d87504805cb06226b3aef494c83eca78f2a03bb3f02a60145adb3`, anti-quine passed.
 - [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 23.59s / 117.33G instr; `mathlib_repro` 2.29s / 11.78G; `mathlib_repro2` (`tensorQuotientEquiv`) PASS 1.14s / 5.42G; `cedar_repro` PASS 0.78s / 4.06G; `cslib_repro` 26.50s / 328.32G; `fueled-chain` 0.19s / 1.16G; `magma-list-pair-n21` 6.85s / 34.22G.
+
+## 2026-12-30 - Wave 6C-fix: hasFVar guards and deterministic K_FVAR_DEPTH FVar reuse (430a84b)
+
+- Commit `430a84b`: Added `readHasFVar` guard in `st_nb_stuck` for `Nat.add` and `hasFVar==0` guards in `kConversionHead`/`kContract`, plus deterministic `K_FVAR_DEPTH` + `OFF_FVAR_MEMO` FVar reuse across `is_def_eq`/`infer_type`/`infer_type_fast` with `fvarMemoLayout_disjoint` and `eval_tlean_k_mint_fvar_depth_reuse` proofs.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (115/115): 1042 Kernel (0 axioms), 1414 Frontend (0 axioms), 1843 Metatheory, 1526 Codegen lowering (0 axioms), 78 Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA 0.17.1: 40/40 models + 40/40 mutants (`ExportHeap` 721 distinct / 2043 total, `StreamRelease` 8750/55690, `ExprArenaSafety` 28958/54035).
+- [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 == Stage 3 MLIR SHA-256 `8a11f5c5a73d3eb4cc176989d377a6f9c36b31f61d713a6733f0cdd2939f0740`, anti-quine passed.
+- [DIFF-TESTED: Lean 4] `cli_ndjson.sh` (`tlean` + `tlean_stage2`), `cli_missing_file.sh`; Arena 492/492 (258/258 good, 234/234 bad); `init.ndjson` 22.27s / 111.78G instr; `cslib_fvar_repro` PASS 0.27s / 1.63G; `cedar_repro` 0.69s / 4.01G; `mathlib_repro` 2.08s / 10.70G; `mathlib_repro2` 1.00s / 5.06G; `nse_repro` 18.86s / 86.93G.
