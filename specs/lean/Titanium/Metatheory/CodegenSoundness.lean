@@ -4380,6 +4380,56 @@ theorem spineKeyOutsideSingle (x n : Nat) (h : 0 < n) : E_CAP ≤ spineMemoKey x
   unfold spineMemoKey E_CAP
   omega
 
+/-- Reentrant `OFF_WORK_D` spine slicing for `kInferSpine`, `kRecoverSpine`, and
+    `kSpineBeta`: every pending substitution index `j < pending` at offset `rem`
+    stays strictly inside `[sp0, sp0 + size) ⊆ [0, WORK_CAP)`, and its reversed
+    `OFF_WORK_A` slot `(pending - 1) - j` stays inside `[0, WORK_CAP)`. -/
+theorem ndSpineWorkDBounds (sp0 size rem pending j : Nat)
+    (hcap : sp0 + size ≤ WORK_CAP) (hrem : rem + pending ≤ size) (hj : j < pending) :
+    sp0 + rem + j < sp0 + size ∧ sp0 + rem + j < WORK_CAP ∧
+    pending - 1 - j < pending ∧ pending ≤ WORK_CAP := by
+  omega
+
+/-- Reversing `OFF_WORK_D[dBase + j]` into `OFF_WORK_A[(count - 1) - j]` matches
+    `tlean_k_e_many_work`'s lookup `(count - 1) - rel` for every `rel < count`. -/
+theorem ndSpineWorkAOrder (count rel : Nat) (h : rel < count) :
+    count - 1 - (count - 1 - rel) = rel := by
+  omega
+
+/-- Guarding `1 ≤ e < E_CAP` with a single unsigned check `e - 1 < E_CAP - 1`. -/
+theorem ndExprRangeGuard (e : Nat) :
+    (1 ≤ e ∧ e < E_CAP) ↔ (e ≠ 0 ∧ e - 1 < E_CAP - 1) := by
+  have hcap : 1 < E_CAP := by decide
+  omega
+
+/-- `ndScopeExpr` / `ndScopeLevel` cache key split: `key = scopeId * 2^32 + e`
+    uniquely recovers `scopeId * 2^32` by subtracting `e`, and any nonzero
+    `scopeId` keeps `key` disjoint from the level-param-free marker `e`. -/
+theorem ndScopeKeySplit (scopeId e : Nat) (hscope : 0 < scopeId) (he : e < E_CAP) :
+    e < 4294967296 ∧
+    scopeId * 4294967296 + e - e = scopeId * 4294967296 ∧
+    scopeId * 4294967296 + e ≠ e := by
+  have hcap : E_CAP < 4294967296 := by decide
+  omega
+
+/-- Eta-wrapping `e ↦ App (lift 1 0 e) (bvar 0)` preserves the application spine
+    head constructor constant ID, so skipping `kEtaCandidate` when `head(y) = id`
+    matches `tlean_k_try_struct_eta`'s `both_ctor` rejection without losing any
+    valid structure-eta conversion. -/
+theorem etaWrapPreservesSpineRootConst (e : Expr) (n : Nat) (ls : List Level)
+    (h : spineRoot e = .const n ls) :
+    spineRoot (.app (Expr.lift 1 0 e) (.bvar 0)) = .const n ls := by
+  induction e with
+  | app f a ihf _ =>
+    change spineRoot (Expr.lift 1 0 (.app f a)) = .const n ls
+    simpa [Expr.lift, spineRoot] using ihf h
+  | const nm lvls =>
+    simp [spineRoot] at h
+    rcases h with ⟨rfl, rfl⟩
+    rfl
+  | bvar _ | sort _ | lam _ _ _ | forallE _ _ _ | letE _ _ _ _ | lit _ | proj _ _ _ =>
+    simp [spineRoot] at h
+
 theorem instantiateLiftedArgument (e arg : Expr) (depth : Nat) :
     Expr.instantiate arg depth (Expr.lift 1 depth e) = e := by
   induction e generalizing depth with
