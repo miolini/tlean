@@ -578,4 +578,41 @@ theorem eval_tlean_k_whnf_fast_leaf_const_fvar :
     rCst.1 = 1 ∧ rCst.2.1 = initMem ∧ rFv.1 = 2 ∧ rFv.2.1 = initMem :=
   ⟨rfl, rfl, rfl, rfl⟩
 
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1200000 in
+/-- Wave 11-B `@tlean_k_whnf` fast App-head short-circuit: applications headed
+    by an inductive (`OFF_C_DEF = 3`) or a non-`Nat.succ` constructor
+    (`OFF_C_DEF = 4`, `cid != K_NAT_SUCC_CID`) return unchanged with zero heap
+    mutations and zero `OFF_WH_E` pollution. -/
+theorem eval_tlean_k_whnf_fast_app_head :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (K_NAT_SUCC_CID, 99)
+          , (K_QUOT_LIFT_CID, 98)
+          -- id 1: Const 5 (inductive, OFF_C_DEF = 3)
+          , (OFF_E_AOS + 4, Int.ofNat (packWord0 2 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 5, 5)
+          , (OFF_C_DEF + 5, 3)
+          -- id 2: Sort 0 (arg)
+          , (OFF_E_AOS + 8, Int.ofNat (packWord0 1 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 9, 0)
+          -- id 3: App(Const 5, Sort 0)
+          , (OFF_E_AOS + 12, Int.ofNat (packWord0 3 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 13, 1)
+          , (OFF_E_AOS + 14, 2)
+          -- id 4: Const 6 (constructor != Nat.succ, OFF_C_DEF = 4)
+          , (OFF_E_AOS + 16, Int.ofNat (packWord0 2 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 17, 6)
+          , (OFF_C_DEF + 6, 4)
+          -- id 5: App(Const 6, Sort 0)
+          , (OFF_E_AOS + 20, Int.ofNat (packWord0 3 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 21, 4)
+          , (OFF_E_AOS + 22, 2)
+          ]) ]
+    let env := [lowerKernelWhnf].map (fun f => (f.name, f))
+    let rInd := evalFuncStatefulMem 2 2 env lowerKernelWhnf [0, 3, 8] initMem []
+    let rCtor := evalFuncStatefulMem 2 2 env lowerKernelWhnf [0, 5, 8] initMem []
+    rInd.1 = 3 ∧ rInd.2.1 = initMem ∧ rCtor.1 = 5 ∧ rCtor.2.1 = initMem :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 end Titanium.Metatheory

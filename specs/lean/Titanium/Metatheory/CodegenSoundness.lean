@@ -6370,7 +6370,7 @@ theorem selfHostEvalArenaBounds :
     E_AST_OFF + E_AST_CAP * 4 <= E_VAL_OFF ∧
     E_VAL_OFF + E_VAL_CAP * 3 <= E_ENV_OFF ∧
     E_ENV_OFF + E_ENV_CAP * 3 <= EBUF_WORDS ∧
-    EBUF_WORDS * 8 = 2048 * 1024 * 1024 ∧ EBUF_WORDS * 8 < 2^64 := by decide
+    EBUF_WORDS * 8 = 3072 * 1024 * 1024 ∧ EBUF_WORDS * 8 < 2^64 := by decide
 
 /-- Failed-instance memoization arrays sit cleanly between `OFF_ZK_RES` and `OFF_U_TAG` within `K_HEAP_WORDS`. -/
 theorem heap_ifail_cache_within_cap :
@@ -10253,5 +10253,110 @@ theorem reducibilityHeightOrder (d d1 d2 : Nat) (h12 : d1 < d2) (h2 : d2 + 2 ≤
   omega
 
 end Wave11AOptProofs
+
+-- Wave 11-B / Wave 12
+section Wave11BClosureProofs
+
+/-- All 13 Wave 11-B / Wave 12 closure arenas sit strictly inside
+    `[OFF_CLO_BASE .. OFF_EXP_E_MAP)` (`[300M .. 344M) < 360M`), disjoint from
+    `OFF_E_UMASK` and `OFF_EXP_E_MAP`, header slots `52..60` are distinct and
+    strictly inside `(K_NAT_XOR_CID .. 64)`, and `CLO_CAP < LOCAL_SLOT_BASE`. -/
+theorem wave11bClosureLayout :
+    OFF_E_UMASK + E_COMMIT_CAP ≤ OFF_CLO_BASE ∧
+    OFF_CLO_BASE = OFF_CLO_AOS ∧
+    OFF_CLO_AOS + CLO_CAP * CLO_STRIDE ≤ OFF_CFRAME_AOS ∧
+    OFF_CFRAME_AOS + CFRAME_CAP * CFRAME_STRIDE ≤ OFF_CSLOT ∧
+    OFF_CSLOT + CSLOT_CAP ≤ OFF_CLVL_AOS ∧
+    OFF_CLVL_AOS + CLVL_CAP * CLVL_STRIDE ≤ OFF_CLVL_MEMO ∧
+    OFF_CLVL_MEMO + CLVL_MEMO_CAP * CLVL_MEMO_STRIDE ≤ OFF_LCTX_AOS ∧
+    OFF_LCTX_AOS + LCTX_CAP * LCTX_STRIDE ≤ OFF_WSP ∧
+    OFF_WSP + WSP_CAP ≤ OFF_CDAG_MEMO ∧
+    OFF_CDAG_MEMO + CDAG_CAP * CDAG_STRIDE ≤ OFF_CDEQ_MEMO ∧
+    OFF_CDEQ_MEMO + CDEQ_CAP * CDEQ_STRIDE ≤ OFF_CMAT ∧
+    OFF_CMAT + CLO_CAP ≤ OFF_CWHNF_MEMO ∧
+    OFF_CWHNF_MEMO + CWHNF_CAP * CWHNF_STRIDE ≤ OFF_CPROJ_MEMO ∧
+    OFF_CPROJ_MEMO + CPROJ_CAP * CPROJ_STRIDE ≤ OFF_CSUBST_MEMO ∧
+    OFF_CSUBST_MEMO + CSUBST_CAP * CSUBST_STRIDE = OFF_CLO_END ∧
+    OFF_CLO_END ≤ 344000000 ∧
+    OFF_CLO_END ≤ OFF_EXP_E_MAP ∧
+    K_NAT_XOR_CID < K_CLO_NEXT ∧
+    K_CLO_NEXT + 1 = K_CFRAME_NEXT ∧
+    K_CFRAME_NEXT + 1 = K_CSLOT_NEXT ∧
+    K_CSLOT_NEXT + 1 = K_CLVL_NEXT ∧
+    K_CLVL_NEXT + 1 = K_LCTX_NEXT ∧
+    K_LCTX_NEXT + 1 = K_WSP_SP ∧
+    K_WSP_SP + 1 = K_CLO_EPOCH ∧
+    K_CLO_EPOCH + 1 = K_CLO_OVERFLOW ∧
+    K_CLO_OVERFLOW + 1 = K_CLO_TYPE_SORT_U ∧
+    K_CLO_TYPE_SORT_U < 64 ∧
+    CLO_CAP < LOCAL_SLOT_BASE := by
+  decide
+
+/-- Canonical 64-bit `ncloPackKey` tag bands are strictly ordered and pairwise
+    disjoint across raw closure IDs (`< 2^22`), `CLO_LVAR` (`2^61`),
+    `CLO_SORT` (`2^62`), `CLO_CONST` (`3 * 2^61`), and `CLO_EXPR` (`2^63`). -/
+theorem wave11bPackKeyDisjoint
+    (raw l u cid lv e f le : Nat)
+    (hRaw : raw < 2 ^ 22)
+    (hL : l < 2 ^ 60)
+    (hU : u < 2 ^ 60)
+    (hCid : cid < 2 ^ 29)
+    (hLv : lv < 2 ^ 32)
+    (hE : e < 2 ^ 28)
+    (hF : f < 2 ^ 20)
+    (hLe : le < 2 ^ 15) :
+    let kLvar := 2305843009213693952 + l
+    let kSort := 4611686018427387904 + u
+    let kConst := 6917529027641081856 + cid * 2 ^ 32 + lv
+    let kExpr := 9223372036854775808 + e * 2 ^ 35 + f * 2 ^ 15 + le
+    raw < kLvar ∧ kLvar < kSort ∧ kSort < kConst ∧ kConst < kExpr ∧ kExpr < 2 ^ 64 := by
+  dsimp only
+  omega
+
+/-- Injectivity of the packed `(e, f, le)` key for `CLO_EXPR` memoization when
+    `e < 2^28`, `f < 2^20`, `le < 2^15`. -/
+theorem wave11bExprPackKeyInjective
+    (e1 f1 le1 e2 f2 le2 : Nat)
+    (hF1 : f1 < 2 ^ 20) (hF2 : f2 < 2 ^ 20)
+    (hLe1 : le1 < 2 ^ 15) (hLe2 : le2 < 2 ^ 15)
+    (heq : 9223372036854775808 + e1 * 2 ^ 35 + f1 * 2 ^ 15 + le1 =
+           9223372036854775808 + e2 * 2 ^ 35 + f2 * 2 ^ 15 + le2) :
+    e1 = e2 ∧ f1 = f2 ∧ le1 = le2 := by
+  omega
+
+/-- Direct `OFF_E_TY_CACHE` closure entries (high bit `2^63` set, encoding
+    `2^41 + ep * 2^21 + f` in the upper 42 bits and `res < 2^22` in the low 22 bits)
+    have `hi32 >= 2^31`, strictly disjoint from legacy `hi32 == 1` and all
+    legacy generation tags `< 2^31`, and are injective in `(ep, f, res)`. -/
+theorem wave11bTyCacheTagDisjoint
+    (ep1 f1 r1 ep2 f2 r2 : Nat)
+    (hEp1 : ep1 < 2 ^ 20) (_hEp2 : ep2 < 2 ^ 20)
+    (hF1 : f1 < 2 ^ 21) (hF2 : f2 < 2 ^ 21)
+    (hR1 : r1 < 2 ^ 22) (hR2 : r2 < 2 ^ 22) :
+    let w1 := (2199023255552 + ep1 * 2 ^ 21 + f1) * 2 ^ 22 + r1
+    let w2 := (2199023255552 + ep2 * 2 ^ 21 + f2) * 2 ^ 22 + r2
+    w1 / 2 ^ 32 ≥ 2 ^ 31 ∧
+    (w1 = w2 → ep1 = ep2 ∧ f1 = f2 ∧ r1 = r2) := by
+  dsimp only
+  constructor
+  · omega
+  · intro heq
+    omega
+
+/-- Capture-freedom of closure `maxLvl`: if every local level referenced in a
+    closure is `<= maxLvl` and `maxLvl < freshLvl`, then `freshLvl` does not
+    occur in the closure. -/
+theorem wave11bMaxLvlFresh (maxLvl freshLvl x : Nat)
+    (hBound : x ≤ maxLvl) (hFresh : maxLvl < freshLvl) :
+    x ≠ freshLvl := by
+  omega
+
+/-- O(1) `checkProp` soundness for `K_CLO_TYPE_SORT_U`: folding `Level.imax`
+    over any telescope of domain universe levels with a `Prop` (`zero`) body
+    always evaluates to `0` under every valuation. -/
+theorem wave11bPiLevelProp (v : Nat → Nat) (u : Level) :
+    Level.eval v (.imax u .zero) = 0 := rfl
+
+end Wave11BClosureProofs
 
 end Titanium.Metatheory

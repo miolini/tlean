@@ -55,6 +55,17 @@ private def stLoadArrE (dst : Reg) (baseOff : Nat) (idx : Reg) (tid : Nat) : Lis
     , .constI64 (.tmp (m + 6)) E_TAG_MASK
     , .andi64 dst (.tmp (m + 5)) (.tmp (m + 6))
     ]
+  else if baseOff == OFF_E_A then
+    let m := 8000000 + tid * 16
+    [ .constI64 (.tmp m) OFF_E_AOS
+    , .constI64 (.tmp (m + 1)) 2
+    , .shli64 (.tmp (m + 2)) idx (.tmp (m + 1))
+    , .addi64 (.tmp (m + 3)) (.tmp m) (.tmp (m + 2))
+    , .constI64 (.tmp (m + 6)) 1
+    , .addi64 (.tmp (m + 7)) (.tmp (m + 3)) (.tmp (m + 6))
+    , .gepI64 (.tmp (m + 4)) (R "st") (.tmp (m + 7))
+    , .loadI64Ptr dst (.tmp (m + 4))
+    ]
   else
     [ .constI64 (.tmp tid) baseOff
     , .addi64 (.tmp (tid + 1)) (.tmp tid) idx
@@ -537,7 +548,19 @@ def lowerExportFullLine : MLIRFunc :=
                                            [ .callI64 (R "napool") "tlean_k_level_cons" [R "st", R "aun", R "bapool"] ])
                                           [R "bai1", R "napool"]
                                       , .ops
-                                          ([ .callI64 (R "aty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]
+                                          (stLoadConstE (R "ax_emask") K_EXPORT_MASK 444 ++
+                                           stLoadConstE (R "ax_clen") K_CTX_LEN 446 ++
+                                           [ .cmpi64 (R "ax_em_pos") .ugt (R "ax_emask") (R "c0")
+                                           , .cmpi64 (R "ax_cl_z") .eq (R "ax_clen") (R "c0")
+                                           , .andi1 (R "ax_use_clo") (R "ax_em_pos") (R "ax_cl_z")
+                                           ])
+                                      , .ifI64 (R "ax_clo_rst") (R "ax_use_clo")
+                                          [ .ops [ .callI64 (R "ax_rst_v") "tlean_k_clo_reset" [R "st"] ] ]
+                                          (R "ax_rst_v") [] (R "c0")
+                                      , .ops
+                                          ([ .constI64 (R "ax_ucap") U_CAP ] ++
+                                           stStoreConstE K_CLO_TYPE_SORT_U (R "ax_ucap") 448 ++
+                                           [ .callI64 (R "aty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]
                                            , .callI64 (R "atyw") "tlean_k_whnf" [R "st", R "aty", R "declFuel"]
                                            ] ++
                                            stLoadArrE (R "atg") OFF_E_TAG (R "atyw") 450 ++
@@ -586,20 +609,41 @@ def lowerExportFullLine : MLIRFunc :=
                                                [ .callI64 (R "ndpool") "tlean_k_level_cons" [R "st", R "dun", R "bdpool"] ])
                                               [R "bdi1", R "ndpool"]
                                           , .ops
-                                              ([ .callI64 (R "dty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]
-                                               , .callI64 (R "dtyw") "tlean_k_whnf" [R "st", R "dty", R "declFuel"]
-                                               ] ++
-                                               stLoadArrE (R "dtg") OFF_E_TAG (R "dtyw") 520 ++
-                                               [ .callI64 (R "dv") "tlean_k_infer_type" [R "st", R "e2k", R "inferFuel"]
-                                               , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "dv", R "e1k", R "inferFuel"]
-                                               , .cmpi64 (R "d_srt") .eq (R "dtg") (R "c1")
-                                               , .cmpi64 (R "dty_nz") .ugt (R "dty") (R "c0")
-                                               , .cmpi64 (R "dv_nz") .ugt (R "dv") (R "c0")
-                                               , .cmpi64 (R "deq1") .eq (R "deq") (R "c1")
-                                               , .andi1 (R "dk1") (R "d_srt") (R "dty_nz")
-                                               , .andi1 (R "dk2") (R "dv_nz") (R "deq1")
-                                               , .andi1 (R "d_ok") (R "dk1") (R "dk2")
+                                              (stLoadConstE (R "df_emask") K_EXPORT_MASK 514 ++
+                                               stLoadConstE (R "df_clen") K_CTX_LEN 516 ++
+                                               [ .cmpi64 (R "df_em_pos") .ugt (R "df_emask") (R "c0")
+                                               , .cmpi64 (R "df_cl_z") .eq (R "df_clen") (R "c0")
+                                               , .andi1 (R "df_use_clo") (R "df_em_pos") (R "df_cl_z")
                                                ])
+                                          , .ifI64 (R "d_ok_i") (R "df_use_clo")
+                                              [ .ops
+                                                  [ .callI64 (R "df_rst_v") "tlean_k_clo_reset" [R "st"]
+                                                  , .callI64 (R "d_bidir_ok") "tlean_k_check_def_bidir"
+                                                      [R "st", R "e1k", R "e2k", R "inferFuel", R "declFuel"] ] ]
+                                              (R "d_bidir_ok")
+                                              [ .ops
+                                                  ([ .constI64 (R "df_ucap") U_CAP
+                                                   , .callI64 (R "dty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]
+                                                   , .callI64 (R "dtyw") "tlean_k_whnf" [R "st", R "dty", R "declFuel"]
+                                                   ] ++
+                                                   stLoadArrE (R "dtg") OFF_E_TAG (R "dtyw") 520 ++
+                                                   stLoadArrE (R "dty_u") OFF_E_A (R "dtyw") 524 ++
+                                                   [ .cmpi64 (R "d_srt") .eq (R "dtg") (R "c1")
+                                                   , .cmpi64 (R "dty_nz") .ugt (R "dty") (R "c0")
+                                                   , .andi1 (R "dk1") (R "d_srt") (R "dty_nz")
+                                                   , .selectI64 (R "d_sort_u") (R "dk1") (R "dty_u") (R "df_ucap")
+                                                   ] ++
+                                                   stStoreConstE K_CLO_TYPE_SORT_U (R "d_sort_u") 518 ++
+                                                   [ .callI64 (R "dv") "tlean_k_infer_type" [R "st", R "e2k", R "inferFuel"]
+                                                   , .callI64 (R "deq") "tlean_k_is_def_eq" [R "st", R "dv", R "e1k", R "inferFuel"]
+                                                   , .cmpi64 (R "dv_nz") .ugt (R "dv") (R "c0")
+                                                   , .cmpi64 (R "deq1") .eq (R "deq") (R "c1")
+                                                   , .andi1 (R "dk2") (R "dv_nz") (R "deq1")
+                                                   , .andi1 (R "d_leg_ok") (R "dk1") (R "dk2")
+                                                   , .selectI64 (R "d_leg_i") (R "d_leg_ok") (R "c1") (R "c0")
+                                                   ]) ]
+                                              (R "d_leg_i")
+                                          , .ops [ .cmpi64 (R "d_ok") .eq (R "d_ok_i") (R "c1") ]
                                           , .ifI64 (R "r_def3") (R "d_ok")
                                               [ .ops
                                                   ([ .subi64 (R "dnp") (R "ntok") (R "c3") ] ++
@@ -616,7 +660,7 @@ def lowerExportFullLine : MLIRFunc :=
                                                    [ .cmpi64 (R "tr_nz") .ugt (R "tr_on") (R "c0") ])
                                               , .ifI64 (R "tr_rc") (R "tr_nz")
                                                   [ .ops [ .callI64 (R "tr_d") "tlean_trace_reject_kdef"
-                                                      [R "st", R "st0", R "dty", R "dtg", R "dv", R "deq", R "tr_kerr"] ] ]
+                                                      [R "st", R "st0", R "d_ok_i", R "c0", R "c0", R "c0", R "tr_kerr"] ] ]
                                                   (R "c1")
                                                   []
                                                   (R "c1")

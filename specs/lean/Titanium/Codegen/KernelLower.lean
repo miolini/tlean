@@ -71,6 +71,15 @@ def K_FVAR_DEPTH : Nat := 48
 def K_COMMIT_NEXT : Nat := 49
 def K_DEQ_EXHAUST : Nat := 50
 def K_CTX_MAX_READ : Nat := 51
+def K_CLO_NEXT : Nat := 52
+def K_CFRAME_NEXT : Nat := 53
+def K_CSLOT_NEXT : Nat := 54
+def K_CLVL_NEXT : Nat := 55
+def K_LCTX_NEXT : Nat := 56
+def K_WSP_SP : Nat := 57
+def K_CLO_EPOCH : Nat := 58
+def K_CLO_OVERFLOW : Nat := 59
+def K_CLO_TYPE_SORT_U : Nat := 60
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -221,6 +230,61 @@ def OFF_U_UMASK : Nat := 133400000
 def OFF_E_UMASK : Nat := 138000000
 def UPARAM_OVERFLOW_BIT : Nat := 9223372036854775808
 def UPARAM_VALID_MASK : Nat := 9223372036854775807
+
+/-- Wave 11-B / Wave 12 zero-allocation closure checker arenas inside
+    `[300M .. 346.66M) < OFF_EXP_E_MAP (360M)`, leaving `K_HEAP_WORDS` unchanged. -/
+def OFF_CLO_BASE : Nat := 300000000
+def CLO_CAP : Nat := 4194304
+def CLO_STRIDE : Nat := 4
+def OFF_CLO_AOS : Nat := OFF_CLO_BASE
+def CFRAME_CAP : Nat := 2097152
+def CFRAME_STRIDE : Nat := 4
+def OFF_CFRAME_AOS : Nat := OFF_CLO_AOS + CLO_CAP * CLO_STRIDE
+def CSLOT_CAP : Nat := 8388608
+def OFF_CSLOT : Nat := OFF_CFRAME_AOS + CFRAME_CAP * CFRAME_STRIDE
+def CLVL_CAP : Nat := 524288
+def CLVL_STRIDE : Nat := 2
+def OFF_CLVL_AOS : Nat := OFF_CSLOT + CSLOT_CAP
+def CLVL_MEMO_CAP : Nat := 131072
+def CLVL_MEMO_MASK : Nat := 131071
+def CLVL_MEMO_STRIDE : Nat := 2
+def OFF_CLVL_MEMO : Nat := OFF_CLVL_AOS + CLVL_CAP * CLVL_STRIDE
+def LCTX_CAP : Nat := 262144
+def LCTX_STRIDE : Nat := 4
+def OFF_LCTX_AOS : Nat := OFF_CLVL_MEMO + CLVL_MEMO_CAP * CLVL_MEMO_STRIDE
+def WSP_CAP : Nat := 262144
+def OFF_WSP : Nat := OFF_LCTX_AOS + LCTX_CAP * LCTX_STRIDE
+def CDAG_CAP : Nat := 262144
+def CDAG_MASK : Nat := 262143
+def CDAG_STRIDE : Nat := 4
+def OFF_CDAG_MEMO : Nat := OFF_WSP + WSP_CAP
+def CDEQ_CAP : Nat := 262144
+def CDEQ_MASK : Nat := 262143
+def CDEQ_STRIDE : Nat := 4
+def OFF_CDEQ_MEMO : Nat := OFF_CDAG_MEMO + CDAG_CAP * CDAG_STRIDE
+def OFF_CMAT : Nat := OFF_CDEQ_MEMO + CDEQ_CAP * CDEQ_STRIDE
+def CWHNF_CAP : Nat := 65536
+def CWHNF_MASK : Nat := 65535
+def CWHNF_STRIDE : Nat := 2
+def OFF_CWHNF_MEMO : Nat := OFF_CMAT + CLO_CAP
+def CPROJ_CAP : Nat := 65536
+def CPROJ_MASK : Nat := 65535
+def CPROJ_STRIDE : Nat := 4
+def OFF_CPROJ_MEMO : Nat := OFF_CWHNF_MEMO + CWHNF_CAP * CWHNF_STRIDE
+def CSUBST_CAP : Nat := 65536
+def CSUBST_MASK : Nat := 65535
+def CSUBST_STRIDE : Nat := 4
+def OFF_CSUBST_MEMO : Nat := OFF_CPROJ_MEMO + CPROJ_CAP * CPROJ_STRIDE
+def OFF_CLO_END : Nat := OFF_CSUBST_MEMO + CSUBST_CAP * CSUBST_STRIDE
+
+def LOCAL_SLOT_BASE : Nat := 1073741824
+
+def CLO_EXPR : Nat := 0
+def CLO_PI : Nat := 1
+def CLO_SORT : Nat := 2
+def CLO_CONST : Nat := 3
+def CLO_PROJ : Nat := 4
+def CLO_LVAR : Nat := 5
 
 def EI_CAP : Nat := 1048576
 def EI_MASK : Nat := 1048575
@@ -562,6 +626,7 @@ def lowerKernelInit : MLIRFunc :=
           ([ .constI64 (R "c0") 0
            , .constI64 (R "c1") 1
            , .constI64 (R "c2") 2
+           , .constI64 (R "ucap_init") U_CAP
            ] ++
            stStoreConst K_ERR (R "c0") 10 ++
            stStoreConst K_EQ_REFL_CID (R "c0") 85 ++
@@ -586,6 +651,15 @@ def lowerKernelInit : MLIRFunc :=
            stStoreConst K_FVAR_DEPTH (R "c0") 190 ++
            stStoreConst K_DEQ_EXHAUST (R "c0") 195 ++
            stStoreConst K_CTX_MAX_READ (R "c0") 198 ++
+           stStoreConst K_CLO_NEXT (R "c1") 200 ++
+           stStoreConst K_CFRAME_NEXT (R "c1") 205 ++
+           stStoreConst K_CSLOT_NEXT (R "c0") 210 ++
+           stStoreConst K_CLVL_NEXT (R "c1") 215 ++
+           stStoreConst K_LCTX_NEXT (R "c1") 220 ++
+           stStoreConst K_WSP_SP (R "c0") 225 ++
+           stStoreConst K_CLO_EPOCH (R "c1") 230 ++
+           stStoreConst K_CLO_OVERFLOW (R "c0") 235 ++
+           stStoreConst K_CLO_TYPE_SORT_U (R "ucap_init") 240 ++
            stStoreArr OFF_U_DEF (R "c0") (R "c1") 70)
       ]
     retVal := R "c1"
@@ -4666,8 +4740,16 @@ private def lowerESubstUCore : List MLIRStmt :=
                           , .ifI64 (R "rc_one_res") (R "sv0_eq")
                               [] (R "e")
                               [ .ops
-                                  [ .callI64 (R "nl0") "tlean_k_level_cons" [R "st", R "sv0", R "c0"]
-                                  , .callI64 (R "nc0") "tlean_k_rebuild" [R "st", R "c2", R "a", R "nl0", R "c0"] ] ]
+                                  (stLoadArr (R "lv_v0") OFF_P_VAL (R "lvls") 470 ++
+                                   stLoadArr (R "lv_n0") OFF_P_NEXT (R "lvls") 480 ++
+                                   [ .cmpi64 (R "lv_n0z") .eq (R "lv_n0") (R "c0")
+                                   , .cmpi64 (R "lv_eq0") .eq (R "lv_v0") (R "sv0")
+                                   , .andi1 (R "lv_reuse") (R "lv_n0z") (R "lv_eq0") ])
+                              , .ifI64 (R "nl0") (R "lv_reuse")
+                                  [] (R "lvls")
+                                  [ .ops [ .callI64 (R "nl0_c") "tlean_k_level_cons" [R "st", R "sv0", R "c0"] ] ]
+                                  (R "nl0_c")
+                              , .ops [ .callI64 (R "nc0") "tlean_k_rebuild" [R "st", R "c2", R "a", R "nl0", R "c0"] ] ]
                               (R "nc0") ]
                           (R "rc_one_res")
                           [ .ops [ .constI64 (R "c0p") 0, .constI64 (R "wcap") WORK_CAP ]
@@ -5639,8 +5721,75 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                   (R "fastCFRes") [] (R "c0")
               , .ops [ .cmpi64 (R "fastLeaf2") .eq (R "fastCFSkip") (R "c1") ]
               , .ifI64 (R "whnfLeaf2") (R "fastLeaf2") [] (R "e")
+                  [ .ops [ .cmpi64 (R "fastIsApp") .eq (R "fastTg") (R "c3") ]
+                  , .ifI64 (R "fastAppSkip") (R "fastIsApp")
+                      [ .whileI64 "fast_app_hd" [R "e"]
+                          [R "fah_cur"]
+                          ([ .constI64 (R "fah_ecap") E_CAP
+                           , .cmpi64 (R "fah_pos") .ugt (R "fah_cur") (R "c0")
+                           , .cmpi64 (R "fah_lt") .ult (R "fah_cur") (R "fah_ecap")
+                           , .andi1 (R "fah_in") (R "fah_pos") (R "fah_lt")
+                           , .selectI64 (R "fah_sl") (R "fah_in") (R "fah_cur") (R "c0") ] ++
+                           stLoadArr (R "fah_tg") OFF_E_TAG (R "fah_sl") 16020 ++
+                           [ .cmpi64 (R "fah_app") .eq (R "fah_tg") (R "c3")
+                           , .andi1 (R "fah_go") (R "fah_in") (R "fah_app") ])
+                          (R "fah_go")
+                          [R "bfah_cur"]
+                          (stLoadArr (R "bfah_fn") OFF_E_A (R "bfah_cur") 16025)
+                          [R "bfah_fn"]
+                      , .ops
+                          (stLoadArr (R "fah_htg") OFF_E_TAG (.proj "fast_app_hd" 0) 16030 ++
+                           lowerNatTag (R "fah_htg") (R "c7") (R "fah_hnat") 16035 ++
+                           [ .cmpi64 (R "fah_hbv") .eq (R "fah_htg") (R "c0")
+                           , .cmpi64 (R "fah_hsrt") .eq (R "fah_htg") (R "c1")
+                           , .cmpi64 (R "fah_hpi") .eq (R "fah_htg") (R "c5")
+                           , .cmpi64 (R "fah_hcst") .eq (R "fah_htg") (R "c2")
+                           , .cmpi64 (R "fah_hfv") .eq (R "fah_htg") (R "fastFvTag")
+                           , .ori1 (R "fah_h01") (R "fah_hbv") (R "fah_hsrt")
+                           , .ori1 (R "fah_h015") (R "fah_h01") (R "fah_hpi")
+                           , .ori1 (R "fah_hleaf") (R "fah_h015") (R "fah_hnat") ])
+                      , .ifI64 (R "fah_res") (R "fah_hleaf") [] (R "c1")
+                          [ .ifI64 (R "fah_cst_r") (R "fah_hcst")
+                              [ .ops
+                                  (stLoadArr (R "fah_cid") OFF_E_A (.proj "fast_app_hd" 0) 16040 ++
+                                   [ .constI64 (R "fah_ccap") C_CAP
+                                   , .cmpi64 (R "fah_cin") .ult (R "fah_cid") (R "fah_ccap") ])
+                              , .ifI64 (R "fah_cin_r") (R "fah_cin")
+                                  [ .ops
+                                      (stLoadArr (R "fah_cd") OFF_C_DEF (R "fah_cid") 16045 ++
+                                       stLoadConst (R "fah_ql") K_QUOT_LIFT_CID 16050 ++
+                                       stLoadConst (R "fah_ns") K_NAT_SUCC_CID 16055 ++
+                                       [ .cmpi64 (R "fah_is2") .eq (R "fah_cd") (R "c2")
+                                       , .cmpi64 (R "fah_is5") .eq (R "fah_cd") (R "c5")
+                                       , .cmpi64 (R "fah_isq") .eq (R "fah_cid") (R "fah_ql")
+                                       , .cmpi64 (R "fah_isn") .eq (R "fah_cid") (R "fah_ns")
+                                       , .ori1 (R "fah_r0") (R "fah_is2") (R "fah_is5")
+                                       , .ori1 (R "fah_r1") (R "fah_isq") (R "fah_isn")
+                                       , .ori1 (R "fah_red") (R "fah_r0") (R "fah_r1")
+                                       , .selectI64 (R "fah_cv") (R "fah_red") (R "c0") (R "c1") ]) ]
+                                  (R "fah_cv") [] (R "c1") ]
+                              (R "fah_cin_r")
+                              [ .ifI64 (R "fah_fv_r") (R "fah_hfv")
+                                  [ .ops
+                                      (stLoadArr (R "fah_fid") OFF_E_A (.proj "fast_app_hd" 0) 16060 ++
+                                       [ .constI64 (R "fah_fcap") FVAR_CAP
+                                       , .cmpi64 (R "fah_fpos") .ugt (R "fah_fid") (R "c0")
+                                       , .cmpi64 (R "fah_flt") .ult (R "fah_fid") (R "fah_fcap")
+                                       , .andi1 (R "fah_fin") (R "fah_fpos") (R "fah_flt") ])
+                                  , .ifI64 (R "fah_fin_r") (R "fah_fin")
+                                      [ .ops
+                                          (stLoadArr (R "fah_fval") OFF_FVAR_VAL (R "fah_fid") 16065 ++
+                                           [ .cmpi64 (R "fah_fhas") .ugt (R "fah_fval") (R "c0")
+                                           , .selectI64 (R "fah_fv") (R "fah_fhas") (R "c0") (R "c1") ]) ]
+                                      (R "fah_fv") [] (R "c1") ]
+                                  (R "fah_fin_r") [] (R "c0") ]
+                              (R "fah_fv_r") ]
+                          (R "fah_cst_r") ]
+                      (R "fah_res") [] (R "c0")
+                  , .ops [ .cmpi64 (R "fastAppDone") .eq (R "fastAppSkip") (R "c1") ]
+                  , .ifI64 (R "whnfAppDone") (R "fastAppDone") [] (R "e")
                   (wrapWhnfCache seek cache
-                    [ .ops
+                      [ .ops
                   (stLoadConst (R "sp0") K_SPINE_SP 17200 ++
                    [ .constI64 (R "wcap") WORK_CAP
                    , .constI64 (R "ecap_w") E_CAP
@@ -6041,10 +6190,37 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                            , .cmpi64 (R "f_ph") .eq (R "f_sh") (R "c0")
                                                            , .andi1 (R "f_unf") (R "f_body") (R "f_ph") ])
                                                       , .ifI64 (R "st_fdef") (R "f_unf")
-                                                          [ .ops
-                                                              [ .callI64 (R "dsub_f") "tlean_k_e_subst_u" [R "st", R "cval_f", R "cup_f", R "b", R "termDepth"]
-                                                              , .addi64 (R "dsub_fp1") (R "dsub_f") (R "c1") ] ]
-                                                          (R "dsub_fp1") [] (R "c0")
+                                                          [ .whileI64 "df_lam" [R "cval_f", .proj "sp_u" 1, R "c0"]
+                                                              [R "dfl_cur", R "dfl_cnt", R "dfl_env"]
+                                                              (stLoadArr (R "dfl_tg") OFF_E_TAG (R "dfl_cur") 17560 ++
+                                                               [ .cmpi64 (R "dfl_is") .eq (R "dfl_tg") (R "c4")
+                                                               , .cmpi64 (R "dfl_cp") .ugt (R "dfl_cnt") (R "c0")
+                                                               , .cmpi64 (R "dfl_rm") .ult (R "dfl_env") (R "wcap")
+                                                               , .andi1 (R "dfl_g0") (R "dfl_is") (R "dfl_cp")
+                                                               , .andi1 (R "dfl_go") (R "dfl_g0") (R "dfl_rm") ])
+                                                              (R "dfl_go")
+                                                              [R "bdfl_cur", R "bdfl_cnt", R "bdfl_env"]
+                                                              ([ .subi64 (R "bdfl_cnt1") (R "bdfl_cnt") (R "c1")
+                                                               , .addi64 (R "bdfl_slot") (R "sp0") (R "bdfl_cnt1") ] ++
+                                                               stLoadArr (R "bdfl_arg") OFF_WORK_D (R "bdfl_slot") 17570 ++
+                                                               stStoreArr OFF_WORK_C (R "bdfl_env") (R "bdfl_arg") 17580 ++
+                                                               stLoadArr (R "bdfl_bod") OFF_E_B (R "bdfl_cur") 17590 ++
+                                                               [ .addi64 (R "bdfl_env1") (R "bdfl_env") (R "c1") ])
+                                                              [R "bdfl_bod", R "bdfl_cnt1", R "bdfl_env1"]
+                                                          , .ops
+                                                              ([ .addi64 (R "dfl_sp") (R "sp0") (.proj "df_lam" 1) ] ++
+                                                               stStoreConst K_SPINE_SP (R "dfl_sp") 17595 ++
+                                                               [ .cmpi64 (R "dfl_has_u") .ugt (R "b") (R "c0")
+                                                               , .cmpi64 (R "dfl_has_up") .ugt (R "cup_f") (R "c0")
+                                                               , .andi1 (R "dfl_do_su") (R "dfl_has_u") (R "dfl_has_up") ])
+                                                          , .ifI64 (R "dsub_f") (R "dfl_do_su")
+                                                              [ .ops [ .callI64 (R "dsub_fc") "tlean_k_e_subst_u" [R "st", .proj "df_lam" 0, R "cup_f", R "b", R "termDepth"] ] ]
+                                                              (R "dsub_fc") [] (.proj "df_lam" 0)
+                                                          , .ops
+                                                              [ .shli64 (R "dfl_env_hi") (.proj "df_lam" 2) (R "f32")
+                                                              , .addi64 (R "dsub_fp1") (R "dsub_f") (R "c1")
+                                                              , .ori64 (R "dsub_pk") (R "dfl_env_hi") (R "dsub_fp1") ] ]
+                                                          (R "dsub_pk") [] (R "c0")
                                                       ] (R "st_fdef")
                                                       [ .ops
                                                           [ .callI64 (R "const_slow_res") "tlean_k_whnf_const_slow"
@@ -6206,6 +6382,7 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                   (R "r_let_nt")
                 ])
                 (if seek then R "r_let" else R "wcache") ]
+              (R "whnfAppDone") ]
               (R "whnfLeaf2")
       ]
       (R "whnfLeafRes")

@@ -1237,13 +1237,16 @@ private def ndScopeExprSlow : MLIRFunc :=
     nlet1 child (fun ch =>
       nlet1 (ngetExprWord 0 ch) (fun cw =>
         nbranch (nnot (nand cw (nc E_HAS_UPARAM_FLAG))) (nc 0)
-          (nlet1 (nand ch (nc 2097151)) (fun cslot =>
-            nlet1 (nadd scopeHi ch) (fun ckey =>
-              nbranch (nand (nlt (nc 0) ch) (neqv (nget ndVisited cslot) ckey)) (nc 1)
-                (nbranch (nlt (nc 1) (nv "fuel"))
-                  (ncall "tlean_nd_scope_slow"
-                    [ch, nminus (nv "fuel") 1, cslot, ckey, nand cw (nc E_TAG_MASK)])
-                  nfail))))))
+          (nlet1 (nbranch (nlt ch (nc E_COMMIT_CAP)) (nget OFF_E_UMASK ch) (nc 0)) (fun cm =>
+            nbranch (nall [nlt (nc 0) cm, nlt cm (nc UPARAM_OVERFLOW_BIT),
+                neqv (nand cm (nread ndScopeMask)) cm]) (nc 1)
+              (nlet1 (nand ch (nc 2097151)) (fun cslot =>
+                nlet1 (nadd scopeHi ch) (fun ckey =>
+                  nbranch (nand (nlt (nc 0) ch) (neqv (nget ndVisited cslot) ckey)) (nc 1)
+                    (nbranch (nlt (nc 1) (nv "fuel"))
+                      (ncall "tlean_nd_scope_slow"
+                        [ch, nminus (nv "fuel") 1, cslot, ckey, nand cw (nc E_TAG_MASK)])
+                      nfail))))))))
   let level := fun (u : NX) =>
     nlet1 u (fun lu =>
       nbranch (nnot (nand (nget OFF_U_DEF lu) (nc 2))) (nc 0)
@@ -1334,7 +1337,8 @@ private def ndBumpEpochs : MLIRFunc :=
     , nset K_TYPE_EPOCH (nv "fresh")
     , nset K_BINDER_NEXT nextHigh
     , nset K_CTX_EPOCH nextHigh
-    , nset K_SU_GEN (ninc gen) ]
+    , nset K_SU_GEN (ninc gen)
+    , nset K_CLO_OVERFLOW (nc 1) ]
   nfunction "tlean_nd_bump_epochs" []
     (nbranch (nall [nlt gen limit, nlt (ninc high) limit, nnot (nread K_ERR)]) advance (nc 0))
 
@@ -1364,7 +1368,8 @@ private def ndReleaseScratch : MLIRFunc :=
     , nset K_SU_GEN (ninc gen)
     , nset K_FVAR_NEXT (nc 1)
     , nset K_FVAR_DEPTH (nc 0)
-    , nset K_ENEXT mark ]
+    , nset K_ENEXT mark
+    , nset K_CLO_OVERFLOW (nc 1) ]
   let overScratch := nnot (nlt stop (nplus mark ND_SCRATCH_HIGH_WATERMARK))
   let overFVar := nnot (nlt fvn (nc ND_FVAR_HIGH_WATERMARK))
   let declRootsOk := nbranch (nrange name 1 C_CAP)
@@ -1430,14 +1435,22 @@ private def ndReadDecl : MLIRFunc :=
   let thmOk := nshape x 3 5
   let opaqueOk := nand (nshape x 3 6) (ntag (nfield x "isUnsafe") 5)
   let checkProp := nseq
-    [ nbind "typeId" (nget OFF_C_TY name)
-    , nbind "sort" (ncall "tlean_k_infer_type" [nv "typeId",nc streamTermDepth])
-    , nbind "wh" (nbranch (nis (nget OFF_E_TAG (nv "sort")) 1) (nv "sort")
-        (ncall "tlean_k_whnf" [nv "sort",nc 256]))
-    , nbind "propOk" (nall [nis (nget OFF_E_TAG (nv "wh")) 1,
-        nor (nnot (nget OFF_E_A (nv "wh")))
-          (ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"),nc 256]),
-        nnot (nread K_ERR)])
+    [ nbind "cloSortU" (nread K_CLO_TYPE_SORT_U)
+    , nbind "propOk"
+        (nbranch (nlt (nv "cloSortU") (nc U_CAP))
+          (nand
+            (nor (nnot (nv "cloSortU"))
+              (ncall "tlean_k_u_is_zero" [nv "cloSortU", nc 256]))
+            (nnot (nread K_ERR)))
+          (nseq
+            [ nbind "typeId" (nget OFF_C_TY name)
+            , nbind "sort" (ncall "tlean_k_infer_type" [nv "typeId", nc streamTermDepth])
+            , nbind "wh" (nbranch (nis (nget OFF_E_TAG (nv "sort")) 1) (nv "sort")
+                (ncall "tlean_k_whnf" [nv "sort", nc 256]))
+            , nall [nis (nget OFF_E_TAG (nv "wh")) 1,
+                nor (nnot (nget OFF_E_A (nv "wh")))
+                  (ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"), nc 256]),
+                nnot (nread K_ERR)] ]))
     , nset ndTraceProp (nv "propOk")
     , nrequire (nv "propOk") ]
   nfunction "tlean_nd_decl" ["x","mode"]
@@ -1538,7 +1551,7 @@ private def ndReadRec : MLIRFunc :=
     , npush (nv "ctor"), npush (nv "nf"), npush (nv "rhs") ]
   let checkRule := nseq
     [ nbind "expr" (ndMapExpr (nexpr (nfield r "rhs")))
-    , nbind "inferred" (ncall "tlean_k_infer_type" [nv "expr",nc streamTermDepth])
+    , nbind "inferred" (ncall "tlean_k_infer_type" [nv "expr", nc streamTermDepth])
     , nrequire (nand (nlt (nc 0) (nv "inferred")) (nnot (nread K_ERR))) ]
   nfunction "tlean_nd_rec" ["x","ind","list"]
     (nseq
@@ -2299,21 +2312,21 @@ private def ndBufFastBinder : MLIRFunc :=
             , nbind "info" (npackVal (nv "pinfo")), nbind "p1" (npackPos (nv "pinfo"))
             , nbranch (nand (nlt info (nc 4)) (bmatchFast (nv "p1") [34,44,34,98,111,100,121,34,58]))
                 (nseq
-                  [ nbind "pb" (bnum (nplus (nv "p1") 9))
+                  [ nbind "pb" (bnumInline (nplus (nv "p1") 9))
                   , nbind "body" (npackVal (nv "pb")), nbind "p2" (npackPos (nv "pb"))
                   , nbranch (bmatch (nv "p2") [44,34,110,97,109,101,34,58])
                       (nseq
-                        [ nbind "pn" (bnum (nplus (nv "p2") 8))
+                        [ nbind "pn" (bnumInline (nplus (nv "p2") 8))
                         , nbind "name" (npackVal (nv "pn")), nbind "p3" (npackPos (nv "pn"))
                         , nbranch (bmatch (nv "p3") [44,34,116,121,112,101,34,58])
                             (nseq
-                              [ nbind "pt" (bnum (nplus (nv "p3") 8))
+                              [ nbind "pt" (bnumInline (nplus (nv "p3") 8))
                               , nbind "type" (npackVal (nv "pt")), nbind "p4" (npackPos (nv "pt"))
                               , nbind "tail"
                                   (nbranch pi
                                     (nbranch (bmatch (nv "p4") [125,44,34,105,101,34,58])
                                       (nseq
-                                        [ nbind "pi1" (bnum (nplus (nv "p4") 7))
+                                        [ nbind "pi1" (bnumInline (nplus (nv "p4") 7))
                                         , nbind "p5" (npackPos (nv "pi1"))
                                         , nbranch (bmatch (nv "p5") [125,10])
                                             (nor (nshl (nplus (nv "p5") 2) (nc 32)) (npackVal (nv "pi1"))) (nc 0) ])
@@ -2356,7 +2369,7 @@ private def ndBufFastConst : MLIRFunc :=
     , nbind "needComma" (nlt (nc 2) tok)
     , nbind "cOk" (nbranch (nv "needComma") (nis (bchar p) 44) (nc 1))
     , nbind "pNum" (nbranch (nv "needComma") (ninc p) p)
-    , nbind "pu" (nbranch (nand (nv "room") (nv "cOk")) (bnum (nv "pNum")) (nc ndCompactLimit))
+    , nbind "pu" (nbranch (nand (nv "room") (nv "cOk")) (bnumInline (nv "pNum")) (nc ndCompactLimit))
     , nbind "u" (npackVal (nv "pu"))
     , nbind "pNext" (npackPos (nv "pu"))
     , nbind "uOk" (nall [nv "room", nv "cOk", nlt u (nread ndLevels), nlt tok (nc ndTokenBound)])
@@ -2383,7 +2396,7 @@ private def ndBufFastConst : MLIRFunc :=
       [ nbind "m0" (bmatchFast pos [123,34,99,111,110,115,116,34,58,123,34,110,97,109,101,34,58])
       , nbranch (nv "m0")
           (nseq
-            [ nbind "pn" (bnum (nplus pos 17))
+            [ nbind "pn" (bnumInline (nplus pos 17))
             , nbind "name" (npackVal (nv "pn")), nbind "p1" (npackPos (nv "pn"))
             , nbind "m1" (bmatch (nv "p1") [44,34,117,115,34,58,91])
             , nbind "p2" (nplus (nv "p1") 7)
@@ -2396,7 +2409,7 @@ private def ndBufFastConst : MLIRFunc :=
             , nbind "p3" (fun i => ([], Reg.proj "bus" 1, i))
             , nbind "m2" (nand (nlt (nplus (nv "p3") 24) bytes)
                 (bmatch (nv "p3") [93,125,44,34,105,101,34,58]))
-            , nbind "pi" (nbranch (nv "m2") (bnum (nplus (nv "p3") 8)) (nc ndCompactLimit))
+            , nbind "pi" (nbranch (nv "m2") (bnumInline (nplus (nv "p3") 8)) (nc ndCompactLimit))
             , nbind "i" (npackVal (nv "pi")), nbind "p4" (npackPos (nv "pi"))
             , nbind "endP" (nplus (nv "p4") 2)
             , nbind "m3" (nand (nlt (nv "endP") bytes) (bmatch (nv "p4") [125,10]))
@@ -2436,10 +2449,10 @@ private def ndBufFastBVar : MLIRFunc :=
       [ nbind "m0" (bmatch pos [123,34,98,118,97,114,34,58])
       , nbranch (nv "m0")
           (nseq
-            [ nbind "px" (bnum (nplus pos 8))
+            [ nbind "px" (bnumInline (nplus pos 8))
             , nbind "idx" (npackVal (nv "px")), nbind "p1" (npackPos (nv "px"))
             , nbind "m1" (bmatch (nv "p1") [44,34,105,101,34,58])
-            , nbind "pi" (bnum (nplus (nv "p1") 6))
+            , nbind "pi" (bnumInline (nplus (nv "p1") 6))
             , nbind "i" (npackVal (nv "pi")), nbind "p2" (npackPos (nv "pi"))
             , nbind "m2" (bmatch (nv "p2") [125,10])
             , nbranch (nall [nv "m1", nv "m2", nvalidIndex i, nlt idx (nc streamBinderDepth),
@@ -2546,7 +2559,7 @@ private def ndBufFastIe : MLIRFunc :=
       [ nbind "mh" (bmatch pos [123,34,105,101,34,58])
       , nbranch (nv "mh")
           (nseq
-            [ nbind "pi" (bnum (nplus pos 6))
+            [ nbind "pi" (bnumInline (nplus pos 6))
             , nbind "i" (npackVal (nv "pi")), nbind "p0" (npackPos (nv "pi"))
             , nbind "mSep" (bmatch (nv "p0") [44,34])
             , nbind "p1" (nplus (nv "p0") 2)
@@ -7754,8 +7767,7 @@ private def kInferSpine : MLIRFunc :=
     , nbind "visible" (nis (nget OFF_E_TAG ty) 5)
     , nbind "binders" (nbranch visible pending (nc 0))
     , nbind "arrow" (nbranch visible ty expose)
-    , nbind "isPi" (nbranch visible (nc 1) (nis (nget OFF_E_TAG arrow) 5))
-    , nbind "match" (nbranch (nall [nlt (nc 0) (nv "actual"), nv "isPi",
+    , nbind "match" (nbranch (nall [nlt (nc 0) (nv "actual"), nis (nget OFF_E_TAG arrow) 5,
         nnot (nread K_ERR)]) argCheck (nc 0))
     , nand (nv "match") (nlt (nc 1) rem) ]
   let check := nloop "arguments" ["checking","type","pending","remaining"]
@@ -7766,7 +7778,15 @@ private def kInferSpine : MLIRFunc :=
     , nbind "head" gather
     , nbind "size" (loopValue "unroll" 2)
     , nset K_SPINE_SP (nadd sp0 size)
-    , nbind "initial" (ncall "tlean_k_infer_type" [nv "head", nsub fuel size])
+    , nbind "hdIsCst" (nis (nget OFF_E_TAG (nv "head")) 2)
+    , nbind "hdCid" (nbranch (nv "hdIsCst") (nget OFF_E_A (nv "head")) (nc 0))
+    , nbind "hdLv" (nbranch (nv "hdIsCst") (nget OFF_E_B (nv "head")) (nc 0))
+    , nbind "hdFastOk"
+        (nall [nv "hdIsCst", nnot (nv "hdLv"), nlt (nv "hdCid") (nc C_CAP),
+          nlt (nc 0) (nget OFF_C_DEF (nv "hdCid")), nnot (nget OFF_C_NPARAMS (nv "hdCid"))])
+    , nbind "initial"
+        (nbranch (nv "hdFastOk") (nget OFF_C_TY (nv "hdCid"))
+          (ncall "tlean_k_infer_type" [nv "head", nsub fuel size]))
     , nbind "result" check
     , nbind "final"
         (nbranch (nand (nlt (nc 0) (nv "result")) (nnot (nread K_ERR)))
@@ -7854,7 +7874,15 @@ private def kRecoverSpine : MLIRFunc :=
     , nbind "head" gather
     , nbind "size" (loopValue "unroll" 2)
     , nset K_SPINE_SP (nadd sp0 size)
-    , nbind "initial" (ncall "tlean_k_infer_type_fast" [nv "head", nsub fuel size])
+    , nbind "hdIsCst" (nis (nget OFF_E_TAG (nv "head")) 2)
+    , nbind "hdCid" (nbranch (nv "hdIsCst") (nget OFF_E_A (nv "head")) (nc 0))
+    , nbind "hdLv" (nbranch (nv "hdIsCst") (nget OFF_E_B (nv "head")) (nc 0))
+    , nbind "hdFastOk"
+        (nall [nv "hdIsCst", nnot (nv "hdLv"), nlt (nv "hdCid") (nc C_CAP),
+          nlt (nc 0) (nget OFF_C_DEF (nv "hdCid")), nnot (nget OFF_C_NPARAMS (nv "hdCid"))])
+    , nbind "initial"
+        (nbranch (nv "hdFastOk") (nget OFF_C_TY (nv "hdCid"))
+          (ncall "tlean_k_infer_type_fast" [nv "head", nsub fuel size]))
     , nbind "result" recover
     , nbind "final"
         (nbranch (nand (nlt (nc 0) (nv "result")) (nnot (nread K_ERR)))
@@ -8712,6 +8740,176 @@ private def kPresentationSort : MLIRFunc :=
     (ncall "tlean_k_pack_sort"
       [ncall "tlean_k_u_norm" [nv "level",nv "fuel"],nv "fuel"])
 
+-- Wave 11-B / Wave 12: Zero-Allocation Closure Type Checker & DAG Memoization
+
+private def cloReset : MLIRFunc :=
+  nfunction "tlean_k_clo_reset" []
+    (nseq
+      [ nbind "ep" (nread K_CLO_EPOCH)
+      , nset K_WSP_SP (nc 0)
+      , nset K_CLO_TYPE_SORT_U (nc U_CAP)
+      , nbind "needReset"
+          (nany
+            [ nnot (nv "ep")
+            , nread K_CLO_OVERFLOW
+            , nlt (nc 3000000) (nread K_CLO_NEXT)
+            , nlt (nc 900000) (nread K_CFRAME_NEXT)
+            , nlt (nc 6000000) (nread K_CSLOT_NEXT)
+            , nlt (nc 28000) (nread K_CLVL_NEXT)
+            , nlt (nc 190000) (nread K_LCTX_NEXT) ])
+      , nbranch (nv "needReset")
+          (nbranch (nlt (nv "ep") (nc typeMemoBase))
+            (nseq
+              [ nset K_CLO_NEXT (nc 1)
+              , nset K_CFRAME_NEXT (nc 1)
+              , nset K_CSLOT_NEXT (nc 0)
+              , nset K_CLVL_NEXT (nc 1)
+              , nset K_LCTX_NEXT (nc 1)
+              , nset K_CLO_OVERFLOW (nc 0)
+              , nset K_CLO_EPOCH (ninc (nv "ep"))
+              , nc 1 ])
+            (nseq [nset K_CLO_OVERFLOW (nc 1), nc 0]))
+          (nc 1) ])
+
+/-- Bidirectional top-level `def`/`thm` checker peeling matching outer `Pi`/`Lam`
+    binders (`dom_pi == dom_lam`) in a single FVar telescope pass:
+    - checks each shared domain type `: Sort ui` once (instead of twice),
+    - skips `tlean_k_abstract_many` + `Pi` rebuilding on the value's inferred type,
+    - skips `tlean_k_deq_binder_fv` re-opening both sides during `is_def_eq`,
+    - folds `tlean_k_pi_level` into `K_CLO_TYPE_SORT_U` for O(1) `checkProp`. -/
+private def cloCheckDefBidir : MLIRFunc :=
+  let sp0 := nv "sp0"
+  let fd0 := nv "fd0"
+  let wsp0 := nv "wsp0"
+  let tcur := nv "tcur"
+  let vcur := nv "vcur"
+  let cnt := nv "cnt"
+  let remF := nv "remF"
+  let openWithWork := fun (eIn : NX) (cntIn : NX) (mkeyIn : NX) (cpLoop : String) =>
+    nlet1 eIn (fun e =>
+      nlet1 cntIn (fun n =>
+        nbranch (nnot n) e
+          (nlet1 (nshr (ngetExprWord 0 e) (nc E_SCOPE_SHIFT)) (fun sc =>
+            nbranch (nis sc 1) e
+              (nbranch (nor (nis n 1) (nis sc 2))
+                (ncall "tlean_k_e_inst" [e, nget OFF_WORK_D (nadd sp0 (nminus n 1)), nc 0, nc streamScopeDepth])
+                (nseq
+                  [ nloop cpLoop ["cm","ci"] [nc 1, nc 0]
+                      [ nseq [nput OFF_WORK_A (nv "ci") (nget OFF_WORK_D (nadd sp0 (nv "ci"))),
+                              nlt (ninc (nv "ci")) n]
+                      , ninc (nv "ci") ] 1
+                  , ncall "tlean_k_e_many_work" [e, n, nc 0, nc streamScopeDepth, mkeyIn] ]))))))
+  let canStep := fun (t : NX) (v : NX) (n : NX) (f : NX) =>
+    nall
+      [ nis (nget OFF_E_TAG t) 5
+      , nis (nget OFF_E_TAG v) 4
+      , neqv (nget OFF_E_A t) (nget OFF_E_A v)
+      , nlt (nc 1) f
+      , nlt (nadd sp0 n) (nc WORK_CAP)
+      , nlt (nadd wsp0 n) (nc WSP_CAP) ]
+  let peelStep := nseq
+    [ nbind "domRaw" (nget OFF_E_A tcur)
+    , nbind "domOpen" (openWithWork (nv "domRaw") cnt (nc 0) "bd_cp_d")
+    , nbind "dTy" (ncall "tlean_k_infer_type" [nv "domOpen", nminus remF 1])
+    , nbind "dWh" (nbranch (nand (nlt (nc 0) (nv "dTy")) (nis (nget OFF_E_TAG (nv "dTy")) 1))
+        (nv "dTy")
+        (nbranch (nlt (nc 0) (nv "dTy")) (ncall "tlean_k_whnf" [nv "dTy", nc 128]) (nc 0)))
+    , nbind "dOk" (nall [nlt (nc 0) (nv "dTy"), nis (nget OFF_E_TAG (nv "dWh")) 1, nnot (nread K_ERR)])
+    , nbind "fv" (nbranch (nv "dOk") (ncall "tlean_k_mint_fvar" [nv "domOpen", nc 0]) (nc 0))
+    , nbind "stepOk" (nand (nv "dOk") (nlt (nc 0) (nv "fv")))
+    , nbranch (nv "stepOk")
+        (nseq
+          [ nput OFF_WORK_D (nadd sp0 cnt) (nv "fv")
+          , nput OFF_WSP (nadd wsp0 cnt) (nget OFF_E_A (nv "dWh"))
+          , nset K_SPINE_SP (ninc (nadd sp0 cnt))
+          , nset K_FVAR_DEPTH (ninc (nadd fd0 cnt))
+          , nset K_WSP_SP (ninc (nadd wsp0 cnt)) ])
+        (nc 0)
+    , nbind "nt" (nbranch (nv "stepOk") (nget OFF_E_B tcur) tcur)
+    , nbind "nv0" (nbranch (nv "stepOk") (nget OFF_E_B vcur) vcur)
+    , nbind "nc1" (nbranch (nv "stepOk") (ninc cnt) cnt)
+    , nbind "nf1" (nbranch (nv "stepOk") (nminus remF 1) remF)
+    , nand (nv "stepOk") (canStep (nv "nt") (nv "nv0") (nv "nc1") (nv "nf1")) ]
+  let foldLvlStep := nseq
+    [ nbind "fi1" (nminus (nv "fi") 1)
+    , nbind "ui" (nget OFF_WSP (nadd wsp0 (nv "fi1")))
+    , nbind "nu" (ncall "tlean_k_pi_level" [nv "ui", nv "uacc"])
+    , nlt (nc 0) (nv "fi1") ]
+  nfunction "tlean_k_check_def_bidir" ["e1k","e2k","inferFuel","declFuel"]
+    (nseq
+      [ nset K_CLO_TYPE_SORT_U (nc U_CAP)
+      , nbind "sp0" (nread K_SPINE_SP)
+      , nbind "fd0" (nread K_FVAR_DEPTH)
+      , nbind "wsp0" (nread K_WSP_SP)
+      , nbind "peelOk"
+          (nloop "bd_peel" ["go","tcur","vcur","cnt","ok","remF"]
+            [canStep (nv "e1k") (nv "e2k") (nc 0) (nv "inferFuel"),
+             nv "e1k", nv "e2k", nc 0, nc 1, nv "inferFuel"]
+            [peelStep, nv "nt", nv "nv0", nv "nc1", nv "stepOk", nv "nf1"] 4)
+      , nbind "endT" (loopValue "bd_peel" 1)
+      , nbind "endV" (loopValue "bd_peel" 2)
+      , nbind "endCnt" (loopValue "bd_peel" 3)
+      , nbind "endF" (loopValue "bd_peel" 5)
+      , nbind "res"
+          (nbranch (nand (nv "peelOk") (nnot (nread K_ERR)))
+            (nseq
+              [ nbind "tSc" (nbranch (nlt (nc 0) (nv "endCnt")) (nshr (ngetExprWord 0 (nv "endT")) (nc E_SCOPE_SHIFT)) (nc 1))
+              , nbind "vSc" (nbranch (nlt (nc 0) (nv "endCnt")) (nshr (ngetExprWord 0 (nv "endV")) (nc E_SCOPE_SHIFT)) (nc 1))
+              , nbind "tNeedMany" (nall [nlt (nc 1) (nv "endCnt"), nnot (nis (nv "tSc") 1), nnot (nis (nv "tSc") 2)])
+              , nbind "vNeedMany" (nall [nlt (nc 1) (nv "endCnt"), nnot (nis (nv "vSc") 1), nnot (nis (nv "vSc") 2)])
+              , nbind "sharedMk"
+                  (nbranch (nand (nv "tNeedMany") (nv "vNeedMany"))
+                    (nseq
+                      [ nbind "sm1" (ninc (nread K_MANY_ID))
+                      , nset K_MANY_ID (nv "sm1")
+                      , nadd (nc 4611686018427387904) (nv "sm1") ])
+                    (nc 0))
+              , nbind "remT"
+                  (nbranch (nv "tNeedMany")
+                    (nseq
+                      [ nloop "bd_cp_t" ["cm","ci"] [nc 1, nc 0]
+                          [ nseq [nput OFF_WORK_A (nv "ci") (nget OFF_WORK_D (nadd sp0 (nv "ci"))),
+                                  nlt (ninc (nv "ci")) (nv "endCnt")]
+                          , ninc (nv "ci") ] 1
+                      , ncall "tlean_k_e_many_work" [nv "endT", nv "endCnt", nc 0, nc streamScopeDepth, nv "sharedMk"] ])
+                    (nbranch (nor (nnot (nv "endCnt")) (nis (nv "tSc") 1)) (nv "endT")
+                      (ncall "tlean_k_e_inst" [nv "endT", nget OFF_WORK_D (nadd sp0 (nminus (nv "endCnt") 1)), nc 0, nc streamScopeDepth])))
+              , nbind "dty" (ncall "tlean_k_infer_type" [nv "remT", nv "endF"])
+              , nbind "dtyw" (nbranch (nand (nlt (nc 0) (nv "dty")) (nis (nget OFF_E_TAG (nv "dty")) 1))
+                  (nv "dty")
+                  (nbranch (nlt (nc 0) (nv "dty")) (ncall "tlean_k_whnf" [nv "dty", nv "declFuel"]) (nc 0)))
+              , nbind "sortOk" (nall [nlt (nc 0) (nv "dty"), nis (nget OFF_E_TAG (nv "dtyw")) 1, nnot (nread K_ERR)])
+              , nbranch (nv "sortOk")
+                  (nseq
+                    [ nbind "uFin"
+                        (nloop "bd_ufold" ["fmore","fi","uacc"]
+                          [nlt (nc 0) (nv "endCnt"), nv "endCnt", nget OFF_E_A (nv "dtyw")]
+                          [foldLvlStep, nv "fi1", nv "nu"] 2)
+                    , nset K_CLO_TYPE_SORT_U (nv "uFin")
+                    , nbind "remV"
+                        (nbranch (nv "vNeedMany")
+                          (nseq
+                            [ nloop "bd_cp_v" ["cm","ci"] [nc 1, nc 0]
+                                [ nseq [nput OFF_WORK_A (nv "ci") (nget OFF_WORK_D (nadd sp0 (nv "ci"))),
+                                        nlt (ninc (nv "ci")) (nv "endCnt")]
+                                , ninc (nv "ci") ] 1
+                            , ncall "tlean_k_e_many_work" [nv "endV", nv "endCnt", nc 0, nc streamScopeDepth, nv "sharedMk"] ])
+                          (nbranch (nor (nnot (nv "endCnt")) (nis (nv "vSc") 1)) (nv "endV")
+                            (ncall "tlean_k_e_inst" [nv "endV", nget OFF_WORK_D (nadd sp0 (nminus (nv "endCnt") 1)), nc 0, nc streamScopeDepth])))
+                    , nbind "dv" (ncall "tlean_k_infer_type" [nv "remV", nv "endF"])
+                    , nbind "deq"
+                        (nbranch (nand (nlt (nc 0) (nv "dv")) (nnot (nread K_ERR)))
+                          (nbranch (neqv (nv "dv") (nv "remT")) (nc 1)
+                            (ncall "tlean_k_is_def_eq" [nv "dv", nv "remT", nv "endF"]))
+                          (nc 0))
+                    , nall [nlt (nc 0) (nv "dv"), nis (nv "deq") 1, nnot (nread K_ERR)] ])
+                  (nc 0) ])
+            (nc 0))
+      , nset K_FVAR_DEPTH fd0
+      , nset K_SPINE_SP sp0
+      , nset K_WSP_SP wsp0
+      , nv "res" ])
+
 def ndJsonFuncs : List MLIRFunc :=
   [ ndSparsePages
   , ndLookup
@@ -8986,6 +9184,8 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndBufFastIe
   , ndBufFastLevel
   , ndBufFastIn
-  , ndBufFastDispatch ]
+  , ndBufFastDispatch
+  , cloReset
+  , cloCheckDefBidir ]
 
 end Titanium.Codegen
