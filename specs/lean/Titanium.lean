@@ -7,12 +7,14 @@ import Titanium.Kernel.Inductive
 import Titanium.Kernel.Bytecode
 import Titanium.Kernel.ExprArena
 import Titanium.Kernel.NbE
+import Titanium.Kernel.LazyClosure
 import Titanium.Metatheory.LevelSoundness
 import Titanium.Metatheory.ReduceSoundness
 import Titanium.Metatheory.InductiveSoundness
 import Titanium.Metatheory.BytecodeSoundness
 import Titanium.Metatheory.ExprArenaSoundness
 import Titanium.Metatheory.NbESoundness
+import Titanium.Metatheory.LazyClosureSoundness
 import Titanium.Metatheory.CodegenSoundness
 import Titanium.Metatheory.CodegenArenaSoundness
 import Titanium.Metatheory.CodegenExportSoundness
