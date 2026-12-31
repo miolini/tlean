@@ -1130,9 +1130,9 @@ def lowerSurfSyncCtx : MLIRFunc :=
           (R "ilt")
           [R "bi"]
           (stLoadSPArr (R "lty") OFF_S_LOC_TY (R "bi") 20 ++
-           [ .callI64 (R "ltyz") "tlean_surf_zonk_ctx" [R "st", R "lty", R "bi", R "f32"] ] ++
-           stStoreSPArr OFF_CTX_TY (R "bi") (R "ltyz") 30 ++
-           [ .addi64 (R "bi1") (R "bi") (R "c1") ])
+           [ .callI64 (R "ltyz") "tlean_surf_zonk_ctx" [R "st", R "lty", R "bi", R "f32"]
+           , .callI64 (R "sb_ok") "tlean_k_set_binder" [R "st", R "bi", R "ltyz"]
+           , .addi64 (R "bi1") (R "bi") (R "c1") ])
           [R "bi1"]
       ]
   }
@@ -5525,7 +5525,8 @@ def lowerSurfResolveInstsFrom : MLIRFunc :=
                        , .cmpi64 (R "rs1_ok") .ugt (R "rs1") (R "c0")
                        ] ++
                        stStoreSP S_NLOC (R "r_snl") 2370 ++
-                       stStoreSP K_CTX_LEN (R "r_kcl") 2380)
+                       stStoreSP K_CTX_LEN (R "r_kcl") 2380 ++
+                       [ .callI64 (R "rs1_sync") "tlean_surf_sync_ctx" [R "st"] ])
                   , .ifI64 (R "r_sv1") (R "rs1_ok")
                       [ .ops (stStoreSPArr OFF_S_MVAR_VAL (R "rbid") (R "rs1") 200 ++ bumpZonkGen 2500) ]
                       (R "c1") [] (R "c0")
@@ -5570,7 +5571,8 @@ def lowerSurfResolveInstsFrom : MLIRFunc :=
                        , .cmpi64 (R "rp_sok") .ugt (R "rp_sres") (R "c0")
                        ] ++
                        stStoreSP S_NLOC (R "rp_snl") 2700 ++
-                       stStoreSP K_CTX_LEN (R "rp_kcl") 2710)
+                       stStoreSP K_CTX_LEN (R "rp_kcl") 2710 ++
+                       [ .callI64 (R "rp_sync") "tlean_surf_sync_ctx" [R "st"] ])
                   , .ifI64 (R "rp1_sv") (R "rp_sok")
                       [ .ops (stStoreSPArr OFF_S_MVAR_VAL (R "bid0") (R "rp_sres") 2720 ++ bumpZonkGen 2730) ]
                       (R "c0") [] (R "c0")
@@ -5619,7 +5621,8 @@ def lowerSurfResolveInstsFrom : MLIRFunc :=
                        , .cmpi64 (R "sok") .ugt (R "sres") (R "c0")
                        ] ++
                        stStoreSP S_NLOC (R "snl2") 2470 ++
-                       stStoreSP K_CTX_LEN (R "kcl2") 2480)
+                       stStoreSP K_CTX_LEN (R "kcl2") 2480 ++
+                       [ .callI64 (R "ri_sync") "tlean_surf_sync_ctx" [R "st"] ])
                   , .ifI64 (R "r_sv") (R "sok")
                       [ .ops (stStoreSPArr OFF_S_MVAR_VAL (R "bid") (R "sres") 50 ++ bumpZonkGen 2510) ]
                       (R "c1")

@@ -9890,4 +9890,56 @@ theorem eval_tlean_k_e_subst_u_no_param_skip :
 
 end Wave8R1R2SplitArenaProofs
 
+section PrefixStampDeqMemoProofs
+
+/-- `OFF_BINDER_MEMO` fits strictly between `OFF_CTX_PARENT + CTX_CAP` and
+    `K_SCRATCH_BASE`, and header slots `K_DEQ_EXHAUST` / `K_CTX_MAX_READ` are
+    distinct and inside the 64-word kernel state header. -/
+theorem binderMemoAndHeaderBounds :
+    OFF_CTX_PARENT + CTX_CAP ≤ OFF_BINDER_MEMO ∧
+    OFF_BINDER_MEMO + BINDER_MEMO_CAP * BINDER_MEMO_STRIDE ≤ K_SCRATCH_BASE ∧
+    K_DEQ_EXHAUST ≠ K_CTX_MAX_READ ∧
+    K_DEQ_EXHAUST ≠ K_COMMIT_NEXT ∧
+    K_CTX_MAX_READ ≠ K_COMMIT_NEXT ∧
+    K_DEQ_EXHAUST < 64 ∧
+    K_CTX_MAX_READ < 64 := by
+  decide
+
+/-- Packing `(depth, maxRead, resLo)` into the 64-bit `OFF_DEQ_RES` word
+    (`depth * 2^46 + maxRead * 2^32 + resLo`) decodes losslessly for all
+    `depth ≤ CTX_CAP`, `maxRead ≤ CTX_CAP`, and `resLo < typeMemoBase`. -/
+theorem deqResMetaRoundtrip (depth maxRead resLo : Nat)
+    (hDepth : depth ≤ CTX_CAP) (hMax : maxRead ≤ CTX_CAP) (hRes : resLo < typeMemoBase) :
+    let w := depth * 2 ^ 46 + maxRead * 2 ^ 32 + resLo
+    w % 2 ^ 32 = resLo ∧
+    (w / 2 ^ 32) % 16384 = maxRead ∧
+    (w / 2 ^ 46) % 16384 = depth := by
+  have hCap : CTX_CAP < 16384 := by decide
+  have hRadix : typeMemoBase = 2 ^ 32 := by decide
+  rw [hRadix] at hRes
+  refine ⟨?_, ?_, ?_⟩ <;> omega
+
+/-- A definitive non-equality (`defFail = typeMemoBase - 1`, observed with
+    zero `K_DEQ_EXHAUST` and zero `K_WH_TRIPS` increments) dominates `fuel + 2`
+    for every valid query `fuel < typeMemoBase - 3`. -/
+theorem deqDefinitiveFailure_dominates (fuel : Nat) (hFuel : fuel < typeMemoBase - 3) :
+    fuel + 2 ≤ typeMemoBase - 1 ∧ fuel + 2 < typeMemoBase - 1 := by
+  omega
+
+/-- Injectivity of context-prefix stamps implies prefix agreement: if two
+    contexts share the same canonical stamp at prefix length `m`, every
+    binder lookup at slot `i < m` returns the identical binder type. -/
+theorem prefixStampEquiv_sound {α : Type} (stamp : List α → Nat)
+    (hInj : ∀ xs ys, stamp xs = stamp ys → xs = ys)
+    (ctx1 ctx2 : List α) (m : Nat)
+    (hEq : stamp (ctx1.take m) = stamp (ctx2.take m)) :
+    ∀ i, i < m → ctx1[i]? = ctx2[i]? := by
+  intro i hi
+  have hTake : ctx1.take m = ctx2.take m := hInj _ _ hEq
+  have h1 : (ctx1.take m)[i]? = ctx1[i]? := List.getElem?_take_of_lt hi
+  have h2 : (ctx2.take m)[i]? = ctx2[i]? := List.getElem?_take_of_lt hi
+  rw [← h1, ← h2, hTake]
+
+end PrefixStampDeqMemoProofs
+
 end Titanium.Metatheory

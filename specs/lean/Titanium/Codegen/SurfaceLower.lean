@@ -2571,8 +2571,8 @@ def lowerSurfPushLoc : MLIRFunc :=
               (stStoreSArr OFF_S_LOC_HASH (R "n") (R "h") 20 ++
                stStoreSArr OFF_S_LOC_TY (R "n") (R "ty") 30 ++
                stStoreSArr OFF_S_LOC_VALUE (R "n") (R "c0") 35 ++
-               stStoreSArr OFF_CTX_TY (R "n") (R "ty") 40 ++
-               [ .addi64 (R "n1") (R "n") (R "c1") ] ++
+               [ .callI64 (R "sb_ok") "tlean_k_set_binder" [R "st", R "n", R "ty"]
+               , .addi64 (R "n1") (R "n") (R "c1") ] ++
                stStoreSurf S_NLOC (R "n1") 50 ++
                stStoreSurf K_CTX_LEN (R "n1") 60)
           ]
