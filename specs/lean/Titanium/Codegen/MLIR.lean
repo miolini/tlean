@@ -74,11 +74,16 @@ inductive MLIROp where
   | ptrNe (dst lhs rhs : Reg)
   | gepPtr (dst base idx : Reg)
   | loadPtr (dst ptr : Reg)
+  | storePtr (val ptr : Reg)
   | gepI64 (dst base idx : Reg)
   | loadI64Ptr (dst ptr : Reg)
   | loadI64Unaligned (dst ptr : Reg)
   | storeI64Ptr (val ptr : Reg)
+  | gepI32 (dst base idx : Reg)
+  | loadI32Ptr (dst ptr : Reg)
+  | storeI32Ptr (val ptr : Reg)
   | cttzI64 (dst src : Reg)
+  | ctpopI64 (dst src : Reg)
   | gepI8 (dst base idx : Reg)
   | loadI8Ptr (dst ptr : Reg)
   | storeI8Ptr (val ptr : Reg)
@@ -168,6 +173,15 @@ private def cttzU64Go (fuel : Nat) (x : Nat) (acc : Nat) : Nat :=
 def cttzU64 (x : Nat) : Nat :=
   cttzU64Go 64 x 0
 
+def ctpopU64Go (fuel : Nat) (x : Nat) (acc : Nat) : Nat :=
+  match fuel with
+  | 0 => acc
+  | f + 1 => ctpopU64Go f (x / 2) (acc + x % 2)
+
+/-- Count set bits (population count) of a 64-bit unsigned integer. -/
+def ctpopU64 (x : Nat) : Nat :=
+  ctpopU64Go 64 x 0
+
 /-- Evaluate a sequence of MLIR operations structurally over `ops`, using `evalCall` for `callI64`. -/
 def evalOpsWith (evalCall : String → List Nat → Nat)
     (ops : List MLIROp) (regs : List (Reg × Nat)) : List (Reg × Nat) :=
@@ -220,11 +234,16 @@ def evalOpsWith (evalCall : String → List Nat → Nat)
       | .ptrNe dst _ _ => regSet regs dst 0
       | .gepPtr dst _ _ => regSet regs dst 0
       | .loadPtr dst _ => regSet regs dst 0
+      | .storePtr _ _ => regs
       | .gepI64 dst base idx => regSet regs dst (regGet regs base + regGet regs idx)
       | .loadI64Ptr dst _ => regSet regs dst 0
       | .loadI64Unaligned dst _ => regSet regs dst 0
       | .storeI64Ptr _ _ => regs
+      | .gepI32 dst base idx => regSet regs dst (regGet regs base + regGet regs idx)
+      | .loadI32Ptr dst _ => regSet regs dst 0
+      | .storeI32Ptr _ _ => regs
       | .cttzI64 dst src => regSet regs dst (cttzU64 (regGet regs src % 18446744073709551616))
+      | .ctpopI64 dst src => regSet regs dst (ctpopU64 (regGet regs src % 18446744073709551616))
       | .gepI8 dst base idx => regSet regs dst (regGet regs base + regGet regs idx)
       | .loadI8Ptr dst _ => regSet regs dst 0
       | .storeI8Ptr _ _ => regs
@@ -541,6 +560,8 @@ private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
       evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
     | .loadPtr dst _ =>
       evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+    | .storePtr _ _ =>
+      evalOpsTrieWith fnEnv evalCall rest t mem stdin
     | .gepI64 dst base idx =>
       strictStoreTrie dst (t.get base + t.get idx)
         (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
@@ -560,8 +581,22 @@ private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
         evalOpsTrieWith fnEnv evalCall rest t (memSet mem heapBufReg (listUpdateAt (memGet mem heapBufReg) i (.ofNat n))) stdin
       | .negSucc n =>
         evalOpsTrieWith fnEnv evalCall rest t (memSet mem heapBufReg (listUpdateAt (memGet mem heapBufReg) i (.negSucc n))) stdin
+    | .gepI32 dst base idx =>
+      strictStoreTrie dst (t.get base + t.get idx)
+        (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .loadI32Ptr dst ptr =>
+      let i := (t.get ptr).toNat
+      let v := Int.ofNat (intToU64Nat (listGetInt (memGet mem heapBufReg) i) % 4294967296)
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .storeI32Ptr val ptr =>
+      let i := (t.get ptr).toNat
+      let v := Int.ofNat (intToU64Nat (t.get val) % 4294967296)
+      evalOpsTrieWith fnEnv evalCall rest t (memSet mem heapBufReg (listUpdateAt (memGet mem heapBufReg) i v)) stdin
     | .cttzI64 dst src =>
       let v := Int.ofNat (cttzU64 (intToU64Nat (t.get src)))
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .ctpopI64 dst src =>
+      let v := Int.ofNat (ctpopU64 (intToU64Nat (t.get src)))
       strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
     | .gepI8 dst base idx =>
       strictStoreTrie dst (t.get base + t.get idx)
@@ -785,6 +820,12 @@ private def printReg : Reg → String
   | .tmp i => s!"lv_{i}"
   | .proj base i => s!"{base}#{i}"
 
+private def printRegId : Reg → String
+  | .named s => s
+  | .param i => s!"p{i}"
+  | .tmp i => s!"lv_{i}"
+  | .proj base i => s!"{base}_{i}"
+
 private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIROp → String
   | .constI64 dst val => s!"{indent}%{printReg dst} = arith.constant {val} : i64"
   | .constI32 dst val => s!"{indent}%{printReg dst} = arith.constant {val} : i32"
@@ -844,6 +885,8 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
     s!"{indent}%{printReg dst} = llvm.getelementptr inbounds %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.ptr"
   | .loadPtr dst ptr =>
     s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} \{alignment = 8 : i64} : !llvm.ptr -> !llvm.ptr"
+  | .storePtr val ptr =>
+    s!"{indent}llvm.store %{printReg val}, %{printReg ptr} \{alignment = 8 : i64} : !llvm.ptr, !llvm.ptr"
   | .gepI64 dst base idx =>
     s!"{indent}%{printReg dst} = llvm.getelementptr inbounds %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i64"
   | .loadI64Ptr dst ptr =>
@@ -852,8 +895,16 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
     s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} \{alignment = 1 : i64} : !llvm.ptr -> i64"
   | .storeI64Ptr val ptr =>
     s!"{indent}llvm.store %{printReg val}, %{printReg ptr} \{alignment = 8 : i64} : i64, !llvm.ptr"
+  | .gepI32 dst base idx =>
+    s!"{indent}%{printReg dst} = llvm.getelementptr inbounds %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i32"
+  | .loadI32Ptr dst ptr =>
+    s!"{indent}%l32_{printRegId dst} = llvm.load %{printReg ptr} \{alignment = 4 : i64} : !llvm.ptr -> i32\n{indent}%{printReg dst} = arith.extui %l32_{printRegId dst} : i32 to i64"
+  | .storeI32Ptr val ptr =>
+    s!"{indent}%s32_{printRegId val}_{printRegId ptr} = arith.trunci %{printReg val} : i64 to i32\n{indent}llvm.store %s32_{printRegId val}_{printRegId ptr}, %{printReg ptr} \{alignment = 4 : i64} : i32, !llvm.ptr"
   | .cttzI64 dst src =>
     s!"{indent}%{printReg dst} = \"llvm.intr.cttz\"(%{printReg src}) <\{is_zero_poison = false}> : (i64) -> i64"
+  | .ctpopI64 dst src =>
+    s!"{indent}%{printReg dst} = \"llvm.intr.ctpop\"(%{printReg src}) : (i64) -> i64"
   | .gepI8 dst base idx =>
     s!"{indent}%{printReg dst} = llvm.getelementptr inbounds %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i8"
   | .loadI8Ptr dst ptr =>

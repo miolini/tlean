@@ -10817,4 +10817,224 @@ theorem wave13_4_fvFrameDisjoint :
 
 end Wave13_4FvFrameLayoutProofs
 
+-- Wave 14-A
+section Wave14AInfrastructureProofs
+
+theorem gepI32_evalOps (f : String → List Nat → Nat)
+    (regs : List (Reg × Nat)) (dst base idx : Reg) :
+    evalOpsWith f [.gepI32 dst base idx] regs =
+      regSet regs dst (regGet regs base + regGet regs idx) := rfl
+
+theorem loadI32Ptr_evalOps (f : String → List Nat → Nat)
+    (regs : List (Reg × Nat)) (dst ptr : Reg) :
+    evalOpsWith f [.loadI32Ptr dst ptr] regs = regSet regs dst 0 := rfl
+
+theorem storeI32Ptr_evalOps (f : String → List Nat → Nat)
+    (regs : List (Reg × Nat)) (val ptr : Reg) :
+    evalOpsWith f [.storeI32Ptr val ptr] regs = regs := rfl
+
+theorem storePtr_evalOps (f : String → List Nat → Nat)
+    (regs : List (Reg × Nat)) (val ptr : Reg) :
+    evalOpsWith f [.storePtr val ptr] regs = regs := rfl
+
+theorem ctpopI64_evalOps (f : String → List Nat → Nat)
+    (regs : List (Reg × Nat)) (dst src : Reg) :
+    evalOpsWith f [.ctpopI64 dst src] regs =
+      regSet regs dst (ctpopU64 (regGet regs src % 18446744073709551616)) := rfl
+
+theorem ctpopU64Go_zero (fuel acc : Nat) :
+    ctpopU64Go fuel 0 acc = acc := by
+  induction fuel generalizing acc with
+  | zero => rfl
+  | succ f ih => simp [ctpopU64Go, ih]
+
+theorem ctpopU64_zero : ctpopU64 0 = 0 :=
+  ctpopU64Go_zero 64 0
+
+theorem ctpopU64Go_le (fuel x acc : Nat) :
+    ctpopU64Go fuel x acc ≤ acc + fuel := by
+  induction fuel generalizing x acc with
+  | zero => simp [ctpopU64Go]
+  | succ f ih =>
+    simp only [ctpopU64Go]
+    have h1 := ih (x / 2) (acc + x % 2)
+    have h2 : x % 2 ≤ 1 := by omega
+    omega
+
+theorem ctpopU64_le_64 (x : Nat) : ctpopU64 x ≤ 64 := by
+  simpa [ctpopU64] using ctpopU64Go_le 64 x 0
+
+theorem ctpopU64Go_pow2 (fuel i acc : Nat) (h : i < fuel) :
+    ctpopU64Go fuel (2 ^ i) acc = acc + 1 := by
+  induction fuel generalizing i acc with
+  | zero => omega
+  | succ f ih =>
+    cases i with
+    | zero =>
+      simp [ctpopU64Go, ctpopU64Go_zero]
+    | succ j =>
+      have hj : j < f := by omega
+      have hdiv : 2 ^ (j + 1) / 2 = 2 ^ j := by
+        rw [Nat.pow_succ]
+        exact Nat.mul_div_cancel _ (by decide)
+      have hmod : 2 ^ (j + 1) % 2 = 0 := by
+        rw [Nat.pow_succ]
+        exact Nat.mul_mod_left _ 2
+      simp only [ctpopU64Go, hdiv, hmod, Nat.add_zero]
+      exact ih j acc hj
+
+theorem ctpopU64_single_bit (i : Nat) (hi : i < 64) :
+    ctpopU64 (1 <<< i) = 1 := by
+  rw [Nat.shiftLeft_eq, Nat.one_mul]
+  exact ctpopU64Go_pow2 64 i 0 hi
+
+def infoBVar (i : Nat) : Nat :=
+  if i < 61 then 1 <<< (i &&& 63) else INFO_OVER
+
+def infoApp (wf wa : Nat) : Nat :=
+  (wf ||| wa) &&& INFO_MASK62
+
+def infoBinder (wd wb : Nat) : Nat :=
+  (wd &&& INFO_MASK62) ||| (((wb &&& INFO_BVAR_MASK) >>> 1) ||| (wb &&& INFO_OVER))
+
+def infoLet (wt wv wb : Nat) : Nat :=
+  ((wt ||| wv) &&& INFO_MASK62) ||| (((wb &&& INFO_BVAR_MASK) >>> 1) ||| (wb &&& INFO_OVER))
+
+def infoProj (ws : Nat) : Nat :=
+  ws &&& INFO_MASK62
+
+def infoMarkRef (w : Nat) : Nat :=
+  (w ||| INFO_SEEN) ||| ((w <<< 1) &&& INFO_SHARED)
+
+private theorem testBit_INFO_BVAR_MASK (k : Nat) :
+    INFO_BVAR_MASK.testBit k = decide (k < 61) := by
+  have h : INFO_BVAR_MASK = 2 ^ 61 - 1 := by decide
+  rw [h, Nat.testBit_two_pow_sub_one]
+
+private theorem testBit_INFO_OVER (k : Nat) :
+    INFO_OVER.testBit k = decide (k = 61) := by
+  have h : INFO_OVER = 2 ^ 61 := by decide
+  rw [h, Nat.testBit_two_pow]
+  by_cases hk : k = 61 <;> simp [hk, eq_comm]
+
+private theorem testBit_INFO_MASK62 (k : Nat) :
+    INFO_MASK62.testBit k = decide (k < 62) := by
+  have h : INFO_MASK62 = 2 ^ 62 - 1 := by decide
+  rw [h, Nat.testBit_two_pow_sub_one]
+
+private theorem testBit_INFO_SEEN (k : Nat) :
+    INFO_SEEN.testBit k = decide (k = 62) := by
+  have h : INFO_SEEN = 2 ^ 62 := by decide
+  rw [h, Nat.testBit_two_pow]
+  by_cases hk : k = 62 <;> simp [hk, eq_comm]
+
+private theorem testBit_INFO_SHARED (k : Nat) :
+    INFO_SHARED.testBit k = decide (k = 63) := by
+  have h : INFO_SHARED = 2 ^ 63 := by decide
+  rw [h, Nat.testBit_two_pow]
+  by_cases hk : k = 63 <;> simp [hk, eq_comm]
+
+private theorem and_63_of_lt_61 (i : Nat) (hi : i < 61) :
+    (i &&& 63) = i := by
+  have h63 : 63 = 2 ^ 6 - 1 := by decide
+  rw [h63, Nat.and_two_pow_sub_one_eq_mod]
+  exact Nat.mod_eq_of_lt (by omega)
+
+theorem bvarMask_bvar (i : Nat) :
+    (i < 61 →
+      (infoBVar i).testBit i = true ∧
+      (∀ j, j ≠ i → (infoBVar i).testBit j = false) ∧
+      (infoBVar i).testBit 61 = false ∧
+      ctpopU64 (infoBVar i) = 1) ∧
+    (61 ≤ i →
+      infoBVar i = INFO_OVER ∧
+      (∀ k, k < 61 → (infoBVar i).testBit k = false) ∧
+      (infoBVar i).testBit 61 = true) := by
+  constructor
+  · intro hi
+    have hmask : (i &&& 63) = i := and_63_of_lt_61 i hi
+    have hval : infoBVar i = 1 <<< i := by simp [infoBVar, hi, hmask]
+    have hpow : infoBVar i = 2 ^ i := by rw [hval, Nat.shiftLeft_eq, Nat.one_mul]
+    refine ⟨?_, ?_, ?_, ?_⟩
+    · rw [hpow, Nat.testBit_two_pow]; simp
+    · intro j hne
+      rw [hpow, Nat.testBit_two_pow]
+      simp [hne.symm]
+    · rw [hpow, Nat.testBit_two_pow]
+      have hne : i ≠ 61 := by omega
+      simp [hne]
+    · rw [hval]
+      exact ctpopU64_single_bit i (by omega)
+  · intro hge
+    have hval : infoBVar i = INFO_OVER := by
+      unfold infoBVar
+      have hnot : ¬(i < 61) := by omega
+      simp [hnot]
+    refine ⟨hval, ?_, ?_⟩
+    · intro k hk
+      rw [hval, testBit_INFO_OVER]
+      have hne : k ≠ 61 := by omega
+      simp [hne]
+    · rw [hval, testBit_INFO_OVER]
+      simp
+
+theorem bvarMask_app (wf wa : Nat) :
+    (∀ k, k < 61 → (infoApp wf wa).testBit k = (wf.testBit k || wa.testBit k)) ∧
+    (infoApp wf wa).testBit 61 = (wf.testBit 61 || wa.testBit 61) ∧
+    (infoApp wf wa).testBit 62 = false ∧
+    (infoApp wf wa).testBit 63 = false := by
+  refine ⟨?_, ?_, ?_, ?_⟩
+  · intro k hk
+    simp [infoApp, Nat.testBit_and, Nat.testBit_or, testBit_INFO_MASK62, show k < 62 by omega]
+  · simp [infoApp, Nat.testBit_and, Nat.testBit_or, testBit_INFO_MASK62]
+  · simp [infoApp, Nat.testBit_and, Nat.testBit_or, testBit_INFO_MASK62]
+  · simp [infoApp, Nat.testBit_and, Nat.testBit_or, testBit_INFO_MASK62]
+
+theorem bvarMask_binder_shift (wd wb : Nat) :
+    (∀ k, k < 60 → (infoBinder wd wb).testBit k = (wd.testBit k || wb.testBit (k + 1))) ∧
+    (infoBinder wd wb).testBit 60 = wd.testBit 60 ∧
+    (infoBinder wd wb).testBit 61 = (wd.testBit 61 || wb.testBit 61) ∧
+    (infoBinder wd wb).testBit 62 = false ∧
+    (infoBinder wd wb).testBit 63 = false := by
+  refine ⟨?_, ?_, ?_, ?_, ?_⟩
+  · intro k hk
+    have hk1 : k + 1 < 61 := by omega
+    have hk62 : k < 62 := by omega
+    have hk61 : k ≠ 61 := by omega
+    simp [infoBinder, Nat.testBit_or, Nat.testBit_and, Nat.testBit_shiftRight,
+      testBit_INFO_MASK62, testBit_INFO_BVAR_MASK, testBit_INFO_OVER, hk1, hk62, hk61,
+      Nat.add_comm]
+  · simp [infoBinder, Nat.testBit_or, Nat.testBit_and, Nat.testBit_shiftRight,
+      testBit_INFO_MASK62, testBit_INFO_BVAR_MASK, testBit_INFO_OVER]
+  · simp [infoBinder, Nat.testBit_or, Nat.testBit_and, Nat.testBit_shiftRight,
+      testBit_INFO_MASK62, testBit_INFO_BVAR_MASK, testBit_INFO_OVER]
+  · simp [infoBinder, Nat.testBit_or, Nat.testBit_and, Nat.testBit_shiftRight,
+      testBit_INFO_MASK62, testBit_INFO_BVAR_MASK, testBit_INFO_OVER]
+  · simp [infoBinder, Nat.testBit_or, Nat.testBit_and, Nat.testBit_shiftRight,
+      testBit_INFO_MASK62, testBit_INFO_BVAR_MASK, testBit_INFO_OVER]
+
+theorem infoMarkRef_sound (w : Nat) :
+    (∀ k, k < 62 → (infoMarkRef w).testBit k = w.testBit k) ∧
+    (infoMarkRef w).testBit 62 = true ∧
+    (infoMarkRef w).testBit 63 = (w.testBit 63 || w.testBit 62) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro k hk
+    have h62 : k ≠ 62 := by omega
+    have h63 : k ≠ 63 := by omega
+    simp [infoMarkRef, Nat.testBit_or, Nat.testBit_and, testBit_INFO_SEEN,
+      testBit_INFO_SHARED, h62, h63]
+  · simp [infoMarkRef, Nat.testBit_or, Nat.testBit_and, testBit_INFO_SEEN,
+      testBit_INFO_SHARED]
+  · simp [infoMarkRef, Nat.testBit_or, Nat.testBit_and, Nat.testBit_shiftLeft,
+      testBit_INFO_SEEN, testBit_INFO_SHARED]
+
+theorem wave14a_headerSlotsDisjoint :
+    K_CUR_FV_MKEY < K_NBE_INFO_PTR ∧
+    K_NBE_INFO_PTR < K_NBE_STATE_PTR ∧
+    K_NBE_STATE_PTR < Titanium.Frontend.ndLinkBase ∧
+    NBE_INFO_CAP = E_COMMIT_CAP := by
+  decide
+
+end Wave14AInfrastructureProofs
+
 end Titanium.Metatheory

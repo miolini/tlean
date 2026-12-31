@@ -183,6 +183,94 @@ private def E_BELOW_BIT : Nat := 131072
 private def E_FV_LP_MASK : Nat := 786432
 private def E_PROJ_COPY_MASK : Nat := 18446744073709420544
 
+/-- Parse-time 64-bit `ExprInfo` word bit layout for committed expressions:
+    - Bits `0..60` (61 bits): `bvarMask`, bit `i` set iff `bvar i` occurs free.
+    - Bit `61`: `INFO_OVER`, set iff any `bvar i` with `i >= 61` occurs free.
+    - Bits `0..61` (62 bits): `INFO_MASK62` (`bvarMask | OVER`).
+    - Bit `62`: `INFO_SEEN`, set on 1st parent reference.
+    - Bit `63`: `INFO_SHARED`, set on 2nd+ parent reference. -/
+def INFO_BVAR_MASK : Nat := 2305843009213693951
+def INFO_OVER : Nat := 2305843009213693952
+def INFO_MASK62 : Nat := 4611686018427387903
+def INFO_SEEN : Nat := 4611686018427387904
+def INFO_SHARED : Nat := 9223372036854775808
+def NBE_INFO_CAP : Nat := E_COMMIT_CAP
+
+/-- Load `einfo[id]`, branchlessly update `SEEN`/`SHARED` bits in place, and
+    return the pre-update 64-bit `ExprInfo` word. Requires `%einfo : !llvm.ptr` in scope. -/
+private def ninfoTouch (id : NX) : NX :=
+  fun i =>
+    let rx := id i
+    let n := rx.2.2
+    (rx.1 ++ [.ops
+      [ .gepI64 (.tmp n) (.named "einfo") rx.2.1
+      , .loadI64Ptr (.tmp (n + 1)) (.tmp n)
+      , .constI64 (.tmp (n + 2)) 1
+      , .shli64 (.tmp (n + 3)) (.tmp (n + 1)) (.tmp (n + 2))
+      , .constI64 (.tmp (n + 4)) INFO_SHARED
+      , .andi64 (.tmp (n + 5)) (.tmp (n + 3)) (.tmp (n + 4))
+      , .constI64 (.tmp (n + 6)) INFO_SEEN
+      , .ori64 (.tmp (n + 7)) (.tmp (n + 1)) (.tmp (n + 6))
+      , .ori64 (.tmp (n + 8)) (.tmp (n + 7)) (.tmp (n + 5))
+      , .storeI64Ptr (.tmp (n + 8)) (.tmp n)
+      ]],
+     Reg.tmp (n + 1), n + 9)
+
+/-- Store `val` into `einfo[id]`. Requires `%einfo : !llvm.ptr` in scope. -/
+private def ninfoStore (id val : NX) : NX :=
+  fun i =>
+    let ri := id i
+    let rv := val ri.2.2
+    let n := rv.2.2
+    (ri.1 ++ rv.1 ++ [.ops
+      [ .gepI64 (.tmp n) (.named "einfo") ri.2.1
+      , .storeI64Ptr rv.2.1 (.tmp n)
+      ]],
+     rv.2.1, n + 1)
+
+/-- Branchless `bvar idx` info word (mask shift amount to `< 64` to avoid LLVM poison). -/
+private def ninfoBVar (idx : NX) : NX :=
+  fun i =>
+    let rx := idx i
+    let n := rx.2.2
+    (rx.1 ++ [.ops
+      [ .constI64 (.tmp n) 63
+      , .andi64 (.tmp (n + 1)) rx.2.1 (.tmp n)
+      , .constI64 (.tmp (n + 2)) 1
+      , .shli64 (.tmp (n + 3)) (.tmp (n + 2)) (.tmp (n + 1))
+      , .constI64 (.tmp (n + 4)) 61
+      , .cmpi64 (.tmp (n + 5)) .ult rx.2.1 (.tmp (n + 4))
+      , .constI64 (.tmp (n + 6)) INFO_OVER
+      , .selectI64 (.tmp (n + 7)) (.tmp (n + 5)) (.tmp (n + 3)) (.tmp (n + 6))
+      ]],
+     Reg.tmp (n + 7), n + 8)
+
+private def ninfoApp (slot f a : NX) : NX :=
+  nlet1 (ninfoTouch f) (fun ifn =>
+    nlet1 (ninfoTouch a) (fun iarg =>
+      ninfoStore slot (nand (nor ifn iarg) (nc INFO_MASK62))))
+
+private def ninfoBinder (slot d b : NX) : NX :=
+  nlet1 (ninfoTouch d) (fun idom =>
+    nlet1 (ninfoTouch b) (fun ibod =>
+      ninfoStore slot
+        (nor (nand idom (nc INFO_MASK62))
+          (nor (nshr (nand ibod (nc INFO_BVAR_MASK)) (nc 1))
+               (nand ibod (nc INFO_OVER))))))
+
+private def ninfoLet (slot t v b : NX) : NX :=
+  nlet1 (ninfoTouch t) (fun ity =>
+    nlet1 (ninfoTouch v) (fun ival =>
+      nlet1 (ninfoTouch b) (fun ibod =>
+        ninfoStore slot
+          (nor (nand (nor ity ival) (nc INFO_MASK62))
+            (nor (nshr (nand ibod (nc INFO_BVAR_MASK)) (nc 1))
+                 (nand ibod (nc INFO_OVER)))))))
+
+private def ninfoProj (slot s : NX) : NX :=
+  nlet1 (ninfoTouch s) (fun ist =>
+    ninfoStore slot (nand ist (nc INFO_MASK62)))
+
 private def njoinHi (sa sb : NX) : NX :=
   fun i =>
     let ra := sa i
@@ -635,6 +723,47 @@ private def ndDisableDirect : MLIRFunc :=
             (nc 0) ])
       (nc 0))
 
+/-- Compute and store the 64-bit `ExprInfo` word for a committed expression `ke`
+    and update `SEEN`/`SHARED` bits on its committed children. Used by the slow
+    commit path (`tlean_nd_commit`), aux commits, and direct `mdata` copies. -/
+private def ndSetExprInfo : MLIRFunc :=
+  let ke := nv "ke"
+  let tg := nv "tg"
+  let body :=
+    nbranch (nand (nlt (nc 0) ke) (nlt ke (nc NBE_INFO_CAP)))
+      (nseq
+        [ nbind "tg" (nget OFF_E_TAG ke)
+        , nbranch (nis tg 3)
+            (ninfoApp ke (nget OFF_E_A ke) (nget OFF_E_B ke))
+            (nbranch (nor (nis tg 4) (nis tg 5))
+              (ninfoBinder ke (nget OFF_E_A ke) (nget OFF_E_B ke))
+              (nbranch (nis tg 0)
+                (ninfoStore ke (ninfoBVar (nget OFF_E_A ke)))
+                (nbranch (nis tg 6)
+                  (ninfoLet ke (nget OFF_E_A ke) (nget OFF_E_B ke) (nget OFF_E_C ke))
+                  (nbranch (nis tg 9)
+                    (ninfoProj ke (nget OFF_E_C ke))
+                    (ninfoStore ke (nc 0))))))
+        , nc 1 ])
+      (nc 0)
+  let a := body 0
+  { name := "tlean_nd_set_info"
+    params := [(Reg.named "st", .ptr), (Reg.named "ke", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (.named "ip_off") K_NBE_INFO_PTR
+          , .gepI64 (.named "ip_slot") (.named "st") (.named "ip_off")
+          , .loadPtr (.named "einfo") (.named "ip_slot")
+          , .nullPtr (.named "ip_null")
+          , .ptrNe (.named "ip_ok") (.named "einfo") (.named "ip_null")
+          , .constI64 (.named "ip_zero") 0 ]
+      , .ifI64 (.named "ip_res") (.named "ip_ok")
+          a.1 a.2.1
+          [] (.named "ip_zero") ]
+    retVal := Reg.named "ip_res" }
+
 /-- Allocate an auxiliary committed expression node (`strVal`/`byteArrayVal`
     expansion or `ndCommitTree` folded header) in `[ndAuxCommitBase .. E_COMMIT_CAP)`
     so `K_COMMIT_NEXT` remains lockstep with `ndExprs + 1` while `ndIeDirect == 1`. -/
@@ -648,19 +777,24 @@ private def ndAllocAuxCommit : MLIRFunc :=
       (ncall "tlean_k_alloc_commit_e" [tag, a, b, c])
       (nseq [nset K_ERR (nc 1), nfail])
   nfunction "tlean_nd_alloc_aux_commit" ["tag","a","b","c"]
-    (nbranch (nread ndIeDirect)
-      (nseq
-        [ nbind "aux" (nread ndAuxCommitNext)
-        , nbranch (nlt (nv "aux") (nc E_COMMIT_CAP))
-            (nseq
-              [ nbind "saved" (nread K_COMMIT_NEXT)
-              , nset K_COMMIT_NEXT (nv "aux")
-              , nbind "ke" (ncall "tlean_k_alloc_commit_e" [tag, a, b, c])
-              , nset ndAuxCommitNext (nread K_COMMIT_NEXT)
-              , nset K_COMMIT_NEXT (nv "saved")
-              , nv "ke" ])
-            (nseq [ncall "tlean_nd_disable_direct" [nc 0], allocFallback]) ])
-      allocFallback)
+    (nlet1
+      (nbranch (nread ndIeDirect)
+        (nseq
+          [ nbind "aux" (nread ndAuxCommitNext)
+          , nbranch (nlt (nv "aux") (nc E_COMMIT_CAP))
+              (nseq
+                [ nbind "saved" (nread K_COMMIT_NEXT)
+                , nset K_COMMIT_NEXT (nv "aux")
+                , nbind "ke" (ncall "tlean_k_alloc_commit_e" [tag, a, b, c])
+                , nset ndAuxCommitNext (nread K_COMMIT_NEXT)
+                , nset K_COMMIT_NEXT (nv "saved")
+                , nv "ke" ])
+              (nseq [ncall "tlean_nd_disable_direct" [nc 0], allocFallback]) ])
+        allocFallback)
+      (fun res =>
+        nseq
+          [ nbranch (nlt (nc 0) res) (ncall "tlean_nd_set_info" [res]) (nc 0)
+          , res ]))
 
 /-- Materialize only the `OFF_EXP_E_MAP` slots referenced by a single
     `tlean_exp_process_line` call while `ndIeDirect == 1`. -/
@@ -728,7 +862,10 @@ private def ndCommitTokens : MLIRFunc :=
             (nseq
               [ nbind "rc" (ncall "tlean_exp_process_line"
                   [nv "tag",nread ndTokens,nc 1,nc 0,nv "position",nv "word"])
-              , nrequire (nand (nnot (nv "rc")) (nnot (nread K_ERR))) ])
+              , nrequire (nand (nnot (nv "rc")) (nnot (nread K_ERR)))
+              , nbranch (nall [nok, nv "position", nlt (nv "tag") (nc 200)])
+                  (ncall "tlean_nd_set_info" [nget OFF_EXP_E_MAP (nget OFF_EXP_TOK (nc 0))])
+                  (nc 0) ])
             (nc 0) ])
       (nc 0))
 
@@ -1040,6 +1177,7 @@ private def ndReadExpr : MLIRFunc :=
                                 , nbranch (nand (nv "mw0") (nc E_HAS_UPARAM_FLAG))
                                     (nput OFF_E_UMASK id (nget OFF_E_UMASK (nv "prior")))
                                     (nc 0)
+                                , ncall "tlean_nd_set_info" [id]
                                 , nset K_COMMIT_NEXT (ninc id) ])
                               (nc 0) ])
                         (nseq
@@ -2018,7 +2156,7 @@ private def nfunctionBuf (name : String) (args : List String) (body : NX) : MLIR
 private def nfunctionAos (name : String) (args : List String) (body : NX) : MLIRFunc :=
   let a := body 0
   { name := name
-    params := [(Reg.named "st", .ptr), (Reg.named "buf", .ptr), (Reg.named "aos", .ptr)] ++ args.map (fun k => (Reg.named k, MLIRType.i64))
+    params := [(Reg.named "st", .ptr), (Reg.named "buf", .ptr), (Reg.named "aos", .ptr), (Reg.named "einfo", .ptr)] ++ args.map (fun k => (Reg.named k, MLIRType.i64))
     retTy := .i64
     ops := []
     stmts := a.1
@@ -2034,7 +2172,7 @@ private def naosCall (fn : String) (xs : List NX) : NX :=
   fun i =>
     let a := nargs xs i
     let r := Reg.tmp a.2.2
-    (a.1 ++ [.ops [.callI64 r fn ([Reg.named "st", Reg.named "buf", Reg.named "aos"] ++ a.2.1)]], r, a.2.2 + 1)
+    (a.1 ++ [.ops [.callI64 r fn ([Reg.named "st", Reg.named "buf", Reg.named "aos", Reg.named "einfo"] ++ a.2.1)]], r, a.2.2 + 1)
 
 private def ngetAosWord0 (x : NX) : NX :=
   fun i =>
@@ -2273,6 +2411,7 @@ private def ndBufAppBody (pos : NX) : NX :=
                         , nbranch (nand (nor (nv "wf") (nv "wa")) (nc E_HAS_UPARAM_FLAG))
                             (nput OFF_E_UMASK (ninc i) (nor (nget OFF_E_UMASK (nv "fk")) (nget OFF_E_UMASK (nv "ak"))))
                             (nc 0)
+                        , ninfoApp (ninc i) (nv "fk") (nv "ak")
                         , ndDirectStoreExpr i (nword0App (nv "wf") (nv "wa"))
                             (nv "fk") (nv "ak") (nc 0) (nplus (nv "p3") 2) ])
                       (nc 0) ])
@@ -2337,6 +2476,7 @@ private def ndBufFastBinder : MLIRFunc :=
                   (nor (nbranch hlt (nget OFF_E_UMASK (nv "tk")) (nc 0))
                        (nbranch hlb (nget OFF_E_UMASK (nv "bk")) (nc 0))))
                 (nc 0)))
+        , ninfoBinder (ninc fi) (nv "tk") (nv "bk")
         , ndDirectStoreExpr fi (nword0Binder (nc 5) (nv "wt") (nv "wb"))
             (nv "tk") (nv "bk") info (nplus fp5 2) ])
       (nc 0)
@@ -2501,7 +2641,9 @@ private def ndBufFastBVar : MLIRFunc :=
           (bnumSwar8Cont (nplus p1 6) (fun i => fun p2 =>
             nbranch (nall [bmatch p2 [125,10], nvalidIndex i, nlt idx (nc streamBinderDepth),
                 nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
-              (ndDirectStoreExpr i (nword0BVar idx) idx (nc 0) (nc 0) (nplus p2 2))
+              (nseq
+                [ ninfoStore (ninc i) (ninfoBVar idx)
+                , ndDirectStoreExpr i (nword0BVar idx) idx (nc 0) (nc 0) (nplus p2 2) ])
               (nc 0)))
           (nc 0)))
       (nc 0))
@@ -2529,6 +2671,7 @@ private def ndBufFastIe : MLIRFunc :=
                   (nor (nbranch hlt (nget OFF_E_UMASK (nv "ltk")) (nc 0))
                        (nbranch hlb (nget OFF_E_UMASK (nv "lbk")) (nc 0))))
                 (nc 0)))
+        , ninfoBinder (ninc i) (nv "ltk") (nv "lbk")
         , ndDirectStoreExpr i (nword0Binder (nc 4) (nv "lwt") (nv "lwb"))
             (nv "ltk") (nv "lbk") (nv "linfo") (nplus lp5 3) ])
       (nc 0)
@@ -2604,6 +2747,7 @@ private def ndBufFastIe : MLIRFunc :=
                                       (nbranch hlv (nget OFF_E_UMASK (nv "vk")) (nc 0)))
                                  (nbranch hlb (nget OFF_E_UMASK (nv "bk")) (nc 0))))
                           (nc 0))))
+                , ninfoLet (ninc i) (nv "tk") (nv "vk") (nv "bk")
                 , ndDirectStoreExpr i (nword0Let (nv "wt") (nv "wv") (nv "wb"))
                     (nv "tk") (nv "vk") (nv "bk") (nplus (nv "p7") 3) ])
               (nc 0) ])
@@ -2635,6 +2779,7 @@ private def ndBufFastIe : MLIRFunc :=
                       , nbranch (nand (nv "ws") (nc E_HAS_UPARAM_FLAG))
                           (nput OFF_E_UMASK (ninc i) (nget OFF_E_UMASK (nv "sk")))
                           (nc 0)
+                      , ninfoProj (ninc i) (nv "sk")
                       , ndDirectStoreExpr i (nword0Proj (nv "ws"))
                           (nv "slot") (nv "idx") (nv "sk") (nplus (nv "p4") 3) ])
                     nfail ])
@@ -2897,6 +3042,7 @@ private def ndBufFastDispatch : MLIRFunc :=
                 (nor (nbranch hlf (nget OFF_E_UMASK (nv "afk")) (nc 0))
                      (nbranch hla (nget OFF_E_UMASK (nv "aak")) (nc 0))))
               (nc 0)))
+      , ninfoApp (ninc (nv "ai")) (nv "afk") (nv "aak")
       , nstoreAos4 (ninc (nv "ai"))
           (nword0App (nv "awf") (nv "awa"))
           (nv "afk") (nv "aak") (nc 0)
@@ -3151,10 +3297,13 @@ private def ndReadStreamMmap : MLIRFunc :=
         , .gepI8 (.tmp (n + 3)) (.named "buf") p.2.1
         , .constI64 (.tmp (n + 4)) OFF_E_AOS
         , .gepI64 (.tmp (n + 5)) (.named "st") (.tmp (n + 4))
-        , .constI64 (.tmp (n + 6)) 0
-        , .callI64 (.tmp (n + 7)) "tlean_nd_fast_buf"
-            [.named "st", .tmp (n + 3), .tmp (n + 5), .tmp (n + 6), .tmp (n + 2)] ]],
-       Reg.tmp (n + 7), n + 8)
+        , .constI64 (.tmp (n + 6)) K_NBE_INFO_PTR
+        , .gepI64 (.tmp (n + 7)) (.named "st") (.tmp (n + 6))
+        , .loadPtr (.tmp (n + 8)) (.tmp (n + 7))
+        , .constI64 (.tmp (n + 9)) 0
+        , .callI64 (.tmp (n + 10)) "tlean_nd_fast_buf"
+            [.named "st", .tmp (n + 3), .tmp (n + 5), .tmp (n + 8), .tmp (n + 9), .tmp (n + 2)] ]],
+       Reg.tmp (n + 10), n + 11)
   let fastBurst :=
     nbranch (nall [nv "again", endLine, nread ndHeader, nlt (nplus fpos 192) fileSize])
       callFastMmap (nc 0)
@@ -3206,8 +3355,11 @@ private def ndReadStreamFread : MLIRFunc :=
         , .gepI64 (.tmp (n+1)) (.named "st") (.tmp n)
         , .constI64 (.tmp (n+2)) OFF_E_AOS
         , .gepI64 (.tmp (n+3)) (.named "st") (.tmp (n+2))
-        , .callI64 (.tmp (n+4)) "tlean_nd_fast_buf" [.named "st", .tmp (n+1), .tmp (n+3), p.2.1, b.2.1] ]],
-       Reg.tmp (n+4), n+5)
+        , .constI64 (.tmp (n+4)) K_NBE_INFO_PTR
+        , .gepI64 (.tmp (n+5)) (.named "st") (.tmp (n+4))
+        , .loadPtr (.tmp (n+6)) (.tmp (n+5))
+        , .callI64 (.tmp (n+7)) "tlean_nd_fast_buf" [.named "st", .tmp (n+1), .tmp (n+3), .tmp (n+6), p.2.1, b.2.1] ]],
+       Reg.tmp (n+7), n+8)
   let fastBurst :=
     nbranch (nall [nv "again", file, endLine, nread ndHeader, nlt (nplus (nv "start0") 192) (nv "bytes")])
       callFastBuf (nv "start0")
@@ -3307,6 +3459,39 @@ private def ndRunStream : NX :=
           fb fbReg ]
     (stmts, Reg.tmp (i + 26), i + 38)
 
+private def ndAllocInfoBuf : NX :=
+  fun i =>
+    ([ .ops
+        [ .constI64 (.tmp i) NBE_INFO_CAP
+        , .constI64 (.tmp (i + 1)) 8
+        , .callExtern (.tmp (i + 2)) "calloc" [.tmp i, .tmp (i + 1)] [.i64, .i64] .ptr
+        , .constI64 (.tmp (i + 3)) K_NBE_INFO_PTR
+        , .gepI64 (.tmp (i + 4)) (.named "st") (.tmp (i + 3))
+        , .storePtr (.tmp (i + 2)) (.tmp (i + 4))
+        , .nullPtr (.tmp (i + 5))
+        , .ptrNe (.tmp (i + 6)) (.tmp (i + 2)) (.tmp (i + 5))
+        , .constI64 (.tmp (i + 7)) 1
+        , .constI64 (.tmp (i + 8)) 0
+        , .selectI64 (.tmp (i + 9)) (.tmp (i + 6)) (.tmp (i + 7)) (.tmp (i + 8)) ] ],
+     Reg.tmp (i + 9), i + 10)
+
+private def ndFreeInfoBuf : NX :=
+  fun i =>
+    ([ .ops
+        [ .constI64 (.tmp i) K_NBE_INFO_PTR
+        , .gepI64 (.tmp (i + 1)) (.named "st") (.tmp i)
+        , .loadPtr (.tmp (i + 2)) (.tmp (i + 1))
+        , .nullPtr (.tmp (i + 3))
+        , .ptrNe (.tmp (i + 4)) (.tmp (i + 2)) (.tmp (i + 3))
+        , .constI64 (.tmp (i + 5)) 0 ]
+     , .ifI64 (.tmp (i + 6)) (.tmp (i + 4))
+        [ .ops
+            [ .callVoidExtern "free" [.tmp (i + 2)] [.ptr]
+            , .storePtr (.tmp (i + 3)) (.tmp (i + 1)) ] ]
+        (.tmp (i + 5))
+        [] (.tmp (i + 5)) ],
+     Reg.tmp (i + 6), i + 7)
+
 private def ndReadStream : MLIRFunc :=
   let body := nseq
     [ ncall "tlean_nd_sparse" []
@@ -3320,13 +3505,17 @@ private def ndReadStream : MLIRFunc :=
     , nset ndScopeEmpty (nc 0)
     , nset ndNextScopeId (nc 0)
     , nset ndScopeCacheNext (nc 0)
-    , nbind "atLine" ndRunStream
+    , nrequire ndAllocInfoBuf
+    , nbind "atLine" (nbranch nok ndRunStream (nc 0))
     , nbranch (nand nok (nlt (nc 0) (nread ndPendingCopies)))
         (nrequire (ncall "tlean_nd_resolve_copies" [])) (nc 0)
-    , nbranch nok
-        (nbranch (nand (nread ndHeader) (nlt (nc 0) (nread ndCommitted)))
-          (nc 0) (ndPuts (nword "ndNoDecl")))
-        (ncall "tlean_nd_report" [nv "atLine"]) ]
+    , nbind "streamRc"
+        (nbranch nok
+          (nbranch (nand (nread ndHeader) (nlt (nc 0) (nread ndCommitted)))
+            (nc 0) (ndPuts (nword "ndNoDecl")))
+          (ncall "tlean_nd_report" [nv "atLine"]))
+    , ndFreeInfoBuf
+    , nv "streamRc" ]
   let a := body 0
   { name := "tlean_nd_stream"
     params := [(Reg.named "st", .ptr), (Reg.named "fp", .ptr), (Reg.named "use_stdin", .i64)]
@@ -11550,6 +11739,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndUnsigned
   , ndPushToken
   , ndDisableDirect
+  , ndSetExprInfo
   , ndAllocAuxCommit
   , ndMatCommit
   , ndCommitTokens
