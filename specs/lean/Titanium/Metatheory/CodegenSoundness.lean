@@ -10795,4 +10795,26 @@ theorem su2WayWidenedBounds (bucket : Nat) (h : bucket < SU_CAP / 2) :
 
 end Wave13_1HeapLayoutProofs
 
+-- Wave 13-4
+section Wave13_4FvFrameLayoutProofs
+
+/-- Wave 13-4 dedicated `OFF_FV_FRAME` stack (`[348,000,000 .. 348,065,536)`),
+    immutable `OFF_BVAR0_CACHE` (`[348,100,000 .. 348,132,768)`), and header slots
+    `66..69` are strictly disjoint from `OFF_WENV_*`, `OFF_L2_SCRATCH_WH`,
+    `OFF_WSP`, `OFF_CLO_END`, `OFF_EXP_E_MAP`, and `ndLinkBase`. -/
+theorem wave13_4_fvFrameDisjoint :
+    K_WENV_STAMP < K_FV_FRAME_SP ∧
+    K_FV_FRAME_SP < K_CUR_FV_BASE ∧
+    K_CUR_FV_BASE < K_CUR_FV_CNT ∧
+    K_CUR_FV_CNT < K_CUR_FV_MKEY ∧
+    K_CUR_FV_MKEY < Titanium.Frontend.ndLinkBase ∧
+    OFF_L2_SCRATCH_WH + L2_SCRATCH_WH_CAP * L2_SCRATCH_WH_STRIDE ≤ OFF_WSP ∧
+    OFF_WSP + WSP_CAP ≤ OFF_CLO_END ∧
+    OFF_CLO_END ≤ OFF_FV_FRAME ∧
+    OFF_FV_FRAME + FV_FRAME_CAP ≤ OFF_BVAR0_CACHE ∧
+    OFF_BVAR0_CACHE + BVAR0_CACHE_CAP ≤ OFF_EXP_E_MAP := by
+  decide
+
+end Wave13_4FvFrameLayoutProofs
+
 end Titanium.Metatheory

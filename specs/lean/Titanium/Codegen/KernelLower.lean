@@ -85,6 +85,15 @@ def K_WENV_META_NEXT : Nat := 62
 def K_WENV_GEN : Nat := 63
 def K_WENV_DEPTH : Nat := 64
 def K_WENV_STAMP : Nat := 65
+def K_FV_FRAME_SP : Nat := 66
+def K_CUR_FV_BASE : Nat := 67
+def K_CUR_FV_CNT : Nat := 68
+def K_CUR_FV_MKEY : Nat := 69
+def FV_FRAME_CAP : Nat := 65536
+def OFF_FV_FRAME : Nat := 348000000
+def BVAR0_CACHE_CAP : Nat := 32768
+def BVAR0_CACHE_MASK : Nat := 32767
+def OFF_BVAR0_CACHE : Nat := 348100000
 
 /-- Wave 13-2 tagged lazy spine thunk encoding and sub-arena offsets
     matching `Titanium.Kernel.WhnfThunk` inside `[300M .. 329.88M) <= 332M`. -/
@@ -690,6 +699,10 @@ def lowerKernelInit : MLIRFunc :=
            stStoreConst K_WENV_GEN (R "c1") 255 ++
            stStoreConst K_WENV_DEPTH (R "c0") 260 ++
            stStoreConst K_WENV_STAMP (R "c1") 265 ++
+           stStoreConst K_FV_FRAME_SP (R "c0") 270 ++
+           stStoreConst K_CUR_FV_BASE (R "c0") 275 ++
+           stStoreConst K_CUR_FV_CNT (R "c0") 280 ++
+           stStoreConst K_CUR_FV_MKEY (R "c0") 285 ++
            stStoreArr OFF_U_DEF (R "c0") (R "c1") 70)
       ]
     retVal := R "c1"
@@ -4432,10 +4445,16 @@ def lowerKernelMatchInstRec : MLIRFunc :=
                               , .cmpi64 (R "slot_ok") .ult (R "slot") (R "wcap") ]
                           , .ifI64 (R "bv_sl") (R "slot_ok")
                               [ .ops
-                                  (stLoadArr (R "arg") OFF_WORK_D (R "slot") 30 ++
-                                   [ .cmpi64 (R "arg_pos") .ugt (R "arg") (R "c0")
-                                   , .cmpi64 (R "arg_lt") .ult (R "arg") (R "ecap")
-                                   , .andi1 (R "arg_ok") (R "arg_pos") (R "arg_lt") ])
+                                  (stLoadArr (R "arg_raw") OFF_WORK_D (R "slot") 30 ++
+                                   [ .constI64 (R "th_max_mi") THUNK_MAX_CANON
+                                   , .cmpi64 (R "arg_is_th") .ugt (R "arg_raw") (R "th_max_mi") ])
+                              , .ifI64 (R "arg") (R "arg_is_th")
+                                  [ .ops [ .callI64 (R "arg_mat") "tlean_k_materialize_spine_arg" [R "st", R "slot"] ] ]
+                                  (R "arg_mat") [] (R "arg_raw")
+                              , .ops
+                                  [ .cmpi64 (R "arg_pos") .ugt (R "arg") (R "c0")
+                                  , .cmpi64 (R "arg_lt") .ult (R "arg") (R "ecap")
+                                  , .andi1 (R "arg_ok") (R "arg_pos") (R "arg_lt") ]
                               , .ifI64 (R "bv_arg") (R "arg_ok")
                                   [ .ops [ .cmpi64 (R "dep_z") .eq (R "depth") (R "c0") ]
                                   , .ifI64 (R "lift_ok") (R "dep_z")
@@ -8162,7 +8181,6 @@ def lowerKernelDeqBinderFv : MLIRFunc :=
   let r (k : Nat) := Reg.tmp (tidBase + 300 + k)
   let telName := "deq_tel"
   let cpaName := "deq_cpa"
-  let cpbName := "deq_cpb"
   let resReg := R "deq_res"
   { name := "tlean_k_deq_binder_fv"
     params := [(R "st", .ptr), (tagReg, .i64), (domReg, .i64), (b1Reg, .i64), (b2Reg, .i64), (R "f1", .i64)]
@@ -8171,18 +8189,22 @@ def lowerKernelDeqBinderFv : MLIRFunc :=
     retVal := resReg
     stmts :=
       [ .ops
-          ([ .constI64 (R "c0") 0
-           , .constI64 (R "c1") 1
-           , .constI64 (R "c2") 2
-           , .constI64 (R "termDepth") streamScopeDepth ] ++
-           readScopeCode b1Reg (r 0) tidBase ++
-           readScopeCode b2Reg (r 1) (tidBase + 10) ++
-           [ .cmpi64 (r 2) .eq (r 0) (R "c1")
-           , .cmpi64 (r 3) .eq (r 1) (R "c1")
-           , .andi1 (r 4) (r 2) (r 3) ])
-  , .ifI64 resReg (r 4)
-      [ .ops [ .callI64 (r 5) "tlean_k_is_def_eq" [R "st", b1Reg, b2Reg, R "f1"] ] ]
-      (r 5)
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "termDepth") streamScopeDepth
+          , .cmpi64 (R "deq_same_b") .eq b1Reg b2Reg ]
+      , .ifI64 resReg (R "deq_same_b")
+          [] (R "c1")
+          [ .ops
+              (readScopeCode b1Reg (r 0) tidBase ++
+               readScopeCode b2Reg (r 1) (tidBase + 10) ++
+               [ .cmpi64 (r 2) .eq (r 0) (R "c1")
+               , .cmpi64 (r 3) .eq (r 1) (R "c1")
+               , .andi1 (r 4) (r 2) (r 3) ])
+          , .ifI64 (R "deq_ne_res") (r 4)
+              [ .ops [ .callI64 (r 5) "tlean_k_is_def_eq" [R "st", b1Reg, b2Reg, R "f1"] ] ]
+              (r 5)
       [ .ops
           (stLoadConst (r 6) K_SPINE_SP (tidBase + 20) ++
            stLoadConst (r 7) K_FVAR_DEPTH (tidBase + 30) ++
@@ -8353,74 +8375,8 @@ def lowerKernelDeqBinderFv : MLIRFunc :=
               [ .ops [ .cmpi64 (r 104) .eq (.proj telName 0) (.proj telName 1) ]
               , .ifI64 (r 105) (r 104)
                   [] (R "c1")
-                  [ .ops
-                      (readScopeCode (.proj telName 0) (r 106) (tidBase + 220) ++
-                       readScopeCode (.proj telName 1) (r 107) (tidBase + 230) ++
-                       [ .cmpi64 (r 108) .eq (r 106) (R "c1")
-                       , .cmpi64 (r 109) .eq (r 107) (R "c1")
-                       , .cmpi64 (r 111) .eq (.proj telName 2) (R "c1")
-                       , .cmpi64 (r 160) .eq (r 106) (R "c2")
-                       , .cmpi64 (r 161) .eq (r 107) (R "c2")
-                       , .ori1 (r 162) (r 111) (r 160)
-                       , .ori1 (r 163) (r 111) (r 161)
-                       , .ori1 (r 164) (r 108) (r 162)
-                       , .ori1 (r 165) (r 109) (r 163)
-                       , .andi1 (r 110) (r 164) (r 165)
-                       , .selectI64 (r 166) (r 164) (R "c0") (R "c1")
-                       , .selectI64 (r 167) (r 165) (R "c0") (R "c1")
-                       , .cmpi64 (r 168) .eq (r 166) (R "c1")
-                       , .cmpi64 (r 169) .eq (r 167) (R "c1")
-                       , .andi1 (r 170) (r 168) (r 169) ])
-                  , .ifI64 (r 112) (r 110)
-                      [] (R "c0")
-                      [ .whileI64 cpbName [R "c0"]
-                          [r 114]
-                          [ .cmpi64 (r 115) .ult (r 114) (.proj telName 2) ]
-                          (r 115)
-                          [r 116]
-                          ([ .addi64 (r 117) (r 6) (r 116) ] ++
-                           stLoadArr (r 118) OFF_WORK_D (r 117) (tidBase + 240) ++
-                           stStoreArr OFF_WORK_A (r 116) (r 118) (tidBase + 250) ++
-                           [ .addi64 (r 119) (r 116) (R "c1") ])
-                          [r 119]
-                      ]
-                      (R "c0")
-                  , .ifI64 (r 171) (r 170)
-                      [ .ops
-                          (stLoadConst (r 172) K_MANY_ID (tidBase + 280) ++
-                           [ .addi64 (r 173) (r 172) (R "c1")
-                           , .constI64 (r 174) 4611686018427387904
-                           , .addi64 (r 175) (r 174) (r 173) ] ++
-                           stStoreConst K_MANY_ID (r 173) (tidBase + 282)) ]
-                      (r 175) [] (R "c0")
-                  , .ifI64 (r 120) (r 108)
-                      [] (.proj telName 0)
-                      [ .ifI64 (r 121) (r 162)
-                          [ .ops
-                              ([ .subi64 (r 176) (.proj telName 2) (R "c1")
-                               , .addi64 (r 177) (r 6) (r 176) ] ++
-                               stLoadArr (r 178) OFF_WORK_D (r 177) (tidBase + 284) ++
-                               [ .callI64 (r 122) "tlean_k_e_inst" [R "st", .proj telName 0, r 178, R "c0", R "termDepth"] ]) ]
-                          (r 122)
-                          [ .ops [ .callI64 (r 123) "tlean_k_e_many_work" [R "st", .proj telName 0, .proj telName 2, R "c0", R "termDepth", r 171] ] ]
-                          (r 123)
-                      ]
-                      (r 121)
-                  , .ifI64 (r 124) (r 109)
-                      [] (.proj telName 1)
-                      [ .ifI64 (r 125) (r 163)
-                          [ .ops
-                              ([ .subi64 (r 179) (.proj telName 2) (R "c1")
-                               , .addi64 (r 180) (r 6) (r 179) ] ++
-                               stLoadArr (r 181) OFF_WORK_D (r 180) (tidBase + 286) ++
-                               [ .callI64 (r 126) "tlean_k_e_inst" [R "st", .proj telName 1, r 181, R "c0", R "termDepth"] ]) ]
-                          (r 126)
-                          [ .ops [ .callI64 (r 127) "tlean_k_e_many_work" [R "st", .proj telName 1, .proj telName 2, R "c0", R "termDepth", r 171] ] ]
-                          (r 127)
-                      ]
-                      (r 125)
-                  , .ops [ .callI64 (r 128) "tlean_k_is_def_eq" [R "st", r 120, r 124, .proj telName 4] ]
-                  ]
+                  [ .ops [ .callI64 (r 128) "tlean_k_deq_open_bodies"
+                      [R "st", .proj telName 0, .proj telName 1, r 6, .proj telName 2, .proj telName 4] ] ]
                   (r 128)
               ]
               (r 105) [] (R "c0")
@@ -8431,7 +8387,9 @@ def lowerKernelDeqBinderFv : MLIRFunc :=
           (r 103) [] (R "c0")
       ]
       (r 15)
-  ]
+          ]
+          (R "deq_ne_res")
+      ]
   }
 
 /-- Check structural + WHNF + proof-irrelevance + function-eta definitional equality. -/
@@ -10200,7 +10158,8 @@ private def lowerInferPiFv (inferFn : String) : List MLIRStmt :=
       (R "pt_ret")
   ]
 
-/-- Outlined FVar-mode `Lam` telescope helper to keep `tlean_k_infer_type` stack frames small. -/
+/-- Outlined FVar-mode `Lam` telescope helper using zero-copy `OFF_FV_FRAME`
+    (`tlean_k_infer_lam_open`) on dependent bodies and O(1) fast-path on closed bodies. -/
 def lowerKernelInferLamFv : MLIRFunc :=
   { name := "tlean_k_infer_lam_fv"
     params := [(R "st", .ptr), (R "e", .i64), (R "a", .i64), (R "b", .i64), (R "c", .i64), (R "fuel", .i64)]
@@ -10208,21 +10167,39 @@ def lowerKernelInferLamFv : MLIRFunc :=
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "c0") 0
-          , .constI64 (R "c1") 1
-          , .constI64 (R "c2") 2
-          , .constI64 (R "c4") 4
-          , .constI64 (R "c5") 5
-          , .constI64 (R "f128_k") 128
-          , .constI64 (R "termDepth") streamScopeDepth
-          , .constI64 (R "ecap") E_CAP
-          , .subi64 (R "f1") (R "fuel") (R "c1")
-          ] ] ++
-      lowerInferLamFv "tlean_k_infer_type" true
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "c5") 5
+           , .constI64 (R "f128_k") 128
+           , .subi64 (R "f1") (R "fuel") (R "c1") ] ++
+           readScopeCode (R "b") (R "lb_sc") 160 ++
+           [ .cmpi64 (R "lb_cl") .eq (R "lb_sc") (R "c1") ])
+      , .ifI64 (R "ret_lam_fv") (R "lb_cl")
+          ([ .ops [ .callI64 (R "tdom") "tlean_k_infer_type" [R "st", R "a", R "f1"] ] ] ++
+           whnfIfNotTag (R "tdom") 1 (R "f128_k") (R "tdomw") 19000 ++
+           [ .ops
+               (stLoadArr (R "tdtg") OFF_E_TAG (R "tdomw") 140 ++
+                [ .cmpi64 (R "td_srt") .eq (R "tdtg") (R "c1")
+                , .cmpi64 (R "td_nz") .ugt (R "tdom") (R "c0")
+                , .andi1 (R "lok") (R "td_srt") (R "td_nz") ])
+           , .ifI64 (R "r_lam_cl") (R "lok")
+               [ .ops
+                   [ .callI64 (R "tbod") "tlean_k_infer_type" [R "st", R "b", R "f1"]
+                   , .cmpi64 (R "tb_ok") .ugt (R "tbod") (R "c0") ]
+               , .ifI64 (R "r_lam_cl2") (R "tb_ok")
+                   [ .ops [ .callI64 (R "ret_lam_cl") "tlean_k_rebuild" [R "st", R "c5", R "a", R "tbod", R "c"] ] ]
+                   (R "ret_lam_cl") [] (R "c0") ]
+               (R "r_lam_cl2") [] (R "c0") ])
+          (R "r_lam_cl")
+          [ .ops
+              (stLoadConst (R "lt_fvb") K_FV_FRAME_SP 1600 ++
+               [ .callI64 (R "lt_ret") "tlean_k_infer_lam_open" [R "st", R "e", R "lt_fvb", R "c0", R "fuel"] ]) ]
+          (R "lt_ret") ]
     retVal := R "ret_lam_fv"
   }
 
-/-- Outlined FVar-mode `Pi` telescope helper to keep `tlean_k_infer_type` stack frames small. -/
+/-- Outlined FVar-mode `Pi` telescope helper using zero-copy `OFF_FV_FRAME`
+    (`tlean_k_infer_pi_open`) on dependent bodies and O(1) fast-path on closed bodies. -/
 def lowerKernelInferPiFv : MLIRFunc :=
   { name := "tlean_k_infer_pi_fv"
     params := [(R "st", .ptr), (R "e", .i64), (R "a", .i64), (R "b", .i64), (R "fuel", .i64)]
@@ -10230,16 +10207,41 @@ def lowerKernelInferPiFv : MLIRFunc :=
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "c0") 0
-          , .constI64 (R "c1") 1
-          , .constI64 (R "c2") 2
-          , .constI64 (R "c5") 5
-          , .constI64 (R "f128_k") 128
-          , .constI64 (R "termDepth") streamScopeDepth
-          , .constI64 (R "ecap") E_CAP
-          , .subi64 (R "f1") (R "fuel") (R "c1")
-          ] ] ++
-      lowerInferPiFv "tlean_k_infer_type"
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "f128_k") 128
+           , .subi64 (R "f1") (R "fuel") (R "c1") ] ++
+           readScopeCode (R "b") (R "pb_sc") 220 ++
+           [ .cmpi64 (R "pb_cl") .eq (R "pb_sc") (R "c1") ])
+      , .ifI64 (R "ret_pi2_fv") (R "pb_cl")
+          ([ .ops [ .callI64 (R "pdom") "tlean_k_infer_type" [R "st", R "a", R "f1"] ] ] ++
+           whnfIfNotTag (R "pdom") 1 (R "f128_k") (R "pdomw") 19060 ++
+           [ .ops
+               (stLoadArr (R "pdtg") OFF_E_TAG (R "pdomw") 190 ++
+                stLoadArr (R "u1") OFF_E_A (R "pdomw") 200 ++
+                [ .cmpi64 (R "pd_srt") .eq (R "pdtg") (R "c1")
+                , .cmpi64 (R "pd_nz") .ugt (R "pdom") (R "c0")
+                , .andi1 (R "pok") (R "pd_srt") (R "pd_nz") ])
+           , .ifI64 (R "r_pi_cl") (R "pok")
+               ([ .ops [ .callI64 (R "pbod") "tlean_k_infer_type" [R "st", R "b", R "f1"] ] ] ++
+                whnfIfNotTag (R "pbod") 1 (R "f128_k") (R "pbodw") 19090 ++
+                [ .ops
+                    (stLoadArr (R "pbtg") OFF_E_TAG (R "pbodw") 250 ++
+                     stLoadArr (R "u2") OFF_E_A (R "pbodw") 260 ++
+                     [ .cmpi64 (R "pb_srt") .eq (R "pbtg") (R "c1")
+                     , .cmpi64 (R "pb_nz") .ugt (R "pbod") (R "c0")
+                     , .andi1 (R "pb_ok") (R "pb_srt") (R "pb_nz") ])
+                , .ifI64 (R "r_pi_cl2") (R "pb_ok")
+                    [ .ops
+                        [ .callI64 (R "uim") "tlean_k_pi_level" [R "st", R "u1", R "u2"]
+                        , .callI64 (R "ret_pi_cl") "tlean_k_rebuild" [R "st", R "c1", R "uim", R "c0", R "c0"] ] ]
+                    (R "ret_pi_cl") [] (R "c0") ])
+               (R "r_pi_cl2") [] (R "c0") ])
+          (R "r_pi_cl")
+          [ .ops
+              (stLoadConst (R "pt_fvb") K_FV_FRAME_SP 2200 ++
+               [ .callI64 (R "pt_ret") "tlean_k_infer_pi_open" [R "st", R "e", R "pt_fvb", R "c0", R "fuel"] ]) ]
+          (R "pt_ret") ]
     retVal := R "ret_pi2_fv"
   }
 
@@ -10287,7 +10289,7 @@ def lowerKernelInferPiFvFast : MLIRFunc :=
   }
 
 /-- FVar-mode `Let` type inference with O(1) non-dependent fast-path when `body` is closed. -/
-private def lowerInferLetFv (inferFn : String) : List MLIRStmt :=
+private def lowerInferLetFv (inferFn : String) (useOpenBody : Bool) : List MLIRStmt :=
   [ .ops
       (readScopeCode (R "c") (R "lc_sc") 272 ++
        [ .cmpi64 (R "lc_cl") .eq (R "lc_sc") (R "c1") ])
@@ -10298,27 +10300,30 @@ private def lowerInferLetFv (inferFn : String) : List MLIRStmt :=
           [ .callI64 (R "fv_let") "tlean_k_mint_fvar" [R "st", R "a", R "b"]
           , .cmpi64 (R "fv_let_ok") .ugt (R "fv_let") (R "c0") ]
       , .ifI64 (R "r_let3") (R "fv_let_ok")
-          [ .ops
-              ([ .callI64 (R "lc_open") "tlean_k_e_inst" [R "st", R "c", R "fv_let", R "c0", R "termDepth"] ] ++
-               stLoadConst (R "fd_let") K_FVAR_DEPTH 310 ++
-               [ .addi64 (R "fd_let_p") (R "fd_let") (R "c1") ] ++
-               stStoreConst K_FVAR_DEPTH (R "fd_let_p") 315 ++
-               [ .callI64 (R "ltbod") inferFn [R "st", R "lc_open", R "f1"] ] ++
-               stStoreConst K_FVAR_DEPTH (R "fd_let") 320 ++
-               [ .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ])
-          , .ifI64 (R "r_let4") (R "ltb_ok")
-              [ .ops
-                  (readHasFVar (R "ltbod") (R "lt_hf") 275 ++
-                   [ .cmpi64 (R "lt_nhf") .eq (R "lt_hf") (R "c0") ])
-              , .ifI64 (R "ret_let_dep") (R "lt_nhf")
-                  [] (R "ltbod")
-                  [ .ops
-                      [ .callI64 (R "lt_abs") "tlean_k_abstract1" [R "st", R "ltbod", R "fv_let", R "c0", R "termDepth"]
-                      , .callI64 (R "lt_inst") "tlean_k_e_inst" [R "st", R "lt_abs", R "b", R "c0", R "termDepth"] ] ]
-                  (R "lt_inst")
-              ]
-              (R "ret_let_dep") [] (R "c0")
-          ]
+          (if useOpenBody then
+            [ .ops [ .callI64 (R "r_let4") "tlean_k_infer_let_body_open" [R "st", R "c", R "fv_let", R "b", R "f1"] ] ]
+          else
+            [ .ops
+                ([ .callI64 (R "lc_open") "tlean_k_e_inst" [R "st", R "c", R "fv_let", R "c0", R "termDepth"] ] ++
+                 stLoadConst (R "fd_let") K_FVAR_DEPTH 310 ++
+                 [ .addi64 (R "fd_let_p") (R "fd_let") (R "c1") ] ++
+                 stStoreConst K_FVAR_DEPTH (R "fd_let_p") 315 ++
+                 [ .callI64 (R "ltbod") inferFn [R "st", R "lc_open", R "f1"] ] ++
+                 stStoreConst K_FVAR_DEPTH (R "fd_let") 320 ++
+                 [ .cmpi64 (R "ltb_ok") .ugt (R "ltbod") (R "c0") ])
+            , .ifI64 (R "r_let4") (R "ltb_ok")
+                [ .ops
+                    (readHasFVar (R "ltbod") (R "lt_hf") 275 ++
+                     [ .cmpi64 (R "lt_nhf") .eq (R "lt_hf") (R "c0") ])
+                , .ifI64 (R "ret_let_dep") (R "lt_nhf")
+                    [] (R "ltbod")
+                    [ .ops
+                        [ .callI64 (R "lt_abs") "tlean_k_abstract1" [R "st", R "ltbod", R "fv_let", R "c0", R "termDepth"]
+                        , .callI64 (R "lt_inst") "tlean_k_e_inst" [R "st", R "lt_abs", R "b", R "c0", R "termDepth"] ] ]
+                    (R "lt_inst")
+                ]
+                (R "ret_let_dep") [] (R "c0")
+            ])
           (R "r_let4") [] (R "c0")
       ]
       (R "r_let3")
@@ -10669,7 +10674,7 @@ def lowerKernelInferType : MLIRFunc :=
                                            ])
                                       , .ifI64 (R "r_let2") (R "zok")
                                           [ .ifI64 (R "r_let_fv") (R "m_c0")
-                                              (lowerInferLetFv "tlean_k_infer_type")
+                                              (lowerInferLetFv "tlean_k_infer_type" true)
                                               (R "ret_let_in")
                                               checkedLetBody
                                               (R "ret_let")
@@ -11198,7 +11203,7 @@ def lowerKernelInferTypeFast : MLIRFunc :=
                                       (R "r_pi_fv")
                                       [ .ifI64 (R "r_let") (R "is_let")
                                           [ .ifI64 (R "r_let_fv") (R "m_c0")
-                                              (lowerInferLetFv "tlean_k_infer_type_fast")
+                                              (lowerInferLetFv "tlean_k_infer_type_fast" false)
                                               (R "ret_let_in")
                                               [ .ops
                                                   [ .callI64 (R "zbod") "tlean_k_e_inst" [R "st", R "c", R "b", R "c0", R "termDepth"]
