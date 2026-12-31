@@ -4462,3 +4462,9 @@
 - [PROVED: Lean 4] `lake build` + `Audit.lean` (`0` warnings, `0` axioms in Kernel/Frontend/Codegen lowering, `0` unsafe).
 - [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 parity PASS; `--self-test`, stage2 `--self-test`, and `tests/cli_missing_file.sh` PASS.
 - [DIFF-TESTED: Lean 4] Arena `494/494` (`259/259` good, `235/235` bad under `ulimit -s 8192`) PASS in `4.50s`; full corpora `EXIT=0` with minimal overhead: `init` `21.05G` (`+0.5%`), `reachability` `13.18G`, `cedar` `48.04G` (`+0.5%`), `con-leche` `40.84G`.
+
+## 2026-12-31 - Wave 14-A/B Formal Specs: Persistent-Session Flat-Spine Hash-Consed NbE (4a32aca)
+
+- Commit `4a32aca`: Added formal specifications for the Wave 14-A/B persistent-session flat-spine hash-consed NbE engine in `specs/lean/Titanium/Kernel/FlatNbE.lean` (155 decls, 0 axioms: 64-bit `ExprInfo`, `gatherByMask`, 11-variant `FlatVal` with flat `vApp` and free-var-trimmed `vLam`/`vPi`, `vPil`, `evConstant`, `evEta`, type-counted `mkLocal`, static `pmask` + `vErased` + `erasedElimGuard`, `FnShape` `fnArg`/`fnProj`/`fnCtor`/`fnCases`, `shared`-gated memo, 64-bit `eqsKey`, `Forms[8]`, `sessionReset`, `dualFlatNbECheck`), `specs/lean/Titanium/Metatheory/FlatNbESoundness.lean` (618 decls, `[PROVED: Lean 4]`), and `specs/tla/FlatNbESafety.{tla,cfg}` + 3 negative mutants.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`131/131` Lake jobs, `0` warnings): `FlatNbE` `0` axioms / `0` unsafe; `FlatNbESoundness` allowlist-only / `0` unsafe.
+- [MODEL-CHECKED: IronTLA] IronTLA `0.17.1`: `FlatNbESafety.cfg` `5,303` total / `1,855` distinct / diameter `20` (`0` errors); `3/3` mutants caught (`MutantStaleValAfterReset` depth `8`, `MutantErasedElimAccept` depth `3`, `MutantUncheckedRejectAccept` depth `3`).
