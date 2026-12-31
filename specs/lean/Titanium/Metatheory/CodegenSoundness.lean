@@ -10125,4 +10125,69 @@ theorem rebuildThresholdAbs_iff (e : Nat) (h : E_SCRATCH_BASE ≤ e) :
 
 end Wave9AKernelOptProofs
 
+-- Wave 10-B
+section Wave10BKernelOptProofs
+
+/-- `OFF_UNIT_ETA` sits strictly between `OFF_MANY_MEMO` and `OFF_CANON_BVAR`
+    with zero overlap against any neighboring heap array. -/
+theorem unitEtaCacheDisjoint :
+    OFF_MANY_MEMO + MANY_MEMO_BUCKETS * MANY_MEMO_BUCKET_WORDS ≤ OFF_UNIT_ETA ∧
+    OFF_UNIT_ETA + UNIT_ETA_CAP * UNIT_ETA_STRIDE ≤ OFF_CANON_BVAR := by
+  decide
+
+/-- Every 3-word entry `(ty, genKey, resultCode)` in `OFF_UNIT_ETA` stays
+    strictly below `OFF_CANON_BVAR`. -/
+theorem unitEtaSlotBounds (slot : Nat) (h : slot < UNIT_ETA_CAP) :
+    OFF_UNIT_ETA + slot * UNIT_ETA_STRIDE + 2 < OFF_CANON_BVAR := by
+  unfold OFF_UNIT_ETA UNIT_ETA_CAP UNIT_ETA_STRIDE OFF_CANON_BVAR at *
+  omega
+
+/-- Every 2-word direct-mapped slot in the 65,536-entry `OFF_MANY_MEMO` table
+    fits strictly below `OFF_UNIT_ETA` inside the exact 1 MB `OFF_MANY_MEMO` slab. -/
+theorem manyMemoDirectMappedBounds (bucket : Nat) (h : bucket < 65536) :
+    OFF_MANY_MEMO + bucket * 2 + 1 < OFF_UNIT_ETA := by
+  unfold OFF_MANY_MEMO OFF_UNIT_ETA at *
+  omega
+
+/-- Packed unit-eta generation/context key `suGen * typeMemoBase + ctxStamp`
+    is injective whenever `ctxStamp < typeMemoBase`, preventing cross-generation
+    or cross-context cache aliasing in `tlean_k_empty_structure_cached`. -/
+theorem unitEtaGenKeyInjective (g1 g2 s1 s2 : Nat)
+    (hs1 : s1 < typeMemoBase) (hs2 : s2 < typeMemoBase)
+    (heq : g1 * typeMemoBase + s1 = g2 * typeMemoBase + s2) :
+    g1 = g2 ∧ s1 = s2 := by
+  unfold typeMemoBase at *
+  omega
+
+/-- Bitwise OR fusion for `E_HAS_FVAR_FLAG` in `tlean_k_is_def_eq`:
+    `(w1 ||| w2) &&& E_HAS_FVAR_FLAG = 0` holds iff both `w1` and `w2` have
+    their `E_HAS_FVAR_FLAG` bit clear. -/
+theorem hasFVarOrZeroIff (w1 w2 : Nat) :
+    ((w1 ||| w2) &&& E_HAS_FVAR_FLAG = 0) ↔
+    (w1 &&& E_HAS_FVAR_FLAG = 0 ∧ w2 &&& E_HAS_FVAR_FLAG = 0) := by
+  have h1 : E_HAS_FVAR_FLAG = 1 <<< 18 := by decide
+  rw [h1]
+  constructor
+  · intro h
+    constructor
+    · apply Nat.eq_of_testBit_eq
+      intro i
+      have hi := congrArg (fun x => Nat.testBit x i) h
+      simp only [Nat.testBit_and, Nat.testBit_or] at hi ⊢
+      cases hb : Nat.testBit (1 <<< 18) i <;> simp_all
+    · apply Nat.eq_of_testBit_eq
+      intro i
+      have hi := congrArg (fun x => Nat.testBit x i) h
+      simp only [Nat.testBit_and, Nat.testBit_or] at hi ⊢
+      cases hb : Nat.testBit (1 <<< 18) i <;> simp_all
+  · rintro ⟨h1z, h2z⟩
+    apply Nat.eq_of_testBit_eq
+    intro i
+    have hi1 := congrArg (fun x => Nat.testBit x i) h1z
+    have hi2 := congrArg (fun x => Nat.testBit x i) h2z
+    simp only [Nat.testBit_and, Nat.testBit_or] at hi1 hi2 ⊢
+    cases hb : Nat.testBit (1 <<< 18) i <;> simp_all
+
+end Wave10BKernelOptProofs
+
 end Titanium.Metatheory

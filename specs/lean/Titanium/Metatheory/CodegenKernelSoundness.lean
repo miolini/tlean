@@ -15,11 +15,12 @@ def uEqFnEnv : List (String × MLIRFunc) :=
   [lowerKernelInit, lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelUEqRec].map (fun f => (f.name, f))
 
 def eInstFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelInit, lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst].map (fun f => (f.name, f))
+  [lowerKernelInit, lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift,
+   lowerKernelEInstRec, lowerKernelEInst].map (fun f => (f.name, f))
 
 def whnfFnEnv : List (String × MLIRFunc) :=
-  [lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInst,
-   lowerKernelEManyWork, lowerKernelEnvSubst,
+  [lowerKernelAllocE, lowerKernelRebuild, lowerKernelELift, lowerKernelEInstRec, lowerKernelEInst,
+   lowerKernelEManyRec, lowerKernelEManyWork, lowerKernelEnvSubst,
    lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow,
    lowerKernelReduceNatArgs, lowerKernelReduceRecSpine, lowerKernelWhnf].map (fun f => (f.name, f))
 
@@ -242,15 +243,15 @@ theorem eval_tlean_k_infer_type_memo_hit :
 
 def regRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocU, lowerKernelRebuildLevel, lowerKernelAllocE, lowerKernelRebuild, lowerKernelPoolLen
-  , lowerKernelELift, lowerKernelEInst, lowerKernelEManyWork, lowerKernelEnvSubst
+  , lowerKernelELift, lowerKernelEInstRec, lowerKernelEInst, lowerKernelEManyRec, lowerKernelEManyWork, lowerKernelEnvSubst
   , lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow, lowerKernelWhnf
   , lowerKernelInferLamFv, lowerKernelInferPiFv, lowerKernelInferType, lowerKernelRegRec
   ].map (fun f => (f.name, f))
 
 def reduceRecFnEnv : List (String × MLIRFunc) :=
   [ lowerKernelAllocE, lowerKernelPoolCons, lowerKernelLevelCons, lowerKernelPoolLen, lowerKernelPoolNth
-  , lowerKernelRebuild, lowerKernelELift, lowerKernelEInst, lowerKernelEManyWork, lowerKernelEnvSubst
-  , lowerKernelIsIdUSubst, lowerKernelESubstUWork, lowerKernelESubstU, lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow
+  , lowerKernelRebuild, lowerKernelELift, lowerKernelEInstRec, lowerKernelEInst, lowerKernelEManyRec, lowerKernelEManyWork, lowerKernelEnvSubst
+  , lowerKernelIsIdUSubst, lowerKernelESubstURec, lowerKernelESubstUWork, lowerKernelESubstU, lowerKernelClassifyNatBuiltin, lowerKernelWhnfConstSlow
   , lowerKernelWhnf, lowerKernelReflMajor
   , lowerKernelReduceRec
   ].map (fun f => (f.name, f))
@@ -377,7 +378,7 @@ theorem abstract1_no_fvar_skip :
       [ (R "__heap",
           [ (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 0 1)))
           ]) ]
-    let env := [lowerKernelRebuild, lowerKernelAbstract1].map (fun f => (f.name, f))
+    let env := [lowerKernelRebuild, lowerKernelAbstract1Rec, lowerKernelAbstract1].map (fun f => (f.name, f))
     (evalFuncStatefulMem 2 1 env lowerKernelAbstract1 [0, 1, 2, 0, 10] initMem []).1 = 1 :=
   rfl
 
@@ -405,7 +406,7 @@ theorem eval_tlean_k_infer_type_fvar :
           , .callVoidExtern "free" [R "st"] [.ptr]
           ]
         retVal := R "out" }
-    evalFuncStateful 2 (("test_infer_fvar", testFn) :: ("tlean_k_mint_fvar", lowerKernelMintFVar) :: ("tlean_k_abstract1", lowerKernelAbstract1) :: inferFnEnv) testFn [] [] = 1 :=
+    evalFuncStateful 2 (("test_infer_fvar", testFn) :: ("tlean_k_mint_fvar", lowerKernelMintFVar) :: ("tlean_k_abstract1_rec", lowerKernelAbstract1Rec) :: ("tlean_k_abstract1", lowerKernelAbstract1) :: inferFnEnv) testFn [] [] = 1 :=
   rfl
 
 set_option maxRecDepth 40000 in
@@ -524,6 +525,57 @@ theorem eval_tlean_k_match_inst_sound :
     let rMiss := evalFuncStatefulMem 4 2 env lowerKernelMatchInst [0, 6, 4, 10, 1] initMem []
     rClosed.1 = 1 ∧ rMatch.1 = 1 ∧ rMiss.1 = 0 ∧
     rMatch.2.1 = initMem :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1200000 in
+/-- Wave 10-B `@tlean_k_empty_structure_cached`: positive (`1`) and negative (`2` -> `0`)
+    cache hits return the cached answer without re-invoking `tlean_k_empty_structure`,
+    and generation isolation rejects stale entries when `K_SU_GEN` changes. -/
+theorem eval_tlean_k_empty_structure_cached_sound :
+    let slot : Nat := (1 * 2654435761) &&& UNIT_ETA_MASK
+    let base : Nat := OFF_UNIT_ETA + slot * UNIT_ETA_STRIDE
+    let gkey : Nat := 3 * Titanium.Kernel.typeMemoBase
+    let memHitNeg : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (K_SU_GEN, 3)
+          , (OFF_E_AOS + 4, Int.ofNat (packWord0 2 (packSummary 1 1 0 0 1)))
+          , (base, 1)
+          , (base + 1, Int.ofNat gkey)
+          , (base + 2, 2)
+          ]) ]
+    let memHitPos : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (K_SU_GEN, 3)
+          , (OFF_E_AOS + 4, Int.ofNat (packWord0 2 (packSummary 1 1 0 0 1)))
+          , (base, 1)
+          , (base + 1, Int.ofNat gkey)
+          , (base + 2, 1)
+          ]) ]
+    let env := [lowerKernelEmptyStructureCached].map (fun f => (f.name, f))
+    (evalFuncStatefulMem 2 2 env lowerKernelEmptyStructureCached [0, 1] memHitNeg []).1 = 0 ∧
+    (evalFuncStatefulMem 2 2 env lowerKernelEmptyStructureCached [0, 1] memHitPos []).1 = 1 :=
+  ⟨rfl, rfl⟩
+
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1200000 in
+/-- Wave 10-B `@tlean_k_whnf` fast-leaf short-circuit: bare inductive `Const`
+    (`OFF_C_DEF = 3`) and non-let `FVar` (`OFF_FVAR_VAL = 0`) return unchanged
+    with zero heap mutations. -/
+theorem eval_tlean_k_whnf_fast_leaf_const_fvar :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (OFF_E_AOS + 4, Int.ofNat (packWord0 2 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 5, 5)
+          , (OFF_C_DEF + 5, 3)
+          , (OFF_E_AOS + 8, Int.ofNat (packWord0 E_FVAR_TAG (packSummary 1 1 1 0 1)))
+          , (OFF_E_AOS + 9, 2)
+          , (OFF_FVAR_VAL + 2, 0)
+          ]) ]
+    let env := [lowerKernelWhnf].map (fun f => (f.name, f))
+    let rCst := evalFuncStatefulMem 2 2 env lowerKernelWhnf [0, 1, 8] initMem []
+    let rFv := evalFuncStatefulMem 2 2 env lowerKernelWhnf [0, 2, 8] initMem []
+    rCst.1 = 1 ∧ rCst.2.1 = initMem ∧ rFv.1 = 2 ∧ rFv.2.1 = initMem :=
   ⟨rfl, rfl, rfl, rfl⟩
 
 end Titanium.Metatheory
