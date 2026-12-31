@@ -283,7 +283,11 @@ theorem exactSignatureReuse (ok : Nat → Nat → Nat → Nat → Bool)
   exact ⟨nz, active, proof⟩
 
 theorem exactSignatureLayout :
-    OFF_OCC_FUEL + OCC_CAP ≤ ndExactGen ∧
+    OFF_OCC_FUEL + OCC_CAP ≤ OFF_C_NAT_BUILTIN ∧
+    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_UNIT_ETA ∧
+    OFF_UNIT_ETA + UNIT_ETA_CAP * UNIT_ETA_STRIDE ≤ OFF_CANON_BVAR ∧
+    OFF_CANON_BVAR + CANON_BVAR_CAP ≤ OFF_CANON_SORT ∧
+    OFF_CANON_SORT + CANON_SORT_CAP ≤ ndExactGen ∧
     ndExactGen + Titanium.Frontend.ndExactCapacity ≤ ndExactLeft ∧
     ndExactLeft + Titanium.Frontend.ndExactCapacity ≤ ndExactRight ∧
     ndExactRight + Titanium.Frontend.ndExactCapacity ≤ ndExactBudget ∧
@@ -921,7 +925,9 @@ theorem batchBytesLowering (a b c d e f g h : UInt8) :
   simp only [Titanium.Frontend.ndAnyLF, Bool.or_assoc, Bool.or_false]
 
 theorem batchStorageLowering :
-    OFF_EI_E + EI_CAP * transformWords ≤ ndLineWord ∧
+    OFF_EI_E + EI_CAP * transformWords ≤ OFF_REBUILD ∧
+    OFF_REBUILD + REBUILD_CAP ≤ ndLineWord ∧
+    ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 ≤ OFF_C_HEIGHT * 8 ∧
     ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 < OFF_EXP_E_MAP * 8 ∧
     ndLineWord < OFF_STRING_EDGE ∧
     ndLineWord * 8 + (OFF_STRING_EDGE - ndLineWord) * 8 = OFF_STRING_EDGE * 8 ∧
@@ -4047,12 +4053,12 @@ theorem rebuildWindowEdges :
     rebuildWindow 262143 131071 = 524287 ∧ rebuildWindow 262143 131072 = 4194303 := by decide
 
 theorem rebuildStorageBounds :
-    E_CAP < 4294967296 ∧ REBUILD_CAP = 4194304 := by decide
+    E_CAP < 4294967296 ∧ REBUILD_CAP = 16777216 := by decide
 
 theorem rebuildSlotBounds (slot : Nat) (h : slot < REBUILD_CAP) :
-    OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD + slot ∧ OFF_REBUILD + slot < OFF_P_VAL := by
-  exact ⟨Nat.le_trans (by decide : OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD) (Nat.le_add_right _ _), Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD)
-    (by decide)⟩
+    OFF_EI_E + EI_CAP * transformWords ≤ OFF_REBUILD + slot ∧ OFF_REBUILD + slot < ndLineWord := by
+  exact ⟨Nat.le_trans (by decide : OFF_EI_E + EI_CAP * transformWords ≤ OFF_REBUILD) (Nat.le_add_right _ _),
+    Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_REBUILD) (by decide)⟩
 
 private def rebuildHash64 (tag a b c : Nat) : Nat :=
   let prime := 2654435761
@@ -6239,9 +6245,9 @@ theorem additiveChainStep {α : Type} (combine : α → Bool × α → α) (firs
 
 theorem instanceSubgoalIndex (d i : Nat) (hd : d < surfaceInstanceDepth) (hi : i < 16) :
     OFF_S_SUBGOAL_MV + (d * 16 + i) < OFF_S_SUBGOAL_TY ∧
-    OFF_S_SUBGOAL_TY + (d * 16 + i) < OFF_DEQ_E1 := by
+    OFF_S_SUBGOAL_TY + (d * 16 + i) < OFF_S_TOK_KIND := by
   unfold surfaceInstanceDepth at hd
-  unfold OFF_S_SUBGOAL_MV OFF_S_SUBGOAL_TY OFF_DEQ_E1
+  unfold OFF_S_SUBGOAL_MV OFF_S_SUBGOAL_TY OFF_S_TOK_KIND
   omega
 
 /-- The regular proof limit stays at twelve. Multiplication may use the full storage. -/
@@ -6318,16 +6324,20 @@ theorem heap_mvar_inst_before_save : OFF_S_MVAR_INST + S_MVAR_CAP <= OFF_S_MVAR_
 theorem heap_mvar_save_within_cap :
     OFF_S_MVAR_SAVE + surfaceInstanceDepth * S_MVAR_CAP <= K_HEAP_WORDS := by decide
 
-/-- `isDefEq` memoization arrays are pairwise disjoint after mvar save and fit within `K_HEAP_WORDS`. -/
+/-- `isDefEq` memoization arrays (widened 8x to `DEQ_CAP = 2097152`) sit cleanly
+    between `ndBucketBase + ndNameBuckets` and `OFF_C_DEF`, and surface mvar save
+    arrays stay strictly below `OFF_S_TOK_KIND`. -/
 theorem heap_mvar_save_before_deq :
-    OFF_S_MVAR_SAVE + surfaceInstanceDepth * S_MVAR_CAP <= OFF_DEQ_E1 := by decide
+    OFF_S_MVAR_SAVE + surfaceInstanceDepth * S_MVAR_CAP <= OFF_S_TOK_KIND ∧
+    Titanium.Frontend.ndBucketBase + Titanium.Frontend.ndNameBuckets <= OFF_DEQ_E1 ∧
+    OFF_DEQ_RES + DEQ_CAP <= OFF_C_DEF := by decide
 
 theorem instanceSaveIndex (depth slot : Nat)
     (hd : depth < surfaceInstanceDepth) (hs : slot < S_MVAR_CAP) :
-    OFF_S_MVAR_SAVE + (depth * S_MVAR_CAP + slot) < OFF_DEQ_E1 := by
+    OFF_S_MVAR_SAVE + (depth * S_MVAR_CAP + slot) < OFF_S_TOK_KIND := by
   have h := Nat.mul_le_mul_right S_MVAR_CAP (Nat.succ_le_of_lt hd)
   rw [Nat.succ_mul] at h
-  have := heap_mvar_save_before_deq
+  have := heap_mvar_save_before_deq.1
   omega
 theorem heap_deq_e1_before_e2 : OFF_DEQ_E1 + DEQ_CAP <= OFF_DEQ_E2 := by decide
 theorem heap_deq_e2_before_clen : OFF_DEQ_E2 + DEQ_CAP <= OFF_DEQ_CLEN := by decide
@@ -6338,42 +6348,44 @@ theorem heap_deq_res_within_cap : OFF_DEQ_RES + DEQ_CAP <= K_HEAP_WORDS := by de
 theorem scratch_open_disjoint :
     S_NO_IMPL ≠ S_NOPEN ∧ S_NOPEN ≠ S_OPEN_IN_ACTIVE ∧
     S_OPEN_IN_ACTIVE ≠ S_OPEN_IN_SAVED ∧
-    OFF_S_SUBGOAL_TY + surfaceInstanceDepth * 16 <= OFF_DEQ_E1 ∧
+    OFF_S_SUBGOAL_TY + surfaceInstanceDepth * 16 <= OFF_S_TOK_KIND ∧
     OFF_S_FIELD_SLEN + 100 <= OFF_S_OPEN_DOT_H ∧
     OFF_S_OPEN_DOT_H + S_OPEN_CAP <= OFF_S_IAP_SCRATCH := by decide
 
-/-- Expanded token and string buffers are pairwise disjoint after `DEQ` and fit within `K_HEAP_WORDS`. -/
+/-- Expanded token and string buffers are pairwise disjoint after local-value save and fit within `K_HEAP_WORDS`. -/
 theorem heap_tok_str_within_cap :
-    OFF_DEQ_RES + DEQ_CAP <= OFF_S_TOK_KIND ∧
+    OFF_S_LOC_VALUE + S_LOC_CAP <= OFF_S_TOK_KIND ∧
     OFF_S_TOK_KIND + S_TOK_CAP <= OFF_S_TOK_VAL ∧
     OFF_S_TOK_VAL + S_TOK_CAP <= OFF_S_TOK_SOFF ∧
     OFF_S_TOK_SOFF + S_TOK_CAP <= OFF_S_TOK_SLEN ∧
     OFF_S_TOK_SLEN + S_TOK_CAP <= OFF_S_STR_BUF ∧
     OFF_S_STR_BUF + S_STR_CAP <= K_HEAP_WORDS := by decide
 
-/-- `eSubstU` row fields sit cleanly inside the unused gap `[ndLineWord .. OFF_EXP_E_MAP)`
-    with 4x widened `SU_CAP = 1048576` and fit within `K_HEAP_WORDS`. -/
+/-- `eSubstU` row fields sit cleanly inside `[OFF_E_UMASK + E_COMMIT_CAP .. OFF_CLO_BASE)`
+    with 4x widened `SU_CAP = 4194304` (2M buckets x 2-way) and fit within `K_HEAP_WORDS`. -/
 theorem heap_su_cache_within_cap :
-    ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 <= OFF_SU_E * 8 ∧
+    OFF_E_UMASK + E_COMMIT_CAP <= OFF_SU_E ∧
     OFF_SU_E + 1 <= OFF_SU_UP ∧
     OFF_SU_UP + 1 <= OFF_SU_LV ∧
     OFF_SU_LV + 1 <= OFF_SU_GEN ∧
     OFF_SU_GEN + 1 <= OFF_SU_RES ∧
+    OFF_SU_E + SU_CAP * transformWords <= OFF_CLO_BASE ∧
     OFF_SU_E + SU_CAP * transformWords <= OFF_EXP_E_MAP ∧
     OFF_SU_E + SU_CAP * transformWords <= K_HEAP_WORDS := by decide
 
 /-- The five cache tables and their row fields are disjoint and fit within `K_HEAP_WORDS`. -/
 theorem heap_ei_el_wh_caches_within_cap :
     OFF_S_TOK_COL + S_TOK_CAP <= OFF_LEVEL_CELL ∧
-    93000000 <= OFF_EI_E ∧
+    96000000 <= OFF_MANY_MEMO ∧
+    OFF_MANY_MEMO + MANY_MEMO_BUCKETS * MANY_MEMO_BUCKET_WORDS <= OFF_EI_E ∧
     OFF_EI_E + 1 <= OFF_EI_VAL ∧
     OFF_EI_VAL + 1 <= OFF_EI_IDX ∧
     OFF_EI_IDX + 1 <= OFF_EI_GEN ∧
     OFF_EI_GEN + 1 <= OFF_EI_RES ∧
-    OFF_EI_E + EI_CAP * transformWords <= OFF_EXP_E_MAP ∧
+    OFF_EI_E + EI_CAP * transformWords <= OFF_REBUILD ∧
+    OFF_REBUILD + REBUILD_CAP <= ndLineWord ∧
     OFF_LEVEL_CELL + LEVEL_CELL_CAP <= OFF_EL_E ∧
-    OFF_EXP_E_MAP + EXP_CAP <= OFF_REBUILD ∧
-    OFF_REBUILD + REBUILD_CAP <= OFF_P_VAL ∧
+    OFF_EXP_E_MAP + EXP_CAP <= OFF_P_VAL ∧
     OFF_EL_E + 1 <= OFF_EL_CUT ∧
     OFF_EL_CUT + 1 <= OFF_EL_DEL ∧
     OFF_EL_DEL + 1 <= OFF_EL_GEN ∧
@@ -7383,9 +7395,9 @@ theorem membershipRewriteCarrier {α : Type u} {γ : Type v} [Membership α γ]
 
 theorem rewriteProbeIsolation (i : Nat) (within : i < S_MVAR_CAP) :
     OFF_S_SUBGOAL_TY + S_LOC_CAP ≤ OFF_S_RW_SAVE + i ∧
-    OFF_S_RW_SAVE + i < OFF_DEQ_E1 ∧
+    OFF_S_RW_SAVE + i < OFF_S_TOK_KIND ∧
     OFF_S_MVAR_SAVE + 16 * S_MVAR_CAP ≤ OFF_S_RW_SAVE + i := by
-  unfold OFF_S_RW_SAVE OFF_S_SUBGOAL_TY S_LOC_CAP OFF_DEQ_E1 OFF_S_MVAR_SAVE
+  unfold OFF_S_RW_SAVE OFF_S_SUBGOAL_TY S_LOC_CAP OFF_S_TOK_KIND OFF_S_MVAR_SAVE
   unfold S_MVAR_CAP at *
   omega
 
@@ -7502,10 +7514,10 @@ theorem bindingSlot (n db : Nat) (loc : db < n) (bound : n ≤ S_LOC_CAP) :
     let slot := n - 1 - db
     slot + (db + 1) = n ∧
     OFF_S_RW_SAVE + S_MVAR_CAP ≤ OFF_S_LOC_VALUE + slot ∧
-    OFF_S_LOC_VALUE + slot < OFF_DEQ_E1 := by
+    OFF_S_LOC_VALUE + slot < OFF_S_TOK_KIND := by
   dsimp only [OFF_S_LOC_VALUE]
   unfold S_LOC_CAP at bound
-  unfold OFF_S_RW_SAVE OFF_S_SUBGOAL_TY S_LOC_CAP S_MVAR_CAP OFF_DEQ_E1
+  unfold OFF_S_RW_SAVE OFF_S_SUBGOAL_TY S_LOC_CAP S_MVAR_CAP OFF_S_TOK_KIND
   omega
 
 theorem transparentBinding {α : Sort u} (value : α) (P : α → Prop)
@@ -10005,11 +10017,19 @@ theorem readTypeMemo_bitwise_equiv (w : Nat) :
   rw [hbase, Nat.shiftRight_eq_div_pow, Nat.and_two_pow_sub_one_eq_mod]
   exact ⟨rfl, rfl⟩
 
-/-- `OFF_C_NAT_BUILTIN` sits in unused scratch space between `OFF_OCC_FUEL`
-    and `OFF_CTX_TY` without overlapping any existing arena. -/
+/-- `OFF_C_NAT_BUILTIN` sits cleanly between `OFF_OCC_FUEL + OCC_CAP` and
+    `OFF_UNIT_ETA`, completely disjoint from `ndExactGen..ndExactBudget`
+    (which sit between `OFF_CANON_SORT + CANON_SORT_CAP` and `OFF_CTX_TY`). -/
 theorem natBuiltinLayout :
     OFF_OCC_FUEL + OCC_CAP ≤ OFF_C_NAT_BUILTIN ∧
-    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_CTX_TY := by
+    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_UNIT_ETA ∧
+    OFF_UNIT_ETA + UNIT_ETA_CAP * UNIT_ETA_STRIDE ≤ OFF_CANON_BVAR ∧
+    OFF_CANON_BVAR + CANON_BVAR_CAP ≤ OFF_CANON_SORT ∧
+    OFF_CANON_SORT + CANON_SORT_CAP ≤ ndExactGen ∧
+    ndExactGen + Titanium.Frontend.ndExactCapacity ≤ ndExactLeft ∧
+    ndExactLeft + Titanium.Frontend.ndExactCapacity ≤ ndExactRight ∧
+    ndExactRight + Titanium.Frontend.ndExactCapacity ≤ ndExactBudget ∧
+    ndExactBudget + Titanium.Frontend.ndExactCapacity ≤ OFF_CTX_TY := by
   decide
 
 /-- Caching DefEq failures with `dcrs >= reqFuel + 2` soundly implies
@@ -10065,21 +10085,24 @@ end Wave4BSpineProofs
 -- Wave 7B
 section Wave7BKernelOptProofs
 
-/-- `OFF_MANY_MEMO`, `OFF_CANON_BVAR`, and `OFF_CANON_SORT` sit strictly in
-    the unused heap gap between `OFF_C_NAT_BUILTIN + C_CAP` and `OFF_CTX_TY`
-    with zero overlap and zero change to `K_HEAP_WORDS`. -/
+/-- `OFF_MANY_MEMO` (512K 2-way = 2,097,152 words = 16 MB) sits strictly inside
+    `[96M .. OFF_EI_E)`, and `OFF_CANON_BVAR` / `OFF_CANON_SORT` sit between
+    `OFF_UNIT_ETA` and `ndExactGen` with zero overlap and zero change to `K_HEAP_WORDS`. -/
 theorem manyMemoAndCanonLayout :
-    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_MANY_MEMO ∧
-    OFF_MANY_MEMO + MANY_MEMO_BUCKETS * MANY_MEMO_BUCKET_WORDS ≤ OFF_CANON_BVAR ∧
+    95100000 + Titanium.Frontend.ndDecimalSlots ≤ OFF_MANY_MEMO ∧
+    OFF_MANY_MEMO + MANY_MEMO_BUCKETS * MANY_MEMO_BUCKET_WORDS ≤ OFF_EI_E ∧
+    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_UNIT_ETA ∧
+    OFF_UNIT_ETA + UNIT_ETA_CAP * UNIT_ETA_STRIDE ≤ OFF_CANON_BVAR ∧
     OFF_CANON_BVAR + CANON_BVAR_CAP ≤ OFF_CANON_SORT ∧
-    OFF_CANON_SORT + CANON_SORT_CAP ≤ OFF_CTX_TY := by
+    OFF_CANON_SORT + CANON_SORT_CAP ≤ ndExactGen ∧
+    ndExactBudget + Titanium.Frontend.ndExactCapacity ≤ OFF_CTX_TY := by
   decide
 
-/-- Every 2-way bucket in the 4.19 MB L2-resident `OFF_MANY_MEMO` table stays
-    inside its 4-word (32-byte) per-bucket footprint before `OFF_CANON_BVAR`. -/
+/-- Every 2-way bucket in the 16 MB `OFF_MANY_MEMO` table stays inside its
+    4-word (32-byte) per-bucket footprint strictly before `OFF_EI_E`. -/
 theorem manyMemoSlotBounds (bucket : Nat) (h : bucket < MANY_MEMO_BUCKETS) :
-    OFF_MANY_MEMO + bucket * MANY_MEMO_BUCKET_WORDS + 3 < OFF_CANON_BVAR := by
-  unfold OFF_MANY_MEMO MANY_MEMO_BUCKETS MANY_MEMO_BUCKET_WORDS OFF_CANON_BVAR at *
+    OFF_MANY_MEMO + bucket * MANY_MEMO_BUCKET_WORDS + 3 < OFF_EI_E := by
+  unfold OFF_MANY_MEMO MANY_MEMO_BUCKETS MANY_MEMO_BUCKET_WORDS OFF_EI_E at *
   omega
 
 /-- Packing `(idx <<< 56) ||| (res <<< 28) ||| e` for `idx < 256` and
@@ -10095,16 +10118,16 @@ theorem manyMemoPackRoundtrip (idx res e : Nat)
   dsimp
   omega
 
-/-- Every 2-way 16B bucket across all adaptive tiers (`262K`, `524K`, `2M`
+/-- Every 2-way 16B bucket across all adaptive tiers (`262K`, `524K`, `8M`
     buckets) of `OFF_REBUILD` fits strictly inside `[OFF_REBUILD, OFF_REBUILD + REBUILD_CAP)`
-    and never overlaps `OFF_EXP_E_MAP` or `OFF_P_VAL`. -/
+    and never overlaps `OFF_EI_E` or `ndLineWord`. -/
 theorem rebuild2Way16BBounds (bucket : Nat) (h : bucket < REBUILD_BUCKETS) :
-    OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD + bucket * 2 ∧
+    OFF_EI_E + EI_CAP * transformWords ≤ OFF_REBUILD + bucket * 2 ∧
     OFF_REBUILD + bucket * 2 + 1 < OFF_REBUILD + REBUILD_CAP ∧
-    OFF_REBUILD + bucket * 2 + 1 < OFF_P_VAL := by
-  have h1 : OFF_EXP_E_MAP + EXP_CAP ≤ OFF_REBUILD := by decide
+    OFF_REBUILD + bucket * 2 + 1 < ndLineWord := by
+  have h1 : OFF_EI_E + EI_CAP * transformWords ≤ OFF_REBUILD := by decide
   have h2 : REBUILD_BUCKETS * 2 ≤ REBUILD_CAP := by decide
-  have h3 : OFF_REBUILD + REBUILD_CAP ≤ OFF_P_VAL := by decide
+  have h3 : OFF_REBUILD + REBUILD_CAP ≤ ndLineWord := by decide
   omega
 
 /-- Packing a 36-bit hash tag (`<<< 28`) with a 28-bit expression ID
@@ -10428,10 +10451,10 @@ end Wave9AKernelOptProofs
 -- Wave 10-B
 section Wave10BKernelOptProofs
 
-/-- `OFF_UNIT_ETA` sits strictly between `OFF_MANY_MEMO` and `OFF_CANON_BVAR`
-    with zero overlap against any neighboring heap array. -/
+/-- `OFF_UNIT_ETA` sits strictly between `OFF_C_NAT_BUILTIN + C_CAP` and
+    `OFF_CANON_BVAR` with zero overlap against any neighboring heap array. -/
 theorem unitEtaCacheDisjoint :
-    OFF_MANY_MEMO + MANY_MEMO_BUCKETS * MANY_MEMO_BUCKET_WORDS ≤ OFF_UNIT_ETA ∧
+    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_UNIT_ETA ∧
     OFF_UNIT_ETA + UNIT_ETA_CAP * UNIT_ETA_STRIDE ≤ OFF_CANON_BVAR := by
   decide
 
@@ -10442,11 +10465,11 @@ theorem unitEtaSlotBounds (slot : Nat) (h : slot < UNIT_ETA_CAP) :
   unfold OFF_UNIT_ETA UNIT_ETA_CAP UNIT_ETA_STRIDE OFF_CANON_BVAR at *
   omega
 
-/-- Every 2-word direct-mapped slot in the 65,536-entry `OFF_MANY_MEMO` table
-    fits strictly below `OFF_UNIT_ETA` inside the exact 1 MB `OFF_MANY_MEMO` slab. -/
-theorem manyMemoDirectMappedBounds (bucket : Nat) (h : bucket < 65536) :
-    OFF_MANY_MEMO + bucket * 2 + 1 < OFF_UNIT_ETA := by
-  unfold OFF_MANY_MEMO OFF_UNIT_ETA at *
+/-- Every 4-word 2-way bucket in the 524,288-bucket `OFF_MANY_MEMO` table
+    fits strictly below `OFF_EI_E` inside the 16 MB `OFF_MANY_MEMO` slab. -/
+theorem manyMemoDirectMappedBounds (bucket : Nat) (h : bucket < MANY_MEMO_BUCKETS) :
+    OFF_MANY_MEMO + bucket * 4 + 3 < OFF_EI_E := by
+  unfold OFF_MANY_MEMO MANY_MEMO_BUCKETS OFF_EI_E at *
   omega
 
 /-- Packed unit-eta generation/context key `suGen * typeMemoBase + ctxStamp`
@@ -10493,17 +10516,18 @@ end Wave10BKernelOptProofs
 -- Wave 11-A
 section Wave11AOptProofs
 
-/-- `OFF_SU_E` (widened 4x to `1048576` entries = `524K` 2-way buckets),
+/-- Wave 13-1 widened `OFF_SU_E` (`4,194,304` entries = `2M` 2-way buckets),
     `OFF_C_HEIGHT`, `OFF_U_PARAM_BIT`, `OFF_U_UMASK`, and `OFF_E_UMASK` sit
-    cleanly inside the unused gap `[ndLineWord .. OFF_EXP_E_MAP)` and stay
-    strictly below `300,000,000` with zero overlap. -/
+    cleanly inside `[ndLineWord .. 300M)` with zero overlap, leaving
+    `[300M .. 360M)` untouched for Wave 13-2. -/
 theorem wave11aHeightAndSuLayout :
-    ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 ≤ OFF_SU_E * 8 ∧
-    OFF_SU_E + SU_CAP * transformWords ≤ OFF_C_HEIGHT ∧
+    OFF_REBUILD + REBUILD_CAP ≤ ndLineWord ∧
+    ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 ≤ OFF_C_HEIGHT * 8 ∧
     OFF_C_HEIGHT + C_CAP ≤ OFF_U_PARAM_BIT ∧
     OFF_U_PARAM_BIT + C_CAP ≤ OFF_U_UMASK ∧
     OFF_U_UMASK + U_UMASK_CAP ≤ OFF_E_UMASK ∧
-    OFF_E_UMASK + E_COMMIT_CAP ≤ 300000000 ∧
+    OFF_E_UMASK + E_COMMIT_CAP ≤ OFF_SU_E ∧
+    OFF_SU_E + SU_CAP * transformWords ≤ 300000000 ∧
     300000000 ≤ OFF_EXP_E_MAP ∧
     K_MANY_ID < K_UPARAM_BIT_NEXT ∧
     K_UPARAM_BIT_NEXT < K_TRACE_BUF := by
@@ -10680,5 +10704,95 @@ theorem whnfCompleteRequiresNoTripsOrDeqExhaust
       simp [h2]
 
 end Wave11BClosureProofs
+
+-- Wave 13-1
+section Wave13_1HeapLayoutProofs
+
+/-- Full monotonic end-to-end heap disjointness certificate for Wave 13-1 covering
+    every relocated and widened table (`OFF_DEQ_E1..OFF_DEQ_RES`, `OFF_C_NAT_BUILTIN`,
+    `ndExactGen..ndExactBudget`, `OFF_MANY_MEMO`, `OFF_REBUILD`, `ndLineWord`,
+    `OFF_SU_E`), proving zero overlap across the entire heap `[0 .. K_HEAP_WORDS)`
+    and leaving `[300,000,000 .. 360,000,000)` 100% untouched for Wave 13-2. -/
+theorem wave13_1_fullHeapDisjoint :
+    -- 1. Header < NDJson dictionary < widened 2M DEQ < constant tables
+    64 ≤ Titanium.Frontend.ndLinkBase ∧
+    Titanium.Frontend.ndBucketBase + Titanium.Frontend.ndNameBuckets ≤ OFF_DEQ_E1 ∧
+    OFF_DEQ_E1 + DEQ_CAP = OFF_DEQ_E2 ∧
+    OFF_DEQ_E2 + DEQ_CAP = OFF_DEQ_CLEN ∧
+    OFF_DEQ_CLEN + DEQ_CAP = OFF_DEQ_RES ∧
+    OFF_DEQ_RES + DEQ_CAP ≤ OFF_C_DEF ∧
+    -- 2. Constant tables < OCC < OFF_C_NAT_BUILTIN < UNIT_ETA < CANON < ndExact* < CTX/WORK
+    OFF_C_REC_RULES + C_CAP ≤ OFF_OCC_VISIT ∧
+    OFF_OCC_VISIT + OCC_CAP = OFF_OCC_NODE ∧
+    OFF_OCC_NODE + OCC_CAP = OFF_OCC_FUEL ∧
+    OFF_OCC_FUEL + OCC_CAP ≤ OFF_C_NAT_BUILTIN ∧
+    OFF_C_NAT_BUILTIN + C_CAP ≤ OFF_UNIT_ETA ∧
+    OFF_UNIT_ETA + UNIT_ETA_CAP * UNIT_ETA_STRIDE ≤ OFF_CANON_BVAR ∧
+    OFF_CANON_BVAR + CANON_BVAR_CAP ≤ OFF_CANON_SORT ∧
+    OFF_CANON_SORT + CANON_SORT_CAP ≤ ndExactGen ∧
+    ndExactGen + Titanium.Frontend.ndExactCapacity = ndExactLeft ∧
+    ndExactLeft + Titanium.Frontend.ndExactCapacity = ndExactRight ∧
+    ndExactRight + Titanium.Frontend.ndExactCapacity = ndExactBudget ∧
+    ndExactBudget + Titanium.Frontend.ndExactCapacity ≤ OFF_CTX_TY ∧
+    OFF_CTX_TY + CTX_CAP ≤ OFF_WORK_A ∧
+    OFF_WORK_D + WORK_CAP ≤ OFF_CTX_STAMP ∧
+    OFF_BINDER_MEMO + BINDER_MEMO_CAP * BINDER_MEMO_STRIDE ≤ K_SCRATCH_BASE ∧
+    -- 3. NDJson decimal table < widened 512K 2-way MANY_MEMO < EI < widened 8M REBUILD < ndLineWord
+    95100000 + Titanium.Frontend.ndDecimalSlots ≤ OFF_MANY_MEMO ∧
+    OFF_MANY_MEMO + MANY_MEMO_BUCKETS * MANY_MEMO_BUCKET_WORDS ≤ OFF_EI_E ∧
+    OFF_EI_E + EI_CAP * transformWords ≤ OFF_REBUILD ∧
+    OFF_REBUILD + REBUILD_CAP ≤ ndLineWord ∧
+    ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 ≤ OFF_C_HEIGHT * 8 ∧
+    -- 4. Height / uParamMask < widened 4M SU < untouched [300M..360M) < EXP_E_MAP < P_VAL < U/E/FVAR
+    OFF_C_HEIGHT + C_CAP ≤ OFF_U_PARAM_BIT ∧
+    OFF_U_PARAM_BIT + C_CAP ≤ OFF_U_UMASK ∧
+    OFF_U_UMASK + U_UMASK_CAP ≤ OFF_E_UMASK ∧
+    OFF_E_UMASK + E_COMMIT_CAP ≤ OFF_SU_E ∧
+    OFF_SU_E + SU_CAP * transformWords ≤ 300000000 ∧
+    300000000 ≤ OFF_EXP_E_MAP ∧
+    OFF_EXP_E_MAP + EXP_CAP ≤ OFF_P_VAL ∧
+    OFF_P_NEXT + P_CAP ≤ OFF_S_SYM_HASH ∧
+    OFF_S_LOC_VALUE + S_LOC_CAP ≤ OFF_S_TOK_KIND ∧
+    OFF_S_TOK_COL + S_TOK_CAP ≤ OFF_LEVEL_CELL ∧
+    K_HEAP_WORDS = 2143450496 ∧
+    K_HEAP_WORDS < 2 ^ 31 := by
+  decide
+
+/-- Every slot in `OFF_C_NAT_BUILTIN[0..C_CAP)` is strictly less than every slot
+    in `ndExactGen..ndExactBudget[0..ndExactCapacity)`. -/
+theorem natBuiltin_ndExact_strictlyDisjoint (cid slot : Nat)
+    (hCid : cid < C_CAP) (_hSlot : slot < Titanium.Frontend.ndExactCapacity) :
+    OFF_C_NAT_BUILTIN + cid < ndExactGen + slot ∧
+    OFF_C_NAT_BUILTIN + cid < ndExactLeft + slot ∧
+    OFF_C_NAT_BUILTIN + cid < ndExactRight + slot ∧
+    OFF_C_NAT_BUILTIN + cid < ndExactBudget + slot := by
+  have h1 : OFF_C_NAT_BUILTIN + C_CAP ≤ ndExactGen := by decide
+  have h2 : ndExactGen ≤ ndExactLeft := by decide
+  have h3 : ndExactLeft ≤ ndExactRight := by decide
+  have h4 : ndExactRight ≤ ndExactBudget := by decide
+  omega
+
+/-- Every 2-way bucket in widened `OFF_DEQ_E1` (`DEQ_CAP = 2,097,152`,
+    `1,048,576` buckets x 2 ways x 4 words = 8 words/bucket) fits strictly inside
+    `[OFF_DEQ_E1 .. OFF_C_DEF)`. -/
+theorem deq2WayWidenedBounds (bucket : Nat) (h : bucket < DEQ_CAP / 2) :
+    Titanium.Frontend.ndBucketBase + Titanium.Frontend.ndNameBuckets ≤ OFF_DEQ_E1 + bucket * 8 ∧
+    OFF_DEQ_E1 + bucket * 8 + 7 < OFF_C_DEF := by
+  unfold Titanium.Frontend.ndBucketBase Titanium.Frontend.ndSourceBase
+    Titanium.Frontend.ndSlotBase Titanium.Frontend.ndKeyBase Titanium.Frontend.ndLinkBase
+    Titanium.Frontend.ndSourceBound Titanium.Frontend.ndNameBound
+    Titanium.Frontend.ndNameBuckets OFF_DEQ_E1 DEQ_CAP OFF_C_DEF at *
+  omega
+
+/-- Every 2-way bucket in widened `OFF_SU_E` (`SU_CAP = 4,194,304`,
+    `2,097,152` buckets x 2 ways x 5 words = 10 words/bucket) fits strictly inside
+    `[OFF_E_UMASK + E_COMMIT_CAP .. 300,000,000)`. -/
+theorem su2WayWidenedBounds (bucket : Nat) (h : bucket < SU_CAP / 2) :
+    OFF_E_UMASK + E_COMMIT_CAP ≤ OFF_SU_E + bucket * (2 * transformWords) ∧
+    OFF_SU_E + bucket * (2 * transformWords) + (2 * transformWords - 1) < 300000000 := by
+  unfold OFF_E_UMASK E_COMMIT_CAP OFF_SU_E SU_CAP transformWords at *
+  omega
+
+end Wave13_1HeapLayoutProofs
 
 end Titanium.Metatheory

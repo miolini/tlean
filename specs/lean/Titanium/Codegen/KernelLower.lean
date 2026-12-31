@@ -168,10 +168,10 @@ def OFF_OCC_NODE : Nat := OFF_OCC_VISIT + OCC_CAP
 def OFF_OCC_FUEL : Nat := OFF_OCC_NODE + OCC_CAP
 def OFF_C_NAT_BUILTIN : Nat := 74100000
 
-def MANY_MEMO_BUCKETS : Nat := 32768
-def MANY_MEMO_BUCKET_MASK : Nat := 32767
+def MANY_MEMO_BUCKETS : Nat := 524288
+def MANY_MEMO_BUCKET_MASK : Nat := 524287
 def MANY_MEMO_BUCKET_WORDS : Nat := 4
-def OFF_MANY_MEMO : Nat := 76200000
+def OFF_MANY_MEMO : Nat := 96000000
 
 def UNIT_ETA_CAP : Nat := 4096
 def UNIT_ETA_MASK : Nat := 4095
@@ -200,16 +200,16 @@ def OFF_WORK_D : Nat := 77645056
 
 def K_SCRATCH_BASE : Nat := 77700000
 
-def DEQ_CAP : Nat := 262144
-def DEQ_MASK : Nat := 262143
-def OFF_DEQ_E1 : Nat := 664100000
-def OFF_DEQ_E2 : Nat := 664362144
-def OFF_DEQ_CLEN : Nat := 664624288
-def OFF_DEQ_RES : Nat := 664886432
+def DEQ_CAP : Nat := 2097152
+def DEQ_MASK : Nat := 2097151
+def OFF_DEQ_E1 : Nat := 30000000
+def OFF_DEQ_E2 : Nat := OFF_DEQ_E1 + DEQ_CAP
+def OFF_DEQ_CLEN : Nat := OFF_DEQ_E2 + DEQ_CAP
+def OFF_DEQ_RES : Nat := OFF_DEQ_CLEN + DEQ_CAP
 
-def SU_CAP : Nat := 1048576
-def SU_MASK : Nat := 1048575
-def OFF_SU_E : Nat := 123000000
+def SU_CAP : Nat := 4194304
+def SU_MASK : Nat := 4194303
+def OFF_SU_E : Nat := 278500000
 def OFF_SU_UP : Nat := OFF_SU_E + 1
 def OFF_SU_LV : Nat := OFF_SU_E + 2
 def OFF_SU_GEN : Nat := OFF_SU_E + 3
@@ -302,14 +302,14 @@ def transformXor : Nat → Nat → Nat → Nat
 def transformSlot (base fuel capacity : Nat) : Nat :=
   transformXor 64 base (fuel * TRANSFORM_FUEL_MIX) % capacity
 
-def OFF_REBUILD : Nat := 495000000
-def REBUILD_CAP : Nat := 4194304
-def REBUILD_BUCKETS : Nat := 2097152
+def OFF_REBUILD : Nat := 106000000
+def REBUILD_CAP : Nat := 16777216
+def REBUILD_BUCKETS : Nat := 8388608
 def REBUILD_BUCKETS_SMALL : Nat := 262144
 def REBUILD_BUCKETS_MED : Nat := 524288
 def REBUILD_BUCKET_MASK_SMALL : Nat := 262143
 def REBUILD_BUCKET_MASK_MED : Nat := 524287
-def REBUILD_BUCKET_MASK_LARGE : Nat := 2097151
+def REBUILD_BUCKET_MASK_LARGE : Nat := 8388607
 def REBUILD_BUCKET_MASK : Nat := 262143
 def OFF_LEVEL_CELL : Nat := 670000000
 def LEVEL_CELL_CAP : Nat := 1048576
@@ -2161,31 +2161,39 @@ def lowerKernelAbstract1 : MLIRFunc :=
     retVal := R "res"
   }
 
-/-- Compute the 2-word direct-mapped slot offset `(bucket <<< 1)` in `OFF_MANY_MEMO`
-    (65,536 entries x 2 words = 131,072 words = exact 1 MB L2 footprint). -/
+/-- Compute the 4-word 2-way bucket offset `(bucket <<< 2)` in `OFF_MANY_MEMO`
+    (524,288 buckets x 2 ways x 2 words = 2,097,152 words = 16 MB). -/
 private def manyMemoBucketSlot (eReg idxReg slotReg : Reg) (tid : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (tid + i)
   [ .constI64 (r 0) 2654435761
   , .constI64 (r 1) 40503
   , .constI64 (r 2) 16
-  , .constI64 (r 3) 65535
+  , .constI64 (r 3) MANY_MEMO_BUCKET_MASK
+  , .constI64 (r 10) 2
   , .mulI64 (r 4) eReg (r 0)
   , .mulI64 (r 5) idxReg (r 1)
   , .xori64 (r 6) (r 4) (r 5)
   , .shrui64 (r 7) (r 6) (r 2)
   , .xori64 (r 8) (r 6) (r 7)
   , .andi64 (r 9) (r 8) (r 3)
-  , .shli64 slotReg (r 9) (R "c1") ]
+  , .shli64 slotReg (r 9) (r 10) ]
 
-/-- Probe direct-mapped `OFF_MANY_MEMO` at precomputed `slotReg = bucket <<< 1`. -/
+/-- Probe 2-way `OFF_MANY_MEMO` at precomputed `slotReg = bucket <<< 2`.
+    Both ways (4 words = 32 bytes) live in a single 64-byte cache line. -/
 private def manyMemoProbeSlot (eReg idxReg keyReg slotReg dstReg : Reg) (tid : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (tid + i)
   [ .constI64 (r 11) OFF_MANY_MEMO
   , .gepI64 (r 12) (R "st") (r 11)
   , .gepI64 (r 13) (r 12) slotReg
   , .gepI64 (r 14) (r 13) (R "c1")
+  , .constI64 (r 15) 2
+  , .constI64 (r 16) 3
+  , .gepI64 (r 33) (r 13) (r 15)
+  , .gepI64 (r 34) (r 13) (r 16)
   , .loadI64Ptr (r 17) (r 13)
   , .loadI64Ptr (r 18) (r 14)
+  , .loadI64Ptr (r 35) (r 33)
+  , .loadI64Ptr (r 36) (r 34)
   , .constI64 (r 21) 56
   , .constI64 (r 22) 28
   , .constI64 (r 23) 0xFF0000000FFFFFFF
@@ -2196,41 +2204,57 @@ private def manyMemoProbeSlot (eReg idxReg keyReg slotReg dstReg : Reg) (tid : N
   , .cmpi64 (r 28) .eq (r 18) keyReg
   , .cmpi64 (r 29) .eq (r 27) (r 26)
   , .andi1 (r 30) (r 28) (r 29)
+  , .andi64 (r 37) (r 35) (r 23)
+  , .cmpi64 (r 38) .eq (r 36) keyReg
+  , .cmpi64 (r 39) .eq (r 37) (r 26)
+  , .andi1 (r 40) (r 38) (r 39)
   , .shrui64 (r 31) (r 17) (r 22)
   , .andi64 (r 32) (r 31) (r 24)
-  , .selectI64 dstReg (r 30) (r 32) (R "c0")
+  , .shrui64 (r 41) (r 35) (r 22)
+  , .andi64 (r 42) (r 41) (r 24)
+  , .selectI64 (r 43) (r 40) (r 42) (R "c0")
+  , .selectI64 dstReg (r 30) (r 32) (r 43)
   ]
 
-/-- Store directly into `OFF_MANY_MEMO` at precomputed `slotReg = bucket <<< 1` (0 reloads). -/
+/-- Insert into way0 of 2-way `OFF_MANY_MEMO` at precomputed `slotReg = bucket <<< 2`,
+    shifting prior way0 into way1 (branchless MRU/LRU in the same cache line). -/
 private def manyMemoStoreSlot (eReg idxReg keyReg resReg slotReg : Reg) (tid : Nat) : List MLIROp :=
   let r (i : Nat) := Reg.tmp (tid + i)
   [ .constI64 (r 11) OFF_MANY_MEMO
   , .gepI64 (r 12) (R "st") (r 11)
   , .gepI64 (r 13) (r 12) slotReg
   , .gepI64 (r 14) (r 13) (R "c1")
+  , .constI64 (r 15) 2
+  , .constI64 (r 16) 3
+  , .gepI64 (r 33) (r 13) (r 15)
+  , .gepI64 (r 34) (r 13) (r 16)
+  , .loadI64Ptr (r 17) (r 13)
+  , .loadI64Ptr (r 18) (r 14)
   , .constI64 (r 19) 56
   , .constI64 (r 20) 28
   , .shli64 (r 21) idxReg (r 19)
   , .shli64 (r 22) resReg (r 20)
   , .ori64 (r 23) (r 21) (r 22)
   , .ori64 (r 24) (r 23) eReg
+  , .storeI64Ptr (r 17) (r 33)
+  , .storeI64Ptr (r 18) (r 34)
   , .storeI64Ptr (r 24) (r 13)
   , .storeI64Ptr keyReg (r 14)
   ]
 
-/-- Probe the 1 MB L2-resident 2-way packed `OFF_MANY_MEMO` table
-    (`32,768` buckets x 2 ways x 2 words: `(idx<<<56 | res<<<28 | e, key)`).
+/-- Probe the 16 MB 2-way packed `OFF_MANY_MEMO` table
+    (`524,288` buckets x 2 ways x 2 words: `(idx<<<56 | res<<<28 | e, key)`).
     Precondition: `idxReg < 256` and `eReg < 2^28`. -/
 private def manyMemoProbe (eReg idxReg keyReg dstReg : Reg) (tid : Nat) : List MLIROp :=
-  manyMemoBucketSlot eReg idxReg (.tmp (tid + 10)) tid ++
-  manyMemoProbeSlot eReg idxReg keyReg (.tmp (tid + 10)) dstReg tid
+  manyMemoBucketSlot eReg idxReg (.tmp (tid + 58)) tid ++
+  manyMemoProbeSlot eReg idxReg keyReg (.tmp (tid + 58)) dstReg tid
 
 /-- Insert into way0 of the 2-way packed `OFF_MANY_MEMO` bucket and shift the
     previous way0 entry into way1 (MRU/LRU). Precondition: `idxReg < 256`,
     `eReg < 2^28`, `resReg < 2^28`. -/
 private def manyMemoStore (eReg idxReg keyReg resReg : Reg) (tid : Nat) : List MLIROp :=
-  manyMemoBucketSlot eReg idxReg (.tmp (tid + 10)) tid ++
-  manyMemoStoreSlot eReg idxReg keyReg resReg (.tmp (tid + 10)) tid
+  manyMemoBucketSlot eReg idxReg (.tmp (tid + 58)) tid ++
+  manyMemoStoreSlot eReg idxReg keyReg resReg (.tmp (tid + 58)) tid
 
 /-- Inline `hasFVar == 0` fast-path before recursing in `tlean_k_abstract_many`. -/
 private def inlineChildAbstractMany (ch cut resReg : Reg) (tid : Nat) : List MLIRStmt :=
@@ -2289,7 +2313,7 @@ def lowerKernelAbstractManyRec : MLIRFunc :=
           , .constI64 (R "mmIdxCap") 256
           , .cmpi64 (R "doProbe") .ult (R "idx") (R "mmIdxCap") ]
       , .ifI64 (R "mm_slot") (R "doProbe")
-          [ .ops (manyMemoBucketSlot (R "e") (R "idx") (R "mm_s_v") 180) ]
+          [ .ops (manyMemoBucketSlot (R "e") (R "idx") (R "mm_s_v") 170) ]
           (R "mm_s_v") [] (R "c0")
       , .ifI64 (R "probeRes") (R "doProbe")
           [ .ops (manyMemoProbeSlot (R "e") (R "idx") (R "useKey") (R "mm_slot") (R "pout") 200) ]
@@ -4026,7 +4050,7 @@ def lowerKernelEManyRec : MLIRFunc :=
           , .constI64 (R "mmIdxCap") 256
           , .cmpi64 (R "doProbe") .ult (R "idx") (R "mmIdxCap") ]
       , .ifI64 (R "mm_slot") (R "doProbe")
-          [ .ops (manyMemoBucketSlot (R "e") (R "idx") (R "mm_s_v") 180) ]
+          [ .ops (manyMemoBucketSlot (R "e") (R "idx") (R "mm_s_v") 170) ]
           (R "mm_s_v") [] (R "c0")
       , .ifI64 (R "probeRes") (R "doProbe")
           [ .ops (manyMemoProbeSlot (R "e") (R "idx") (R "useKey") (R "mm_slot") (R "pout") 200) ]
@@ -4210,7 +4234,7 @@ def lowerKernelEManyWork : MLIRFunc :=
                   , .cmpi64 (R "mk_nz") .ugt (R "mkey") (R "c0")
                   , .andi1 (R "doProbe") (R "mk_nz") (R "mmIdxOk") ]
               , .ifI64 (R "mm_slot") (R "doProbe")
-                  [ .ops (manyMemoBucketSlot (R "e") (R "idx") (R "mm_s_v") 180) ]
+                  [ .ops (manyMemoBucketSlot (R "e") (R "idx") (R "mm_s_v") 170) ]
                   (R "mm_s_v") [] (R "c0")
               , .ifI64 (R "probeRes") (R "doProbe")
                   [ .ops (manyMemoProbeSlot (R "e") (R "idx") (R "useKey") (R "mm_slot") (R "pout") 200) ]

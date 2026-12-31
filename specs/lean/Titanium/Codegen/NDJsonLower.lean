@@ -298,7 +298,7 @@ private def ndNextScopeId : Nat := 83000020
 private def ndScopeCacheNext : Nat := 83000021
 private def ndScopeMask : Nat := 83000022
 private def ndScopeCacheBase : Nat := 83000032
-def ndLineWord : Nat := 120000000
+def ndLineWord : Nat := 126500000
 private def ndTraceProp : Nat := 83600079
 private def ndKind : Nat := 83200000
 private def ndValue : Nat := 83300000
@@ -1319,7 +1319,10 @@ private def ndSpine : MLIRFunc :=
 
 private def nspine (slot : NX) (kind : Nat) : NX := ncall "tlean_nd_spine" [slot,nc kind]
 
-def ndExactGen : Nat := OFF_OCC_FUEL + OCC_CAP
+/-- Relocated after `OFF_CANON_SORT + CANON_SORT_CAP` (`77,300,068`) and strictly
+    before `OFF_CTX_TY` (`77,587,712`), eliminating the prior overlap with
+    `OFF_C_NAT_BUILTIN` (`74,100,000 .. 76,197,152`). -/
+def ndExactGen : Nat := 77310000
 def ndExactLeft : Nat := ndExactGen + ndExactCapacity
 def ndExactRight : Nat := ndExactLeft + ndExactCapacity
 def ndExactBudget : Nat := ndExactRight + ndExactCapacity
