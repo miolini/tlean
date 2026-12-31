@@ -4344,12 +4344,12 @@ private def ndReadText : MLIRFunc :=
   let list := nv "list"
   let wrap := nv "wrap"
   let next := nget OFF_P_NEXT ptr
-  let cNode := fun (tag : Nat) (a b : NX) =>
+  let cNode := fun (tag : Nat) (a : NX) (b : NX) =>
     ncall "tlean_k_alloc_commit_e" [nc tag, a, b, nc 0]
   let cWord := fun (n : NX) => cNode 7 n (nc 0)
   let cConst := fun (cid : NX) => cNode 2 cid (nc 0)
-  let cApp := fun (f x : NX) => cNode 3 f x
-  let cApp2 := fun (f x y : NX) => cApp (cApp f x) y
+  let cApp := fun (f : NX) (x : NX) => cNode 3 f x
+  let cApp2 := fun (f : NX) (x : NX) (y : NX) => cApp (cApp f x) y
   let cNamedU := fun (slot : Nat) (level : NX) =>
     cNode 2 (nread slot) (ncall "tlean_k_level_cons" [level, nc 0])
   let cons := cApp2 (nv "cons") (cApp (nv "convert") (cWord (nget OFF_P_VAL ptr))) (nv "tail")
