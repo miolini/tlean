@@ -4476,6 +4476,54 @@ theorem ndSpineWorkAOrder (count rel : Nat) (h : rel < count) :
     count - 1 - (count - 1 - rel) = rel := by
   omega
 
+/-- Wave 10-A (`kInferSpine` + `tlean_k_match_inst` slice alignment):
+    `kInferSpine` stores spine arguments `[a_0, ..., a_{size-1}]` in reverse at
+    `OFF_WORK_D[sp0 + seen] = a_{size - 1 - seen}`. At step `t = size - rem`
+    with `binders` pending substitutions (`rem + binders <= size`), passing
+    `dBase = sp0 + rem` and `cnt = binders` to `tlean_k_match_inst` maps
+    `bvar j` (`j < binders`) to slot `dBase + j = sp0 + (rem + j)`, holding
+    argument `a_{t - 1 - j}`, strictly within `[sp0, sp0 + size) <= WORK_CAP`
+    and identical to `kDischargeWork`'s lookup slot. -/
+theorem ndInferSpineMatchInstOrder (sp0 size rem binders j : Nat)
+    (hcap : sp0 + size ≤ WORK_CAP) (hrem : rem + binders ≤ size) (hj : j < binders) :
+    let t := size - rem
+    sp0 + rem + j < sp0 + size ∧
+    sp0 + rem + j < WORK_CAP ∧
+    size - 1 - (rem + j) = t - 1 - j ∧
+    j < t := by
+  omega
+
+/-- Wave 10-A (`kDischargeWorkFn` effective count): when `scopeCode = sc >= 2`
+    bounds all loose `bvar k` in `expr` by `k < sc - 1` and `sc - 1 <= count`,
+    clamping the copied slice to `eff = sc - 1` preserves every loose `bvar`
+    lookup (`k < eff` and `k < count` both select `OFF_WORK_D[dBase + k]`). -/
+theorem ndDischargeEffectiveCount (sc count k : Nat)
+    (hle : sc - 1 ≤ count) (hk : k < sc - 1) :
+    let eff := sc - 1
+    0 < eff ∧ k < eff ∧ k < count ∧ eff ≤ count := by
+  omega
+
+/-- Wave 10-A (`appRun` direct streak bound): `ndAuxCommitBase <= ndExprBound`,
+    so while `ndIeDirect = 1` (`ndCommitLimit = ndAuxCommitBase`), checking
+    `i + 1 < ndAuxCommitBase` implies `i < ndExprBound`. -/
+theorem ndDirectAuxCommitWithinExprBound (i : Nat)
+    (h : i + 1 < Titanium.Frontend.ndAuxCommitBase) :
+    i < Titanium.Frontend.ndExprBound := by
+  have hbound : Titanium.Frontend.ndAuxCommitBase ≤ Titanium.Frontend.ndExprBound := by decide
+  omega
+
+/-- Wave 10-A (`kInferSpine` / `kRecoverSpine` hoisted `gather` loop bound):
+    for `sp0 < WORK_CAP`, precomputing `maxSeen = min 127 (min (WORK_CAP - 1 - sp0) (fuel - 2))`
+    before the `gather` loop is equivalent to checking all three loop guards per iteration. -/
+theorem ndSpineGatherLimitEquiv (sp0 fuel seen : Nat) (hsp : sp0 < WORK_CAP) :
+    let fLim := if 2 < fuel then fuel - 2 else 0
+    let wLim := WORK_CAP - 1 - sp0
+    let lim0 := if fLim < wLim then fLim else wLim
+    let maxSeen := if lim0 < 127 then lim0 else 127
+    (seen < maxSeen) ↔ (seen < 127 ∧ seen + 2 < fuel ∧ sp0 + seen + 1 < WORK_CAP) := by
+  dsimp only
+  split <;> split <;> split <;> omega
+
 /-- Guarding `1 ≤ e < E_CAP` with a single unsigned check `e - 1 < E_CAP - 1`. -/
 theorem ndExprRangeGuard (e : Nat) :
     (1 ≤ e ∧ e < E_CAP) ↔ (e ≠ 0 ∧ e - 1 < E_CAP - 1) := by

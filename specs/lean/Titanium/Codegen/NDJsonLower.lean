@@ -2661,27 +2661,89 @@ private def ndBufFastIn : MLIRFunc :=
           (nc 0) ])
 
 /-- Top-level zero-copy NDJSON burst dispatcher directly over ndBuffer.
-    Hoists `aos` pointer across the entire burst, inlines `app` (73% of lines),
-    and returns `(rows << 32) | finalPos`. -/
+    Hoists `aos` pointer across the entire burst, runs a register-cached inner
+    streak for consecutive `app` lines (73% of rows) with deferred `ndExprs` /
+    `K_COMMIT_NEXT` flush and zero per-line `ndFailed` reloads, and returns
+    `(rows << 32) | finalPos`. -/
 private def ndBufFastDispatch : MLIRFunc :=
   let p := nv "bp"
   let bytes := nv "bytes"
   let k := nv "k"
   let sub := nv "sub"
-  let oneLine :=
+  let appStreak :=
+    nbranch (nread ndIeDirect)
+      (nseq
+        [ nbind "curI0" (nread ndExprs)
+        , nbind "endP"
+            (nloop "appRun" ["ago","ap","ai"] [nc 1, p, nv "curI0"]
+              [ nseq
+                  [ nbind "am0" (bmatchFast (nplus (nv "ap") 3) [112,112,34,58,123,34,97,114,103,34,58])
+                  , nbind "anext"
+                      (nbranch (nv "am0")
+                        (nseq
+                          [ nbind "apa" (bnum (nplus (nv "ap") 14))
+                          , nbind "ap1" (npackPos (nv "apa"))
+                          , nbranch (bmatch (nv "ap1") [44,34,102,110,34,58])
+                              (nseq
+                                [ nbind "apf" (bnum (nplus (nv "ap1") 6))
+                                , nbind "ap2" (npackPos (nv "apf"))
+                                , nbranch (bmatch (nv "ap2") [125,44,34,105,101,34,58])
+                                    (nseq
+                                      [ nbind "api" (bnum (nplus (nv "ap2") 7))
+                                      , nbind "ap3" (npackPos (nv "api"))
+                                      , nbind "aarg" (npackVal (nv "apa"))
+                                      , nbind "afn" (npackVal (nv "apf"))
+                                      , nbind "aie" (npackVal (nv "api"))
+                                      , nbranch (nall [bmatch (nv "ap3") [125,10], neqv (nv "aie") (nv "ai"),
+                                          nlt (nv "aarg") (nv "ai"), nlt (nv "afn") (nv "ai"),
+                                          nlt (ninc (nv "ai")) (nc ndAuxCommitBase)])
+                                          (nseq
+                                            [ nbind "afk" (ninc (nv "afn"))
+                                            , nbind "aak" (ninc (nv "aarg"))
+                                            , nbind "awf" (ngetAosWord0 (nv "afk"))
+                                            , nbind "awa" (ngetAosWord0 (nv "aak"))
+                                            , nstoreAos4 (ninc (nv "ai"))
+                                                (nword0App (nv "awf") (nv "awa"))
+                                                (nv "afk") (nv "aak") (nc 0)
+                                            , nplus (nv "ap3") 2 ])
+                                          (nc 0) ])
+                                    (nc 0) ])
+                              (nc 0) ])
+                        (nc 0))
+                  , nbind "aok" (nlt (nc 0) (nv "anext"))
+                  , nall [nv "aok", nlt (nplus (nv "anext") 128) bytes,
+                      nis (bchar (nv "anext")) 123,
+                      nis (bchar (ninc (nv "anext"))) 34,
+                      nis (bchar (nplus (nv "anext") 2)) 97] ]
+              , nbranch (nv "aok") (nv "anext") (nv "ap")
+              , nadd (nv "ai") (nv "aok") ] 1)
+        , nbind "endI" (fun i => ([], Reg.proj "appRun" 2, i))
+        , nbind "doneApps" (nsub (nv "endI") (nv "curI0"))
+        , nbranch (nlt (nc 0) (nv "doneApps"))
+            (nseq
+              [ nset K_COMMIT_NEXT (ninc (nv "endI"))
+              , nset ndExprs (nv "endI")
+              , nor (nshl (nv "doneApps") (nc 32)) (nv "endP") ])
+            (nc 0) ])
+      (nc 0)
+  let nonApp :=
+    nlet1
+      (nbranch (nis k 102) (naosCall "tlean_nd_buf_binder" [p, nc 1])
+        (nbranch (nis k 105)
+          (nseq
+            [ nbind "sub" (bchar (nplus p 3))
+            , nbranch (nis sub 101) (naosCall "tlean_nd_buf_ie" [p])
+                (nbranch (nis sub 110) (nbufCall "tlean_nd_buf_in" [p, bytes])
+                  (nbranch (nis sub 108) (nbufCall "tlean_nd_buf_level" [p]) (nc 0))) ])
+          (nbranch (nis k 99) (naosCall "tlean_nd_buf_const" [p, bytes])
+            (nbranch (nis k 98) (naosCall "tlean_nd_buf_bvar" [p]) (nc 0)))))
+      (fun nxt =>
+        nbranch (nand nok (nlt (nc 0) nxt)) (nor (nc 4294967296) nxt) (nc 0))
+  let oneBurst :=
     nbranch (nand (nis (bchar p) 123) (nis (bchar (ninc p)) 34))
       (nseq
         [ nbind "k" (bchar (nplus p 2))
-        , nbranch (nis k 97) (ndBufAppBody p)
-            (nbranch (nis k 102) (naosCall "tlean_nd_buf_binder" [p, nc 1])
-              (nbranch (nis k 105)
-                (nseq
-                  [ nbind "sub" (bchar (nplus p 3))
-                  , nbranch (nis sub 101) (naosCall "tlean_nd_buf_ie" [p])
-                      (nbranch (nis sub 110) (nbufCall "tlean_nd_buf_in" [p, bytes])
-                        (nbranch (nis sub 108) (nbufCall "tlean_nd_buf_level" [p]) (nc 0))) ])
-                (nbranch (nis k 99) (naosCall "tlean_nd_buf_const" [p, bytes])
-                  (nbranch (nis k 98) (naosCall "tlean_nd_buf_bvar" [p]) (nc 0))))) ])
+        , nbranch (nis k 97) appStreak nonApp ])
       (nc 0)
   nfunctionAos "tlean_nd_fast_buf" ["pos","bytes"]
     (nseq
@@ -2689,11 +2751,13 @@ private def ndBufFastDispatch : MLIRFunc :=
           (nloop "fburst" ["fgo","bp","frows"]
             [nlt (nplus (nv "pos") 128) bytes, nv "pos", nc 0]
             [ nseq
-                [ nbind "fnxt" oneLine
-                , nbind "fok" (nand nok (nlt (nc 0) (nv "fnxt")))
+                [ nbind "fpack" oneBurst
+                , nbind "fdelta" (npackPos (nv "fpack"))
+                , nbind "fnxt" (npackVal (nv "fpack"))
+                , nbind "fok" (nlt (nc 0) (nv "fdelta"))
                 , nand (nv "fok") (nlt (nplus (nv "fnxt") 128) bytes) ]
             , nbranch (nv "fok") (nv "fnxt") p
-            , nadd (nv "frows") (nv "fok") ] 2)
+            , nadd (nv "frows") (nv "fdelta") ] 2)
       , nor (nshl (nv "rows") (nc 32)) (fun i => ([], Reg.proj "fburst" 1, i)) ])
 
 private def ndRefill : NX :=
@@ -7126,7 +7190,8 @@ private def kSpineVariable : MLIRFunc :=
     (where `OFF_WORK_D[dBase + j]` corresponds to `bvar j`) into `expr` at depth 0.
     Caller guarantees `count > 0`, `1 <= expr < E_CAP`, and `w0 == word0(expr)` with `scopeCode != 1`.
     Uses O(1) bare-BVar fast path, single-arg `tlean_k_e_inst` for `count == 1 || scopeCode == 2`,
-    direct 2-arg copy for `count == 2`, and `tlean_k_e_many_work` otherwise. -/
+    direct 2-arg copy for `count == 2 || scopeCode == 3`, and effective count `min(count, sc - 1)`
+    when `sc > 3` so unreachable outer arguments are never copied into `OFF_WORK_A`. -/
 private def kDischargeWorkFn : MLIRFunc :=
   let expr := nv "expr"
   let dBase := nv "dBase"
@@ -7135,18 +7200,19 @@ private def kDischargeWorkFn : MLIRFunc :=
   let sc := nv "sc"
   let tg := nv "tg"
   let idx := nv "idx"
+  let eff := nv "eff"
   let copyTwo := nseq
     [ nput OFF_WORK_A (nc 1) (nget OFF_WORK_D dBase)
     , nput OFF_WORK_A (nc 0) (nget OFF_WORK_D (ninc dBase))
     , ncall "tlean_k_e_many_work" [expr, nc 2, nc 0, nc streamTermDepth, nc 0] ]
   let copyLoop := nseq
-    [ nbind "cm1" (nminus count 1)
+    [ nbind "cm1" (nminus eff 1)
     , nloop "copyWork" ["go", "j"] [nc 1, nc 0]
         [ nseq
             [ nput OFF_WORK_A (nsub (nv "cm1") (nv "j")) (nget OFF_WORK_D (nadd dBase (nv "j")))
-            , nlt (ninc (nv "j")) count ]
+            , nlt (ninc (nv "j")) eff ]
         , ninc (nv "j") ] 1
-    , ncall "tlean_k_e_many_work" [expr, count, nc 0, nc streamTermDepth, nc 0] ]
+    , ncall "tlean_k_e_many_work" [expr, eff, nc 0, nc streamTermDepth, nc 0] ]
   let bvarCase := nseq
     [ nbind "idx" (nget OFF_E_A expr)
     , nbranch (nlt idx count)
@@ -7160,7 +7226,11 @@ private def kDischargeWorkFn : MLIRFunc :=
             [ nbind "sc" (nshr w0 (nc E_SCOPE_SHIFT))
             , nbranch (nor (nis count 1) (nis sc 2))
                 (ncall "tlean_k_e_inst" [expr, nget OFF_WORK_D dBase, nc 0, nc streamTermDepth])
-                (nbranch (nis count 2) copyTwo copyLoop) ]) ])
+                (nbranch (nor (nis count 2) (nis sc 3)) copyTwo
+                  (nseq
+                    [ nbind "eff" (nbranch (nand (nlt (nc 3) sc) (nlt (nminus sc 1) count))
+                        (nminus sc 1) count)
+                    , copyLoop ])) ]) ])
 
 private def kDischargeWork (expr dBase count : NX) : NX :=
   nlet1 expr (fun e =>
@@ -7169,7 +7239,12 @@ private def kDischargeWork (expr dBase count : NX) : NX :=
         (nbranch (nlt (nminus e 1) (nc (E_CAP - 1)))
           (nlet1 (ngetExprWord 0 e) (fun w0 =>
             nbranch (nis (nshr w0 (nc E_SCOPE_SHIFT)) 1) e
-              (ncall "tlean_k_discharge_work" [e, dBase, cnt, w0])))
+              (nbranch (nnot (nand w0 (nc E_TAG_MASK)))
+                (nlet1 (nget OFF_E_A e) (fun idx =>
+                  nbranch (nlt idx cnt)
+                    (nget OFF_WORK_D (nadd dBase idx))
+                    (ncall "tlean_k_rebuild" [nc 0, nsub idx cnt, nc 0, nc 0])))
+                (ncall "tlean_k_discharge_work" [e, dBase, cnt, w0]))))
           e)
         e))
 
@@ -7440,6 +7515,84 @@ private def kMissingEta : MLIRFunc :=
       (nbranch (ncall "tlean_k_eta_candidate" [x,y,f]) (nc 1)
         (ncall "tlean_k_eta_candidate" [y,x,f])) (nc 0))
 
+/-- Zero-recursion iterative `App`-spine structural matcher at depth 0:
+    verifies `actual == instantiate(dom, OFF_WORK_D[dBase .. dBase + cnt))`
+    when both roots are `App` (`tag = 3`), checking each argument inline for
+    closed terms and bare `BVar`s and delegating nested compound arguments to
+    `tlean_k_match_inst`. Returns `1` on exact structural match, `0` otherwise. -/
+private def kMatchInstApp : MLIRFunc :=
+  let ca := nv "ca"
+  let cd := nv "cd"
+  let dBase := nv "dBase"
+  let cnt := nv "cnt"
+  let steps := nv "steps"
+  let checkArg :=
+    nlet1 (nget OFF_E_B ca) (fun aa =>
+      nlet1 (nget OFF_E_B cd) (fun da =>
+        nbranch (nand (nlt (nminus aa 1) (nc (E_CAP - 1))) (nlt (nminus da 1) (nc (E_CAP - 1))))
+          (nlet1 (ngetExprWord 0 da) (fun daw0 =>
+            nbranch (nis (nshr daw0 (nc E_SCOPE_SHIFT)) 1)
+              (nbranch (neqv aa da) (nc 1)
+                (nbranch (neqv (nget OFF_E_TAG aa) (nand daw0 (nc E_TAG_MASK)))
+                  (ncall "tlean_k_match_inst" [aa, da, dBase, nc 0]) (nc 0)))
+              (nbranch (nnot (nand daw0 (nc E_TAG_MASK)))
+                (nlet1 (nget OFF_E_A da) (fun didx =>
+                  nbranch (nlt didx cnt)
+                    (nlet1 (nadd dBase didx) (fun slot =>
+                      nbranch (nlt slot (nc WORK_CAP))
+                        (nlet1 (nget OFF_WORK_D slot) (fun sarg =>
+                          nbranch (neqv aa sarg) (nc 1)
+                            (nbranch (nlt (nminus sarg 1) (nc (E_CAP - 1)))
+                              (ncall "tlean_k_match_inst" [aa, sarg, dBase, nc 0]) (nc 0))))
+                        (nc 0)))
+                    (nand (nnot (nget OFF_E_TAG aa))
+                      (neqv (nget OFF_E_A aa) (nsub didx cnt)))))
+                (nbranch (neqv (nget OFF_E_TAG aa) (nand daw0 (nc E_TAG_MASK)))
+                  (ncall "tlean_k_match_inst" [aa, da, dBase, cnt]) (nc 0)))))
+          (nc 0)))
+  let checkHead := fun (nf : NX) (df : NX) (dfw0 : NX) (dftg : NX) =>
+    nbranch (nis dftg 2)
+      (nall [nis (nget OFF_E_TAG nf) 2,
+          neqv (nget OFF_E_A nf) (nget OFF_E_A df),
+          neqv (nget OFF_E_B nf) (nget OFF_E_B df)])
+      (nbranch (nnot dftg)
+        (nlet1 (nget OFF_E_A df) (fun hidx =>
+          nbranch (nlt hidx cnt)
+            (nlet1 (nadd dBase hidx) (fun hslot =>
+              nbranch (nlt hslot (nc WORK_CAP))
+                (nlet1 (nget OFF_WORK_D hslot) (fun harg =>
+                  nbranch (neqv nf harg) (nc 1)
+                    (nbranch (nlt (nminus harg 1) (nc (E_CAP - 1)))
+                      (ncall "tlean_k_match_inst" [nf, harg, dBase, nc 0]) (nc 0))))
+                (nc 0)))
+            (nand (nnot (nget OFF_E_TAG nf))
+              (neqv (nget OFF_E_A nf) (nsub hidx cnt)))))
+        (nbranch (nand (neqv nf df) (nis (nshr dfw0 (nc E_SCOPE_SHIFT)) 1)) (nc 1)
+          (ncall "tlean_k_match_inst" [nf, df, dBase, cnt])))
+  let step := nseq
+    [ nbind "argOk" checkArg
+    , nbind "nf" (nbranch (nv "argOk") (nget OFF_E_A ca) (nc 0))
+    , nbind "df" (nbranch (nv "argOk") (nget OFF_E_A cd) (nc 0))
+    , nbind "fnValid" (nall [nv "argOk", nlt (nminus (nv "nf") 1) (nc (E_CAP - 1)),
+        nlt (nminus (nv "df") 1) (nc (E_CAP - 1))])
+    , nbind "dfw0" (nbranch (nv "fnValid") (ngetExprWord 0 (nv "df")) (nc 0))
+    , nbind "dftg" (nand (nv "dfw0") (nc E_TAG_MASK))
+    , nbind "bothApp" (nall [nv "fnValid", nis (nv "dftg") 3, nis (nget OFF_E_TAG (nv "nf")) 3])
+    , nbind "sameClosed" (nall [nv "bothApp", neqv (nv "nf") (nv "df"),
+        nis (nshr (nv "dfw0") (nc E_SCOPE_SHIFT)) 1])
+    , nbind "cont" (nall [nv "bothApp", nnot (nv "sameClosed"), nlt steps (nc 63)])
+    , nbind "resOk"
+        (nbranch (nv "cont") (nc 1)
+          (nbranch (nv "sameClosed") (nc 1)
+            (nbranch (nand (nv "fnValid") (nnot (nis (nv "dftg") 3)))
+              (checkHead (nv "nf") (nv "df") (nv "dfw0") (nv "dftg"))
+              (nc 0))))
+    , nv "cont" ]
+  nfunction "tlean_k_match_inst_app" ["actual", "dom", "dBase", "cnt"]
+    (nloop "mapp" ["go", "ca", "cd", "ok", "steps"]
+      [nc 1, nv "actual", nv "dom", nc 1, nc 0]
+      [step, nv "nf", nv "df", nv "resOk", ninc steps] 3)
+
 /-- Collect a suffix of an application once into `OFF_WORK_D[sp0 .. sp0 + size)`
     and check it from left to right in O(size). Defer substitutions into the
     codomain while its outer binder is visible; flush via `kDischargeWork`
@@ -7456,18 +7609,55 @@ private def kInferSpine : MLIRFunc :=
   let visible := nv "visible"
   let binders := nv "binders"
   let arrow := nv "arrow"
+  let maxSeenExpr :=
+    nlet1 (nbranch (nlt (nc 2) fuel) (nminus fuel 2) (nc 0)) (fun fLim =>
+      nlet1 (nsub (nc (WORK_CAP - 1)) sp0) (fun wLim =>
+        nlet1 (nbranch (nlt fLim wLim) fLim wLim) (fun lim0 =>
+          nbranch (nlt lim0 (nc 127)) lim0 (nc 127))))
   let gather := nloop "unroll" ["more","current","seen"] [nc 1,app,nc 0]
     [ nseq
         [ nput OFF_WORK_D (nadd sp0 (nv "seen")) (nget OFF_E_B (nv "current"))
         , nbind "parent" (nget OFF_E_A (nv "current"))
-        , nall [nis (nget OFF_E_TAG (nv "parent")) 3, nlt (nv "seen") (nc 127),
-            nlt (nplus (nv "seen") 2) fuel, nlt (ninc (nadd sp0 (nv "seen"))) (nc WORK_CAP)] ]
+        , nand (nis (nget OFF_E_TAG (nv "parent")) 3) (nlt (nv "seen") (nv "maxSeen")) ]
     , nv "parent", ninc (nv "seen") ] 1
   let expose := ncall "tlean_k_whnf" [kDischargeWork ty (nadd sp0 rem) pending, nc 128]
-  let argCheck := nseq
-    [ nbind "domain" (kDischargeWork (nget OFF_E_A arrow) (nadd sp0 rem) binders)
-    , nbranch (nlt (nc 0) (nv "domain"))
-        (ncall "tlean_k_is_def_eq" [nv "actual",nv "domain",budget]) (nc 0) ]
+  let argCheck :=
+    nlet1 (nget OFF_E_A arrow) (fun dom =>
+      nbranch binders
+        (nbranch (nlt (nminus dom 1) (nc (E_CAP - 1)))
+          (nlet1 (ngetExprWord 0 dom) (fun dw0 =>
+            nbranch (nis (nshr dw0 (nc E_SCOPE_SHIFT)) 1)
+              (nbranch (neqv (nv "actual") dom) (nc 1)
+                (ncall "tlean_k_is_def_eq" [nv "actual", dom, budget]))
+              (nlet1 (nadd sp0 rem) (fun dBase =>
+                nlet1 (nand dw0 (nc E_TAG_MASK)) (fun dtg =>
+                  nbranch (nnot dtg)
+                    (nlet1 (nget OFF_E_A dom) (fun idx =>
+                      nbranch (nlt idx binders)
+                        (nlet1 (nget OFF_WORK_D (nadd dBase idx)) (fun arg =>
+                          nbranch (neqv (nv "actual") arg) (nc 1)
+                            (nbranch (nlt (nc 0) arg)
+                              (ncall "tlean_k_is_def_eq" [nv "actual", arg, budget]) (nc 0))))
+                        (nlet1 (ncall "tlean_k_rebuild" [nc 0, nsub idx binders, nc 0, nc 0]) (fun sh =>
+                          nbranch (nlt (nc 0) sh)
+                            (ncall "tlean_k_is_def_eq" [nv "actual", sh, budget]) (nc 0)))))
+                    (nlet1
+                      (nbranch (neqv (nget OFF_E_TAG (nv "actual")) dtg)
+                        (nbranch (nis dtg 3)
+                          (ncall "tlean_k_match_inst_app" [nv "actual", dom, dBase, binders])
+                          (ncall "tlean_k_match_inst" [nv "actual", dom, dBase, binders]))
+                        (nc 0))
+                      (fun matched =>
+                        nbranch matched (nc 1)
+                          (nlet1 (ncall "tlean_k_discharge_work" [dom, dBase, binders, dw0]) (fun domain =>
+                            nbranch (nlt (nc 0) domain)
+                              (ncall "tlean_k_is_def_eq" [nv "actual", domain, budget]) (nc 0))))))))))
+          (nbranch (neqv (nv "actual") dom) (nc 1)
+            (nbranch (nlt (nc 0) dom)
+              (ncall "tlean_k_is_def_eq" [nv "actual", dom, budget]) (nc 0))))
+        (nbranch (neqv (nv "actual") dom) (nc 1)
+          (nbranch (nlt (nc 0) dom)
+            (ncall "tlean_k_is_def_eq" [nv "actual", dom, budget]) (nc 0))))
   let step := nseq
     [ nbind "actual" (ncall "tlean_k_infer_type" [nget OFF_WORK_D (nadd sp0 (nminus rem 1)), budget])
     , nbind "visible" (nis (nget OFF_E_TAG ty) 5)
@@ -7481,7 +7671,8 @@ private def kInferSpine : MLIRFunc :=
     [nv "initial",nv "initial",nc 0,size]
     [step,nbranch (nv "match") (nget OFF_E_B arrow) (nc 0),ninc binders,nminus rem 1] 1
   let fastPath := nseq
-    [ nbind "head" gather
+    [ nbind "maxSeen" maxSeenExpr
+    , nbind "head" gather
     , nbind "size" (loopValue "unroll" 2)
     , nset K_SPINE_SP (nadd sp0 size)
     , nbind "initial" (ncall "tlean_k_infer_type" [nv "head", nsub fuel size])
@@ -7546,12 +7737,16 @@ private def kRecoverSpine : MLIRFunc :=
   let visible := nv "visible"
   let arrow := nv "arrow"
   let valid := nv "valid"
+  let maxSeenExpr :=
+    nlet1 (nbranch (nlt (nc 2) fuel) (nminus fuel 2) (nc 0)) (fun fLim =>
+      nlet1 (nsub (nc (WORK_CAP - 1)) sp0) (fun wLim =>
+        nlet1 (nbranch (nlt fLim wLim) fLim wLim) (fun lim0 =>
+          nbranch (nlt lim0 (nc 127)) lim0 (nc 127))))
   let gather := nloop "unroll" ["more","current","seen"] [nc 1,app,nc 0]
     [ nseq
         [ nput OFF_WORK_D (nadd sp0 (nv "seen")) (nget OFF_E_B (nv "current"))
         , nbind "parent" (nget OFF_E_A (nv "current"))
-        , nall [nis (nget OFF_E_TAG (nv "parent")) 3, nlt (nv "seen") (nc 127),
-            nlt (nplus (nv "seen") 2) fuel, nlt (ninc (nadd sp0 (nv "seen"))) (nc WORK_CAP)] ]
+        , nand (nis (nget OFF_E_TAG (nv "parent")) 3) (nlt (nv "seen") (nv "maxSeen")) ]
     , nv "parent", ninc (nv "seen") ] 1
   let expose := ncall "tlean_k_whnf" [kDischargeWork ty (nadd sp0 rem) pending, nc 128]
   let step := nseq
@@ -7564,7 +7759,8 @@ private def kRecoverSpine : MLIRFunc :=
     [step,nbranch valid (nget OFF_E_B arrow) (nc 0),
       nbranch visible (ninc pending) (nc 1),nminus rem 1] 1
   let fastPath := nseq
-    [ nbind "head" gather
+    [ nbind "maxSeen" maxSeenExpr
+    , nbind "head" gather
     , nbind "size" (loopValue "unroll" 2)
     , nset K_SPINE_SP (nadd sp0 size)
     , nbind "initial" (ncall "tlean_k_infer_type_fast" [nv "head", nsub fuel size])
@@ -8656,6 +8852,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , kSpineVariable
   , kDischargeWorkFn
   , kDischargeAppFn
+  , kMatchInstApp
   , kInferSpine
   , kRecoverSpine
   , kTailTrial
