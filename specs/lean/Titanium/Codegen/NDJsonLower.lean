@@ -4573,9 +4573,9 @@ private def kAuxiliaryPrefix : MLIRFunc :=
 /-- Record missing type evidence before returning an unchanged major.
     This keeps a shallow trial from settling a later, deeper one. -/
 private def kMarkMissingType : NX :=
-  nseq [nbind "trips" (nread K_WH_TRIPS),
-    nbranch (nlt (nv "trips") (nc typeMemoBase))
-      (nset K_WH_TRIPS (ninc (nv "trips"))) (nc 0)]
+  nlet1 (nread K_WH_TRIPS) (fun trips =>
+    nbranch (nlt trips (nc typeMemoBase))
+      (nset K_WH_TRIPS (ninc trips)) (nc 0))
 
 /-- Open the checked head below exactly the supplied applications.
     Zero delegates to the already computed weak head of the major. -/
@@ -4616,10 +4616,12 @@ private def kTheoremMajor : MLIRFunc :=
         nlt (nc 0) (nget ndCtorFields ctor)])
         (nbranch (nis (nget OFF_C_ISPROP owner) 1) expand major) major ]
   nfunction "tlean_k_theorem_major" ["rid","major","fuel"]
-    (nbranch (nall [nnot (nread ndModern),nlt (nc 1) fuel,
+    (nbranch (nall [nnot (nread ndModern),
         nis (nget OFF_C_REC_NMIN rid) 1,nrange rule 1 P_CAP])
-      (nseq [nbind "ctor" (nget OFF_P_VAL rule),
-        nbranch (nrange ctor 1 C_CAP) check major]) major)
+      (nbranch (nlt (nc 1) fuel)
+        (nseq [nbind "ctor" (nget OFF_P_VAL rule),
+          nbranch (nrange ctor 1 C_CAP) check major])
+        (nseq [kMarkMissingType,major])) major)
 
 /-- Apply the original constructor to the parameters and to projections
     of the neutral major. The ordinary checked iota rule consumes the result.
@@ -4660,9 +4662,11 @@ private def kStructMajor : MLIRFunc :=
       nbind "owner" (nbranch stored (ncall "tlean_k_auxiliary_eta" [nv "rid",stored])
         (nget OFF_C_CTORS (nv "rid"))),
       nbranch (nis (nget OFF_E_TAG major) wideNatTag) (ncall "tlean_k_wide_major" [major])
-        (nbranch (nall [nlt (nc 1) fuel,nlt (nc 0) owner,nlt (nc 0) major])
-          (nbranch (nlt owner (nc C_CAP)) known
-            (ncall "tlean_k_proof_major" [nminus owner C_CAP,np,args,major,nminus fuel 1]))
+        (nbranch (nand (nlt (nc 0) owner) (nlt (nc 0) major))
+          (nbranch (nlt (nc 1) fuel)
+            (nbranch (nlt owner (nc C_CAP)) known
+              (ncall "tlean_k_proof_major" [nminus owner C_CAP,np,args,major,nminus fuel 1]))
+            (nseq [kMarkMissingType,major]))
           (ncall "tlean_k_theorem_major" [nv "rid",major,fuel]))])
 
 
@@ -7527,8 +7531,10 @@ private def kProofMajor : MLIRFunc :=
     [ nbind "proof" params
     , nbind "target" (ncall "tlean_k_infer_type" [nv "proof",fuel])
     , nbranch (nv "target")
-        (nbranch (nand (nnot (nread K_ERR))
-          (ncall "tlean_k_is_def_eq" [nv "type",nv "target",fuel])) (nv "proof") major)
+        (nlet1 (nread K_DEQ_EXHAUST) (fun dex0 =>
+          nbranch (nand (nnot (nread K_ERR))
+            (ncall "tlean_k_is_def_eq" [nv "type",nv "target",fuel])) (nv "proof")
+            (nbranch (nlt dex0 (nread K_DEQ_EXHAUST)) missing major)))
         missing ]
   let evidence := nseq
     [ nbind "result" (ncall "tlean_k_whnf" [nv "type",fuel])
@@ -7540,9 +7546,10 @@ private def kProofMajor : MLIRFunc :=
     , nbranch (nv "type") evidence missing ]
   nfunction "tlean_k_proof_major" ["ctor","np","args","major","fuel"]
     (nseq [nbind "owner" (nget OFF_CTOR_OWNER ctor),
-      nbranch (nall [nlt (nc 1) fuel,nis (nget OFF_C_DEF ctor) 4,
+      nbranch (nall [nis (nget OFF_C_DEF ctor) 4,
         nis (nget OFF_C_ISPROP owner) 1,nnot (nget ndCtorFields ctor),
-        nnot (neqv (gGetHead major) ctor)]) inspect major])
+        nnot (neqv (gGetHead major) ctor)])
+        (nbranch (nlt (nc 1) fuel) inspect missing) major])
 
 /-- Enter only the missing arguments, then require an actual iota
     reduction or the constructor projection comparisons. -/

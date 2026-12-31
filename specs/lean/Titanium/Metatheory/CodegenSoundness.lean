@@ -10357,6 +10357,30 @@ theorem wave11bMaxLvlFresh (maxLvl freshLvl x : Nat)
 theorem wave11bPiLevelProp (v : Nat → Nat) (u : Level) :
     Level.eval v (.imax u .zero) = 0 := rfl
 
+/-- `wrapWhnfCache` marks an entry complete (`tagBudget = 0`) if and only if
+    `whStart < typeMemoBase`, `K_WH_TRIPS` did not change (`whStart = whFinish`),
+    and `K_DEQ_EXHAUST` did not change (`whDexStart = whDexFinish`). Any trip or
+    definitional-equality fuel exhaustion forces `complete = false` and stores
+    the bounded `fuel` instead of `0`. -/
+theorem whnfCompleteRequiresNoTripsOrDeqExhaust
+    (whStart whFinish whDexStart whDexFinish fuel : Nat) :
+    let complete := decide (whStart < typeMemoBase) &&
+                    (decide (whStart = whFinish) && decide (whDexStart = whDexFinish))
+    let tagBudget := if complete then 0 else fuel
+    (complete = true ↔
+      whStart < typeMemoBase ∧ whStart = whFinish ∧ whDexStart = whDexFinish) ∧
+    (whStart ≠ whFinish ∨ whDexStart ≠ whDexFinish →
+      complete = false ∧ tagBudget = fuel) := by
+  dsimp only
+  constructor
+  · simp [Bool.and_eq_true]
+  · intro h
+    rcases h with hTrips | hDex
+    · have h1 : decide (whStart = whFinish) = false := decide_eq_false hTrips
+      simp [h1]
+    · have h2 : decide (whDexStart = whDexFinish) = false := decide_eq_false hDex
+      simp [h2]
+
 end Wave11BClosureProofs
 
 end Titanium.Metatheory

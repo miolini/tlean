@@ -5524,6 +5524,7 @@ private def wrapWhnfCache (seek : Bool) (cache : Reg) (core : List MLIRStmt) : L
          , .andi64 (R "wbucket") (R "e") (R "wmask2")
          , .shli64 (R "wslot0") (R "wbucket") (R "c1") ] ++
          stLoadConst (R "whStart") K_WH_TRIPS 9020 ++
+         stLoadConst (R "whDexStart") K_DEQ_EXHAUST 9025 ++
          stLoadConst (R "wh_gen") K_SU_GEN 1050 ++
          [ .constI64 (R "memoRowWidth") resultWords
          , .mulI64 (R "rowDelta0") (R "wslot0") (R "memoRowWidth")
@@ -5595,10 +5596,13 @@ private def wrapWhnfCache (seek : Bool) (cache : Reg) (core : List MLIRStmt) : L
              [ .ops
                  (stLoadConst (R "wh_kerr") K_ERR 1090 ++
                   stLoadConst (R "whFinish") K_WH_TRIPS 9030 ++
+                  stLoadConst (R "whDexFinish") K_DEQ_EXHAUST 9035 ++
                   [ .constI64 (R "whLimit") typeMemoBase
                   , .cmpi64 (R "within") .ult (R "whStart") (R "whLimit")
                   , .cmpi64 (R "stable") .eq (R "whStart") (R "whFinish")
-                  , .andi1 (R "complete") (R "within") (R "stable")
+                  , .cmpi64 (R "dexStable") .eq (R "whDexStart") (R "whDexFinish")
+                  , .andi1 (R "tripsAndDex") (R "stable") (R "dexStable")
+                  , .andi1 (R "complete") (R "within") (R "tripsAndDex")
                   , .cmpi64 (R "wcomp_ok") .ugt (R "r_let") (R "c0")
                   , .cmpi64 (R "wke_0") .eq (R "wh_kerr") (R "c0")
                   , .andi1 (R "wst1") (R "wa1") (R "wcomp_ok")
@@ -10938,11 +10942,11 @@ def lowerKernelReflMajor : MLIRFunc :=
            , .cmpi64 (R "index") .eq (R "idx") (R "one")
            , .cmpi64 (R "room") .ugt (R "fuel") (R "one")
            , .andi1 (R "okId") (R "installed") (R "validId")
-           , .andi1 (R "hasRefl") (R "okId") (R "room")
            , .andi1 (R "first") (R "params") (R "motive")
            , .andi1 (R "second") (R "minor") (R "index")
            , .andi1 (R "arity") (R "first") (R "second")
-           , .andi1 (R "eligible") (R "arity") (R "hasRefl") ])
+           , .andi1 (R "hasRefl") (R "arity") (R "okId")
+           , .andi1 (R "eligible") (R "hasRefl") (R "room") ])
       , .ifI64 (R "res") (R "eligible")
           [ .ops
               ([ .callI64 (R "words") "tlean_k_pool_len" [R "st", R "rules"]
@@ -11010,7 +11014,17 @@ def lowerKernelReflMajor : MLIRFunc :=
                       (R "checked") [] (R "original") ]
                   (R "verified") [] (R "original") ]
               (R "witness") [] (R "original") ]
-          (R "reduction") [] (R "original") ]
+          (R "reduction")
+          [ .ifI64 (R "reflTripRes") (R "hasRefl")
+              [ .ops
+                  (stLoadConst (R "reflTrips") K_WH_TRIPS 50 ++
+                   [ .constI64 (R "reflTripCap") typeMemoBase
+                   , .cmpi64 (R "reflCanTrip") .ult (R "reflTrips") (R "reflTripCap")
+                   , .addi64 (R "reflTripInc") (R "reflTrips") (R "one")
+                   , .selectI64 (R "reflTripNext") (R "reflCanTrip") (R "reflTripInc") (R "reflTrips") ] ++
+                   stStoreConst K_WH_TRIPS (R "reflTripNext") 60) ]
+              (R "original") [] (R "original") ]
+          (R "reflTripRes") ]
   }
 
 /-- General iota reduction for registered `#REC` recursors. Returns reduced expr ID or `0`. -/
