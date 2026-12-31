@@ -841,21 +841,21 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
   | .ptrNe dst lhs rhs =>
     s!"{indent}%{printReg dst} = llvm.icmp \"ne\" %{printReg lhs}, %{printReg rhs} : !llvm.ptr"
   | .gepPtr dst base idx =>
-    s!"{indent}%{printReg dst} = llvm.getelementptr %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.ptr"
+    s!"{indent}%{printReg dst} = llvm.getelementptr inbounds %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, !llvm.ptr"
   | .loadPtr dst ptr =>
-    s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} : !llvm.ptr -> !llvm.ptr"
+    s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} \{alignment = 8 : i64} : !llvm.ptr -> !llvm.ptr"
   | .gepI64 dst base idx =>
-    s!"{indent}%{printReg dst} = llvm.getelementptr %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i64"
+    s!"{indent}%{printReg dst} = llvm.getelementptr inbounds %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i64"
   | .loadI64Ptr dst ptr =>
-    s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} : !llvm.ptr -> i64"
+    s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} \{alignment = 8 : i64} : !llvm.ptr -> i64"
   | .loadI64Unaligned dst ptr =>
     s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} \{alignment = 1 : i64} : !llvm.ptr -> i64"
   | .storeI64Ptr val ptr =>
-    s!"{indent}llvm.store %{printReg val}, %{printReg ptr} : i64, !llvm.ptr"
+    s!"{indent}llvm.store %{printReg val}, %{printReg ptr} \{alignment = 8 : i64} : i64, !llvm.ptr"
   | .cttzI64 dst src =>
     s!"{indent}%{printReg dst} = \"llvm.intr.cttz\"(%{printReg src}) <\{is_zero_poison = false}> : (i64) -> i64"
   | .gepI8 dst base idx =>
-    s!"{indent}%{printReg dst} = llvm.getelementptr %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i8"
+    s!"{indent}%{printReg dst} = llvm.getelementptr inbounds %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i8"
   | .loadI8Ptr dst ptr =>
     s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} : !llvm.ptr -> i8"
   | .storeI8Ptr val ptr =>
@@ -928,9 +928,41 @@ private def printExtern (e : ExternDecl) : String :=
   let pTys := String.intercalate ", " (e.params.map printType)
   s!"  func.func private @{e.name}({pTys}) -> {printType e.retTy}"
 
+private def isPtrType : MLIRType → Bool
+  | .ptr => true
+  | _ => false
+
+private def countPtrParams (ps : List (Reg × MLIRType)) : Nat :=
+  match ps with
+  | [] => 0
+  | p :: rest =>
+    if isPtrType p.2 then countPtrParams rest + 1 else countPtrParams rest
+
+private def isStReg : Reg → Bool
+  | .named s => s == "st"
+  | _ => false
+
+private def printParam (singlePtr : Bool) (p : Reg × MLIRType) : String :=
+  let base := s!"%{printReg p.1}: {printType p.2}"
+  if isPtrType p.2 then
+    if isStReg p.1 then
+      if singlePtr then
+        s!"{base} \{llvm.noalias, llvm.nonnull, llvm.align = 8 : i64}"
+      else
+        s!"{base} \{llvm.nonnull, llvm.align = 8 : i64}"
+    else
+      base
+  else
+    base
+
 private def printFunc (fnEnv : List (String × MLIRFunc)) (f : MLIRFunc) : String :=
-  let paramStr := String.intercalate ", " (f.params.map (fun (p : Reg × MLIRType) => s!"%{printReg p.1}: {printType p.2}"))
-  let header := s!"  func.func @{f.name}({paramStr}) -> {printType f.retTy} \{"
+  let singlePtr := countPtrParams f.params == 1
+  let paramStr := String.intercalate ", " (f.params.map (printParam singlePtr))
+  let header :=
+    if f.name == "main" then
+      s!"  func.func @{f.name}({paramStr}) -> {printType f.retTy} \{"
+    else
+      s!"  func.func private @{f.name}({paramStr}) -> {printType f.retTy} attributes \{llvm.linkage = #llvm.linkage<internal>} \{"
   let body := if f.stmts.isEmpty then f.ops.map (printOp "    " fnEnv) else printStmtsIndent fnEnv "    " f.stmts
   let ret := s!"    return %{printReg f.retVal} : {printType f.retTy}"
   String.intercalate "\n" ([header] ++ body ++ [ret, "  }"])
