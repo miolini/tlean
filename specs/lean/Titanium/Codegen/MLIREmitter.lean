@@ -95,6 +95,7 @@ def buildKernelModule
       , { name := "malloc", params := [.i64], retTy := .ptr }
       , { name := "fseek", params := [.ptr, .i64, .i32], retTy := .i32 }
       , { name := "ftell", params := [.ptr], retTy := .i64 }
+      , { name := "fileno", params := [.ptr], retTy := .i32 }
       , { name := "free", params := [.ptr], retTy := .void }
       , { name := "getenv", params := [.ptr], retTy := .ptr }
       ]

@@ -76,7 +76,9 @@ inductive MLIROp where
   | loadPtr (dst ptr : Reg)
   | gepI64 (dst base idx : Reg)
   | loadI64Ptr (dst ptr : Reg)
+  | loadI64Unaligned (dst ptr : Reg)
   | storeI64Ptr (val ptr : Reg)
+  | cttzI64 (dst src : Reg)
   | gepI8 (dst base idx : Reg)
   | loadI8Ptr (dst ptr : Reg)
   | storeI8Ptr (val ptr : Reg)
@@ -157,6 +159,15 @@ def lookupFunc (fnEnv : List (String × MLIRFunc)) (name : String) : Option MLIR
   | [] => none
   | (k, f) :: rest => if k == name then some f else lookupFunc rest name
 
+private def cttzU64Go (fuel : Nat) (x : Nat) (acc : Nat) : Nat :=
+  match fuel with
+  | 0 => acc
+  | f + 1 => if x % 2 == 1 then acc else cttzU64Go f (x / 2) (acc + 1)
+
+/-- Count trailing zero bits of a 64-bit unsigned integer (`cttz 0 = 64`). -/
+def cttzU64 (x : Nat) : Nat :=
+  cttzU64Go 64 x 0
+
 /-- Evaluate a sequence of MLIR operations structurally over `ops`, using `evalCall` for `callI64`. -/
 def evalOpsWith (evalCall : String → List Nat → Nat)
     (ops : List MLIROp) (regs : List (Reg × Nat)) : List (Reg × Nat) :=
@@ -211,7 +222,9 @@ def evalOpsWith (evalCall : String → List Nat → Nat)
       | .loadPtr dst _ => regSet regs dst 0
       | .gepI64 dst base idx => regSet regs dst (regGet regs base + regGet regs idx)
       | .loadI64Ptr dst _ => regSet regs dst 0
+      | .loadI64Unaligned dst _ => regSet regs dst 0
       | .storeI64Ptr _ _ => regs
+      | .cttzI64 dst src => regSet regs dst (cttzU64 (regGet regs src % 18446744073709551616))
       | .gepI8 dst base idx => regSet regs dst (regGet regs base + regGet regs idx)
       | .loadI8Ptr dst _ => regSet regs dst 0
       | .storeI8Ptr _ _ => regs
@@ -535,6 +548,10 @@ private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
       let i := (t.get ptr).toNat
       let v := listGetInt (memGet mem heapBufReg) i
       strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
+    | .loadI64Unaligned dst ptr =>
+      let i := (t.get ptr).toNat
+      let v := listGetInt (memGet mem heapBufReg) i
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
     | .storeI64Ptr val ptr =>
       let i := (t.get ptr).toNat
       let v := t.get val
@@ -543,6 +560,9 @@ private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
         evalOpsTrieWith fnEnv evalCall rest t (memSet mem heapBufReg (listUpdateAt (memGet mem heapBufReg) i (.ofNat n))) stdin
       | .negSucc n =>
         evalOpsTrieWith fnEnv evalCall rest t (memSet mem heapBufReg (listUpdateAt (memGet mem heapBufReg) i (.negSucc n))) stdin
+    | .cttzI64 dst src =>
+      let v := Int.ofNat (cttzU64 (intToU64Nat (t.get src)))
+      strictStoreTrie dst v (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
     | .gepI8 dst base idx =>
       strictStoreTrie dst (t.get base + t.get idx)
         (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
@@ -828,8 +848,12 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
     s!"{indent}%{printReg dst} = llvm.getelementptr %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i64"
   | .loadI64Ptr dst ptr =>
     s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} : !llvm.ptr -> i64"
+  | .loadI64Unaligned dst ptr =>
+    s!"{indent}%{printReg dst} = llvm.load %{printReg ptr} \{alignment = 1 : i64} : !llvm.ptr -> i64"
   | .storeI64Ptr val ptr =>
     s!"{indent}llvm.store %{printReg val}, %{printReg ptr} : i64, !llvm.ptr"
+  | .cttzI64 dst src =>
+    s!"{indent}%{printReg dst} = \"llvm.intr.cttz\"(%{printReg src}) <\{is_zero_poison = false}> : (i64) -> i64"
   | .gepI8 dst base idx =>
     s!"{indent}%{printReg dst} = llvm.getelementptr %{printReg base}[%{printReg idx}] : (!llvm.ptr, i64) -> !llvm.ptr, i8"
   | .loadI8Ptr dst ptr =>

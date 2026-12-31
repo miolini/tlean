@@ -1003,6 +1003,304 @@ theorem ndDirectWord0Const_eq (hlp : Nat) (h : hlp < 2) :
   unfold packWord0 packSummary
   omega
 
+/-- Wave 12-A: per-byte SWAR non-digit predicate matches `!(48 <= b <= 57)` for all 256 byte values. -/
+def swarByteNonDigit (b : Nat) : Bool :=
+  let lo7 := b % 128
+  let lt30 := (lo7 + 80) ^^^ 128
+  let ge3a := lo7 + 70
+  ((b ||| lt30 ||| ge3a) &&& 128) != 0
+
+private theorem nat_and_128_ne_zero (x : Nat) : ((x &&& 128) != 0) = x.testBit 7 := by
+  have h128 : (128 : Nat) = 2 ^ 7 := by decide
+  rw [h128]
+  cases h : x.testBit 7
+  · have hzero : x &&& 2 ^ 7 = 0 := by
+      apply Nat.eq_of_testBit_eq
+      intro i
+      rw [Nat.testBit_and, Nat.testBit_two_pow, Nat.zero_testBit]
+      by_cases hi : 7 = i
+      · subst hi; simp [h]
+      · simp [hi]
+    simp [hzero]
+  · have hnz : x &&& 2 ^ 7 ≠ 0 := by
+      intro heq
+      have ht := congrArg (fun n => n.testBit 7) heq
+      rw [Nat.testBit_and, Nat.testBit_two_pow, Nat.zero_testBit] at ht
+      simp [h] at ht
+    simp [hnz]
+
+private theorem testBit7_lt256 (x : Nat) (hx : x < 256) : x.testBit 7 = decide (128 ≤ x) := by
+  rw [Nat.testBit, Nat.shiftRight_eq_div_pow]
+  have h128 : 2 ^ 7 = 128 := by decide
+  rw [h128, Nat.one_and_eq_mod_two]
+  by_cases h : 128 ≤ x
+  · have hd : x / 128 = 1 := by omega
+    simp [h, hd]
+  · have hd : x / 128 = 0 := by omega
+    simp [h, hd]
+
+theorem swarByteNonDigit_iff (b : Nat) (hb : b < 256) :
+    swarByteNonDigit b = !(decide (48 ≤ b) && decide (b ≤ 57)) := by
+  unfold swarByteNonDigit
+  dsimp only
+  rw [nat_and_128_ne_zero, Nat.testBit_or, Nat.testBit_or, Nat.testBit_xor]
+  have hlo : b % 128 < 128 := Nat.mod_lt _ (by decide)
+  rw [testBit7_lt256 b hb, testBit7_lt256 (b % 128 + 80) (by omega),
+      testBit7_lt256 (b % 128 + 70) (by omega), testBit7_lt256 128 (by decide)]
+  by_cases h1 : 128 ≤ b
+  · have hgt : ¬ (b ≤ 57) := by omega
+    simp [h1, hgt]
+  · have hmod : b % 128 = b := Nat.mod_eq_of_lt (by omega)
+    rw [hmod]
+    by_cases h2 : 48 ≤ b
+    · by_cases h3 : b ≤ 57
+      · have ha : 128 ≤ b + 80 := by omega
+        have hc : ¬ (128 ≤ b + 70) := by omega
+        simp [h1, h2, h3, ha, hc]
+      · have ha : 128 ≤ b + 80 := by omega
+        have hc : 128 ≤ b + 70 := by omega
+        simp [h1, h2, h3, ha, hc]
+    · have ha : ¬ (128 ≤ b + 80) := by omega
+      simp [h1, h2, ha]
+
+theorem swarByteNoCarry (b : Nat) :
+    (b % 128) + 80 < 256 ∧ (b % 128) + 70 < 256 := by
+  omega
+
+/-- Wave 12-A v2: 4-op XOR-SWAR non-digit predicate `((b ^ 48) | ((b ^ 48) + 118)) & 128 != 0`.
+    Exact for all 256 byte values, zero carry out of every digit byte `48..57`, and
+    leaves decimal digit values `0..9` directly in `b ^ 48`. -/
+def swarXorNonDigit (b : Nat) : Bool :=
+  let u := b ^^^ 48
+  ((u ||| (u + 118)) &&& 128) != 0
+
+theorem swarXorDigitCarryFree (b : Nat) (h1 : 48 ≤ b) (h2 : b ≤ 57) :
+    (b ^^^ 48) = b - 48 ∧ (b ^^^ 48) + 118 < 128 := by
+  have hall : ∀ d : Fin 10, ((d.val + 48) ^^^ 48) = d.val ∧ ((d.val + 48) ^^^ 48) + 118 < 128 := by
+    decide
+  have h := hall ⟨b - 48, by omega⟩
+  have heq : b - 48 + 48 = b := by omega
+  rw [heq] at h
+  exact h
+
+theorem swarXorNonDigit_iff (b : Nat) (hb : b < 256) :
+    swarXorNonDigit b = !(decide (48 ≤ b) && decide (b ≤ 57)) := by
+  unfold swarXorNonDigit
+  dsimp only
+  have hu256 : (b ^^^ 48) < 256 := Nat.xor_lt_two_pow (n := 8) hb (by decide)
+  rw [nat_and_128_ne_zero, Nat.testBit_or, testBit7_lt256 _ hu256]
+  by_cases hge : 128 ≤ (b ^^^ 48)
+  · have hbt7 : (b ^^^ 48).testBit 7 = true := by rw [testBit7_lt256 _ hu256]; simp [hge]
+    rw [Nat.testBit_xor] at hbt7
+    have h48 : (48 : Nat).testBit 7 = false := by decide
+    rw [h48, Bool.xor_false, testBit7_lt256 b hb] at hbt7
+    have hb128 : 128 ≤ b := of_decide_eq_true hbt7
+    have hnot57 : ¬ (b ≤ 57) := by omega
+    simp [hge, hnot57]
+  · rw [testBit7_lt256 ((b ^^^ 48) + 118) (by omega)]
+    by_cases hdig : 48 ≤ b ∧ b ≤ 57
+    · have hcf := swarXorDigitCarryFree b hdig.1 hdig.2
+      have hlt : ¬ (128 ≤ (b ^^^ 48) + 118) := by omega
+      simp [hge, hlt, hdig.1, hdig.2]
+    · have hge10 : 10 ≤ (b ^^^ 48) := by
+        by_cases hu10 : (b ^^^ 48) < 10
+        · exfalso
+          have hall : ∀ d : Fin 10, 48 ≤ (d.val ^^^ 48) ∧ (d.val ^^^ 48) ≤ 57 := by decide
+          have hr := hall ⟨b ^^^ 48, hu10⟩
+          have hinv : (b ^^^ 48) ^^^ 48 = b := by rw [Nat.xor_assoc, Nat.xor_self, Nat.xor_zero]
+          rw [hinv] at hr
+          exact hdig hr
+        · omega
+      have h128 : 128 ≤ (b ^^^ 48) + 118 := by omega
+      simp [hge, h128]
+      omega
+
+private theorem land_split (a b c d k : Nat) (ha : a < 2 ^ k) (hc : c < 2 ^ k) :
+    (a + b * 2 ^ k) &&& (c + d * 2 ^ k) = (a &&& c) + (b &&& d) * 2 ^ k := by
+  have hac : a &&& c < 2 ^ k := Nat.and_lt_two_pow a hc
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_and]
+  by_cases hi : i < k
+  · simp only [Nat.testBit, Nat.shiftRight_eq_div_pow]
+    have hpow : 2 ^ k = 2 ^ i * 2 ^ (k - i) := by rw [← Nat.pow_add, Nat.add_sub_cancel' (Nat.le_of_lt hi)]
+    have htwo : 2 ^ (k - i) = 2 ^ (k - i - 1) * 2 := by rw [← Nat.pow_succ]; exact congrArg (2 ^ ·) (by omega)
+    have hlt : ∀ x y : Nat, (x + y * 2 ^ k) / 2 ^ i % 2 = x / 2 ^ i % 2 := by
+      intro x y
+      rw [hpow, ← Nat.mul_assoc, Nat.mul_comm y (2 ^ i), Nat.mul_assoc,
+          Nat.add_mul_div_left _ _ (Nat.two_pow_pos i), htwo, ← Nat.mul_assoc, Nat.add_mul_mod_self_right]
+    simp only [Nat.one_and_eq_mod_two, hlt]
+    have := Nat.testBit_and a c i
+    simp only [Nat.testBit, Nat.shiftRight_eq_div_pow, Nat.one_and_eq_mod_two] at this
+    exact this.symm
+  · have hge : k ≤ i := Nat.le_of_not_lt hi
+    simp only [Nat.testBit, Nat.shiftRight_eq_div_pow]
+    have hpow : 2 ^ i = 2 ^ k * 2 ^ (i - k) := by rw [← Nat.pow_add, Nat.add_sub_cancel' hge]
+    have hgeFn : ∀ x y : Nat, x < 2 ^ k → (x + y * 2 ^ k) / 2 ^ i = y / 2 ^ (i - k) := by
+      intro x y hx
+      rw [hpow, ← Nat.div_div_eq_div_mul, Nat.add_mul_div_right _ _ (Nat.two_pow_pos k),
+          Nat.div_eq_of_lt hx, Nat.zero_add]
+    rw [hgeFn a b ha, hgeFn c d hc, hgeFn (a &&& c) (b &&& d) hac]
+    have := Nat.testBit_and b d (i - k)
+    simp only [Nat.testBit, Nat.shiftRight_eq_div_pow] at this
+    exact this.symm
+
+private theorem land_ones_lt (a k : Nat) (ha : a < 2 ^ k) : a &&& (2 ^ k - 1) = a := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_and, Nat.testBit_two_pow_sub_one]
+  by_cases hi : i < k
+  · simp [hi]
+  · have h0 : a.testBit i = false :=
+      Nat.testBit_lt_two_pow (Nat.lt_of_lt_of_le ha (Nat.pow_le_pow_right (by decide) (by omega)))
+    simp [hi, h0]
+
+private theorem land_byte_pair (a b d d' : Nat) (ha : a < 256) (hb : b < 256) :
+    (a + (b + d * 256) * 256) &&& (255 + (0 + d' * 256) * 256) = a + (d &&& d') * 65536 := by
+  have h1 := land_split a (b + d * 256) 255 (0 + d' * 256) 8 ha (by decide)
+  have h2 := land_split b d 0 d' 8 hb (by decide)
+  have h3 := land_ones_lt a 8 ha
+  change (a + (b + d * 256) * 256) &&& (255 + (0 + d' * 256) * 256) = (a &&& 255) + ((b + d * 256) &&& (0 + d' * 256)) * 256 at h1
+  change (b + d * 256) &&& (0 + d' * 256) = (b &&& 0) + (d &&& d') * 256 at h2
+  change a &&& 255 = a at h3
+  rw [h1, h2, h3, Nat.and_zero]
+  omega
+
+private theorem land_half_pair (a b d d' : Nat) (ha : a < 65536) (hb : b < 65536) :
+    (a + (b + d * 65536) * 65536) &&& (65535 + (0 + d' * 65536) * 65536) = a + (d &&& d') * 4294967296 := by
+  have h1 := land_split a (b + d * 65536) 65535 (0 + d' * 65536) 16 ha (by decide)
+  have h2 := land_split b d 0 d' 16 hb (by decide)
+  have h3 := land_ones_lt a 16 ha
+  change (a + (b + d * 65536) * 65536) &&& (65535 + (0 + d' * 65536) * 65536) = (a &&& 65535) + ((b + d * 65536) &&& (0 + d' * 65536)) * 65536 at h1
+  change (b + d * 65536) &&& (0 + d' * 65536) = (b &&& 0) + (d &&& d') * 65536 at h2
+  change a &&& 65535 = a at h3
+  rw [h1, h2, h3, Nat.and_zero]
+  omega
+
+private theorem swarMask1_exact (a0 b0 a1 b1 a2 b2 a3 b3 : Nat)
+    (ha0 : a0 < 256) (hb0 : b0 < 256) (ha1 : a1 < 256) (hb1 : b1 < 256)
+    (ha2 : a2 < 256) (hb2 : b2 < 256) (ha3 : a3 < 256) (hb3 : b3 < 256) :
+    (a0 + b0 * 256 + a1 * 65536 + b1 * 16777216 +
+      a2 * 4294967296 + b2 * 1099511627776 + a3 * 281474976710656 + b3 * 72057594037927936) &&&
+      71777214294589695 =
+    a0 + a1 * 65536 + a2 * 4294967296 + a3 * 281474976710656 := by
+  have hlhs : a0 + b0 * 256 + a1 * 65536 + b1 * 16777216 +
+      a2 * 4294967296 + b2 * 1099511627776 + a3 * 281474976710656 + b3 * 72057594037927936 =
+      a0 + (b0 + (a1 + (b1 + (a2 + (b2 + (a3 + (b3 + 0 * 256) * 256) * 256) * 256) * 256) * 256) * 256) * 256 := by
+    omega
+  have hmask : (71777214294589695 : Nat) =
+      255 + (0 + (255 + (0 + (255 + (0 + (255 + (0 + 0 * 256) * 256) * 256) * 256) * 256) * 256) * 256) * 256 := by
+    rfl
+  rw [hlhs, hmask,
+      land_byte_pair a0 b0 _ _ ha0 hb0,
+      land_byte_pair a1 b1 _ _ ha1 hb1,
+      land_byte_pair a2 b2 _ _ ha2 hb2,
+      land_byte_pair a3 b3 _ _ ha3 hb3,
+      Nat.and_zero]
+  omega
+
+private theorem swarMask2_exact (a0 b0 a1 b1 : Nat)
+    (ha0 : a0 < 65536) (hb0 : b0 < 65536) (ha1 : a1 < 65536) (hb1 : b1 < 65536) :
+    (a0 + b0 * 65536 + a1 * 4294967296 + b1 * 281474976710656) &&& 281470681808895 =
+    a0 + a1 * 4294967296 := by
+  have hlhs : a0 + b0 * 65536 + a1 * 4294967296 + b1 * 281474976710656 =
+      a0 + (b0 + (a1 + (b1 + 0 * 65536) * 65536) * 65536) * 65536 := by omega
+  have hmask : (281470681808895 : Nat) =
+      65535 + (0 + (65535 + (0 + 0 * 65536) * 65536) * 65536) * 65536 := by rfl
+  rw [hlhs, hmask,
+      land_half_pair a0 b0 _ _ ha0 hb0,
+      land_half_pair a1 b1 _ _ ha1 hb1,
+      Nat.and_zero]
+  omega
+
+def swarPack8 (d0 d1 d2 d3 d4 d5 d6 d7 : Nat) : Nat :=
+  d0 + d1 * 256 + d2 * 65536 + d3 * 16777216 +
+  d4 * 4294967296 + d5 * 1099511627776 + d6 * 281474976710656 + d7 * 72057594037927936
+
+def swarMerge8 (d : Nat) : Nat :=
+  let p1 := (((d * 2561) % 18446744073709551616) / 256) &&& 71777214294589695
+  let p2 := (((p1 * 6553601) % 18446744073709551616) / 65536) &&& 281470681808895
+  ((p2 * 42949672960001) % 18446744073709551616) / 4294967296
+
+private theorem swarMerge8_p1 (d0 d1 d2 d3 d4 d5 d6 d7 : Nat)
+    (h0 : d0 < 10) (h1 : d1 < 10) (h2 : d2 < 10) (h3 : d3 < 10)
+    (h4 : d4 < 10) (h5 : d5 < 10) (h6 : d6 < 10) (h7 : d7 < 10) :
+    (((swarPack8 d0 d1 d2 d3 d4 d5 d6 d7 * 2561) % 18446744073709551616) / 256) &&& 71777214294589695 =
+      (10 * d0 + d1) + (10 * d2 + d3) * 65536 + (10 * d4 + d5) * 4294967296 + (10 * d6 + d7) * 281474976710656 := by
+  unfold swarPack8
+  have hmul : (d0 + d1 * 256 + d2 * 65536 + d3 * 16777216 +
+      d4 * 4294967296 + d5 * 1099511627776 + d6 * 281474976710656 + d7 * 72057594037927936) * 2561 =
+      (d0 + ((10 * d0 + d1) + (10 * d1 + d2) * 256 + (10 * d2 + d3) * 65536 +
+       (10 * d3 + d4) * 16777216 + (10 * d4 + d5) * 4294967296 +
+       (10 * d5 + d6) * 1099511627776 + (10 * d6 + d7) * 281474976710656) * 256) +
+      (10 * d7) * 18446744073709551616 := by omega
+  rw [hmul, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by clear hmul; omega),
+      Nat.add_mul_div_right _ _ (by decide), Nat.div_eq_of_lt (by clear hmul; omega), Nat.zero_add]
+  clear hmul
+  have hpad : (10 * d0 + d1) + (10 * d1 + d2) * 256 + (10 * d2 + d3) * 65536 +
+      (10 * d3 + d4) * 16777216 + (10 * d4 + d5) * 4294967296 +
+      (10 * d5 + d6) * 1099511627776 + (10 * d6 + d7) * 281474976710656 =
+      (10 * d0 + d1) + (10 * d1 + d2) * 256 + (10 * d2 + d3) * 65536 +
+      (10 * d3 + d4) * 16777216 + (10 * d4 + d5) * 4294967296 +
+      (10 * d5 + d6) * 1099511627776 + (10 * d6 + d7) * 281474976710656 +
+      0 * 72057594037927936 := by omega
+  rw [hpad]
+  exact swarMask1_exact _ _ _ _ _ _ _ _ (by omega) (by omega) (by omega) (by omega)
+        (by omega) (by omega) (by omega) (by omega)
+
+private theorem swarMerge8_p2 (y0 y1 y2 y3 : Nat)
+    (hy0 : y0 < 100) (hy1 : y1 < 100) (hy2 : y2 < 100) (hy3 : y3 < 100) :
+    ((((y0 + y1 * 65536 + y2 * 4294967296 + y3 * 281474976710656) * 6553601) % 18446744073709551616) / 65536) &&&
+      281470681808895 =
+      (100 * y0 + y1) + (100 * y2 + y3) * 4294967296 := by
+  have hmul : (y0 + y1 * 65536 + y2 * 4294967296 + y3 * 281474976710656) * 6553601 =
+      (y0 + ((100 * y0 + y1) + (100 * y1 + y2) * 65536 + (100 * y2 + y3) * 4294967296) * 65536) +
+      (100 * y3) * 18446744073709551616 := by omega
+  rw [hmul, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by clear hmul; omega),
+      Nat.add_mul_div_right _ _ (by decide), Nat.div_eq_of_lt (by clear hmul; omega), Nat.zero_add]
+  clear hmul
+  have hpad : (100 * y0 + y1) + (100 * y1 + y2) * 65536 + (100 * y2 + y3) * 4294967296 =
+      (100 * y0 + y1) + (100 * y1 + y2) * 65536 + (100 * y2 + y3) * 4294967296 + 0 * 281474976710656 := by omega
+  rw [hpad]
+  exact swarMask2_exact _ _ _ _ (by omega) (by omega) (by omega) (by omega)
+
+private theorem swarMerge8_p3 (z0 z1 : Nat) (hz0 : z0 < 10000) (hz1 : z1 < 10000) :
+    (((z0 + z1 * 4294967296) * 42949672960001) % 18446744073709551616) / 4294967296 =
+      10000 * z0 + z1 := by
+  have hmul : (z0 + z1 * 4294967296) * 42949672960001 =
+      (z0 + (10000 * z0 + z1) * 4294967296) + (10000 * z1) * 18446744073709551616 := by omega
+  rw [hmul, Nat.add_mul_mod_self_right, Nat.mod_eq_of_lt (by clear hmul; omega),
+      Nat.add_mul_div_right _ _ (by decide), Nat.div_eq_of_lt (by clear hmul; omega), Nat.zero_add]
+
+/-- Wave 12-A: exactness of the 3-multiply branchless SWAR 1..8-digit decimal merge. -/
+theorem swarMerge8_exact (d0 d1 d2 d3 d4 d5 d6 d7 : Nat)
+    (h0 : d0 < 10) (h1 : d1 < 10) (h2 : d2 < 10) (h3 : d3 < 10)
+    (h4 : d4 < 10) (h5 : d5 < 10) (h6 : d6 < 10) (h7 : d7 < 10) :
+    swarMerge8 (swarPack8 d0 d1 d2 d3 d4 d5 d6 d7) =
+      d0 * 10000000 + d1 * 1000000 + d2 * 100000 + d3 * 10000 +
+      d4 * 1000 + d5 * 100 + d6 * 10 + d7 := by
+  unfold swarMerge8
+  dsimp only
+  rw [swarMerge8_p1 d0 d1 d2 d3 d4 d5 d6 d7 h0 h1 h2 h3 h4 h5 h6 h7]
+  rw [swarMerge8_p2 (10 * d0 + d1) (10 * d2 + d3) (10 * d4 + d5) (10 * d6 + d7)
+        (by omega) (by omega) (by omega) (by omega)]
+  rw [swarMerge8_p3 (100 * (10 * d0 + d1) + (10 * d2 + d3)) (100 * (10 * d4 + d5) + (10 * d6 + d7))
+        (by omega) (by omega)]
+  omega
+
+theorem swarMerge9_exact (d0 d1 d2 d3 d4 d5 d6 d7 d8 : Nat)
+    (h0 : d0 < 10) (h1 : d1 < 10) (h2 : d2 < 10) (h3 : d3 < 10)
+    (h4 : d4 < 10) (h5 : d5 < 10) (h6 : d6 < 10) (h7 : d7 < 10) :
+    swarMerge8 (swarPack8 d0 d1 d2 d3 d4 d5 d6 d7) * 10 + d8 =
+      d0 * 100000000 + d1 * 10000000 + d2 * 1000000 + d3 * 100000 +
+      d4 * 10000 + d5 * 1000 + d6 * 100 + d7 * 10 + d8 := by
+  rw [swarMerge8_exact d0 d1 d2 d3 d4 d5 d6 d7 h0 h1 h2 h3 h4 h5 h6 h7]
+  omega
+
+theorem swarShiftAndWindowBounds (k : Nat) (hk1 : 1 ≤ k) (hk8 : k ≤ 8) :
+    (8 - k) * 8 < 64 ∧ 1073741824 < 4294967296 ∧ 192 < 1073741824 ∧ 999999999 < 4294967296 := by
+  omega
+
 theorem ndClosedWord0_eq (tag : Nat) (htag : tag < 65536) :
     packWord0 tag (packSummary 1 1 0 0 1) = 1245184 + tag := by
   unfold packWord0 packSummary
