@@ -80,6 +80,31 @@ def K_WSP_SP : Nat := 57
 def K_CLO_EPOCH : Nat := 58
 def K_CLO_OVERFLOW : Nat := 59
 def K_CLO_TYPE_SORT_U : Nat := 60
+def K_WENV_VAL_NEXT : Nat := 61
+def K_WENV_META_NEXT : Nat := 62
+def K_WENV_GEN : Nat := 63
+def K_WENV_DEPTH : Nat := 64
+def K_WENV_STAMP : Nat := 65
+
+/-- Wave 13-2 tagged lazy spine thunk encoding and sub-arena offsets
+    matching `Titanium.Kernel.WhnfThunk` inside `[300M .. 329.88M) <= 332M`. -/
+def THUNK_BIT : Nat := 9223372036854775808
+def THUNK_MAX_CANON : Nat := 9223372036854775807
+def THUNK_LOW32_MASK : Nat := 4294967295
+def WENV_VAL_CAP : Nat := 12582912
+def OFF_WENV_VAL : Nat := 300000000
+def OFF_WENV_MEMO : Nat := 312582912
+def OFF_WENV_WH_MEMO : Nat := OFF_WENV_MEMO
+def WENV_WH_MASK : Nat := 65535
+def OFF_WENV_MAT_MEMO : Nat := 313200000
+def WENV_MAT_MASK : Nat := 65535
+def WENV_META_CAP : Nat := 1048576
+def WENV_META_STRIDE : Nat := 4
+def OFF_WENV_META : Nat := 325165824
+def L2_SCRATCH_WH_CAP : Nat := 131072
+def L2_SCRATCH_WH_BUCKETS_MASK : Nat := 65535
+def L2_SCRATCH_WH_STRIDE : Nat := 4
+def OFF_L2_SCRATCH_WH : Nat := 329360128
 
 def U_CAP : Nat := 33554432
 def OFF_U_TAG : Nat := 678000000
@@ -660,6 +685,11 @@ def lowerKernelInit : MLIRFunc :=
            stStoreConst K_CLO_EPOCH (R "c1") 230 ++
            stStoreConst K_CLO_OVERFLOW (R "c0") 235 ++
            stStoreConst K_CLO_TYPE_SORT_U (R "ucap_init") 240 ++
+           stStoreConst K_WENV_VAL_NEXT (R "c0") 245 ++
+           stStoreConst K_WENV_META_NEXT (R "c1") 250 ++
+           stStoreConst K_WENV_GEN (R "c1") 255 ++
+           stStoreConst K_WENV_DEPTH (R "c0") 260 ++
+           stStoreConst K_WENV_STAMP (R "c1") 265 ++
            stStoreArr OFF_U_DEF (R "c0") (R "c1") 70)
       ]
     retVal := R "c1"
@@ -5025,6 +5055,464 @@ def lowerKernelESubstU : MLIRFunc :=
     retVal := R "res"
   }
 
+/-- Wave 13-2: Snapshot `OFF_WORK_C[0 .. envLen - 1]` into bump-allocated
+    `WhnfEnvPool` (`OFF_WENV_VAL` + `OFF_WENV_META`). Returns 1-based `envHandle`
+    on success, or `0` on pool capacity exhaustion (triggering eager fallback). -/
+def lowerKernelWenvSnapshot : MLIRFunc :=
+  { name := "tlean_k_wenv_snapshot"
+    params := [(R "st", .ptr), (R "envLen", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "res"
+    stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+           , .constI64 (R "vcap") WENV_VAL_CAP
+           , .constI64 (R "mcap") WENV_META_CAP ] ++
+           stLoadConst (R "vnext") K_WENV_VAL_NEXT 10 ++
+           stLoadConst (R "mnext") K_WENV_META_NEXT 20 ++
+           stLoadConst (R "wstamp0") K_WENV_STAMP 30 ++
+           [ .addi64 (R "vend") (R "vnext") (R "envLen")
+           , .addi64 (R "wstamp1") (R "wstamp0") (R "c1")
+           , .cmpi64 (R "mpos") .ugt (R "mnext") (R "c0")
+           , .cmpi64 (R "mlt") .ult (R "mnext") (R "mcap")
+           , .cmpi64 (R "vgt") .ugt (R "vend") (R "vcap")
+           , .selectI64 (R "vok_i") (R "vgt") (R "c0") (R "c1")
+           , .cmpi64 (R "vok") .eq (R "vok_i") (R "c1")
+           , .andi1 (R "mok") (R "mpos") (R "mlt")
+           , .andi1 (R "fits") (R "mok") (R "vok") ])
+      , .ifI64 (R "res") (R "fits")
+          [ .whileI64 "ws_cp" [R "c0"]
+              [R "i"]
+              [ .cmpi64 (R "ilt") .ult (R "i") (R "envLen") ]
+              (R "ilt")
+              [R "bi"]
+              (stLoadArr (R "bv") OFF_WORK_C (R "bi") 40 ++
+               [ .addi64 (R "bdst") (R "vnext") (R "bi") ] ++
+               stStoreArr OFF_WENV_VAL (R "bdst") (R "bv") 50 ++
+               [ .addi64 (R "bi1") (R "bi") (R "c1") ])
+              [R "bi1"]
+          , .ops
+              ([ .shli64 (R "moff") (R "mnext") (R "c2")
+               , .addi64 (R "mnext1") (R "mnext") (R "c1") ] ++
+               stRowPtr (R "mp") OFF_WENV_META (R "moff") 60 ++
+               stStoreRowWord (R "mp") 0 (R "vnext") 61 ++
+               stStoreRowWord (R "mp") 1 (R "envLen") 62 ++
+               stStoreRowWord (R "mp") 2 (R "c0") 63 ++
+               stStoreRowWord (R "mp") 3 (R "wstamp1") 64 ++
+               stStoreConst K_WENV_VAL_NEXT (R "vend") 70 ++
+               stStoreConst K_WENV_META_NEXT (R "mnext1") 80 ++
+               stStoreConst K_WENV_STAMP (R "wstamp1") 85) ]
+          (R "mnext") [] (R "c0")
+      ]
+  }
+
+/-- Wave 13-2: Resolve raw expression `raw` under snapshot handle `h` into a
+    `ThunkSlot`: returns `raw` directly if closed (`scopeCode == 1`), looks up
+    or shifts `BVar` in O(1), or wraps as `THUNK_BIT | (h << 32) | raw`.
+    Never touches `OFF_WORK_A`. -/
+def lowerKernelWenvWrap : MLIRFunc :=
+  { name := "tlean_k_wenv_wrap"
+    params := [(R "st", .ptr), (R "h", .i64), (R "raw", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "res"
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+          , .constI64 (R "c32") 32
+          , .constI64 (R "ecap") E_CAP
+          , .constI64 (R "tmask") E_TAG_MASK
+          , .constI64 (R "sshift") E_SCOPE_SHIFT
+          , .constI64 (R "tbit") THUNK_BIT
+          , .cmpi64 (R "rpos") .ugt (R "raw") (R "c0")
+          , .cmpi64 (R "rlt") .ult (R "raw") (R "ecap")
+          , .andi1 (R "rok") (R "rpos") (R "rlt")
+          , .selectI64 (R "rsl") (R "rok") (R "raw") (R "c0") ]
+      , .ifI64 (R "res") (R "rok")
+          [ .ops
+              (stLoadExprWord (R "w0") 0 (R "rsl") 10 ++
+               [ .shrui64 (R "sc") (R "w0") (R "sshift")
+               , .andi64 (R "tg") (R "w0") (R "tmask")
+               , .cmpi64 (R "is_cl") .eq (R "sc") (R "c1") ])
+          , .ifI64 (R "r_cl") (R "is_cl")
+              [] (R "raw")
+              [ .ops [ .cmpi64 (R "is_bv") .eq (R "tg") (R "c0") ]
+              , .ifI64 (R "r_bv") (R "is_bv")
+                  [ .ops
+                      ([ .shli64 (R "moff") (R "h") (R "c2") ] ++
+                       stRowPtr (R "mp") OFF_WENV_META (R "moff") 20 ++
+                       stLoadRowWord (R "base") (R "mp") 0 21 ++
+                       stLoadRowWord (R "len") (R "mp") 1 22 ++
+                       stLoadArr (R "bvi") OFF_E_A (R "rsl") 30 ++
+                       [ .cmpi64 (R "in_env") .ult (R "bvi") (R "len") ])
+                  , .ifI64 (R "bv_v") (R "in_env")
+                      [ .ops
+                          ([ .subi64 (R "lm1") (R "len") (R "c1")
+                           , .subi64 (R "rel") (R "lm1") (R "bvi")
+                           , .addi64 (R "vidx") (R "base") (R "rel") ] ++
+                           stLoadArr (R "ev") OFF_WENV_VAL (R "vidx") 40) ]
+                      (R "ev")
+                      [ .ops
+                          [ .subi64 (R "bsh") (R "bvi") (R "len")
+                          , .callI64 (R "nbv") "tlean_k_rebuild" [R "st", R "c0", R "bsh", R "c0", R "c0"] ] ]
+                      (R "nbv") ]
+                  (R "bv_v")
+                  [ .ops
+                      [ .shli64 (R "hhi") (R "h") (R "c32")
+                      , .ori64 (R "t0") (R "tbit") (R "hhi")
+                      , .ori64 (R "t1") (R "t0") (R "raw") ] ]
+                  (R "t1") ]
+              (R "r_bv") ]
+          (R "r_cl") [] (R "raw")
+      ]
+  }
+
+/-- Wave 13-2: Top-level `wh_loop` pool compaction & reset (`K_WENV_DEPTH == 1`).
+    Materializes all live tagged thunks in `OFF_WORK_D[sp0 .. sp0 + cnt - 1]` and
+    `OFF_WORK_C[0 .. envLen - 1]` in-place, then resets the bump pool to empty and
+    bumps `K_WENV_GEN`. Guarantees zero pool exhaustion on arbitrarily long WHNF runs. -/
+def lowerKernelWenvCompactReset : MLIRFunc :=
+  { name := "tlean_k_wenv_compact_reset"
+    params := [(R "st", .ptr), (R "sp0", .i64), (R "cnt", .i64), (R "envLen", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "c0"
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0, .constI64 (R "c1") 1
+          , .constI64 (R "maxCanon") THUNK_MAX_CANON
+          , .constI64 (R "termDepth") streamTermDepth ]
+      , .whileStmts "wcr_d" [R "c0"]
+          [R "di"]
+          [ .cmpi64 (R "dlt") .ult (R "di") (R "cnt") ]
+          (R "dlt")
+          [R "bdi"]
+          [ .ops
+              ([ .addi64 (R "dsl") (R "sp0") (R "bdi") ] ++
+               stLoadArr (R "dv") OFF_WORK_D (R "dsl") 10 ++
+               [ .cmpi64 (R "dth") .ugt (R "dv") (R "maxCanon") ])
+          , .ifI64 (R "d_done") (R "dth")
+              [ .ops
+                  ([ .callI64 (R "dm") "tlean_k_materialize_thunk" [R "st", R "dv", R "termDepth"] ] ++
+                   stStoreArr OFF_WORK_D (R "dsl") (R "dm") 15) ]
+              (R "c0") [] (R "c0")
+          , .ops [ .addi64 (R "bdi1") (R "bdi") (R "c1") ] ]
+          [R "bdi1"]
+      , .whileStmts "wcr_c" [R "c0"]
+          [R "ci"]
+          [ .cmpi64 (R "clt") .ult (R "ci") (R "envLen") ]
+          (R "clt")
+          [R "bci"]
+          [ .ops
+              (stLoadArr (R "cv") OFF_WORK_C (R "bci") 25 ++
+               [ .cmpi64 (R "cth") .ugt (R "cv") (R "maxCanon") ])
+          , .ifI64 (R "c_done") (R "cth")
+              [ .ops
+                  ([ .callI64 (R "cm") "tlean_k_materialize_thunk" [R "st", R "cv", R "termDepth"] ] ++
+                   stStoreArr OFF_WORK_C (R "bci") (R "cm") 30) ]
+              (R "c0") [] (R "c0")
+          , .ops [ .addi64 (R "bci1") (R "bci") (R "c1") ] ]
+          [R "bci1"]
+      , .ops
+          (stLoadConst (R "g0") K_WENV_GEN 40 ++
+           [ .addi64 (R "g1") (R "g0") (R "c1") ] ++
+           stStoreConst K_WENV_VAL_NEXT (R "c0") 45 ++
+           stStoreConst K_WENV_META_NEXT (R "c1") 50 ++
+           stStoreConst K_WENV_GEN (R "g1") 60)
+      ]
+  }
+
+/-- Wave 13-2: Unpack a `ThunkSlot` into a `wh_loop` step word `(envLen << 32) | (rawExpr + 1)`.
+    If `slot` is canonical (`bit 63 == 0`), returns `slot + 1` with `envLen = 0`.
+    If `slot` is a tagged thunk `(h, rawE)`, loads `OFF_WENV_VAL[base .. base + len)` into
+    `OFF_WORK_C[0 .. len)` and returns `(len << 32) | (rawE + 1)`. -/
+def lowerKernelWenvUnpack : MLIRFunc :=
+  { name := "tlean_k_wenv_unpack"
+    params := [(R "st", .ptr), (R "slot", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "res"
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+          , .constI64 (R "c32") 32
+          , .constI64 (R "tbit") THUNK_BIT
+          , .constI64 (R "maxCanon") THUNK_MAX_CANON
+          , .constI64 (R "low32") THUNK_LOW32_MASK
+          , .cmpi64 (R "is_th") .ugt (R "slot") (R "maxCanon") ]
+      , .ifI64 (R "res") (R "is_th")
+          [ .ops
+              ([ .subi64 (R "tp") (R "slot") (R "tbit")
+               , .shrui64 (R "h") (R "tp") (R "c32")
+               , .andi64 (R "raw") (R "slot") (R "low32")
+               , .shli64 (R "moff") (R "h") (R "c2") ] ++
+               stRowPtr (R "mp") OFF_WENV_META (R "moff") 10 ++
+               stLoadRowWord (R "base") (R "mp") 0 11 ++
+               stLoadRowWord (R "len") (R "mp") 1 12)
+          , .whileI64 "wu_cp" [R "c0"]
+              [R "i"]
+              [ .cmpi64 (R "ilt") .ult (R "i") (R "len") ]
+              (R "ilt")
+              [R "bi"]
+              ([ .addi64 (R "bsrc") (R "base") (R "bi") ] ++
+               stLoadArr (R "bv") OFF_WENV_VAL (R "bsrc") 20 ++
+               stStoreArr OFF_WORK_C (R "bi") (R "bv") 30 ++
+               [ .addi64 (R "bi1") (R "bi") (R "c1") ])
+              [R "bi1"]
+          , .ops
+              [ .shli64 (R "len_hi") (R "len") (R "c32")
+              , .addi64 (R "raw_p1") (R "raw") (R "c1")
+              , .ori64 (R "pk") (R "len_hi") (R "raw_p1") ] ]
+          (R "pk")
+          [ .ops [ .addi64 (R "canon_p1") (R "slot") (R "c1") ] ]
+          (R "canon_p1")
+      ]
+  }
+
+/-- Wave 13-2: Restore `OFF_WORK_C[0 .. len - 1]` from snapshot handle `h`. -/
+def lowerKernelWenvRestore : MLIRFunc :=
+  { name := "tlean_k_wenv_restore"
+    params := [(R "st", .ptr), (R "h", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "c0"
+    stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+           , .shli64 (R "moff") (R "h") (R "c2") ] ++
+           stRowPtr (R "mp") OFF_WENV_META (R "moff") 10 ++
+           stLoadRowWord (R "base") (R "mp") 0 11 ++
+           stLoadRowWord (R "len") (R "mp") 1 12)
+      , .whileI64 "wr_cp" [R "c0"]
+          [R "i"]
+          [ .cmpi64 (R "ilt") .ult (R "i") (R "len") ]
+          (R "ilt")
+          [R "bi"]
+          ([ .addi64 (R "bsrc") (R "base") (R "bi") ] ++
+           stLoadArr (R "bv") OFF_WENV_VAL (R "bsrc") 20 ++
+           stStoreArr OFF_WORK_C (R "bi") (R "bv") 30 ++
+           [ .addi64 (R "bi1") (R "bi") (R "c1") ])
+          [R "bi1"]
+      ]
+  }
+
+/-- Wave 13-2: Total fuel-bounded, re-entrant, memoized materialization of a
+    tagged thunk word `(THUNK_BIT | (h << 32) | rawE)` to a canonical `ExprId`.
+    Materializes nested environment thunks in-place inside `OFF_WENV_VAL` before
+    touching `OFF_WORK_A`, and caches results in `OFF_WENV_MAT_MEMO`. -/
+def lowerKernelMaterializeThunk : MLIRFunc :=
+  { name := "tlean_k_materialize_thunk"
+    params := [(R "st", .ptr), (R "word", .i64), (R "fuel", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "res"
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3, .constI64 (R "c16") 16, .constI64 (R "c32") 32
+          , .constI64 (R "tbit") THUNK_BIT
+          , .constI64 (R "maxCanon") THUNK_MAX_CANON
+          , .constI64 (R "low32") THUNK_LOW32_MASK
+          , .constI64 (R "ecapM1") (E_CAP - 1)
+          , .constI64 (R "tmask") E_TAG_MASK
+          , .constI64 (R "sshift") E_SCOPE_SHIFT
+          , .cmpi64 (R "is_canon") .ult (R "word") (R "tbit") ]
+      , .ifI64 (R "res") (R "is_canon")
+          [] (R "word")
+          [ .ops
+              [ .andi64 (R "raw") (R "word") (R "low32")
+              , .cmpi64 (R "f0") .eq (R "fuel") (R "c0")
+              , .cmpi64 (R "rz") .eq (R "raw") (R "c0")
+              , .cmpi64 (R "r_oob") .ugt (R "raw") (R "ecapM1")
+              , .ori1 (R "stop0") (R "f0") (R "rz")
+              , .ori1 (R "stop1") (R "stop0") (R "r_oob") ]
+          , .ifI64 (R "r_ok") (R "stop1")
+              [] (R "raw")
+              [ .ops
+                  (stLoadExprWord (R "w0") 0 (R "raw") 10 ++
+                   [ .andi64 (R "tg") (R "w0") (R "tmask")
+                   , .shrui64 (R "sc") (R "w0") (R "sshift")
+                   , .cmpi64 (R "is_cl") .eq (R "sc") (R "c1") ])
+              , .ifI64 (R "r_cl") (R "is_cl")
+                  [] (R "raw")
+                  [ .ops
+                      ([ .subi64 (R "tp") (R "word") (R "tbit")
+                       , .shrui64 (R "h") (R "tp") (R "c32")
+                       , .constI64 (R "hmult") 2654435761
+                       , .constI64 (R "mmask") WENV_MAT_MASK
+                       , .mulI64 (R "hm0") (R "h") (R "hmult")
+                       , .xori64 (R "hm1") (R "hm0") (R "raw")
+                       , .shrui64 (R "rsh") (R "raw") (R "c16")
+                       , .xori64 (R "hm2") (R "hm1") (R "rsh")
+                       , .andi64 (R "mbkt") (R "hm2") (R "mmask")
+                       , .constI64 (R "c6") 6
+                       , .mulI64 (R "mrow0") (R "mbkt") (R "c6")
+                       , .addi64 (R "mrow1") (R "mrow0") (R "c3")
+                       , .shli64 (R "moff") (R "h") (R "c2") ] ++
+                       stRowPtr (R "metaP") OFF_WENV_META (R "moff") 30 ++
+                       stLoadRowWord (R "wgen") (R "metaP") 3 34 ++
+                       stRowPtr (R "mp0") OFF_WENV_MAT_MEMO (R "mrow0") 22 ++
+                       stLoadRowWord (R "mk0") (R "mp0") 0 23 ++
+                       stLoadRowWord (R "mg0") (R "mp0") 1 24 ++
+                       stLoadRowWord (R "mv0") (R "mp0") 2 25 ++
+                       stRowPtr (R "mp1") OFF_WENV_MAT_MEMO (R "mrow1") 26 ++
+                       stLoadRowWord (R "mk1") (R "mp1") 0 27 ++
+                       stLoadRowWord (R "mg1") (R "mp1") 1 28 ++
+                       stLoadRowWord (R "mv1") (R "mp1") 2 29 ++
+                       [ .cmpi64 (R "wg_pos") .ugt (R "wgen") (R "c0")
+                       , .cmpi64 (R "mkeq0") .eq (R "mk0") (R "word")
+                       , .cmpi64 (R "mgeq0") .eq (R "mg0") (R "wgen")
+                       , .cmpi64 (R "mvpos0") .ugt (R "mv0") (R "c0")
+                       , .andi1 (R "mh0a") (R "mkeq0") (R "mgeq0")
+                       , .andi1 (R "mh0b") (R "mh0a") (R "mvpos0")
+                       , .andi1 (R "mhit0") (R "mh0b") (R "wg_pos")
+                       , .cmpi64 (R "mkeq1") .eq (R "mk1") (R "word")
+                       , .cmpi64 (R "mgeq1") .eq (R "mg1") (R "wgen")
+                       , .cmpi64 (R "mvpos1") .ugt (R "mv1") (R "c0")
+                       , .andi1 (R "mh1a") (R "mkeq1") (R "mgeq1")
+                       , .andi1 (R "mh1b") (R "mh1a") (R "mvpos1")
+                       , .andi1 (R "mhit1") (R "mh1b") (R "wg_pos")
+                       , .ori1 (R "mhit") (R "mhit0") (R "mhit1")
+                       , .selectI64 (R "mhitv") (R "mhit0") (R "mv0") (R "mv1") ])
+                  , .ifI64 (R "r_memo") (R "mhit")
+                      [] (R "mhitv")
+                      [ .ops
+                          ([ .subi64 (R "fm1") (R "fuel") (R "c1") ] ++
+                           stLoadRowWord (R "base") (R "metaP") 0 31 ++
+                           stLoadRowWord (R "len") (R "metaP") 1 32 ++
+                           stLoadRowWord (R "mkey0") (R "metaP") 2 33 ++
+                           [ .cmpi64 (R "lenz") .eq (R "len") (R "c0") ])
+                      , .ifI64 (R "r_comp") (R "lenz")
+                          [] (R "raw")
+                          [ .ops [ .cmpi64 (R "is_bv") .eq (R "tg") (R "c0") ]
+                          , .ifI64 (R "r_bv") (R "is_bv")
+                              [ .ops
+                                  (stLoadArr (R "bvi") OFF_E_A (R "raw") 40 ++
+                                   [ .cmpi64 (R "in_env") .ult (R "bvi") (R "len") ])
+                              , .ifI64 (R "bv_out") (R "in_env")
+                                  [ .ops
+                                      ([ .subi64 (R "lm1") (R "len") (R "c1")
+                                       , .subi64 (R "rel") (R "lm1") (R "bvi")
+                                       , .addi64 (R "vidx") (R "base") (R "rel") ] ++
+                                       stLoadArr (R "vslot") OFF_WENV_VAL (R "vidx") 42 ++
+                                       [ .cmpi64 (R "vs_th") .ugt (R "vslot") (R "maxCanon") ])
+                                  , .ifI64 (R "bv_mat") (R "vs_th")
+                                      [ .ops
+                                          ([ .callI64 (R "bv_m") "tlean_k_materialize_thunk" [R "st", R "vslot", R "fm1"] ] ++
+                                           stStoreArr OFF_WENV_VAL (R "vidx") (R "bv_m") 46) ]
+                                      (R "bv_m") [] (R "vslot") ]
+                                  (R "bv_mat")
+                                  [ .ops
+                                      [ .subi64 (R "bsh") (R "bvi") (R "len")
+                                      , .callI64 (R "nbv") "tlean_k_rebuild" [R "st", R "c0", R "bsh", R "c0", R "c0"] ] ]
+                                  (R "nbv") ]
+                              (R "bv_out")
+                              [ .ops
+                                  [ .cmpi64 (R "len1") .eq (R "len") (R "c1")
+                                  , .cmpi64 (R "sc2") .eq (R "sc") (R "c2")
+                                  , .ori1 (R "use1") (R "len1") (R "sc2") ]
+                              , .ifI64 (R "r_sub") (R "use1")
+                                  [ .ops
+                                      ([ .subi64 (R "last_rel") (R "len") (R "c1")
+                                       , .addi64 (R "last_idx") (R "base") (R "last_rel") ] ++
+                                       stLoadArr (R "v0raw") OFF_WENV_VAL (R "last_idx") 50 ++
+                                       [ .cmpi64 (R "v0_th") .ugt (R "v0raw") (R "maxCanon") ])
+                                  , .ifI64 (R "v0_mat") (R "v0_th")
+                                      [ .ops
+                                          ([ .callI64 (R "v0_m") "tlean_k_materialize_thunk" [R "st", R "v0raw", R "fm1"] ] ++
+                                           stStoreArr OFF_WENV_VAL (R "last_idx") (R "v0_m") 54) ]
+                                      (R "v0_m") [] (R "v0raw")
+                                  , .ops [ .callI64 (R "s1") "tlean_k_e_inst" [R "st", R "raw", R "v0_mat", R "c0", R "fuel"] ] ]
+                                  (R "s1")
+                                  [ .ops
+                                      [ .cmpi64 (R "sc_gt1") .ugt (R "sc") (R "c1")
+                                      , .subi64 (R "need0") (R "sc") (R "c1")
+                                      , .cmpi64 (R "need_lt") .ult (R "need0") (R "len")
+                                      , .andi1 (R "use_trim") (R "sc_gt1") (R "need_lt")
+                                      , .selectI64 (R "eff_len") (R "use_trim") (R "need0") (R "len")
+                                      , .subi64 (R "eff_off") (R "len") (R "eff_len")
+                                      , .addi64 (R "eff_base") (R "base") (R "eff_off")
+                                      , .cmpi64 (R "mkey_z") .eq (R "mkey0") (R "c0")
+                                      , .ori1 (R "need_mat_env") (R "use_trim") (R "mkey_z") ]
+                                  , .ifI64 (R "mkey_use") (R "need_mat_env")
+                                      [ .whileStmts "mt_env_mat" [R "c0"]
+                                          [R "mi"]
+                                          [ .cmpi64 (R "mi_lt") .ult (R "mi") (R "eff_len") ]
+                                          (R "mi_lt")
+                                          [R "bmi"]
+                                          [ .ops
+                                              ([ .addi64 (R "bvidx") (R "eff_base") (R "bmi") ] ++
+                                               stLoadArr (R "bval") OFF_WENV_VAL (R "bvidx") 60 ++
+                                               [ .cmpi64 (R "bv_is_th") .ugt (R "bval") (R "maxCanon") ])
+                                          , .ifI64 (R "bm_done") (R "bv_is_th")
+                                              [ .ops
+                                                  ([ .callI64 (R "bvm") "tlean_k_materialize_thunk" [R "st", R "bval", R "fm1"] ] ++
+                                                   stStoreArr OFF_WENV_VAL (R "bvidx") (R "bvm") 64) ]
+                                              (R "c0") [] (R "c0")
+                                          , .ops [ .addi64 (R "bmi1") (R "bmi") (R "c1") ] ]
+                                          [R "bmi1"]
+                                      , .ops
+                                          (stLoadConst (R "mk_err") K_ERR 68 ++
+                                           [ .cmpi64 (R "mk_e0") .eq (R "mk_err") (R "c0") ])
+                                      , .ifI64 (R "mk_new") (R "mk_e0")
+                                          [ .ops
+                                              (stLoadConst (R "smid") K_MANY_ID 70 ++
+                                               [ .addi64 (R "smid1") (R "smid") (R "c1")
+                                               , .constI64 (R "smtag") 4611686018427387904
+                                               , .addi64 (R "snmk") (R "smtag") (R "smid1") ] ++
+                                               stStoreConst K_MANY_ID (R "smid1") 74)
+                                          , .ifI64 (R "mk_wr") (R "use_trim")
+                                              [] (R "snmk")
+                                              [ .ops (stStoreRowWord (R "metaP") 2 (R "snmk") 69) ]
+                                              (R "snmk") ]
+                                          (R "mk_wr") [] (R "c0") ]
+                                      (R "mk_new") [] (R "mkey0")
+                                  , .whileI64 "mt_cp_a" [R "c0"]
+                                      [R "ci"]
+                                      [ .cmpi64 (R "ci_lt") .ult (R "ci") (R "eff_len") ]
+                                      (R "ci_lt")
+                                      [R "bci"]
+                                      ([ .addi64 (R "bcsrc") (R "eff_base") (R "bci") ] ++
+                                       stLoadArr (R "bcv") OFF_WENV_VAL (R "bcsrc") 78 ++
+                                       stStoreArr OFF_WORK_A (R "bci") (R "bcv") 82 ++
+                                       [ .addi64 (R "bci1") (R "bci") (R "c1") ])
+                                      [R "bci1"]
+                                  , .ops
+                                      [ .callI64 (R "sn") "tlean_k_e_many_work"
+                                          [R "st", R "raw", R "eff_len", R "c0", R "fuel", R "mkey_use"] ] ]
+                                  (R "sn") ]
+                              (R "r_sub") ]
+                          (R "r_bv")
+                      , .ops
+                          (stLoadConst (R "st_err") K_ERR 88 ++
+                           [ .cmpi64 (R "st_e0") .eq (R "st_err") (R "c0")
+                           , .cmpi64 (R "st_pos") .ugt (R "r_comp") (R "c0")
+                           , .cmpi64 (R "st_can") .ult (R "r_comp") (R "tbit")
+                           , .andi1 (R "st_ok0") (R "st_e0") (R "st_pos")
+                           , .andi1 (R "st_ok1") (R "st_ok0") (R "st_can")
+                           , .andi1 (R "st_ok") (R "st_ok1") (R "wg_pos") ])
+                      , .ifI64 (R "r_st") (R "st_ok")
+                          [ .ops
+                              ([ .cmpi64 (R "m0_live") .eq (R "mg0") (R "wgen")
+                               , .cmpi64 (R "m1_live") .eq (R "mg1") (R "wgen")
+                               , .andi64 (R "mtie") (R "raw") (R "c1")
+                               , .cmpi64 (R "mtie0") .eq (R "mtie") (R "c0")
+                               , .selectI64 (R "m_both") (R "mtie0") (R "mrow0") (R "mrow1")
+                               , .selectI64 (R "m_pick1") (R "m1_live") (R "m_both") (R "mrow1")
+                               , .selectI64 (R "m_row") (R "m0_live") (R "m_pick1") (R "mrow0") ] ++
+                               stRowPtr (R "mps") OFF_WENV_MAT_MEMO (R "m_row") 84 ++
+                               stStoreRowWord (R "mps") 0 (R "word") 85 ++
+                               stStoreRowWord (R "mps") 1 (R "wgen") 86 ++
+                               stStoreRowWord (R "mps") 2 (R "r_comp") 87) ]
+                          (R "r_comp") [] (R "r_comp") ]
+                      (R "r_st") ]
+                  (R "r_memo") ]
+              (R "r_cl") ]
+          (R "r_ok")
+      ]
+  }
+
 /-- Cold constant-head reducer for `tlean_k_whnf` / `tlean_k_seek`: handles
     `Nat.succ`, Nat binary builtins, `Bool.rec`, `Quot.lift`/`Quot.ind`, and
     legacy/non-export fallback so `tlean_k_whnf` keeps a small stack frame. -/
@@ -5041,6 +5529,7 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
           ([ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
            , .constI64 (R "c3") 3, .constI64 (R "c4") 4, .constI64 (R "c5") 5
            , .constI64 (R "c7") 7, .constI64 (R "ccap_wc") C_CAP
+           , .constI64 (R "maxCanon_cs") THUNK_MAX_CANON
            , .constI64 (R "termDepth") streamTermDepth
            , .addi64 (R "sp1") (R "sp0") (R "argc")
            , .cmpi64 (R "hcnt_pos") .ugt (R "argc") (R "c0") ] ++
@@ -5130,8 +5619,13 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
           [ .ops
               ([ .subi64 (R "ns_slot") (R "sp1") (R "c1") ] ++
                stLoadArr (R "ns_arg") OFF_WORK_D (R "ns_slot") 17400 ++
-               [ .callI64 (R "ns_bw") "tlean_k_whnf" [R "st", R "ns_arg", R "f1"] ] ++
-               stLoadArr (R "ns_btg") OFF_E_TAG (R "ns_bw") 910 ++
+               [ .cmpi64 (R "ns_arg_th") .ugt (R "ns_arg") (R "maxCanon_cs") ])
+          , .ifI64 (R "ns_arg_can") (R "ns_arg_th")
+              [ .ops [ .callI64 (R "ns_am") "tlean_k_materialize_thunk" [R "st", R "ns_arg", R "termDepth"] ] ]
+              (R "ns_am") [] (R "ns_arg")
+          , .ops [ .callI64 (R "ns_bw") "tlean_k_whnf" [R "st", R "ns_arg_can", R "f1"] ]
+          , .ops
+              (stLoadArr (R "ns_btg") OFF_E_TAG (R "ns_bw") 910 ++
                stLoadArr (R "ns_bva") OFF_E_A (R "ns_bw") 920 ++
                [ .cmpi64 (R "litSucc") .eq (R "ns_btg") (R "c7")
                , .constI64 (R "succLimit") 18446744073709551615
@@ -5165,9 +5659,18 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
                   [ .ops
                       ([ .subi64 (R "nb_s0") (R "sp1") (R "c1")
                        , .subi64 (R "nb_s1") (R "sp1") (R "c2") ] ++
-                       stLoadArr (R "nb_arg0") OFF_WORK_D (R "nb_s0") 17540 ++
-                       stLoadArr (R "nb_arg1") OFF_WORK_D (R "nb_s1") 17550 ++
-                       stLoadArr (R "nb_tg0") OFF_E_TAG (R "nb_arg0") 17630 ++
+                       stLoadArr (R "nb_arg0_raw") OFF_WORK_D (R "nb_s0") 17540 ++
+                       stLoadArr (R "nb_arg1_raw") OFF_WORK_D (R "nb_s1") 17550 ++
+                       [ .cmpi64 (R "nb_a0_th") .ugt (R "nb_arg0_raw") (R "maxCanon_cs")
+                       , .cmpi64 (R "nb_a1_th") .ugt (R "nb_arg1_raw") (R "maxCanon_cs") ])
+                  , .ifI64 (R "nb_arg0") (R "nb_a0_th")
+                      [ .ops [ .callI64 (R "nb_arg0_m") "tlean_k_materialize_thunk" [R "st", R "nb_arg0_raw", R "termDepth"] ] ]
+                      (R "nb_arg0_m") [] (R "nb_arg0_raw")
+                  , .ifI64 (R "nb_arg1") (R "nb_a1_th")
+                      [ .ops [ .callI64 (R "nb_arg1_m") "tlean_k_materialize_thunk" [R "st", R "nb_arg1_raw", R "termDepth"] ] ]
+                      (R "nb_arg1_m") [] (R "nb_arg1_raw")
+                  , .ops
+                      (stLoadArr (R "nb_tg0") OFF_E_TAG (R "nb_arg0") 17630 ++
                        stLoadArr (R "nb_tg1") OFF_E_TAG (R "nb_arg1") 17640 ++
                        [ .cmpi64 (R "nb_l0") .eq (R "nb_tg0") (R "c7")
                        , .cmpi64 (R "nb_l1") .eq (R "nb_tg1") (R "c7")
@@ -5247,9 +5750,19 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
                            , .subi64 (R "na_s1") (R "sp1") (R "c2") ] ++
                            stLoadArr (R "na_arg0") OFF_WORK_D (R "na_s0") 17430 ++
                            stLoadArr (R "na_arg1") OFF_WORK_D (R "na_s1") 17440 ++
-                           [ .callI64 (R "na_aw") "tlean_k_whnf" [R "st", R "na_arg0", R "f1"]
-                           , .callI64 (R "na_bw") "tlean_k_whnf" [R "st", R "na_arg1", R "f1"] ] ++
-                           stLoadArr (R "na_atg") OFF_E_TAG (R "na_aw") 940 ++
+                           [ .cmpi64 (R "na_a0_th") .ugt (R "na_arg0") (R "maxCanon_cs")
+                           , .cmpi64 (R "na_a1_th") .ugt (R "na_arg1") (R "maxCanon_cs") ])
+                      , .ifI64 (R "na_a0_can") (R "na_a0_th")
+                          [ .ops [ .callI64 (R "na_a0_m") "tlean_k_materialize_thunk" [R "st", R "na_arg0", R "termDepth"] ] ]
+                          (R "na_a0_m") [] (R "na_arg0")
+                      , .ifI64 (R "na_a1_can") (R "na_a1_th")
+                          [ .ops [ .callI64 (R "na_a1_m") "tlean_k_materialize_thunk" [R "st", R "na_arg1", R "termDepth"] ] ]
+                          (R "na_a1_m") [] (R "na_arg1")
+                      , .ops
+                          [ .callI64 (R "na_aw") "tlean_k_whnf" [R "st", R "na_a0_can", R "f1"]
+                          , .callI64 (R "na_bw") "tlean_k_whnf" [R "st", R "na_a1_can", R "f1"] ]
+                      , .ops
+                          (stLoadArr (R "na_atg") OFF_E_TAG (R "na_aw") 940 ++
                            stLoadArr (R "na_ava") OFF_E_A (R "na_aw") 950 ++
                            stLoadArr (R "na_btg") OFF_E_TAG (R "na_bw") 960 ++
                            stLoadArr (R "na_bva") OFF_E_A (R "na_bw") 970 ++
@@ -5341,8 +5854,13 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
                                stLoadArr (R "br_f") OFF_WORK_D (R "br_s1") 17460 ++
                                stLoadArr (R "br_t") OFF_WORK_D (R "br_s2") 17470 ++
                                stLoadArr (R "br_m") OFF_WORK_D (R "br_s3") 17480 ++
-                               [ .callI64 (R "bcw") "tlean_k_whnf" [R "st", R "br_m", R "f1"] ] ++
-                               stLoadArr (R "bc_tg") OFF_E_TAG (R "bcw") 990 ++
+                               [ .cmpi64 (R "br_m_th") .ugt (R "br_m") (R "maxCanon_cs") ])
+                          , .ifI64 (R "br_m_can") (R "br_m_th")
+                              [ .ops [ .callI64 (R "br_m_m") "tlean_k_materialize_thunk" [R "st", R "br_m", R "termDepth"] ] ]
+                              (R "br_m_m") [] (R "br_m")
+                          , .ops [ .callI64 (R "bcw") "tlean_k_whnf" [R "st", R "br_m_can", R "f1"] ]
+                          , .ops
+                              (stLoadArr (R "bc_tg") OFF_E_TAG (R "bcw") 990 ++
                                stLoadArr (R "bc_a") OFF_E_A (R "bcw") 1000 ++
                                stLoadConst (R "bf_cid") K_BOOL_FALSE_CID 1010 ++
                                stLoadConst (R "bt_cid") K_BOOL_TRUE_CID 1020 ++
@@ -5355,10 +5873,16 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
                                , .selectI64 (R "br_val") (R "is_bf") (R "br_f") (R "br_t")
                                , .subi64 (R "br_cnt") (R "argc") (R "c4_k")
                                , .selectI64 (R "br_ncnt") (R "br_hit") (R "br_cnt") (R "argc")
-                               , .addi64 (R "br_p1") (R "br_val") (R "c1")
-                               , .selectI64 (R "br_ncur") (R "br_hit") (R "br_p1") (R "c0")
                                , .addi64 (R "br_sp") (R "sp0") (R "br_ncnt") ] ++
                                stStoreConst K_SPINE_SP (R "br_sp") 17490)
+                          , .ifI64 (R "br_ncur") (R "br_hit")
+                              [ .ops [ .cmpi64 (R "br_v_th") .ugt (R "br_val") (R "maxCanon_cs") ]
+                              , .ifI64 (R "br_step") (R "br_v_th")
+                                  [ .ops [ .callI64 (R "br_unp") "tlean_k_wenv_unpack" [R "st", R "br_val"] ] ]
+                                  (R "br_unp")
+                                  [ .ops [ .addi64 (R "br_p1") (R "br_val") (R "c1") ] ]
+                                  (R "br_p1") ]
+                              (R "br_step") [] (R "c0")
                           ] (R "br_ncur")
                           [ .ifI64 (R "st_quot") (R "quot_elim")
                               [ .ops
@@ -5367,8 +5891,13 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
                                    , .subi64 (R "q_maj_s") (R "sp1") (R "q_pop") ] ++
                                    stLoadArr (R "q_minor") OFF_WORK_D (R "q_min_s") 17570 ++
                                    stLoadArr (R "q_maj") OFF_WORK_D (R "q_maj_s") 17580 ++
-                                   [ .callI64 (R "majw") "tlean_k_whnf" [R "st", R "q_maj", R "f1"] ] ++
-                                   stLoadArr (R "m_tg") OFF_E_TAG (R "majw") 270 ++
+                                   [ .cmpi64 (R "q_maj_th") .ugt (R "q_maj") (R "maxCanon_cs") ])
+                              , .ifI64 (R "q_maj_can") (R "q_maj_th")
+                                  [ .ops [ .callI64 (R "q_maj_m") "tlean_k_materialize_thunk" [R "st", R "q_maj", R "termDepth"] ] ]
+                                  (R "q_maj_m") [] (R "q_maj")
+                              , .ops [ .callI64 (R "majw") "tlean_k_whnf" [R "st", R "q_maj_can", R "f1"] ]
+                              , .ops
+                                  (stLoadArr (R "m_tg") OFF_E_TAG (R "majw") 270 ++
                                    stLoadArr (R "m_a") OFF_E_A (R "majw") 280 ++
                                    stLoadArr (R "m_b") OFF_E_B (R "majw") 290 ++
                                    [ .cmpi64 (R "m_is_app") .eq (R "m_tg") (R "c3")
@@ -5396,10 +5925,15 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
                                    , .addi64 (R "q_sp") (R "sp0") (R "q_cnt") ])
                               , .ifI64 (R "st_qmk") (R "is_qmk")
                                   [ .ops
-                                      ([ .addi64 (R "q_min_p1") (R "q_minor") (R "c1") ] ++
-                                       stStoreArr OFF_WORK_D (R "q_slot") (R "m_b") 17590 ++
-                                       stStoreConst K_SPINE_SP (R "q_sp") 17600) ]
-                                  (R "q_min_p1") [] (R "c0")
+                                      (stStoreArr OFF_WORK_D (R "q_slot") (R "m_b") 17590 ++
+                                       stStoreConst K_SPINE_SP (R "q_sp") 17600 ++
+                                       [ .cmpi64 (R "q_min_th") .ugt (R "q_minor") (R "maxCanon_cs") ])
+                                  , .ifI64 (R "q_step") (R "q_min_th")
+                                      [ .ops [ .callI64 (R "q_unp") "tlean_k_wenv_unpack" [R "st", R "q_minor"] ] ]
+                                      (R "q_unp")
+                                      [ .ops [ .addi64 (R "q_min_p1") (R "q_minor") (R "c1") ] ]
+                                      (R "q_min_p1") ]
+                                  (R "q_step") [] (R "c0")
                               ] (R "st_qmk")
                               [ .ifI64 (R "st_def") (R "do_unfold_c")
                                   [ .ops
@@ -5433,6 +5967,7 @@ def lowerKernelEnvSubst : MLIRFunc :=
           , .constI64 (R "c1") 1
           , .constI64 (R "c2") 2
           , .constI64 (R "ecap") E_CAP
+          , .constI64 (R "maxCanon_es") THUNK_MAX_CANON
           , .cmpi64 (R "ez") .eq (R "e") (R "c0")
           , .cmpi64 (R "elz") .eq (R "envLen") (R "c0")
           , .ori1 (R "noop") (R "ez") (R "elz") ]
@@ -5461,8 +5996,12 @@ def lowerKernelEnvSubst : MLIRFunc :=
                       [ .ops
                           ([ .subi64 (R "em1") (R "envLen") (R "c1")
                            , .subi64 (R "eslot") (R "em1") (R "bvi") ] ++
-                           stLoadArr (R "eval") OFF_WORK_C (R "eslot") 30) ]
-                      (R "eval")
+                           stLoadArr (R "eval") OFF_WORK_C (R "eslot") 30 ++
+                           [ .cmpi64 (R "eval_th") .ugt (R "eval") (R "maxCanon_es") ])
+                      , .ifI64 (R "eval_out") (R "eval_th")
+                          [ .ops [ .callI64 (R "eval_m") "tlean_k_materialize_thunk" [R "st", R "eval", R "fuel"] ] ]
+                          (R "eval_m") [] (R "eval") ]
+                      (R "eval_out")
                       [ .ops
                           [ .subi64 (R "bvi_sh") (R "bvi") (R "envLen")
                           , .callI64 (R "nbv") "tlean_k_rebuild" [R "st", R "c0", R "bvi_sh", R "c0", R "c0"] ] ]
@@ -5477,21 +6016,50 @@ def lowerKernelEnvSubst : MLIRFunc :=
                   , .ifI64 (R "r_sub") (R "use_one")
                       [ .ops
                           ([ .subi64 (R "last_i") (R "envLen") (R "c1") ] ++
-                           stLoadArr (R "v0") OFF_WORK_C (R "last_i") 40 ++
-                           [ .callI64 (R "s1") "tlean_k_e_inst" [R "st", R "e", R "v0", R "c0", R "fuel"] ]) ]
+                           stLoadArr (R "v0_raw") OFF_WORK_C (R "last_i") 40 ++
+                           [ .cmpi64 (R "v0_th") .ugt (R "v0_raw") (R "maxCanon_es") ])
+                      , .ifI64 (R "v0") (R "v0_th")
+                          [ .ops [ .callI64 (R "v0_m") "tlean_k_materialize_thunk" [R "st", R "v0_raw", R "fuel"] ] ]
+                          (R "v0_m") [] (R "v0_raw")
+                      , .ops
+                          [ .callI64 (R "s1") "tlean_k_e_inst" [R "st", R "e", R "v0", R "c0", R "fuel"] ] ]
                       (R "s1")
-                      [ .whileI64 "env_cp" [R "c0"]
+                      [ .ops
+                          [ .cmpi64 (R "es_sc1") .ugt (R "sc") (R "c1")
+                          , .andi1 (R "es_sck") (R "e_ok") (R "es_sc1")
+                          , .subi64 (R "es_need0") (R "sc") (R "c1")
+                          , .cmpi64 (R "es_nlt") .ult (R "es_need0") (R "envLen")
+                          , .andi1 (R "es_trim") (R "es_sck") (R "es_nlt")
+                          , .selectI64 (R "es_len") (R "es_trim") (R "es_need0") (R "envLen")
+                          , .subi64 (R "es_off") (R "envLen") (R "es_len") ]
+                      , .whileStmts "env_mat" [R "es_off"]
+                          [R "emi"]
+                          [ .cmpi64 (R "emi_lt") .ult (R "emi") (R "envLen") ]
+                          (R "emi_lt")
+                          [R "bemi"]
+                          [ .ops
+                              (stLoadArr (R "emv") OFF_WORK_C (R "bemi") 42 ++
+                               [ .cmpi64 (R "emv_th") .ugt (R "emv") (R "maxCanon_es") ])
+                          , .ifI64 (R "em_done") (R "emv_th")
+                              [ .ops
+                                  ([ .callI64 (R "emv_m") "tlean_k_materialize_thunk" [R "st", R "emv", R "fuel"] ] ++
+                                   stStoreArr OFF_WORK_C (R "bemi") (R "emv_m") 46) ]
+                              (R "c0") [] (R "c0")
+                          , .ops [ .addi64 (R "bemi1") (R "bemi") (R "c1") ] ]
+                          [R "bemi1"]
+                      , .whileI64 "env_cp" [R "c0"]
                           [R "ci"]
-                          [ .cmpi64 (R "ci_lt") .ult (R "ci") (R "envLen") ]
+                          [ .cmpi64 (R "ci_lt") .ult (R "ci") (R "es_len") ]
                           (R "ci_lt")
                           [R "bci"]
-                          (stLoadArr (R "cv") OFF_WORK_C (R "bci") 50 ++
+                          ([ .addi64 (R "bsrc") (R "es_off") (R "bci") ] ++
+                           stLoadArr (R "cv") OFF_WORK_C (R "bsrc") 50 ++
                            stStoreArr OFF_WORK_A (R "bci") (R "cv") 60 ++
                            [ .addi64 (R "bci1") (R "bci") (R "c1") ])
                           [R "bci1"]
                       , .ops
                           [ .callI64 (R "sn") "tlean_k_e_many_work"
-                              [R "st", R "e", R "envLen", R "c0", R "fuel", R "c0"] ] ]
+                              [R "st", R "e", R "es_len", R "c0", R "fuel", R "c0"] ] ]
                       (R "sn")
                   ]
                   (R "r_sub")
@@ -5539,6 +6107,13 @@ private def wrapWhnfCache (seek : Bool) (cache : Reg) (core : List MLIRStmt) : L
         (R "m_exp_v") [] (R "memo_limit")
     , .ops
         ([ .cmpi64 (R "memo_fixed") .eq (R "memo_limit_eff") (R "c0")
+         , .cmpi64 (R "memo_stream") .ugt (R "memo_limit_eff") (R "c0")
+         , .constI64 (R "scrBaseM1") (E_SCRATCH_BASE - 1)
+         , .constI64 (R "scrL2End") (E_SCRATCH_BASE + L2_SCRATCH_WH_CAP)
+         , .cmpi64 (R "e_is_scr0") .ugt (R "e") (R "scrBaseM1")
+         , .cmpi64 (R "e_lt_l2") .ult (R "e") (R "scrL2End")
+         , .andi1 (R "e_in_l2") (R "e_is_scr0") (R "e_lt_l2")
+         , .andi1 (R "use_l2_scr") (R "memo_stream") (R "e_in_l2")
          , .cmpi64 (R "isShort") .eq (R "memo_limit_eff") (R "whShort")
          , .cmpi64 (R "isMid") .eq (R "memo_limit_eff") (R "whMid")
          , .ori1 (R "smallTable") (R "isShort") (R "isMid")
@@ -5551,20 +6126,32 @@ private def wrapWhnfCache (seek : Bool) (cache : Reg) (core : List MLIRStmt) : L
          stLoadConst (R "whDexStart") K_DEQ_EXHAUST 9025 ++
          stLoadConst (R "wh_gen") K_SU_GEN 1050 ++
          [ .constI64 (R "memoRowWidth") resultWords
+         , .constI64 (R "l2RowWidth") L2_SCRATCH_WH_STRIDE
+         , .constI64 (R "offWhE") OFF_WH_E
+         , .constI64 (R "offStreamWh") OFF_STREAM_WH
+         , .constI64 (R "offL2Scr") OFF_L2_SCRATCH_WH
+         , .constI64 (R "l2BktMask") L2_SCRATCH_WH_BUCKETS_MASK
          , .mulI64 (R "rowDelta0") (R "wslot0") (R "memoRowWidth")
-         , .constI64 (R "streamOffset") (OFF_STREAM_WH - OFF_WH_E)
-         , .selectI64 (R "rowBase") (R "memo_fixed") (R "c0") (R "streamOffset")
-         , .addi64 (R "memoRowIndex0") (R "rowBase") (R "rowDelta0")
-         , .addi64 (R "memoRowIndex1") (R "memoRowIndex0") (R "memoRowWidth") ] ++
-         stRowPtr (R "wh_p0") OFF_WH_E (R "memoRowIndex0") 1060 ++
+         , .selectI64 (R "streamAbsBase") (R "memo_fixed") (R "offWhE") (R "offStreamWh")
+         , .addi64 (R "streamAbs0") (R "streamAbsBase") (R "rowDelta0")
+         , .andi64 (R "l2Bkt") (R "e") (R "l2BktMask")
+         , .shli64 (R "l2Delta0") (R "l2Bkt") (R "c3")
+         , .addi64 (R "l2Abs0") (R "offL2Scr") (R "l2Delta0")
+         , .selectI64 (R "memoRowIndex0") (R "use_l2_scr") (R "l2Abs0") (R "streamAbs0")
+         , .selectI64 (R "rowWidthEff") (R "use_l2_scr") (R "l2RowWidth") (R "memoRowWidth")
+         , .addi64 (R "memoRowIndex1") (R "memoRowIndex0") (R "rowWidthEff")
+         , .gepI64 (R "wh_p0") (R "st") (R "memoRowIndex0") ] ++
          stLoadRowWord (R "wce0") (R "wh_p0") 0 1061 ++
          stLoadRowWord (R "wcgn0") (R "wh_p0") 1 1062 ++
          stLoadRowWord (R "wTagged0") (R "wh_p0") 2 1063 ++
          [ .cmpi64 (R "wg_nz") .ugt (R "wh_gen") (R "c0")
          , .constI64 (R "lowBits") (typeMemoBase - 1)
+         , .selectI64 (R "not_l2_i") (R "use_l2_scr") (R "c0") (R "c1")
+         , .cmpi64 (R "not_l2_scr") .eq (R "not_l2_i") (R "c1")
          , .andi1 (R "wa1") (R "w_can_c") (R "wg_nz")
          , .cmpi64 (R "wh_g0_cur") .eq (R "wcgn0") (R "wh_gen")
-         , .cmpi64 (R "wh_g0_perm") .eq (R "wcgn0") (R "c1")
+         , .cmpi64 (R "wh_g0_perm0") .eq (R "wcgn0") (R "c1")
+         , .andi1 (R "wh_g0_perm") (R "wh_g0_perm0") (R "not_l2_scr")
          , .ori1 (R "wh_g0") (R "wh_g0_cur") (R "wh_g0_perm")
          , .cmpi64 (R "wh_e0") .eq (R "wce0") (R "e")
          , .andi64 (R "wcrs0") (R "wTagged0") (R "lowBits")
@@ -5588,12 +6175,13 @@ private def wrapWhnfCache (seek : Bool) (cache : Reg) (core : List MLIRStmt) : L
                  stStoreConst K_WH_TRIPS (R "mark0") 9042) ] (R "wcrs0") ]
         (R "reuse0")
         [ .ops
-            ([ .gepI64 (R "wh_p1") (R "wh_p0") (R "memoRowWidth") ] ++
+            ([ .gepI64 (R "wh_p1") (R "wh_p0") (R "rowWidthEff") ] ++
              stLoadRowWord (R "wce1") (R "wh_p1") 0 2061 ++
              stLoadRowWord (R "wcgn1") (R "wh_p1") 1 2062 ++
              stLoadRowWord (R "wTagged1") (R "wh_p1") 2 2063 ++
              [ .cmpi64 (R "wh_g1_cur") .eq (R "wcgn1") (R "wh_gen")
-             , .cmpi64 (R "wh_g1_perm") .eq (R "wcgn1") (R "c1")
+             , .cmpi64 (R "wh_g1_perm0") .eq (R "wcgn1") (R "c1")
+             , .andi1 (R "wh_g1_perm") (R "wh_g1_perm0") (R "not_l2_scr")
              , .ori1 (R "wh_g1") (R "wh_g1_cur") (R "wh_g1_perm")
              , .cmpi64 (R "wh_e1") .eq (R "wce1") (R "e")
              , .andi64 (R "wcrs1") (R "wTagged1") (R "lowBits")
@@ -5622,17 +6210,22 @@ private def wrapWhnfCache (seek : Bool) (cache : Reg) (core : List MLIRStmt) : L
                   stLoadConst (R "whFinish") K_WH_TRIPS 9030 ++
                   stLoadConst (R "whDexFinish") K_DEQ_EXHAUST 9035 ++
                   [ .constI64 (R "whLimit") typeMemoBase
+                  , .constI64 (R "wh_tbit") THUNK_BIT
                   , .cmpi64 (R "within") .ult (R "whStart") (R "whLimit")
                   , .cmpi64 (R "stable") .eq (R "whStart") (R "whFinish")
                   , .cmpi64 (R "dexStable") .eq (R "whDexStart") (R "whDexFinish")
                   , .andi1 (R "tripsAndDex") (R "stable") (R "dexStable")
                   , .andi1 (R "complete") (R "within") (R "tripsAndDex")
                   , .cmpi64 (R "wcomp_ok") .ugt (R "r_let") (R "c0")
+                  , .cmpi64 (R "wcomp_can") .ult (R "r_let") (R "wh_tbit")
                   , .cmpi64 (R "wke_0") .eq (R "wh_kerr") (R "c0")
-                  , .andi1 (R "wst1") (R "wa1") (R "wcomp_ok")
+                  , .andi1 (R "wst0") (R "wa1") (R "wcomp_ok")
+                  , .andi1 (R "wst1") (R "wst0") (R "wcomp_can")
                   , .andi1 (R "cleanStore") (R "wst1") (R "wke_0")
                   , .cmpi64 (R "fuelFits") .ult (R "fuel") (R "whLimit")
-                  , .andi1 (R "wdo_st") (R "cleanStore") (R "fuelFits")
+                  , .ori1 (R "l2DexOk") (R "not_l2_scr") (R "dexStable")
+                  , .andi1 (R "wdo_st0") (R "cleanStore") (R "fuelFits")
+                  , .andi1 (R "wdo_st") (R "wdo_st0") (R "l2DexOk")
                   , .selectI64 (R "tagBudget") (R "complete") (R "c0") (R "fuel")
                   , .shli64 (R "highBudget") (R "tagBudget") (R "f32")
                   , .addi64 (R "packedHead") (R "highBudget") (R "r_let") ])
@@ -5657,8 +6250,8 @@ private def wrapWhnfCache (seek : Bool) (cache : Reg) (core : List MLIRStmt) : L
                       twoWayRowSelect (R "wh_gen") (R "c1") (R "wcgn0") (R "wcrs0") (R "wcgn1") (R "wcrs1")
                         (R "memoRowIndex0") (R "memoRowIndex1") (R "e") (R "wstoreRow_tw") 2090 ++
                       [ .selectI64 (R "wstoreRow_1") (R "wh_same1") (R "memoRowIndex1") (R "wstoreRow_tw")
-                      , .selectI64 (R "wstoreRow") (R "wh_same0") (R "memoRowIndex0") (R "wstoreRow_1") ] ++
-                      stRowPtr (R "wh_ps") OFF_WH_E (R "wstoreRow") 1100 ++
+                      , .selectI64 (R "wstoreRow") (R "wh_same0") (R "memoRowIndex0") (R "wstoreRow_1")
+                      , .gepI64 (R "wh_ps") (R "st") (R "wstoreRow") ] ++
                       stStoreRowWord (R "wh_ps") 0 (R "e") 1101 ++
                       stStoreRowWord (R "wh_ps") 1 (R "wh_st_gen") 1102 ++
                       stStoreRowWord (R "wh_ps") 2 (R "packedHead") 1103) ]
@@ -5666,8 +6259,860 @@ private def wrapWhnfCache (seek : Bool) (cache : Reg) (core : List MLIRStmt) : L
             (R "wcache_miss") ]
         (R "wcache1") ]
 
+/-- Wave 13-2: Extract field `targetIdx` from a canonical constructor application `e`.
+    Returns the field `ExprId` (`> 0`) if `e` is `App* (Const cid) args` with
+    `OFF_C_DEF[cid] == 4` and `args.length > targetIdx`, else `0`. -/
+def lowerKernelExtractCtorField : MLIRFunc :=
+  { name := "tlean_k_extract_ctor_field"
+    params := [(R "st", .ptr), (R "e", .i64), (R "targetIdx", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "res"
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3, .constI64 (R "c4") 4, .constI64 (R "c64") 64
+          , .constI64 (R "ccap") C_CAP
+          , .constI64 (R "ecap") E_CAP ]
+      , .whileI64 "ecf_sp" [R "e", R "c0"]
+          [R "cur", R "cnt"]
+          ([ .cmpi64 (R "cpos") .ugt (R "cur") (R "c0")
+           , .cmpi64 (R "clt") .ult (R "cur") (R "ecap")
+           , .andi1 (R "cok") (R "cpos") (R "clt")
+           , .selectI64 (R "csl") (R "cok") (R "cur") (R "c0") ] ++
+           stLoadArr (R "ctg") OFF_E_TAG (R "csl") 10 ++
+           [ .cmpi64 (R "cis_app") .eq (R "ctg") (R "c3")
+           , .cmpi64 (R "cnt_ok") .ult (R "cnt") (R "c64")
+           , .andi1 (R "g0") (R "cok") (R "cis_app")
+           , .andi1 (R "sp_go") (R "g0") (R "cnt_ok") ])
+          (R "sp_go")
+          [R "bcur", R "bcnt"]
+          (stLoadArr (R "bfn") OFF_E_A (R "bcur") 20 ++
+           stLoadArr (R "barg") OFF_E_B (R "bcur") 30 ++
+           stStoreArr OFF_WORK_A (R "bcnt") (R "barg") 40 ++
+           [ .addi64 (R "bcnt1") (R "bcnt") (R "c1") ])
+          [R "bfn", R "bcnt1"]
+      , .ops
+          ([ .cmpi64 (R "has_arg") .ugt (.proj "ecf_sp" 1) (R "targetIdx")
+           , .cmpi64 (R "hpos") .ugt (.proj "ecf_sp" 0) (R "c0")
+           , .cmpi64 (R "hlt") .ult (.proj "ecf_sp" 0) (R "ecap")
+           , .andi1 (R "hok") (R "hpos") (R "hlt")
+           , .selectI64 (R "hsl") (R "hok") (.proj "ecf_sp" 0) (R "c0") ] ++
+           stLoadArr (R "hdtg") OFF_E_TAG (R "hsl") 50 ++
+           stLoadArr (R "hdcid") OFF_E_A (R "hsl") 60 ++
+           [ .cmpi64 (R "hd_cst") .eq (R "hdtg") (R "c2")
+           , .cmpi64 (R "hdc_in") .ult (R "hdcid") (R "ccap")
+           , .andi1 (R "hdc_ok0") (R "hok") (R "hd_cst")
+           , .andi1 (R "hdc_ok") (R "hdc_ok0") (R "hdc_in") ])
+      , .ifI64 (R "hdcd") (R "hdc_ok")
+          [ .ops (stLoadArr (R "hdcd_l") OFF_C_DEF (R "hdcid") 70) ]
+          (R "hdcd_l") [] (R "c0")
+      , .ops
+          [ .cmpi64 (R "hd_ctor") .eq (R "hdcd") (R "c4")
+          , .andi1 (R "prj_ok") (R "has_arg") (R "hd_ctor") ]
+      , .ifI64 (R "res") (R "prj_ok")
+          [ .ops
+              ([ .subi64 (R "rm1") (.proj "ecf_sp" 1) (R "c1")
+               , .subi64 (R "ridx") (R "rm1") (R "targetIdx") ] ++
+               stLoadArr (R "fval") OFF_WORK_A (R "ridx") 80) ]
+          (R "fval") [] (R "c0")
+      ]
+  }
+
+/-- Wave 13-2: Project field `targetIdx` from a `ThunkSlot` (canonical or tagged thunk).
+    If `slot` is a tagged thunk `(h, App* (Const ctor) args)` headed by a non-`Nat.succ`
+    constructor, extracts the target field directly via `tlean_k_wenv_wrap` without
+    materializing the constructor or any other field. Otherwise materializes on demand
+    and reduces canonically through `tlean_k_whnf` (preserving L2/stream WHNF caching). -/
+def lowerKernelProjThunk : MLIRFunc :=
+  { name := "tlean_k_proj_thunk"
+    params := [(R "st", .ptr), (R "slot", .i64), (R "targetIdx", .i64), (R "fuel", .i64)]
+    retTy := .i64
+    ops := []
+    retVal := R "res"
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3, .constI64 (R "c4") 4, .constI64 (R "c32") 32
+          , .constI64 (R "c64") 64
+          , .constI64 (R "ccap") C_CAP, .constI64 (R "ecap") E_CAP
+          , .constI64 (R "tbit") THUNK_BIT
+          , .constI64 (R "maxCanon") THUNK_MAX_CANON
+          , .constI64 (R "low32") THUNK_LOW32_MASK
+          , .constI64 (R "termDepth") streamTermDepth
+          , .cmpi64 (R "is_th") .ugt (R "slot") (R "maxCanon") ]
+      , .ifI64 (R "res") (R "is_th")
+          [ .ops
+              [ .subi64 (R "tp") (R "slot") (R "tbit")
+              , .shrui64 (R "h") (R "tp") (R "c32")
+              , .andi64 (R "raw") (R "slot") (R "low32") ]
+          , .whileI64 "pt_sp" [R "raw", R "c0"]
+              [R "cur", R "cnt"]
+              ([ .cmpi64 (R "cpos") .ugt (R "cur") (R "c0")
+               , .cmpi64 (R "clt") .ult (R "cur") (R "ecap")
+               , .andi1 (R "cok") (R "cpos") (R "clt")
+               , .selectI64 (R "csl") (R "cok") (R "cur") (R "c0") ] ++
+               stLoadArr (R "ctg") OFF_E_TAG (R "csl") 10 ++
+               [ .cmpi64 (R "cis_app") .eq (R "ctg") (R "c3")
+               , .cmpi64 (R "cnt_ok") .ult (R "cnt") (R "c64")
+               , .andi1 (R "g0") (R "cok") (R "cis_app")
+               , .andi1 (R "sp_go") (R "g0") (R "cnt_ok") ])
+              (R "sp_go")
+              [R "bcur", R "bcnt"]
+              (stLoadArr (R "bfn") OFF_E_A (R "bcur") 20 ++
+               stLoadArr (R "barg") OFF_E_B (R "bcur") 30 ++
+               stStoreArr OFF_WORK_A (R "bcnt") (R "barg") 40 ++
+               [ .addi64 (R "bcnt1") (R "bcnt") (R "c1") ])
+              [R "bfn", R "bcnt1"]
+          , .ops
+              ([ .cmpi64 (R "hpos") .ugt (.proj "pt_sp" 0) (R "c0")
+               , .cmpi64 (R "hlt") .ult (.proj "pt_sp" 0) (R "ecap")
+               , .andi1 (R "hok") (R "hpos") (R "hlt")
+               , .selectI64 (R "hsl") (R "hok") (.proj "pt_sp" 0) (R "c0") ] ++
+               stLoadArr (R "hdtg") OFF_E_TAG (R "hsl") 50 ++
+               stLoadArr (R "hdcid") OFF_E_A (R "hsl") 60 ++
+               stLoadConst (R "nsucc") K_NAT_SUCC_CID 65 ++
+               [ .cmpi64 (R "hd_cst") .eq (R "hdtg") (R "c2")
+               , .cmpi64 (R "hdc_in") .ult (R "hdcid") (R "ccap")
+               , .andi1 (R "hc0") (R "hok") (R "hd_cst")
+               , .andi1 (R "hc_ok") (R "hc0") (R "hdc_in")
+               , .selectI64 (R "cid_sl") (R "hc_ok") (R "hdcid") (R "c0") ] ++
+               stLoadArr (R "hdcd") OFF_C_DEF (R "cid_sl") 70 ++
+               [ .cmpi64 (R "is_ctor") .eq (R "hdcd") (R "c4")
+               , .cmpi64 (R "is_ns") .eq (R "hdcid") (R "nsucc")
+               , .selectI64 (R "nns_i") (R "is_ns") (R "c0") (R "c1")
+               , .cmpi64 (R "not_ns") .eq (R "nns_i") (R "c1")
+               , .andi1 (R "dc0") (R "hc_ok") (R "is_ctor")
+               , .andi1 (R "direct_ctor") (R "dc0") (R "not_ns") ])
+          , .ifI64 (R "th_out") (R "direct_ctor")
+              [ .ops [ .cmpi64 (R "has_f") .ugt (.proj "pt_sp" 1) (R "targetIdx") ]
+              , .ifI64 (R "dc_fld") (R "has_f")
+                  [ .ops
+                      ([ .subi64 (R "rm1") (.proj "pt_sp" 1) (R "c1")
+                       , .subi64 (R "ridx") (R "rm1") (R "targetIdx") ] ++
+                       stLoadArr (R "rf") OFF_WORK_A (R "ridx") 80 ++
+                       [ .callI64 (R "wf") "tlean_k_wenv_wrap" [R "st", R "h", R "rf"] ]) ]
+                  (R "wf") [] (R "c0") ]
+              (R "dc_fld")
+              [ .ops
+                  [ .callI64 (R "msl") "tlean_k_materialize_thunk" [R "st", R "slot", R "termDepth"]
+                  , .callI64 (R "mw") "tlean_k_whnf" [R "st", R "msl", R "fuel"]
+                  , .callI64 (R "mf") "tlean_k_extract_ctor_field" [R "st", R "mw", R "targetIdx"] ] ]
+              (R "mf") ]
+          (R "th_out")
+          [ .ops
+              [ .callI64 (R "cw") "tlean_k_whnf" [R "st", R "slot", R "fuel"]
+              , .callI64 (R "cf") "tlean_k_extract_ctor_field" [R "st", R "cw", R "targetIdx"] ] ]
+          (R "cf")
+      ]
+  }
+
+/-- Shared Wave 13-2 `wh_loop` body supporting tagged lazy spine thunks in
+    `OFF_WORK_D` and `OFF_WORK_C` backed by `WhnfEnvPool` (`OFF_WENV_VAL`/`OFF_WENV_META`).
+    Used by `tlean_k_whnf`, `tlean_k_seek`, and `tlean_k_whnf_lazy_core`. -/
+private def whLoopStmts (seek : Bool) (topCompact : Bool) (held initCur initEnv initChg : Reg) : List MLIRStmt :=
+  [ .whileStmts "wh_loop" [initCur, R "c0", initEnv, R "wh_fuel", initChg, R "c1"]
+      [R "wcur", R "wcnt", R "wenv", R "wfuel", R "wchg", R "wgo"]
+      [ .cmpi64 (R "wh_go") .eq (R "wgo") (R "c1") ]
+      (R "wh_go")
+      [R "bcur", R "bargc", R "benv", R "bfuel", R "bchg", R "bgo"]
+      ((if topCompact then
+        [ .ops
+            (stLoadConst (R "tc_mn") K_WENV_META_NEXT 17960 ++
+             stLoadConst (R "tc_vn") K_WENV_VAL_NEXT 17964 ++
+             [ .constI64 (R "tc_mlim") 786432
+             , .constI64 (R "tc_vlim") 9437184
+             , .constI64 (R "tc_hlim") 4096
+             , .cmpi64 (R "tc_mhi") .ugt (R "tc_mn") (R "tc_mlim")
+             , .cmpi64 (R "tc_vhi") .ugt (R "tc_vn") (R "tc_vlim")
+             , .ori1 (R "tc_hot0") (R "tc_mhi") (R "tc_vhi")
+             , .andi1 (R "tc_do_cmp") (R "wdepth_is0") (R "tc_hot0") ])
+        , .ifI64 (R "tc_res") (R "tc_do_cmp")
+            [ .ops [ .callI64 (R "tc_c") "tlean_k_wenv_compact_reset" [R "st", R "sp0", R "bargc", R "benv"] ] ]
+            (R "c0")
+            [ .ops
+                [ .cmpi64 (R "tc_c0") .eq (R "bargc") (R "c0")
+                , .cmpi64 (R "tc_e0") .eq (R "benv") (R "c0")
+                , .cmpi64 (R "tc_mh") .ugt (R "tc_mn") (R "tc_hlim")
+                , .andi1 (R "tc_z0") (R "tc_c0") (R "tc_e0")
+                , .andi1 (R "tc_z1") (R "tc_z0") (R "tc_mh")
+                , .andi1 (R "tc_do_hyg") (R "wdepth_is0") (R "tc_z1") ]
+            , .ifI64 (R "tc_hres") (R "tc_do_hyg")
+                [ .ops
+                    (stLoadConst (R "tc_g0") K_WENV_GEN 17968 ++
+                     [ .addi64 (R "tc_g1") (R "tc_g0") (R "c1") ] ++
+                     stStoreConst K_WENV_VAL_NEXT (R "c0") 17972 ++
+                     stStoreConst K_WENV_META_NEXT (R "c1") 17976 ++
+                     stStoreConst K_WENV_GEN (R "tc_g1") 17984) ]
+                (R "c0") [] (R "c0") ]
+            (R "c0") ]
+       else
+        []) ++
+      [ .whileStmts "sp_env" [R "bcur", R "bargc", R "benv", R "c0", R "c1"]
+          [R "se_cur", R "se_cnt", R "se_env", R "se_eh", R "se_go"]
+          [ .cmpi64 (R "se_g1") .eq (R "se_go") (R "c1")
+          , .cmpi64 (R "se_ep") .ugt (R "se_env") (R "c0")
+          , .cmpi64 (R "se_cp") .ugt (R "se_cur") (R "c0")
+          , .cmpi64 (R "se_clt") .ult (R "se_cur") (R "ecap_w")
+          , .andi1 (R "se_a0") (R "se_g1") (R "se_ep")
+          , .andi1 (R "se_a1") (R "se_cp") (R "se_clt")
+          , .andi1 (R "se_run") (R "se_a0") (R "se_a1") ]
+          (R "se_run")
+          [R "bse_cur", R "bse_cnt", R "bse_env", R "bse_eh", R "bse_go"]
+          [ .ops
+              (stLoadExprWord (R "se_w0") 0 (R "bse_cur") 17700 ++
+               stLoadArr (R "se_a") OFF_E_A (R "bse_cur") 17702 ++
+               stLoadArr (R "se_b") OFF_E_B (R "bse_cur") 17704 ++
+               [ .shrui64 (R "se_sc") (R "se_w0") (R "sshift_w")
+               , .andi64 (R "se_tg") (R "se_w0") (R "tmask_w")
+               , .cmpi64 (R "se_cl") .eq (R "se_sc") (R "c1")
+               , .cmpi64 (R "se_isapp0") .eq (R "se_tg") (R "c3")
+               , .addi64 (R "se_sp0") (R "sp0") (R "bse_cnt")
+               , .cmpi64 (R "se_room0") .ult (R "se_sp0") (R "wcap")
+               , .andi1 (R "se_app_ok0") (R "se_isapp0") (R "se_room0")
+               , .selectI64 (R "se_cl_i") (R "se_cl") (R "c0") (R "c1")
+               , .cmpi64 (R "se_ncl") .eq (R "se_cl_i") (R "c1")
+               , .andi1 (R "se_pre_app") (R "se_ncl") (R "se_app_ok0")
+               , .cmpi64 (R "sa_pos") .ugt (R "se_b") (R "c0")
+               , .cmpi64 (R "sa_lt") .ult (R "se_b") (R "ecap_w")
+               , .andi1 (R "sa_ok0") (R "sa_pos") (R "sa_lt")
+               , .andi1 (R "sa_ok") (R "se_pre_app") (R "sa_ok0")
+               , .selectI64 (R "sa_sl") (R "sa_ok") (R "se_b") (R "c0") ] ++
+               stLoadExprWord (R "sa_w0") 0 (R "sa_sl") 17706 ++
+               [ .shrui64 (R "sa_sc") (R "sa_w0") (R "sshift_w")
+               , .andi64 (R "sa_tg") (R "sa_w0") (R "tmask_w")
+               , .cmpi64 (R "sa_cl0") .eq (R "sa_sc") (R "c1")
+               , .andi1 (R "sa_cl") (R "sa_ok") (R "sa_cl0")
+               , .cmpi64 (R "sa_sc20") .eq (R "sa_sc") (R "c2")
+               , .andi1 (R "sa_sc2") (R "sa_ok") (R "sa_sc20")
+               , .cmpi64 (R "sa_bv0") .eq (R "sa_tg") (R "c0")
+               , .andi1 (R "sa_bv") (R "sa_ok") (R "sa_bv0")
+               , .ori1 (R "pm_sk") (R "sa_cl") (R "sa_bv")
+               , .selectI64 (R "pm_sk_i") (R "pm_sk") (R "c0") (R "c1")
+               , .cmpi64 (R "pm_need0") .eq (R "pm_sk_i") (R "c1")
+               , .cmpi64 (R "pm_eh0") .eq (R "bse_eh") (R "c0")
+               , .andi1 (R "pm_need1") (R "pm_need0") (R "pm_eh0")
+               , .andi1 (R "pm_init_eh") (R "se_pre_app") (R "pm_need1") ])
+          , .ifI64 (R "nse_eh") (R "pm_init_eh")
+              [ .ops
+                  [ .callI64 (R "snap_h") "tlean_k_wenv_snapshot" [R "st", R "bse_env"]
+                  , .cmpi64 (R "snap_ok") .ugt (R "snap_h") (R "c0") ]
+              , .ifI64 (R "snap_or_mk") (R "snap_ok")
+                  [] (R "snap_h")
+                  [ .whileStmts "sp_fb_mat" [R "c0"]
+                      [R "fmi"]
+                      [ .cmpi64 (R "fmi_lt") .ult (R "fmi") (R "bse_env") ]
+                      (R "fmi_lt")
+                      [R "bfmi"]
+                      [ .ops
+                          (stLoadArr (R "fmv") OFF_WORK_C (R "bfmi") 17800 ++
+                           [ .cmpi64 (R "fmv_th") .ugt (R "fmv") (R "maxCanon_w") ])
+                      , .ifI64 (R "fm_v") (R "fmv_th")
+                          [ .ops
+                              ([ .callI64 (R "fm_m") "tlean_k_materialize_thunk" [R "st", R "fmv", R "termDepth"] ] ++
+                               stStoreArr OFF_WORK_C (R "bfmi") (R "fm_m") 17806) ]
+                          (R "fm_m") [] (R "fmv")
+                      , .ops
+                          (stStoreArr OFF_WORK_A (R "bfmi") (R "fm_v") 17812 ++
+                           [ .addi64 (R "bfmi1") (R "bfmi") (R "c1") ]) ]
+                      [R "bfmi1"]
+                  , .ops
+                      (stLoadConst (R "smid") K_MANY_ID 17820 ++
+                       [ .addi64 (R "smid1") (R "smid") (R "c1")
+                       , .constI64 (R "smtag") 4611686018427387904
+                       , .addi64 (R "snmk") (R "smtag") (R "smid1") ] ++
+                       stStoreConst K_MANY_ID (R "smid1") 17830) ]
+                  (R "snmk") ]
+              (R "snap_or_mk") [] (R "bse_eh")
+          , .ifI64 (R "se_pk") (R "se_cl")
+              [ .ops [ .constI64 (R "se_z0") 0 ] ] (R "se_z0")
+              [ .ops [ .cmpi64 (R "se_isbv") .eq (R "se_tg") (R "c0") ]
+              , .ifI64 (R "se_bv_pk") (R "se_isbv")
+                  [ .ops [ .cmpi64 (R "se_in") .ult (R "se_a") (R "bse_env") ]
+                  , .ifI64 (R "se_bv_res") (R "se_in")
+                      [ .ops
+                          ([ .subi64 (R "se_em1") (R "bse_env") (R "c1")
+                           , .subi64 (R "se_esl") (R "se_em1") (R "se_a") ] ++
+                           stLoadArr (R "se_ev") OFF_WORK_C (R "se_esl") 17720 ++
+                           [ .cmpi64 (R "se_ev_th") .ugt (R "se_ev") (R "maxCanon_w")
+                           , .addi64 (R "se_ev_p1") (R "se_ev") (R "c1")
+                           , .selectI64 (R "se_bv_in_pk") (R "se_ev_th") (R "se_ev") (R "se_ev_p1") ]) ]
+                      (R "se_bv_in_pk")
+                      [ .ops
+                          [ .subi64 (R "se_bsh") (R "se_a") (R "bse_env")
+                          , .callI64 (R "se_nbv") "tlean_k_rebuild" [R "st", R "c0", R "se_bsh", R "c0", R "c0"]
+                          , .addi64 (R "se_nbv_p1") (R "se_nbv") (R "c1") ] ]
+                      (R "se_nbv_p1") ]
+                  (R "se_bv_res")
+                  [ .ifI64 (R "se_app_pk") (R "se_app_ok0")
+                      [ .ifI64 (R "se_marg") (R "sa_cl")
+                          [] (R "se_b")
+                          [ .ifI64 (R "se_marg_nb") (R "sa_bv")
+                              [ .ops
+                                  (stLoadArr (R "sa_i") OFF_E_A (R "sa_sl") 17760 ++
+                                   [ .cmpi64 (R "sa_in") .ult (R "sa_i") (R "bse_env") ])
+                              , .ifI64 (R "se_marg_bv") (R "sa_in")
+                                  [ .ops
+                                      ([ .subi64 (R "sa_em1") (R "bse_env") (R "c1")
+                                       , .subi64 (R "sa_esl") (R "sa_em1") (R "sa_i") ] ++
+                                       stLoadArr (R "sa_ev") OFF_WORK_C (R "sa_esl") 17770) ]
+                                  (R "sa_ev")
+                                  [ .ops
+                                      [ .subi64 (R "sa_sh") (R "sa_i") (R "bse_env")
+                                      , .callI64 (R "sa_sub0") "tlean_k_rebuild"
+                                          [R "st", R "c0", R "sa_sh", R "c0", R "c0"] ] ]
+                                  (R "sa_sub0") ]
+                              (R "se_marg_bv")
+                              [ .ops
+                                  [ .constI64 (R "mcap_se") WENV_META_CAP
+                                  , .cmpi64 (R "se_eh_pos") .ugt (R "nse_eh") (R "c0")
+                                  , .cmpi64 (R "se_eh_lt") .ult (R "nse_eh") (R "mcap_se")
+                                  , .andi1 (R "se_eh_ish") (R "se_eh_pos") (R "se_eh_lt") ]
+                              , .ifI64 (R "se_marg_th") (R "se_eh_ish")
+                                  [ .ops
+                                      [ .shli64 (R "sa_hhi") (R "nse_eh") (R "f32")
+                                      , .ori64 (R "sa_t0") (R "tbit_w") (R "sa_hhi")
+                                      , .ori64 (R "sa_t1") (R "sa_t0") (R "se_b") ] ]
+                                  (R "sa_t1")
+                                  [ .ops
+                                      [ .cmpi64 (R "sa_e1") .eq (R "bse_env") (R "c1")
+                                      , .ori1 (R "sa_use1") (R "sa_e1") (R "sa_sc2") ]
+                                  , .ifI64 (R "se_marg_fb") (R "sa_use1")
+                                      [ .ops
+                                          ([ .subi64 (R "sa_last") (R "bse_env") (R "c1") ] ++
+                                           stLoadArr (R "sa_v0") OFF_WORK_A (R "sa_last") 17840 ++
+                                           [ .callI64 (R "sa_sub1") "tlean_k_e_inst"
+                                               [R "st", R "se_b", R "sa_v0", R "c0", R "termDepth"] ]) ]
+                                      (R "sa_sub1")
+                                      [ .ops
+                                          [ .callI64 (R "sa_subN") "tlean_k_e_many_work"
+                                              [R "st", R "se_b", R "bse_env", R "c0", R "termDepth", R "nse_eh"] ] ]
+                                      (R "sa_subN") ]
+                                  (R "se_marg_fb") ]
+                              (R "se_marg_th") ]
+                          (R "se_marg_nb")
+                      , .ops
+                          (stStoreArr OFF_WORK_D (R "se_sp0") (R "se_marg") 17780 ++
+                           [ .constI64 (R "se_app_bit") 4294967296
+                           , .ori64 (R "se_app_ret") (R "se_a") (R "se_app_bit") ]) ]
+                      (R "se_app_ret")
+                      [ .ops [ .constI64 (R "se_stop_v") 8589934592 ] ]
+                      (R "se_stop_v") ]
+                  (R "se_app_pk") ]
+              (R "se_bv_pk")
+          , .ops
+              [ .cmpi64 (R "se_is_th") .ugt (R "se_pk") (R "maxCanon_w")
+              , .subi64 (R "se_th_p") (R "se_pk") (R "tbit_w")
+              , .shrui64 (R "se_th_h") (R "se_th_p") (R "f32")
+              , .andi64 (R "se_th_raw") (R "se_pk") (R "low32_w") ]
+          , .ifI64 (R "se_th_len") (R "se_is_th")
+              [ .ops
+                  ([ .shli64 (R "se_moff") (R "se_th_h") (R "c2") ] ++
+                   stRowPtr (R "se_mp") OFF_WENV_META (R "se_moff") 17920 ++
+                   stLoadRowWord (R "se_tbase") (R "se_mp") 0 17921 ++
+                   stLoadRowWord (R "se_tlen") (R "se_mp") 1 17922)
+              , .whileI64 "se_th_cp" [R "c0"]
+                  [R "tci"]
+                  [ .cmpi64 (R "tci_lt") .ult (R "tci") (R "se_tlen") ]
+                  (R "tci_lt")
+                  [R "btci"]
+                  ([ .addi64 (R "bt_src") (R "se_tbase") (R "btci") ] ++
+                   stLoadArr (R "bt_v") OFF_WENV_VAL (R "bt_src") 17920 ++
+                   stStoreArr OFF_WORK_C (R "btci") (R "bt_v") 17925 ++
+                   [ .addi64 (R "btci1") (R "btci") (R "c1") ])
+                  [R "btci1"] ]
+              (R "se_tlen") [] (R "c0")
+          , .ops
+              [ .shrui64 (R "se_kind") (R "se_pk") (R "f32")
+              , .andi64 (R "se_pay") (R "se_pk") (R "lowBits")
+              , .cmpi64 (R "se_k0") .eq (R "se_kind") (R "c0")
+              , .cmpi64 (R "se_k1") .eq (R "se_kind") (R "c1")
+              , .cmpi64 (R "se_p0") .eq (R "se_pay") (R "c0")
+              , .subi64 (R "se_bv_c") (R "se_pay") (R "c1")
+              , .selectI64 (R "se_c_k0") (R "se_p0") (R "bse_cur") (R "se_bv_c")
+              , .selectI64 (R "se_c_01") (R "se_k1") (R "se_pay") (R "se_c_k0")
+              , .ori1 (R "se_is01") (R "se_k0") (R "se_k1")
+              , .selectI64 (R "nse_cur0") (R "se_is01") (R "se_c_01") (R "bse_cur")
+              , .addi64 (R "bse_cnt1") (R "bse_cnt") (R "c1")
+              , .selectI64 (R "nse_cnt0") (R "se_k1") (R "bse_cnt1") (R "bse_cnt")
+              , .selectI64 (R "nse_env0") (R "se_k0") (R "c0") (R "bse_env")
+              , .selectI64 (R "nse_go0") (R "se_k1") (R "c1") (R "c0")
+              , .selectI64 (R "nse_cur") (R "se_is_th") (R "se_th_raw") (R "nse_cur0")
+              , .selectI64 (R "nse_cnt") (R "se_is_th") (R "bse_cnt") (R "nse_cnt0")
+              , .selectI64 (R "nse_env") (R "se_is_th") (R "se_th_len") (R "nse_env0")
+              , .selectI64 (R "nse_eh_out") (R "se_is_th") (R "se_th_h") (R "nse_eh")
+              , .selectI64 (R "nse_go") (R "se_is_th") (R "c1") (R "nse_go0") ]
+          ]
+          [R "nse_cur", R "nse_cnt", R "nse_env", R "nse_eh_out", R "nse_go"]
+      , .whileI64 "sp_u" [.proj "sp_env" 0, .proj "sp_env" 1]
+          [R "u_cur", R "u_cnt"]
+          (stLoadArr (R "u_tg") OFF_E_TAG (R "u_cur") 17210 ++
+           [ .cmpi64 (R "u_env0") .eq (.proj "sp_env" 2) (R "c0")
+           , .cmpi64 (R "u_is") .eq (R "u_tg") (R "c3")
+           , .addi64 (R "u_sp") (R "sp0") (R "u_cnt")
+           , .cmpi64 (R "u_lt") .ult (R "u_sp") (R "wcap")
+           , .andi1 (R "u_go0") (R "u_is") (R "u_lt")
+           , .andi1 (R "u_go") (R "u_env0") (R "u_go0") ])
+          (R "u_go")
+          [R "bu_cur", R "bu_cnt"]
+          (stLoadArr (R "bu_fn") OFF_E_A (R "bu_cur") 17220 ++
+           stLoadArr (R "bu_arg") OFF_E_B (R "bu_cur") 17230 ++
+           [ .addi64 (R "bu_sp") (R "sp0") (R "bu_cnt") ] ++
+           stStoreArr OFF_WORK_D (R "bu_sp") (R "bu_arg") 17240 ++
+           [ .addi64 (R "bu_cnt1") (R "bu_cnt") (R "c1") ])
+          [R "bu_fn", R "bu_cnt1"]
+      , .ops
+          ([ .addi64 (R "sp1") (R "sp0") (.proj "sp_u" 1) ] ++
+           stStoreConst K_SPINE_SP (R "sp1") 17520 ++
+           [ .cmpi64 (R "bc_z") .eq (.proj "sp_u" 0) (R "c0")
+           , .cmpi64 (R "bf_z") .eq (R "bfuel") (R "c0")
+           , .ori1 (R "stop_now") (R "bc_z") (R "bf_z")
+           , .subi64 (R "f1_raw") (R "bfuel") (R "c1")
+           , .cmpi64 (R "f1_lt") .ult (R "f1_raw") (R "fuel_m1")
+           , .selectI64 (R "f1") (R "f1_lt") (R "f1_raw") (R "fuel_m1")
+           , .subi64 (R "f1_loop") (R "bfuel") (R "c1") ])
+      , .ifI64 (R "wh_step") (R "stop_now")
+          [ .ops
+              (stLoadConst (R "trips_l") K_WH_TRIPS 17250 ++
+               [ .constI64 (R "tripCap_l") typeMemoBase
+               , .cmpi64 (R "canTrip_l") .ult (R "trips_l") (R "tripCap_l")
+               , .andi1 (R "depleted_l") (R "canTrip_l") (R "bf_z")
+               , .addi64 (R "tripInc_l") (R "trips_l") (R "c1")
+               , .selectI64 (R "tripNext_l") (R "depleted_l") (R "tripInc_l") (R "trips_l") ] ++
+               stStoreConst K_WH_TRIPS (R "tripNext_l") 17530)
+          ] (R "c0")
+          [ .ops
+              (stLoadArr (R "tg") OFF_E_TAG (.proj "sp_u" 0) 10 ++
+               stLoadArr (R "a") OFF_E_A (.proj "sp_u" 0) 20 ++
+               stLoadArr (R "b") OFF_E_B (.proj "sp_u" 0) 30 ++
+               stLoadArr (R "c") OFF_E_C (.proj "sp_u" 0) 40 ++
+               [ .cmpi64 (R "hcnt_pos") .ugt (.proj "sp_u" 1) (R "c0")
+               , .constI64 (R "fvarTag_w") E_FVAR_TAG
+               , .cmpi64 (R "is_lam_h") .eq (R "tg") (R "c4")
+               , .andi1 (R "do_beta") (R "is_lam_h") (R "hcnt_pos")
+               , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
+               , .cmpi64 (R "is_const") .eq (R "tg") (R "c2")
+               , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9")
+               , .cmpi64 (R "is_fvar_h") .eq (R "tg") (R "fvarTag_w")
+               , .cmpi64 (R "stringLike") .eq (R "tg") (R "litTag")
+               , .cmpi64 (R "litTyped") .ugt (R "b") (R "c0")
+               , .andi1 (R "encoded") (R "stringLike") (R "litTyped")
+               , .andi1 (R "openLit") (R "encoded") (R "litStream")
+               ])
+          , .ifI64 (R "st_beta") (R "do_beta")
+              [ .whileI64 "lam_env" [.proj "sp_u" 0, .proj "sp_u" 1, .proj "sp_env" 2]
+                  [R "lm_cur", R "lm_cnt", R "lm_env"]
+                  (stLoadArr (R "lm_tg") OFF_E_TAG (R "lm_cur") 17260 ++
+                   [ .cmpi64 (R "lm_is") .eq (R "lm_tg") (R "c4")
+                   , .cmpi64 (R "lm_cp") .ugt (R "lm_cnt") (R "c0")
+                   , .cmpi64 (R "lm_room") .ult (R "lm_env") (R "wcap")
+                   , .andi1 (R "lm_g0") (R "lm_is") (R "lm_cp")
+                   , .andi1 (R "lm_go") (R "lm_g0") (R "lm_room") ])
+                  (R "lm_go")
+                  [R "blm_cur", R "blm_cnt", R "blm_env"]
+                  ([ .subi64 (R "blm_cnt1") (R "blm_cnt") (R "c1")
+                   , .addi64 (R "blm_slot") (R "sp0") (R "blm_cnt1") ] ++
+                   stLoadArr (R "blm_arg") OFF_WORK_D (R "blm_slot") 17270 ++
+                   stStoreArr OFF_WORK_C (R "blm_env") (R "blm_arg") 17280 ++
+                   stLoadArr (R "blm_bod") OFF_E_B (R "blm_cur") 17290 ++
+                   [ .addi64 (R "blm_env1") (R "blm_env") (R "c1") ])
+                  [R "blm_bod", R "blm_cnt1", R "blm_env1"]
+              , .ops
+                  [ .cmpi64 (R "lm_peeled") .ugt (.proj "lam_env" 2) (.proj "sp_env" 2) ]
+              , .ifI64 (R "beta_step") (R "lm_peeled")
+                  [ .ops
+                      ([ .addi64 (R "sp_b") (R "sp0") (.proj "lam_env" 1) ] ++
+                       stStoreConst K_SPINE_SP (R "sp_b") 17310 ++
+                       [ .shli64 (R "benv_hi") (.proj "lam_env" 2) (R "f32")
+                       , .addi64 (R "bbody_p1") (.proj "lam_env" 0) (R "c1")
+                       , .ori64 (R "beta_pk") (R "benv_hi") (R "bbody_p1") ]) ]
+                  (R "beta_pk")
+                  [ .ops
+                      [ .callI64 (R "bmat") "tlean_k_env_subst"
+                          [R "st", .proj "sp_u" 0, .proj "sp_env" 2, R "termDepth"]
+                      , .addi64 (R "bmat_p1") (R "bmat") (R "c1") ] ]
+                  (R "bmat_p1")
+              ] (R "beta_step")
+              [ .ifI64 (R "st_let") (R "is_let")
+                  [ .whileStmts "let_env" [.proj "sp_u" 0, .proj "sp_env" 2, R "c1"]
+                      [R "lt_cur", R "lt_env", R "lt_go"]
+                      (stLoadArr (R "lt_tg") OFF_E_TAG (R "lt_cur") 17110 ++
+                       [ .cmpi64 (R "lt_g1") .eq (R "lt_go") (R "c1")
+                       , .cmpi64 (R "lt_is") .eq (R "lt_tg") (R "c6")
+                       , .cmpi64 (R "lt_room") .ult (R "lt_env") (R "wcap")
+                       , .andi1 (R "lt_a0") (R "lt_g1") (R "lt_is")
+                       , .andi1 (R "lt_run") (R "lt_a0") (R "lt_room") ])
+                      (R "lt_run")
+                      [R "blt_cur", R "blt_env", R "blt_go"]
+                      [ .ops
+                          (stLoadArr (R "blt_val") OFF_E_B (R "blt_cur") 17120 ++
+                           stLoadArr (R "blt_bod") OFF_E_C (R "blt_cur") 17130 ++
+                           [ .cmpi64 (R "blt_bp") .ugt (R "blt_bod") (R "c0")
+                           , .cmpi64 (R "blt_blt") .ult (R "blt_bod") (R "ecap_w")
+                           , .andi1 (R "blt_bok") (R "blt_bp") (R "blt_blt")
+                           , .selectI64 (R "blt_bsl") (R "blt_bok") (R "blt_bod") (R "c0") ] ++
+                           readScopeCode (R "blt_bsl") (R "blt_bsc") 17140 ++
+                           [ .cmpi64 (R "blt_bcl0") .eq (R "blt_bsc") (R "c1")
+                           , .andi1 (R "blt_bcl") (R "blt_bok") (R "blt_bcl0") ])
+                      , .ifI64 (R "blt_nenv") (R "blt_bcl")
+                          [] (R "c0")
+                          [ .ops
+                              ([ .cmpi64 (R "blt_ez") .eq (R "blt_env") (R "c0")
+                               , .cmpi64 (R "blt_vp") .ugt (R "blt_val") (R "c0")
+                               , .cmpi64 (R "blt_vlt") .ult (R "blt_val") (R "ecap_w")
+                               , .andi1 (R "blt_vok") (R "blt_vp") (R "blt_vlt")
+                               , .selectI64 (R "blt_vsl") (R "blt_vok") (R "blt_val") (R "c0") ] ++
+                               stLoadExprWord (R "blt_vw0") 0 (R "blt_vsl") 17150 ++
+                               [ .shrui64 (R "blt_vsc") (R "blt_vw0") (R "sshift_w")
+                               , .andi64 (R "blt_vtg") (R "blt_vw0") (R "tmask_w")
+                               , .cmpi64 (R "blt_vcl0") .eq (R "blt_vsc") (R "c1")
+                               , .andi1 (R "blt_vcl") (R "blt_vok") (R "blt_vcl0")
+                               , .cmpi64 (R "blt_vbv0") .eq (R "blt_vtg") (R "c0")
+                               , .andi1 (R "blt_vbv") (R "blt_vok") (R "blt_vbv0")
+                               , .ori1 (R "blt_vskip") (R "blt_ez") (R "blt_vcl") ])
+                          , .ifI64 (R "blt_mv") (R "blt_vskip")
+                              [] (R "blt_val")
+                              [ .ifI64 (R "blt_mv_nb") (R "blt_vbv")
+                                  [ .ops
+                                      (stLoadArr (R "blt_vi") OFF_E_A (R "blt_vsl") 17930 ++
+                                       [ .cmpi64 (R "blt_vin") .ult (R "blt_vi") (R "blt_env") ])
+                                  , .ifI64 (R "blt_bv_v") (R "blt_vin")
+                                      [ .ops
+                                          ([ .subi64 (R "blt_em1") (R "blt_env") (R "c1")
+                                           , .subi64 (R "blt_esl") (R "blt_em1") (R "blt_vi") ] ++
+                                           stLoadArr (R "blt_ev") OFF_WORK_C (R "blt_esl") 17932) ]
+                                      (R "blt_ev")
+                                      [ .ops
+                                          [ .subi64 (R "blt_vsh") (R "blt_vi") (R "blt_env")
+                                          , .callI64 (R "blt_nbv") "tlean_k_rebuild" [R "st", R "c0", R "blt_vsh", R "c0", R "c0"] ] ]
+                                      (R "blt_nbv") ]
+                                  (R "blt_bv_v")
+                                  [ .ops
+                                      [ .callI64 (R "blt_sub") "tlean_k_env_subst"
+                                          [R "st", R "blt_val", R "blt_env", R "termDepth"] ] ]
+                                  (R "blt_sub") ]
+                              (R "blt_mv_nb")
+                          , .ops
+                              (stStoreArr OFF_WORK_C (R "blt_env") (R "blt_mv") 17160 ++
+                               [ .addi64 (R "blt_env1") (R "blt_env") (R "c1") ]) ]
+                          (R "blt_env1")
+                      , .ops
+                          [ .selectI64 (R "nlt_go") (R "blt_bcl") (R "c0") (R "c1") ] ]
+                      [R "blt_bod", R "blt_nenv", R "nlt_go"]
+                  , .ops
+                      [ .cmpi64 (R "lt_same") .eq (.proj "let_env" 0) (.proj "sp_u" 0) ]
+                  , .ifI64 (R "let_step") (R "lt_same")
+                      [ .ops
+                          [ .callI64 (R "lmat") "tlean_k_env_subst"
+                              [R "st", .proj "sp_u" 0, .proj "sp_env" 2, R "termDepth"]
+                          , .addi64 (R "lmat_p1") (R "lmat") (R "c1") ] ]
+                      (R "lmat_p1")
+                      [ .ops
+                          [ .shli64 (R "lenv_hi") (.proj "let_env" 1) (R "f32")
+                          , .addi64 (R "zbody_p1") (.proj "let_env" 0) (R "c1")
+                          , .ori64 (R "let_pk") (R "lenv_hi") (R "zbody_p1") ] ]
+                      (R "let_pk")
+                  ] (R "let_step")
+                  [ .ifI64 (R "st_const") (R "is_const")
+                      [ .ops
+                          [ .constI64 (R "ccap_wc") C_CAP
+                          , .cmpi64 (R "a_in_wc") .ult (R "a") (R "ccap_wc")
+                          ]
+                      , .ifI64 (R "st_cin") (R "a_in_wc")
+                          [ .ops
+                              (stLoadArr (R "cd") OFF_C_DEF (R "a") 50 ++
+                               [ .cmpi64 (R "cd_is3") .eq (R "cd") (R "c3")
+                               , .cmpi64 (R "cd_is5") .eq (R "cd") (R "c5")
+                               , .cmpi64 (R "cd_is4") .eq (R "cd") (R "c4")
+                               , .cmpi64 (R "cd_is1") .eq (R "cd") (R "c1")
+                               , .cmpi64 (R "cd_is2") .eq (R "cd") (R "c2")
+                               , .cmpi64 (R "hcnt_lt4") .ult (.proj "sp_u" 1) (R "c4")
+                               , .andi1 (R "ax_short") (R "cd_is1") (R "hcnt_lt4")
+                               , .ori1 (R "const_done0") (R "cd_is3") (R "ax_short") ])
+                          , .ifI64 (R "st_cd_fast") (R "const_done0")
+                              [] (R "c0")
+                              [ .ifI64 (R "st_cd_rec") (R "cd_is5")
+                                  [ .ifI64 (R "st_rec_f") (R "hcnt_pos")
+                                      [ .ops
+                                          [ .callI64 (R "rec_res_f") "tlean_k_reduce_rec_spine"
+                                              [R "st", R "a", R "b", R "sp0", .proj "sp_u" 1, R "f1"]
+                                          , .cmpi64 (R "rec_ok_f") .ugt (R "rec_res_f") (R "c0")
+                                          , .addi64 (R "rec_p1_f") (R "rec_res_f") (R "c1")
+                                          , .selectI64 (R "rec_step_f") (R "rec_ok_f") (R "rec_p1_f") (R "c0") ] ]
+                                      (R "rec_step_f") [] (R "c0")
+                                  ] (R "st_rec_f")
+                                  [ .ifI64 (R "st_cd_ctor") (R "cd_is4")
+                                      [ .ifI64 (R "st_ctor_h") (R "hcnt_pos")
+                                          [ .ops
+                                              (stLoadConst (R "nsucc_cid_c") K_NAT_SUCC_CID 901 ++
+                                               [ .cmpi64 (R "ns_nz_c") .ugt (R "nsucc_cid_c") (R "c0")
+                                               , .cmpi64 (R "ns_eq_c") .eq (R "a") (R "nsucc_cid_c")
+                                               , .andi1 (R "is_nsucc_c") (R "ns_nz_c") (R "ns_eq_c") ])
+                                          , .ifI64 (R "st_ns_c") (R "is_nsucc_c")
+                                              [ .ops
+                                                  [ .callI64 (R "ns_slow_c") "tlean_k_whnf_const_slow"
+                                                      [R "st", R "a", R "b", R "cd", R "sp0", .proj "sp_u" 1, R "f1", held] ] ]
+                                              (R "ns_slow_c") [] (R "c0")
+                                          ] (R "st_ns_c") [] (R "c0")
+                                      ] (R "st_ctor_h")
+                                      [ .ops
+                                          [ .andi1 (R "def_exp") (R "cd_is2") (R "litStream") ]
+                                      , .ifI64 (R "fast_non_nb") (R "def_exp")
+                                          [ .ops
+                                              (stLoadArr (R "nb_tag") OFF_C_NAT_BUILTIN (R "a") 7510 ++
+                                               [ .cmpi64 (R "nb_is3") .eq (R "nb_tag") (R "c3") ])
+                                          , .ifI64 (R "nb_fast_chk") (R "nb_is3")
+                                              [] (R "c1")
+                                              [ .ops
+                                                  (stLoadConst (R "nb_notc") K_NO_TY_CACHE 7520 ++
+                                                   [ .cmpi64 (R "nb_is0") .eq (R "nb_tag") (R "c0")
+                                                   , .cmpi64 (R "nb_tc0") .eq (R "nb_notc") (R "c0")
+                                                   , .andi1 (R "nb_do_cls") (R "nb_is0") (R "nb_tc0") ])
+                                              , .ifI64 (R "nb_cls_res") (R "nb_do_cls")
+                                                  [ .ops
+                                                      [ .callI64 (R "nb_cls_v") "tlean_k_classify_nat_builtin" [R "st", R "a"]
+                                                      , .cmpi64 (R "nb_cls_non") .eq (R "nb_cls_v") (R "c0")
+                                                      , .selectI64 (R "nb_cls_o") (R "nb_cls_non") (R "c1") (R "c0") ] ]
+                                                  (R "nb_cls_o") [] (R "c0")
+                                              ] (R "nb_cls_res")
+                                          ] (R "nb_fast_chk") [] (R "c0")
+                                      , .ops [ .cmpi64 (R "do_fast_def") .eq (R "fast_non_nb") (R "c1") ]
+                                      , .ifI64 (R "st_cd_def_or_slow") (R "do_fast_def")
+                                          [ .ops
+                                              (stLoadArr (R "cval_f") OFF_C_VAL (R "a") 61 ++
+                                               stLoadArr (R "cup_f") OFF_C_UPARAMS (R "a") 71 ++
+                                               (if seek then
+                                                 [ .cmpi64 (R "f_hmode") .ugt held (R "ccap_wc")
+                                                 , .selectI64 (R "f_hsl") (R "f_hmode") (R "a") (R "c0") ] ++
+                                                 stLoadArr (R "f_hval") OFF_C_HEIGHT (R "f_hsl") 7535 ++
+                                                 [ .subi64 (R "f_hlim") held (R "ccap_wc")
+                                                 , .cmpi64 (R "f_hle") .ult (R "f_hval") (R "f_hlim")
+                                                 , .andi1 (R "f_hhold") (R "f_hmode") (R "f_hle") ]
+                                               else
+                                                 [ .cmpi64 (R "f_hhold") .ugt (R "c0") (R "c0") ]) ++
+                                               [ .cmpi64 (R "f_anz") .ugt (R "a") (R "c0")
+                                               , .cmpi64 (R "f_body") .ugt (R "cval_f") (R "c0")
+                                               , .cmpi64 (R "f_mh") .eq (R "a") held
+                                               , .cmpi64 (R "f_ha") .eq held (R "ccap_wc")
+                                               , .ori1 (R "f_hn0") (R "f_mh") (R "f_ha")
+                                               , .ori1 (R "f_hn") (R "f_hn0") (R "f_hhold")
+                                               , .andi1 (R "f_hh") (R "f_anz") (R "f_hn")
+                                               , .selectI64 (R "f_sh") (R "f_hh") (R "c1") (R "c0")
+                                               , .cmpi64 (R "f_ph") .eq (R "f_sh") (R "c0")
+                                               , .andi1 (R "f_unf") (R "f_body") (R "f_ph") ])
+                                          , .ifI64 (R "st_fdef") (R "f_unf")
+                                              [ .whileI64 "df_lam" [R "cval_f", .proj "sp_u" 1, R "c0"]
+                                                  [R "dfl_cur", R "dfl_cnt", R "dfl_env"]
+                                                  (stLoadArr (R "dfl_tg") OFF_E_TAG (R "dfl_cur") 17560 ++
+                                                   [ .cmpi64 (R "dfl_is") .eq (R "dfl_tg") (R "c4")
+                                                   , .cmpi64 (R "dfl_cp") .ugt (R "dfl_cnt") (R "c0")
+                                                   , .cmpi64 (R "dfl_rm") .ult (R "dfl_env") (R "wcap")
+                                                   , .andi1 (R "dfl_g0") (R "dfl_is") (R "dfl_cp")
+                                                   , .andi1 (R "dfl_go") (R "dfl_g0") (R "dfl_rm") ])
+                                                  (R "dfl_go")
+                                                  [R "bdfl_cur", R "bdfl_cnt", R "bdfl_env"]
+                                                  ([ .subi64 (R "bdfl_cnt1") (R "bdfl_cnt") (R "c1")
+                                                   , .addi64 (R "bdfl_slot") (R "sp0") (R "bdfl_cnt1") ] ++
+                                                   stLoadArr (R "bdfl_arg") OFF_WORK_D (R "bdfl_slot") 17570 ++
+                                                   stStoreArr OFF_WORK_C (R "bdfl_env") (R "bdfl_arg") 17580 ++
+                                                   stLoadArr (R "bdfl_bod") OFF_E_B (R "bdfl_cur") 17590 ++
+                                                   [ .addi64 (R "bdfl_env1") (R "bdfl_env") (R "c1") ])
+                                                  [R "bdfl_bod", R "bdfl_cnt1", R "bdfl_env1"]
+                                              , .ops
+                                                  ([ .addi64 (R "dfl_sp") (R "sp0") (.proj "df_lam" 1) ] ++
+                                                   stStoreConst K_SPINE_SP (R "dfl_sp") 17595 ++
+                                                   [ .cmpi64 (R "dfl_has_u") .ugt (R "b") (R "c0")
+                                                   , .cmpi64 (R "dfl_has_up") .ugt (R "cup_f") (R "c0")
+                                                   , .andi1 (R "dfl_do_su") (R "dfl_has_u") (R "dfl_has_up") ])
+                                              , .ifI64 (R "dsub_f") (R "dfl_do_su")
+                                                  [ .ops [ .callI64 (R "dsub_fc") "tlean_k_e_subst_u" [R "st", .proj "df_lam" 0, R "cup_f", R "b", R "termDepth"] ] ]
+                                                  (R "dsub_fc") [] (.proj "df_lam" 0)
+                                              , .ops
+                                                  [ .shli64 (R "dfl_env_hi") (.proj "df_lam" 2) (R "f32")
+                                                  , .addi64 (R "dsub_fp1") (R "dsub_f") (R "c1")
+                                                  , .ori64 (R "dsub_pk") (R "dfl_env_hi") (R "dsub_fp1") ] ]
+                                              (R "dsub_pk") [] (R "c0")
+                                          ] (R "st_fdef")
+                                          [ .ops
+                                              [ .callI64 (R "const_slow_res") "tlean_k_whnf_const_slow"
+                                                  [R "st", R "a", R "b", R "cd", R "sp0", .proj "sp_u" 1, R "f1", held] ] ]
+                                          (R "const_slow_res")
+                                      ] (R "st_cd_def_or_slow")
+                                  ] (R "st_cd_ctor")
+                              ] (R "st_cd_rec")
+                          ] (R "st_cd_fast")
+                          [] (R "c0")
+                      ] (R "st_cin")
+                      [ .ifI64 (R "st_proj") (R "is_proj")
+                          [ .ops
+                              ([ .constI64 (R "ccap_wp") C_CAP
+                               , .cmpi64 (R "pa_in") .ult (R "a") (R "ccap_wp")
+                               , .selectI64 (R "pa_sl") (R "pa_in") (R "a") (R "c0") ] ++
+                               stLoadArr (R "ind_np") OFF_C_IND_NP (R "pa_sl") 360 ++
+                               [ .addi64 (R "target_idx") (R "ind_np") (R "b")
+                               , .addi64 (R "proj_mode") (R "target_idx") (R "c2")
+                               , .cmpi64 (R "prj_has_env") .ugt (.proj "sp_env" 2) (R "c0") ])
+                          , .ifI64 (R "st_proj_env") (R "prj_has_env")
+                              [ .ops
+                                  (stLoadConst (R "ctxLen_pe") K_CTX_LEN 17936 ++
+                                   [ .constI64 (R "c128_pe") 128
+                                   , .cmpi64 (R "pe_cnt1") .eq (.proj "sp_u" 1) (R "c1")
+                                   , .cmpi64 (R "pe_ctx0") .eq (R "ctxLen_pe") (R "c0")
+                                   , .cmpi64 (R "pe_f128") .ugt (R "bfuel") (R "c128_pe")
+                                   , .andi1 (R "pe_t1") (R "litStream") (R "pe_cnt1")
+                                   , .andi1 (R "pe_t2") (R "pe_ctx0") (R "pe_f128")
+                                   , .andi1 (R "pe_tail_cand") (R "pe_t1") (R "pe_t2")
+                                   , .cmpi64 (R "pc_pos") .ugt (R "c") (R "c0")
+                                   , .cmpi64 (R "pc_lt") .ult (R "c") (R "ecap_w")
+                                   , .andi1 (R "pc_ok") (R "pc_pos") (R "pc_lt")
+                                   , .selectI64 (R "pc_sl") (R "pc_ok") (R "c") (R "c0") ] ++
+                                   stLoadExprWord (R "pc_w0") 0 (R "pc_sl") 17940 ++
+                                   [ .shrui64 (R "pc_sc") (R "pc_w0") (R "sshift_w")
+                                   , .andi64 (R "pc_tg") (R "pc_w0") (R "tmask_w")
+                                   , .cmpi64 (R "pc_cl0") .eq (R "pc_sc") (R "c1")
+                                   , .andi1 (R "pc_cl") (R "pc_ok") (R "pc_cl0")
+                                   , .cmpi64 (R "pc_bv0") .eq (R "pc_tg") (R "c0")
+                                   , .andi1 (R "pc_bv") (R "pc_ok") (R "pc_bv0") ])
+                              , .ifI64 (R "pc_bv_slot") (R "pc_bv")
+                                  [ .ops
+                                      (stLoadArr (R "pc_bvi") OFF_E_A (R "pc_sl") 17945 ++
+                                       [ .cmpi64 (R "pc_bvin") .ult (R "pc_bvi") (.proj "sp_env" 2) ])
+                                  , .ifI64 (R "pc_bv_lu") (R "pc_bvin")
+                                      [ .ops
+                                          ([ .subi64 (R "pc_em1") (.proj "sp_env" 2) (R "c1")
+                                           , .subi64 (R "pc_esl") (R "pc_em1") (R "pc_bvi") ] ++
+                                           stLoadArr (R "pc_ev") OFF_WORK_C (R "pc_esl") 17950) ]
+                                      (R "pc_ev") [] (R "c0") ]
+                                  (R "pc_bv_lu") [] (R "c0")
+                              , .ops
+                                  [ .cmpi64 (R "pc_bv_free0") .eq (R "pc_bv_slot") (R "c0")
+                                  , .andi1 (R "pc_bv_free") (R "pc_bv") (R "pc_bv_free0") ]
+                              , .ifI64 (R "prj_env_notfree") (R "pc_bv_free")
+                                  [] (R "c0")
+                                  [ .ifI64 (R "ph") (R "pe_tail_cand")
+                                      [] (R "c0")
+                                      [ .ops [ .callI64 (R "ph_s") "tlean_k_wenv_snapshot" [R "st", .proj "sp_env" 2] ] ]
+                                      (R "ph_s")
+                                  , .ops [ .cmpi64 (R "ph_ok") .ugt (R "ph") (R "c0") ]
+                                  , .ifI64 (R "prj_env_step") (R "ph_ok")
+                                      [ .ops
+                                          [ .shli64 (R "ph_hi") (R "ph") (R "f32")
+                                          , .ori64 (R "pt0") (R "tbit_w") (R "ph_hi")
+                                          , .ori64 (R "pt1") (R "pt0") (R "c")
+                                          , .selectI64 (R "p_t0") (R "pc_cl") (R "c") (R "pt1")
+                                          , .selectI64 (R "p_target") (R "pc_bv") (R "pc_bv_slot") (R "p_t0")
+                                          , .cmpi64 (R "pt_is_th") .ugt (R "p_target") (R "maxCanon_w") ]
+                                      , .ifI64 (R "pfld_e") (R "pt_is_th")
+                                          [ .ops [ .callI64 (R "pfld_th_v") "tlean_k_proj_thunk" [R "st", R "p_target", R "target_idx", R "f1"] ] ]
+                                          (R "pfld_th_v")
+                                          [ .ops
+                                              [ .callI64 (R "pe_cw") "tlean_k_whnf" [R "st", R "p_target", R "f1"]
+                                              , .callI64 (R "pfld_can_v") "tlean_k_extract_ctor_field" [R "st", R "pe_cw", R "target_idx"] ] ]
+                                          (R "pfld_can_v")
+                                      , .ops [ .cmpi64 (R "pfld_e_ok") .ugt (R "pfld_e") (R "c0") ]
+                                      , .ifI64 (R "pe_res") (R "pfld_e_ok")
+                                          [ .ops [ .cmpi64 (R "pe_th") .ugt (R "pfld_e") (R "maxCanon_w") ]
+                                          , .ifI64 (R "pe_pk") (R "pe_th")
+                                              [ .ops [ .callI64 (R "pe_unp") "tlean_k_wenv_unpack" [R "st", R "pfld_e"] ] ]
+                                              (R "pe_unp")
+                                              [ .ops [ .addi64 (R "pe_p1") (R "pfld_e") (R "c1") ] ]
+                                              (R "pe_p1") ]
+                                          (R "pe_pk")
+                                          [ .ops [ .callI64 (R "pe_rst") "tlean_k_wenv_restore" [R "st", R "ph"] ] ]
+                                          (R "c0") ]
+                                      (R "pe_res")
+                                      [ .ops
+                                          [ .callI64 (R "pc_mat") "tlean_k_env_subst"
+                                              [R "st", R "c", .proj "sp_env" 2, R "termDepth"]
+                                          , .cmpi64 (R "pc_same") .eq (R "pc_mat") (R "c") ]
+                                      , .ifI64 (R "prj_hd") (R "pc_same")
+                                          [] (.proj "sp_u" 0)
+                                          [ .ops
+                                              [ .callI64 (R "prj_nb") "tlean_k_rebuild"
+                                                  [R "st", R "c9", R "a", R "b", R "pc_mat"] ] ]
+                                          (R "prj_nb")
+                                      , .ops [ .addi64 (R "prj_hd_p1") (R "prj_hd") (R "c1") ] ]
+                                      (R "prj_hd_p1") ]
+                                  (R "prj_env_step") ]
+                              (R "prj_env_notfree")
+                              [ .ops
+                                  (stLoadConst (R "ctxLen_p") K_CTX_LEN 17610 ++
+                                   [ .constI64 (R "c128_p") 128
+                                   , .cmpi64 (R "cnt_1") .eq (.proj "sp_u" 1) (R "c1")
+                                   , .cmpi64 (R "ctx_0") .eq (R "ctxLen_p") (R "c0")
+                                   , .cmpi64 (R "f_128") .ugt (R "bfuel") (R "c128_p")
+                                   , .andi1 (R "tr1") (R "litStream") (R "cnt_1")
+                                   , .andi1 (R "tr2") (R "ctx_0") (R "f_128")
+                                   , .andi1 (R "try_tail") (R "tr1") (R "tr2")
+                                   ])
+                              , .ifI64 (R "tail_res") (R "try_tail")
+                                  [ .ops
+                                      (stLoadArr (R "tr_arg_raw") OFF_WORK_D (R "sp0") 17500 ++
+                                       stLoadArr (R "tr_ctg") OFF_E_TAG (R "c") 17503 ++
+                                       [ .cmpi64 (R "tr_c_app") .eq (R "tr_ctg") (R "c3")
+                                       , .cmpi64 (R "tr_arg_th") .ugt (R "tr_arg_raw") (R "maxCanon_w") ])
+                                  , .ifI64 (R "tr_v_ok") (R "tr_c_app")
+                                      [ .ifI64 (R "tr_arg") (R "tr_arg_th")
+                                          [ .ops
+                                              ([ .callI64 (R "tr_am") "tlean_k_materialize_thunk" [R "st", R "tr_arg_raw", R "termDepth"] ] ++
+                                               stStoreArr OFF_WORK_D (R "sp0") (R "tr_am") 17506) ]
+                                          (R "tr_am") [] (R "tr_arg_raw")
+                                      , .ops [ .callI64 (R "tr_v") "tlean_k_tail_run" [R "st", .proj "sp_u" 0, R "tr_arg", R "bfuel", held] ] ]
+                                      (R "tr_v") [] (R "c0") ]
+                                  (R "tr_v_ok") [] (R "c0")
+                              , .ops [ .cmpi64 (R "tail_hit") .ugt (R "tail_res") (R "c0") ]
+                              , .ifI64 (R "st_tail") (R "tail_hit")
+                                  [ .ops (stStoreConst K_SPINE_TAIL (R "tail_res") 17510) ] (R "c0")
+                                  [ .ops
+                                      [ .callI64 (R "cw_p") "tlean_k_whnf" [R "st", R "c", R "f1"]
+                                      , .callI64 (R "pfld") "tlean_k_extract_ctor_field" [R "st", R "cw_p", R "target_idx"]
+                                      , .cmpi64 (R "pfld_ok") .ugt (R "pfld") (R "c0")
+                                      , .addi64 (R "pfld_p1") (R "pfld") (R "c1")
+                                      , .selectI64 (R "st_prj") (R "pfld_ok") (R "pfld_p1") (R "c0") ]
+                                  ] (R "st_prj")
+                              ] (R "st_tail")
+                          ] (R "st_proj_env")
+                          [ .ifI64 (R "st_lit") (R "openLit")
+                              [ .ops [ .addi64 (R "a_p1") (R "a") (R "c1") ] ] (R "a_p1")
+                              [ .ifI64 (R "st_fvar") (R "is_fvar_h")
+                                  [ .ops
+                                      ([ .constI64 (R "fcap_w") FVAR_CAP
+                                       , .cmpi64 (R "fv_pos") .ugt (R "a") (R "c0")
+                                       , .cmpi64 (R "fv_cap") .ult (R "a") (R "fcap_w")
+                                       , .andi1 (R "fv_in") (R "fv_pos") (R "fv_cap")
+                                       , .selectI64 (R "fv_idx") (R "fv_in") (R "a") (R "c0")
+                                       ] ++
+                                       stLoadArr (R "fv_val") OFF_FVAR_VAL (R "fv_idx") 17490 ++
+                                       [ .cmpi64 (R "fv_nz") .ugt (R "fv_val") (R "c0")
+                                       , .andi1 (R "fv_unfold") (R "fv_in") (R "fv_nz")
+                                       , .addi64 (R "fv_p1") (R "fv_val") (R "c1")
+                                       , .selectI64 (R "fv_next") (R "fv_unfold") (R "fv_p1") (R "c0") ])
+                                  ] (R "fv_next") [] (R "c0")
+                              ] (R "st_fvar")
+                          ] (R "st_lit")
+                      ] (R "st_proj")
+                  ] (R "st_const")
+              ] (R "st_let")
+          ] (R "st_beta")
+      , .ops
+          (stLoadConst (R "next_sp") K_SPINE_SP 17320 ++
+           [ .cmpi64 (R "step_cont") .ugt (R "wh_step") (R "c0")
+           , .andi64 (R "step_lo") (R "wh_step") (R "lowBits")
+           , .subi64 (R "step_cur") (R "step_lo") (R "c1")
+           , .shrui64 (R "step_env") (R "wh_step") (R "f32")
+           , .subi64 (R "next_cnt") (R "next_sp") (R "sp0")
+           , .selectI64 (R "y_cur") (R "step_cont") (R "step_cur") (.proj "sp_u" 0)
+           , .selectI64 (R "y_cnt") (R "step_cont") (R "next_cnt") (.proj "sp_u" 1)
+           , .selectI64 (R "y_env") (R "step_cont") (R "step_env") (.proj "sp_env" 2)
+           , .selectI64 (R "y_fuel") (R "step_cont") (R "f1_loop") (R "bfuel")
+           , .selectI64 (R "y_chg") (R "step_cont") (R "c1") (R "bchg")
+           , .selectI64 (R "y_go") (R "step_cont") (R "c1") (R "c0")
+           ])
+      ])
+      [R "y_cur", R "y_cnt", R "y_env", R "y_fuel", R "y_chg", R "y_go"] ]
+
 /-- Weak-head normal form (`beta`, `zeta`, `delta`, `.proj`, `Quot.lift`/`Quot.mk`, `Nat` literals)
-    with Wave 8-2 zero-closure spine-delayed local environment in `OFF_WORK_C[0 .. envLen - 1]`. -/
+    with Wave 13-2 tagged lazy spine thunks in `OFF_WORK_D`/`OFF_WORK_C` and L2 scratch WHNF filter. -/
 private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
   let self := if seek then "tlean_k_seek" else "tlean_k_whnf"
   let params := if seek then [(R "held", MLIRType.i64)] else []
@@ -5817,598 +7262,80 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                   , .ops [ .cmpi64 (R "fastAppDone") .eq (R "fastAppSkip") (R "c1") ]
                   , .ifI64 (R "whnfAppDone") (R "fastAppDone") [] (R "e")
                   (wrapWhnfCache seek cache
-                      [ .ops
-                  (stLoadConst (R "sp0") K_SPINE_SP 17200 ++
-                   [ .constI64 (R "wcap") WORK_CAP
-                   , .constI64 (R "ecap_w") E_CAP
-                   , .constI64 (R "tmask_w") E_TAG_MASK
-                   , .constI64 (R "sshift_w") E_SCOPE_SHIFT
-                   , .constI64 (R "litTag") 8
-                   , .subi64 (R "fuel_m1") (R "fuel") (R "c1")
-                   , .constI64 (R "c2047") 2047
-                   , .cmpi64 (R "big_fuel") .ugt (R "fuel") (R "c2047")
-                   , .shli64 (R "fuel_x2") (R "fuel") (R "c1")
-                   , .shli64 (R "fuel_x4") (R "fuel") (R "c2")
-                   , .selectI64 (R "wh_fuel") (R "big_fuel") (R "fuel_x4") (R "fuel_x2")
-                   , .cmpi64 (R "litStream") .ugt (R "memo_limit_eff") (R "c0")
-                   ] ++
-                   stStoreConst K_SPINE_TAIL (R "c0") 17205)
-              , .whileStmts "wh_loop" [R "e", R "c0", R "c0", R "wh_fuel", R "c0", R "c1"]
-                  [R "wcur", R "wcnt", R "wenv", R "wfuel", R "wchg", R "wgo"]
-                  [ .cmpi64 (R "wh_go") .eq (R "wgo") (R "c1") ]
-                  (R "wh_go")
-                  [R "bcur", R "bargc", R "benv", R "bfuel", R "bchg", R "bgo"]
-                  [ .whileStmts "sp_env" [R "bcur", R "bargc", R "benv", R "c0", R "c1"]
-                      [R "se_cur", R "se_cnt", R "se_env", R "se_mk", R "se_go"]
-                      [ .cmpi64 (R "se_g1") .eq (R "se_go") (R "c1")
-                      , .cmpi64 (R "se_ep") .ugt (R "se_env") (R "c0")
-                      , .cmpi64 (R "se_cp") .ugt (R "se_cur") (R "c0")
-                      , .cmpi64 (R "se_clt") .ult (R "se_cur") (R "ecap_w")
-                      , .andi1 (R "se_a0") (R "se_g1") (R "se_ep")
-                      , .andi1 (R "se_a1") (R "se_cp") (R "se_clt")
-                      , .andi1 (R "se_run") (R "se_a0") (R "se_a1") ]
-                      (R "se_run")
-                      [R "bse_cur", R "bse_cnt", R "bse_env", R "bse_mk", R "bse_go"]
-                      [ .ops
-                          (stLoadExprWord (R "se_w0") 0 (R "bse_cur") 17700 ++
-                           stLoadArr (R "se_a") OFF_E_A (R "bse_cur") 17702 ++
-                           stLoadArr (R "se_b") OFF_E_B (R "bse_cur") 17704 ++
-                           [ .shrui64 (R "se_sc") (R "se_w0") (R "sshift_w")
-                           , .andi64 (R "se_tg") (R "se_w0") (R "tmask_w")
-                           , .cmpi64 (R "se_cl") .eq (R "se_sc") (R "c1")
-                           , .cmpi64 (R "se_isapp0") .eq (R "se_tg") (R "c3")
-                           , .addi64 (R "se_sp0") (R "sp0") (R "bse_cnt")
-                           , .cmpi64 (R "se_room0") .ult (R "se_sp0") (R "wcap")
-                           , .andi1 (R "se_app_ok0") (R "se_isapp0") (R "se_room0")
-                           , .selectI64 (R "se_cl_i") (R "se_cl") (R "c0") (R "c1")
-                           , .cmpi64 (R "se_ncl") .eq (R "se_cl_i") (R "c1")
-                           , .andi1 (R "se_pre_app") (R "se_ncl") (R "se_app_ok0")
-                           , .cmpi64 (R "sa_pos") .ugt (R "se_b") (R "c0")
-                           , .cmpi64 (R "sa_lt") .ult (R "se_b") (R "ecap_w")
-                           , .andi1 (R "sa_ok0") (R "sa_pos") (R "sa_lt")
-                           , .andi1 (R "sa_ok") (R "se_pre_app") (R "sa_ok0")
-                           , .selectI64 (R "sa_sl") (R "sa_ok") (R "se_b") (R "c0") ] ++
-                           stLoadExprWord (R "sa_w0") 0 (R "sa_sl") 17706 ++
-                           [ .shrui64 (R "sa_sc") (R "sa_w0") (R "sshift_w")
-                           , .andi64 (R "sa_tg") (R "sa_w0") (R "tmask_w")
-                           , .cmpi64 (R "sa_cl0") .eq (R "sa_sc") (R "c1")
-                           , .andi1 (R "sa_cl") (R "sa_ok") (R "sa_cl0")
-                           , .cmpi64 (R "sa_sc20") .eq (R "sa_sc") (R "c2")
-                           , .andi1 (R "sa_sc2") (R "sa_ok") (R "sa_sc20")
-                           , .cmpi64 (R "sa_bv0") .eq (R "sa_tg") (R "c0")
-                           , .andi1 (R "sa_bv") (R "sa_ok") (R "sa_bv0")
-                           , .ori1 (R "pm_sk0") (R "sa_cl") (R "sa_sc2")
-                           , .ori1 (R "pm_sk") (R "pm_sk0") (R "sa_bv")
-                           , .selectI64 (R "pm_sk_i") (R "pm_sk") (R "c0") (R "c1")
-                           , .cmpi64 (R "pm_need0") .eq (R "pm_sk_i") (R "c1")
-                           , .cmpi64 (R "pm_gt1") .ugt (R "bse_env") (R "c1")
-                           , .cmpi64 (R "pm_mk0") .eq (R "bse_mk") (R "c0")
-                           , .andi1 (R "pm_need1") (R "pm_need0") (R "pm_gt1")
-                           , .andi1 (R "pm_need2") (R "pm_need1") (R "pm_mk0")
-                           , .andi1 (R "pm_init_mk") (R "se_pre_app") (R "pm_need2") ])
-                      , .ifI64 (R "nse_mk") (R "pm_init_mk")
-                          [ .whileI64 "sp_env_cp" [R "c0"]
-                              [R "sci"]
-                              [ .cmpi64 (R "sci_lt") .ult (R "sci") (R "bse_env") ]
-                              (R "sci_lt")
-                              [R "bsci"]
-                              (stLoadArr (R "scv") OFF_WORK_C (R "bsci") 17800 ++
-                               stStoreArr OFF_WORK_A (R "bsci") (R "scv") 17810 ++
-                               [ .addi64 (R "bsci1") (R "bsci") (R "c1") ])
-                              [R "bsci1"]
-                          , .ops
-                              (stLoadConst (R "smid") K_MANY_ID 17820 ++
-                               [ .addi64 (R "smid1") (R "smid") (R "c1")
-                               , .constI64 (R "smtag") 4611686018427387904
-                               , .addi64 (R "snmk") (R "smtag") (R "smid1") ] ++
-                               stStoreConst K_MANY_ID (R "smid1") 17830) ]
-                          (R "snmk") [] (R "bse_mk")
-                      , .ifI64 (R "se_pk") (R "se_cl")
-                          [ .ops [ .constI64 (R "se_z0") 0 ] ] (R "se_z0")
-                          [ .ops [ .cmpi64 (R "se_isbv") .eq (R "se_tg") (R "c0") ]
-                          , .ifI64 (R "se_bv_pk") (R "se_isbv")
-                              [ .ops [ .cmpi64 (R "se_in") .ult (R "se_a") (R "bse_env") ]
-                              , .ifI64 (R "se_bv_val") (R "se_in")
-                                  [ .ops
-                                      ([ .subi64 (R "se_em1") (R "bse_env") (R "c1")
-                                       , .subi64 (R "se_esl") (R "se_em1") (R "se_a") ] ++
-                                       stLoadArr (R "se_ev") OFF_WORK_C (R "se_esl") 17720) ]
-                                  (R "se_ev")
-                                  [ .ops
-                                      [ .subi64 (R "se_bsh") (R "se_a") (R "bse_env")
-                                      , .callI64 (R "se_nbv") "tlean_k_rebuild" [R "st", R "c0", R "se_bsh", R "c0", R "c0"] ] ]
-                                  (R "se_nbv")
-                              , .ops [ .addi64 (R "se_bv_p1") (R "se_bv_val") (R "c1") ] ]
-                              (R "se_bv_p1")
-                              [ .ifI64 (R "se_app_pk") (R "se_app_ok0")
-                                  [ .ifI64 (R "se_marg") (R "sa_cl")
-                                      [] (R "se_b")
-                                      [ .ifI64 (R "se_marg_nb") (R "sa_bv")
-                                          [ .ops
-                                              (stLoadArr (R "sa_i") OFF_E_A (R "sa_sl") 17760 ++
-                                               [ .cmpi64 (R "sa_in") .ult (R "sa_i") (R "bse_env") ])
-                                          , .ifI64 (R "se_marg_bv") (R "sa_in")
-                                              [ .ops
-                                                  ([ .subi64 (R "sa_em1") (R "bse_env") (R "c1")
-                                                   , .subi64 (R "sa_esl") (R "sa_em1") (R "sa_i") ] ++
-                                                   stLoadArr (R "sa_ev") OFF_WORK_C (R "sa_esl") 17770) ]
-                                              (R "sa_ev")
-                                              [ .ops
-                                                  [ .subi64 (R "sa_sh") (R "sa_i") (R "bse_env")
-                                                  , .callI64 (R "sa_sub0") "tlean_k_rebuild"
-                                                      [R "st", R "c0", R "sa_sh", R "c0", R "c0"] ] ]
-                                              (R "sa_sub0") ]
-                                          (R "se_marg_bv")
-                                          [ .ops
-                                              [ .cmpi64 (R "sa_e1") .eq (R "bse_env") (R "c1")
-                                              , .ori1 (R "sa_use1") (R "sa_e1") (R "sa_sc2") ]
-                                          , .ifI64 (R "se_marg_sub") (R "sa_use1")
-                                              [ .ops
-                                                  ([ .subi64 (R "sa_last") (R "bse_env") (R "c1") ] ++
-                                                   stLoadArr (R "sa_v0") OFF_WORK_C (R "sa_last") 17840 ++
-                                                   [ .callI64 (R "sa_sub1") "tlean_k_e_inst"
-                                                       [R "st", R "se_b", R "sa_v0", R "c0", R "termDepth"] ]) ]
-                                              (R "sa_sub1")
-                                              [ .ops
-                                                  [ .callI64 (R "sa_subN") "tlean_k_e_many_work"
-                                                      [R "st", R "se_b", R "bse_env", R "c0", R "termDepth", R "nse_mk"] ] ]
-                                              (R "sa_subN") ]
-                                          (R "se_marg_sub") ]
-                                      (R "se_marg_nb")
-                                  , .ops
-                                      (stStoreArr OFF_WORK_D (R "se_sp0") (R "se_marg") 17780 ++
-                                       [ .constI64 (R "se_app_bit") 4294967296
-                                       , .ori64 (R "se_app_ret") (R "se_a") (R "se_app_bit") ]) ]
-                                  (R "se_app_ret")
-                                  [ .ops [ .constI64 (R "se_stop_v") 8589934592 ] ]
-                                  (R "se_stop_v") ]
-                              (R "se_app_pk") ]
-                          (R "se_bv_pk")
-                      , .ops
-                          [ .shrui64 (R "se_kind") (R "se_pk") (R "f32")
-                          , .andi64 (R "se_pay") (R "se_pk") (R "lowBits")
-                          , .cmpi64 (R "se_k0") .eq (R "se_kind") (R "c0")
-                          , .cmpi64 (R "se_k1") .eq (R "se_kind") (R "c1")
-                          , .cmpi64 (R "se_p0") .eq (R "se_pay") (R "c0")
-                          , .subi64 (R "se_bv_c") (R "se_pay") (R "c1")
-                          , .selectI64 (R "se_c_k0") (R "se_p0") (R "bse_cur") (R "se_bv_c")
-                          , .selectI64 (R "se_c_01") (R "se_k1") (R "se_pay") (R "se_c_k0")
-                          , .ori1 (R "se_is01") (R "se_k0") (R "se_k1")
-                          , .selectI64 (R "nse_cur") (R "se_is01") (R "se_c_01") (R "bse_cur")
-                          , .addi64 (R "bse_cnt1") (R "bse_cnt") (R "c1")
-                          , .selectI64 (R "nse_cnt") (R "se_k1") (R "bse_cnt1") (R "bse_cnt")
-                          , .selectI64 (R "nse_env") (R "se_k0") (R "c0") (R "bse_env")
-                          , .selectI64 (R "nse_go") (R "se_k1") (R "c1") (R "c0") ]
-                      ]
-                      [R "nse_cur", R "nse_cnt", R "nse_env", R "nse_mk", R "nse_go"]
-                  , .whileI64 "sp_u" [.proj "sp_env" 0, .proj "sp_env" 1]
-                      [R "u_cur", R "u_cnt"]
-                      (stLoadArr (R "u_tg") OFF_E_TAG (R "u_cur") 17210 ++
-                       [ .cmpi64 (R "u_env0") .eq (.proj "sp_env" 2) (R "c0")
-                       , .cmpi64 (R "u_is") .eq (R "u_tg") (R "c3")
-                       , .addi64 (R "u_sp") (R "sp0") (R "u_cnt")
-                       , .cmpi64 (R "u_lt") .ult (R "u_sp") (R "wcap")
-                       , .andi1 (R "u_go0") (R "u_is") (R "u_lt")
-                       , .andi1 (R "u_go") (R "u_env0") (R "u_go0") ])
-                      (R "u_go")
-                      [R "bu_cur", R "bu_cnt"]
-                      (stLoadArr (R "bu_fn") OFF_E_A (R "bu_cur") 17220 ++
-                       stLoadArr (R "bu_arg") OFF_E_B (R "bu_cur") 17230 ++
-                       [ .addi64 (R "bu_sp") (R "sp0") (R "bu_cnt") ] ++
-                       stStoreArr OFF_WORK_D (R "bu_sp") (R "bu_arg") 17240 ++
-                       [ .addi64 (R "bu_cnt1") (R "bu_cnt") (R "c1") ])
-                      [R "bu_fn", R "bu_cnt1"]
-                  , .ops
-                      ([ .addi64 (R "sp1") (R "sp0") (.proj "sp_u" 1) ] ++
-                       stStoreConst K_SPINE_SP (R "sp1") 17520 ++
-                       [ .cmpi64 (R "bc_z") .eq (.proj "sp_u" 0) (R "c0")
-                       , .cmpi64 (R "bf_z") .eq (R "bfuel") (R "c0")
-                       , .ori1 (R "stop_now") (R "bc_z") (R "bf_z")
-                       , .subi64 (R "f1_raw") (R "bfuel") (R "c1")
-                       , .cmpi64 (R "f1_lt") .ult (R "f1_raw") (R "fuel_m1")
-                       , .selectI64 (R "f1") (R "f1_lt") (R "f1_raw") (R "fuel_m1")
-                       , .subi64 (R "f1_loop") (R "bfuel") (R "c1") ])
-                  , .ifI64 (R "wh_step") (R "stop_now")
-                      [ .ops
-                          (stLoadConst (R "trips_l") K_WH_TRIPS 17250 ++
-                           [ .constI64 (R "tripCap_l") typeMemoBase
-                           , .cmpi64 (R "canTrip_l") .ult (R "trips_l") (R "tripCap_l")
-                           , .andi1 (R "depleted_l") (R "canTrip_l") (R "bf_z")
-                           , .addi64 (R "tripInc_l") (R "trips_l") (R "c1")
-                           , .selectI64 (R "tripNext_l") (R "depleted_l") (R "tripInc_l") (R "trips_l") ] ++
-                           stStoreConst K_WH_TRIPS (R "tripNext_l") 17530)
-                      ] (R "c0")
-                      [ .ops
-                          (stLoadArr (R "tg") OFF_E_TAG (.proj "sp_u" 0) 10 ++
-                           stLoadArr (R "a") OFF_E_A (.proj "sp_u" 0) 20 ++
-                           stLoadArr (R "b") OFF_E_B (.proj "sp_u" 0) 30 ++
-                           stLoadArr (R "c") OFF_E_C (.proj "sp_u" 0) 40 ++
-                           [ .cmpi64 (R "hcnt_pos") .ugt (.proj "sp_u" 1) (R "c0")
-                           , .constI64 (R "fvarTag_w") E_FVAR_TAG
-                           , .cmpi64 (R "is_lam_h") .eq (R "tg") (R "c4")
-                           , .andi1 (R "do_beta") (R "is_lam_h") (R "hcnt_pos")
-                           , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
-                           , .cmpi64 (R "is_const") .eq (R "tg") (R "c2")
-                           , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9")
-                           , .cmpi64 (R "is_fvar_h") .eq (R "tg") (R "fvarTag_w")
-                           , .cmpi64 (R "stringLike") .eq (R "tg") (R "litTag")
-                           , .cmpi64 (R "litTyped") .ugt (R "b") (R "c0")
-                           , .andi1 (R "encoded") (R "stringLike") (R "litTyped")
-                           , .andi1 (R "openLit") (R "encoded") (R "litStream")
-                           ])
-                      , .ifI64 (R "st_beta") (R "do_beta")
-                          [ .whileI64 "lam_env" [.proj "sp_u" 0, .proj "sp_u" 1, .proj "sp_env" 2]
-                              [R "lm_cur", R "lm_cnt", R "lm_env"]
-                              (stLoadArr (R "lm_tg") OFF_E_TAG (R "lm_cur") 17260 ++
-                               [ .cmpi64 (R "lm_is") .eq (R "lm_tg") (R "c4")
-                               , .cmpi64 (R "lm_cp") .ugt (R "lm_cnt") (R "c0")
-                               , .cmpi64 (R "lm_room") .ult (R "lm_env") (R "wcap")
-                               , .andi1 (R "lm_g0") (R "lm_is") (R "lm_cp")
-                               , .andi1 (R "lm_go") (R "lm_g0") (R "lm_room") ])
-                              (R "lm_go")
-                              [R "blm_cur", R "blm_cnt", R "blm_env"]
-                              ([ .subi64 (R "blm_cnt1") (R "blm_cnt") (R "c1")
-                               , .addi64 (R "blm_slot") (R "sp0") (R "blm_cnt1") ] ++
-                               stLoadArr (R "blm_arg") OFF_WORK_D (R "blm_slot") 17270 ++
-                               stStoreArr OFF_WORK_C (R "blm_env") (R "blm_arg") 17280 ++
-                               stLoadArr (R "blm_bod") OFF_E_B (R "blm_cur") 17290 ++
-                               [ .addi64 (R "blm_env1") (R "blm_env") (R "c1") ])
-                              [R "blm_bod", R "blm_cnt1", R "blm_env1"]
-                          , .ops
-                              [ .cmpi64 (R "lm_peeled") .ugt (.proj "lam_env" 2) (.proj "sp_env" 2) ]
-                          , .ifI64 (R "beta_step") (R "lm_peeled")
-                              [ .ops
-                                  ([ .addi64 (R "sp_b") (R "sp0") (.proj "lam_env" 1) ] ++
-                                   stStoreConst K_SPINE_SP (R "sp_b") 17310 ++
-                                   [ .shli64 (R "benv_hi") (.proj "lam_env" 2) (R "f32")
-                                   , .addi64 (R "bbody_p1") (.proj "lam_env" 0) (R "c1")
-                                   , .ori64 (R "beta_pk") (R "benv_hi") (R "bbody_p1") ]) ]
-                              (R "beta_pk")
-                              [ .ops
-                                  [ .callI64 (R "bmat") "tlean_k_env_subst"
-                                      [R "st", .proj "sp_u" 0, .proj "sp_env" 2, R "termDepth"]
-                                  , .addi64 (R "bmat_p1") (R "bmat") (R "c1") ] ]
-                              (R "bmat_p1")
-                          ] (R "beta_step")
-                          [ .ifI64 (R "st_let") (R "is_let")
-                              [ .whileStmts "let_env" [.proj "sp_u" 0, .proj "sp_env" 2, R "c1"]
-                                  [R "lt_cur", R "lt_env", R "lt_go"]
-                                  (stLoadArr (R "lt_tg") OFF_E_TAG (R "lt_cur") 17110 ++
-                                   [ .cmpi64 (R "lt_g1") .eq (R "lt_go") (R "c1")
-                                   , .cmpi64 (R "lt_is") .eq (R "lt_tg") (R "c6")
-                                   , .cmpi64 (R "lt_room") .ult (R "lt_env") (R "wcap")
-                                   , .andi1 (R "lt_a0") (R "lt_g1") (R "lt_is")
-                                   , .andi1 (R "lt_run") (R "lt_a0") (R "lt_room") ])
-                                  (R "lt_run")
-                                  [R "blt_cur", R "blt_env", R "blt_go"]
-                                  [ .ops
-                                      (stLoadArr (R "blt_val") OFF_E_B (R "blt_cur") 17120 ++
-                                       stLoadArr (R "blt_bod") OFF_E_C (R "blt_cur") 17130 ++
-                                       [ .cmpi64 (R "blt_bp") .ugt (R "blt_bod") (R "c0")
-                                       , .cmpi64 (R "blt_blt") .ult (R "blt_bod") (R "ecap_w")
-                                       , .andi1 (R "blt_bok") (R "blt_bp") (R "blt_blt")
-                                       , .selectI64 (R "blt_bsl") (R "blt_bok") (R "blt_bod") (R "c0") ] ++
-                                       readScopeCode (R "blt_bsl") (R "blt_bsc") 17140 ++
-                                       [ .cmpi64 (R "blt_bcl0") .eq (R "blt_bsc") (R "c1")
-                                       , .andi1 (R "blt_bcl") (R "blt_bok") (R "blt_bcl0") ])
-                                  , .ifI64 (R "blt_nenv") (R "blt_bcl")
-                                      [] (R "c0")
-                                      [ .ops
-                                          ([ .cmpi64 (R "blt_ez") .eq (R "blt_env") (R "c0")
-                                           , .cmpi64 (R "blt_vp") .ugt (R "blt_val") (R "c0")
-                                           , .cmpi64 (R "blt_vlt") .ult (R "blt_val") (R "ecap_w")
-                                           , .andi1 (R "blt_vok") (R "blt_vp") (R "blt_vlt")
-                                           , .selectI64 (R "blt_vsl") (R "blt_vok") (R "blt_val") (R "c0") ] ++
-                                           readScopeCode (R "blt_vsl") (R "blt_vsc") 17150 ++
-                                           [ .cmpi64 (R "blt_vcl0") .eq (R "blt_vsc") (R "c1")
-                                           , .andi1 (R "blt_vcl") (R "blt_vok") (R "blt_vcl0")
-                                           , .ori1 (R "blt_vskip") (R "blt_ez") (R "blt_vcl") ])
-                                      , .ifI64 (R "blt_mv") (R "blt_vskip")
-                                          [] (R "blt_val")
-                                          [ .ops
-                                              [ .callI64 (R "blt_sub") "tlean_k_env_subst"
-                                                  [R "st", R "blt_val", R "blt_env", R "termDepth"] ] ]
-                                          (R "blt_sub")
-                                      , .ops
-                                          (stStoreArr OFF_WORK_C (R "blt_env") (R "blt_mv") 17160 ++
-                                           [ .addi64 (R "blt_env1") (R "blt_env") (R "c1") ]) ]
-                                      (R "blt_env1")
-                                  , .ops
-                                      [ .selectI64 (R "nlt_go") (R "blt_bcl") (R "c0") (R "c1") ] ]
-                                  [R "blt_bod", R "blt_nenv", R "nlt_go"]
-                              , .ops
-                                  [ .cmpi64 (R "lt_same") .eq (.proj "let_env" 0) (.proj "sp_u" 0) ]
-                              , .ifI64 (R "let_step") (R "lt_same")
-                                  [ .ops
-                                      [ .callI64 (R "lmat") "tlean_k_env_subst"
-                                          [R "st", .proj "sp_u" 0, .proj "sp_env" 2, R "termDepth"]
-                                      , .addi64 (R "lmat_p1") (R "lmat") (R "c1") ] ]
-                                  (R "lmat_p1")
-                                  [ .ops
-                                      [ .shli64 (R "lenv_hi") (.proj "let_env" 1) (R "f32")
-                                      , .addi64 (R "zbody_p1") (.proj "let_env" 0) (R "c1")
-                                      , .ori64 (R "let_pk") (R "lenv_hi") (R "zbody_p1") ] ]
-                                  (R "let_pk")
-                              ] (R "let_step")
-                              [ .ifI64 (R "st_const") (R "is_const")
-                                  [ .ops
-                                      [ .constI64 (R "ccap_wc") C_CAP
-                                      , .cmpi64 (R "a_in_wc") .ult (R "a") (R "ccap_wc")
-                                      ]
-                                  , .ifI64 (R "st_cin") (R "a_in_wc")
-                                      [ .ops
-                                          (stLoadArr (R "cd") OFF_C_DEF (R "a") 50 ++
-                                           [ .cmpi64 (R "cd_is3") .eq (R "cd") (R "c3")
-                                           , .cmpi64 (R "cd_is5") .eq (R "cd") (R "c5")
-                                           , .cmpi64 (R "cd_is4") .eq (R "cd") (R "c4")
-                                           , .cmpi64 (R "cd_is1") .eq (R "cd") (R "c1")
-                                           , .cmpi64 (R "cd_is2") .eq (R "cd") (R "c2")
-                                           , .cmpi64 (R "hcnt_lt4") .ult (.proj "sp_u" 1) (R "c4")
-                                           , .andi1 (R "ax_short") (R "cd_is1") (R "hcnt_lt4")
-                                           , .ori1 (R "const_done0") (R "cd_is3") (R "ax_short") ])
-                                      , .ifI64 (R "st_cd_fast") (R "const_done0")
-                                          [] (R "c0")
-                                          [ .ifI64 (R "st_cd_rec") (R "cd_is5")
-                                              [ .ifI64 (R "st_rec_f") (R "hcnt_pos")
-                                                  [ .ops
-                                                      [ .callI64 (R "rec_res_f") "tlean_k_reduce_rec_spine"
-                                                          [R "st", R "a", R "b", R "sp0", .proj "sp_u" 1, R "f1"]
-                                                      , .cmpi64 (R "rec_ok_f") .ugt (R "rec_res_f") (R "c0")
-                                                      , .addi64 (R "rec_p1_f") (R "rec_res_f") (R "c1")
-                                                      , .selectI64 (R "rec_step_f") (R "rec_ok_f") (R "rec_p1_f") (R "c0") ] ]
-                                                  (R "rec_step_f") [] (R "c0")
-                                              ] (R "st_rec_f")
-                                              [ .ifI64 (R "st_cd_ctor") (R "cd_is4")
-                                                  [ .ifI64 (R "st_ctor_h") (R "hcnt_pos")
-                                                      [ .ops
-                                                          (stLoadConst (R "nsucc_cid_c") K_NAT_SUCC_CID 901 ++
-                                                           [ .cmpi64 (R "ns_nz_c") .ugt (R "nsucc_cid_c") (R "c0")
-                                                           , .cmpi64 (R "ns_eq_c") .eq (R "a") (R "nsucc_cid_c")
-                                                           , .andi1 (R "is_nsucc_c") (R "ns_nz_c") (R "ns_eq_c") ])
-                                                      , .ifI64 (R "st_ns_c") (R "is_nsucc_c")
-                                                          [ .ops
-                                                              [ .callI64 (R "ns_slow_c") "tlean_k_whnf_const_slow"
-                                                                  [R "st", R "a", R "b", R "cd", R "sp0", .proj "sp_u" 1, R "f1", held] ] ]
-                                                          (R "ns_slow_c") [] (R "c0")
-                                                      ] (R "st_ns_c") [] (R "c0")
-                                                  ] (R "st_ctor_h")
-                                                  [ .ops
-                                                      [ .andi1 (R "def_exp") (R "cd_is2") (R "litStream") ]
-                                                  , .ifI64 (R "fast_non_nb") (R "def_exp")
-                                                      [ .ops
-                                                          (stLoadArr (R "nb_tag") OFF_C_NAT_BUILTIN (R "a") 7510 ++
-                                                           [ .cmpi64 (R "nb_is3") .eq (R "nb_tag") (R "c3") ])
-                                                      , .ifI64 (R "nb_fast_chk") (R "nb_is3")
-                                                          [] (R "c1")
-                                                          [ .ops
-                                                              (stLoadConst (R "nb_notc") K_NO_TY_CACHE 7520 ++
-                                                               [ .cmpi64 (R "nb_is0") .eq (R "nb_tag") (R "c0")
-                                                               , .cmpi64 (R "nb_tc0") .eq (R "nb_notc") (R "c0")
-                                                               , .andi1 (R "nb_do_cls") (R "nb_is0") (R "nb_tc0") ])
-                                                          , .ifI64 (R "nb_cls_res") (R "nb_do_cls")
-                                                              [ .ops
-                                                                  [ .callI64 (R "nb_cls_v") "tlean_k_classify_nat_builtin" [R "st", R "a"]
-                                                                  , .cmpi64 (R "nb_cls_non") .eq (R "nb_cls_v") (R "c0")
-                                                                  , .selectI64 (R "nb_cls_o") (R "nb_cls_non") (R "c1") (R "c0") ] ]
-                                                              (R "nb_cls_o") [] (R "c0")
-                                                          ] (R "nb_cls_res")
-                                                      ] (R "nb_fast_chk") [] (R "c0")
-                                                  , .ops [ .cmpi64 (R "do_fast_def") .eq (R "fast_non_nb") (R "c1") ]
-                                                  , .ifI64 (R "st_cd_def_or_slow") (R "do_fast_def")
-                                                      [ .ops
-                                                          (stLoadArr (R "cval_f") OFF_C_VAL (R "a") 61 ++
-                                                           stLoadArr (R "cup_f") OFF_C_UPARAMS (R "a") 71 ++
-                                                           (if seek then
-                                                             [ .cmpi64 (R "f_hmode") .ugt held (R "ccap_wc")
-                                                             , .selectI64 (R "f_hsl") (R "f_hmode") (R "a") (R "c0") ] ++
-                                                             stLoadArr (R "f_hval") OFF_C_HEIGHT (R "f_hsl") 7535 ++
-                                                             [ .subi64 (R "f_hlim") held (R "ccap_wc")
-                                                             , .cmpi64 (R "f_hle") .ult (R "f_hval") (R "f_hlim")
-                                                             , .andi1 (R "f_hhold") (R "f_hmode") (R "f_hle") ]
-                                                           else
-                                                             [ .cmpi64 (R "f_hhold") .ugt (R "c0") (R "c0") ]) ++
-                                                           [ .cmpi64 (R "f_anz") .ugt (R "a") (R "c0")
-                                                           , .cmpi64 (R "f_body") .ugt (R "cval_f") (R "c0")
-                                                           , .cmpi64 (R "f_mh") .eq (R "a") held
-                                                           , .cmpi64 (R "f_ha") .eq held (R "ccap_wc")
-                                                           , .ori1 (R "f_hn0") (R "f_mh") (R "f_ha")
-                                                           , .ori1 (R "f_hn") (R "f_hn0") (R "f_hhold")
-                                                           , .andi1 (R "f_hh") (R "f_anz") (R "f_hn")
-                                                           , .selectI64 (R "f_sh") (R "f_hh") (R "c1") (R "c0")
-                                                           , .cmpi64 (R "f_ph") .eq (R "f_sh") (R "c0")
-                                                           , .andi1 (R "f_unf") (R "f_body") (R "f_ph") ])
-                                                      , .ifI64 (R "st_fdef") (R "f_unf")
-                                                          [ .whileI64 "df_lam" [R "cval_f", .proj "sp_u" 1, R "c0"]
-                                                              [R "dfl_cur", R "dfl_cnt", R "dfl_env"]
-                                                              (stLoadArr (R "dfl_tg") OFF_E_TAG (R "dfl_cur") 17560 ++
-                                                               [ .cmpi64 (R "dfl_is") .eq (R "dfl_tg") (R "c4")
-                                                               , .cmpi64 (R "dfl_cp") .ugt (R "dfl_cnt") (R "c0")
-                                                               , .cmpi64 (R "dfl_rm") .ult (R "dfl_env") (R "wcap")
-                                                               , .andi1 (R "dfl_g0") (R "dfl_is") (R "dfl_cp")
-                                                               , .andi1 (R "dfl_go") (R "dfl_g0") (R "dfl_rm") ])
-                                                              (R "dfl_go")
-                                                              [R "bdfl_cur", R "bdfl_cnt", R "bdfl_env"]
-                                                              ([ .subi64 (R "bdfl_cnt1") (R "bdfl_cnt") (R "c1")
-                                                               , .addi64 (R "bdfl_slot") (R "sp0") (R "bdfl_cnt1") ] ++
-                                                               stLoadArr (R "bdfl_arg") OFF_WORK_D (R "bdfl_slot") 17570 ++
-                                                               stStoreArr OFF_WORK_C (R "bdfl_env") (R "bdfl_arg") 17580 ++
-                                                               stLoadArr (R "bdfl_bod") OFF_E_B (R "bdfl_cur") 17590 ++
-                                                               [ .addi64 (R "bdfl_env1") (R "bdfl_env") (R "c1") ])
-                                                              [R "bdfl_bod", R "bdfl_cnt1", R "bdfl_env1"]
-                                                          , .ops
-                                                              ([ .addi64 (R "dfl_sp") (R "sp0") (.proj "df_lam" 1) ] ++
-                                                               stStoreConst K_SPINE_SP (R "dfl_sp") 17595 ++
-                                                               [ .cmpi64 (R "dfl_has_u") .ugt (R "b") (R "c0")
-                                                               , .cmpi64 (R "dfl_has_up") .ugt (R "cup_f") (R "c0")
-                                                               , .andi1 (R "dfl_do_su") (R "dfl_has_u") (R "dfl_has_up") ])
-                                                          , .ifI64 (R "dsub_f") (R "dfl_do_su")
-                                                              [ .ops [ .callI64 (R "dsub_fc") "tlean_k_e_subst_u" [R "st", .proj "df_lam" 0, R "cup_f", R "b", R "termDepth"] ] ]
-                                                              (R "dsub_fc") [] (.proj "df_lam" 0)
-                                                          , .ops
-                                                              [ .shli64 (R "dfl_env_hi") (.proj "df_lam" 2) (R "f32")
-                                                              , .addi64 (R "dsub_fp1") (R "dsub_f") (R "c1")
-                                                              , .ori64 (R "dsub_pk") (R "dfl_env_hi") (R "dsub_fp1") ] ]
-                                                          (R "dsub_pk") [] (R "c0")
-                                                      ] (R "st_fdef")
-                                                      [ .ops
-                                                          [ .callI64 (R "const_slow_res") "tlean_k_whnf_const_slow"
-                                                              [R "st", R "a", R "b", R "cd", R "sp0", .proj "sp_u" 1, R "f1", held] ] ]
-                                                      (R "const_slow_res")
-                                                  ] (R "st_cd_def_or_slow")
-                                              ] (R "st_cd_ctor")
-                                          ] (R "st_cd_rec")
-                                      ] (R "st_cd_fast")
-                                      [] (R "c0")
-                                  ] (R "st_cin")
-                                  [ .ifI64 (R "st_proj") (R "is_proj")
-                                      [ .ops [ .cmpi64 (R "prj_has_env") .ugt (.proj "sp_env" 2) (R "c0") ]
-                                      , .ifI64 (R "st_proj_env") (R "prj_has_env")
-                                          [ .ops
-                                              [ .callI64 (R "pc_mat") "tlean_k_env_subst"
-                                                  [R "st", R "c", .proj "sp_env" 2, R "termDepth"]
-                                              , .cmpi64 (R "pc_same") .eq (R "pc_mat") (R "c") ]
-                                          , .ifI64 (R "prj_hd") (R "pc_same")
-                                              [] (.proj "sp_u" 0)
-                                              [ .ops
-                                                  [ .callI64 (R "prj_nb") "tlean_k_rebuild"
-                                                      [R "st", R "c9", R "a", R "b", R "pc_mat"] ] ]
-                                              (R "prj_nb")
-                                          , .ops [ .addi64 (R "prj_hd_p1") (R "prj_hd") (R "c1") ] ]
-                                          (R "prj_hd_p1")
-                                          [ .ops
-                                              (stLoadConst (R "ctxLen_p") K_CTX_LEN 17610 ++
-                                               [ .constI64 (R "c128_p") 128
-                                               , .cmpi64 (R "cnt_1") .eq (.proj "sp_u" 1) (R "c1")
-                                               , .cmpi64 (R "ctx_0") .eq (R "ctxLen_p") (R "c0")
-                                               , .cmpi64 (R "f_128") .ugt (R "bfuel") (R "c128_p")
-                                               , .andi1 (R "tr1") (R "litStream") (R "cnt_1")
-                                               , .andi1 (R "tr2") (R "ctx_0") (R "f_128")
-                                               , .andi1 (R "try_tail") (R "tr1") (R "tr2")
-                                               ])
-                                          , .ifI64 (R "tail_res") (R "try_tail")
-                                              [ .ops
-                                                  (stLoadArr (R "tr_arg") OFF_WORK_D (R "sp0") 17500 ++
-                                                   [ .callI64 (R "tr_v") "tlean_k_tail_run" [R "st", .proj "sp_u" 0, R "tr_arg", R "bfuel", held] ]) ]
-                                              (R "tr_v") [] (R "c0")
-                                          , .ops [ .cmpi64 (R "tail_hit") .ugt (R "tail_res") (R "c0") ]
-                                          , .ifI64 (R "st_tail") (R "tail_hit")
-                                              [ .ops (stStoreConst K_SPINE_TAIL (R "tail_res") 17510) ] (R "c0")
-                                              [ .ops
-                                                  ([ .callI64 (R "sw") "tlean_k_whnf" [R "st", R "c", R "f1"] ] ++
-                                                   stLoadArr (R "ind_np") OFF_C_IND_NP (R "a") 360 ++
-                                                   [ .addi64 (R "target_idx") (R "ind_np") (R "b")
-                                                   , .constI64 (R "c0p") 0 ])
-                                              , .whileI64 "spw" [R "sw", R "c0p"]
-                                                  [R "cur", R "cnt"]
-                                                  (stLoadArr (R "ctg") OFF_E_TAG (R "cur") 370 ++
-                                                   [ .cmpi64 (R "cis_app") .eq (R "ctg") (R "c3")
-                                                   , .constI64 (R "c64") 64
-                                                   , .cmpi64 (R "cnt_ok") .ult (R "cnt") (R "c64")
-                                                   , .andi1 (R "sp_go") (R "cis_app") (R "cnt_ok")
-                                                   ])
-                                                  (R "sp_go")
-                                                  [R "bcur_p", R "bcnt_p"]
-                                                  (stLoadArr (R "bfn") OFF_E_A (R "bcur_p") 380 ++
-                                                   stLoadArr (R "barg") OFF_E_B (R "bcur_p") 390 ++
-                                                   stStoreArr OFF_WORK_A (R "bcnt_p") (R "barg") 400 ++
-                                                   [ .addi64 (R "bcnt1_p") (R "bcnt_p") (R "c1") ])
-                                                  [R "bfn", R "bcnt1_p"]
-                                              , .ops
-                                                  ([ .cmpi64 (R "has_arg") .ugt (.proj "spw" 1) (R "target_idx") ] ++
-                                                   stLoadArr (R "hdtg") OFF_E_TAG (.proj "spw" 0) 410 ++
-                                                   stLoadArr (R "hdcid") OFF_E_A (.proj "spw" 0) 420 ++
-                                                   [ .constI64 (R "ccap_wp") C_CAP
-                                                   , .cmpi64 (R "hd_cst") .eq (R "hdtg") (R "c2")
-                                                   , .cmpi64 (R "hdc_in") .ult (R "hdcid") (R "ccap_wp")
-                                                   , .andi1 (R "hdc_ok") (R "hd_cst") (R "hdc_in")
-                                                   ])
-                                              , .ifI64 (R "hdcd") (R "hdc_ok")
-                                                  [ .ops (stLoadArr (R "hdcd_l") OFF_C_DEF (R "hdcid") 430) ]
-                                                  (R "hdcd_l") [] (R "c0")
-                                              , .ops
-                                                  [ .cmpi64 (R "hd_ctor") .eq (R "hdcd") (R "c4")
-                                                  , .andi1 (R "prj1") (R "has_arg") (R "hd_cst")
-                                                  , .andi1 (R "prj_ok") (R "prj1") (R "hd_ctor")
-                                                  ]
-                                              , .ifI64 (R "st_prj") (R "prj_ok")
-                                                  [ .ops
-                                                      ([ .subi64 (R "rev_idx1") (.proj "spw" 1) (R "c1")
-                                                       , .subi64 (R "rev_idx") (R "rev_idx1") (R "target_idx")
-                                                       ] ++
-                                                       stLoadArr (R "fval") OFF_WORK_A (R "rev_idx") 440 ++
-                                                       [ .addi64 (R "fval_p1") (R "fval") (R "c1") ])
-                                                  ] (R "fval_p1") [] (R "c0")
-                                              ] (R "st_prj")
-                                          ] (R "st_tail")
-                                      ] (R "st_proj_env")
-                                      [ .ifI64 (R "st_lit") (R "openLit")
-                                          [ .ops [ .addi64 (R "a_p1") (R "a") (R "c1") ] ] (R "a_p1")
-                                          [ .ifI64 (R "st_fvar") (R "is_fvar_h")
-                                              [ .ops
-                                                  ([ .constI64 (R "fcap_w") FVAR_CAP
-                                                   , .cmpi64 (R "fv_pos") .ugt (R "a") (R "c0")
-                                                   , .cmpi64 (R "fv_cap") .ult (R "a") (R "fcap_w")
-                                                   , .andi1 (R "fv_in") (R "fv_pos") (R "fv_cap")
-                                                   , .selectI64 (R "fv_idx") (R "fv_in") (R "a") (R "c0")
-                                                   ] ++
-                                                   stLoadArr (R "fv_val") OFF_FVAR_VAL (R "fv_idx") 17490 ++
-                                                   [ .cmpi64 (R "fv_nz") .ugt (R "fv_val") (R "c0")
-                                                   , .andi1 (R "fv_unfold") (R "fv_in") (R "fv_nz")
-                                                   , .addi64 (R "fv_p1") (R "fv_val") (R "c1")
-                                                   , .selectI64 (R "fv_next") (R "fv_unfold") (R "fv_p1") (R "c0") ])
-                                              ] (R "fv_next") [] (R "c0")
-                                          ] (R "st_fvar")
-                                      ] (R "st_lit")
-                                  ] (R "st_proj")
-                              ] (R "st_const")
-                          ] (R "st_let")
-                      ] (R "st_beta")
-                  , .ops
-                      (stLoadConst (R "next_sp") K_SPINE_SP 17320 ++
-                       [ .cmpi64 (R "step_cont") .ugt (R "wh_step") (R "c0")
-                       , .andi64 (R "step_lo") (R "wh_step") (R "lowBits")
-                       , .subi64 (R "step_cur") (R "step_lo") (R "c1")
-                       , .shrui64 (R "step_env") (R "wh_step") (R "f32")
-                       , .subi64 (R "next_cnt") (R "next_sp") (R "sp0")
-                       , .selectI64 (R "y_cur") (R "step_cont") (R "step_cur") (.proj "sp_u" 0)
-                       , .selectI64 (R "y_cnt") (R "step_cont") (R "next_cnt") (.proj "sp_u" 1)
-                       , .selectI64 (R "y_env") (R "step_cont") (R "step_env") (.proj "sp_env" 2)
-                       , .selectI64 (R "y_fuel") (R "step_cont") (R "f1_loop") (R "bfuel")
-                       , .selectI64 (R "y_chg") (R "step_cont") (R "c1") (R "bchg")
-                       , .selectI64 (R "y_go") (R "step_cont") (R "c1") (R "c0")
-                       ])
-                  ]
-                  [R "y_cur", R "y_cnt", R "y_env", R "y_fuel", R "y_chg", R "y_go"]
-              , .ops (stStoreConst K_SPINE_SP (R "sp0") 17340 ++
-                      stLoadConst (R "tail_out") K_SPINE_TAIL 17345 ++
-                      stStoreConst K_SPINE_TAIL (R "c0") 17348 ++
-                      [ .cmpi64 (R "has_tail") .ugt (R "tail_out") (R "c0")
-                      , .cmpi64 (R "any_chg") .eq (.proj "wh_loop" 4) (R "c0") ])
-              , .ifI64 (R "r_let") (R "has_tail")
-                  [] (R "tail_out")
-                  [ .ifI64 (R "r_let_nt") (R "any_chg")
-                      [] (R "e")
-                      [ .ops [ .cmpi64 (R "has_fenv") .ugt (.proj "wh_loop" 2) (R "c0") ]
-                      , .ifI64 (R "wh_head_mat") (R "has_fenv")
+                      ([ .ops
+                          (stLoadConst (R "sp0") K_SPINE_SP 17200 ++
+                           stLoadConst (R "wdepth0") K_WENV_DEPTH 17900 ++
+                           [ .constI64 (R "wcap") WORK_CAP
+                           , .constI64 (R "ecap_w") E_CAP
+                           , .constI64 (R "tmask_w") E_TAG_MASK
+                           , .constI64 (R "sshift_w") E_SCOPE_SHIFT
+                           , .constI64 (R "tbit_w") THUNK_BIT
+                           , .constI64 (R "maxCanon_w") THUNK_MAX_CANON
+                           , .constI64 (R "low32_w") THUNK_LOW32_MASK
+                           , .constI64 (R "litTag") 8
+                           , .subi64 (R "fuel_m1") (R "fuel") (R "c1")
+                           , .constI64 (R "c2047") 2047
+                           , .cmpi64 (R "big_fuel") .ugt (R "fuel") (R "c2047")
+                           , .shli64 (R "fuel_x2") (R "fuel") (R "c1")
+                           , .shli64 (R "fuel_x4") (R "fuel") (R "c2")
+                           , .selectI64 (R "wh_fuel") (R "big_fuel") (R "fuel_x4") (R "fuel_x2")
+                           , .cmpi64 (R "litStream") .ugt (R "memo_limit_eff") (R "c0")
+                           , .cmpi64 (R "wdepth_is0") .eq (R "wdepth0") (R "c0")
+                           , .addi64 (R "wdepth1") (R "wdepth0") (R "c1")
+                           ] ++
+                           stStoreConst K_SPINE_TAIL (R "c0") 17205 ++
+                           stStoreConst K_WENV_DEPTH (R "wdepth1") 17902)
+                      , .ifI64 (R "wenv_rst") (R "wdepth_is0")
                           [ .ops
-                              [ .callI64 (R "wh_hsub") "tlean_k_env_subst"
-                                  [R "st", .proj "wh_loop" 0, .proj "wh_loop" 2, R "termDepth"] ] ]
-                          (R "wh_hsub") [] (.proj "wh_loop" 0)
-                      , .whileI64 "wh_reb" [.proj "wh_loop" 1, R "wh_head_mat"]
-                          [R "rb_i", R "rb_acc"]
-                          [ .cmpi64 (R "rb_gt") .ugt (R "rb_i") (R "c0") ]
-                          (R "rb_gt")
-                          [R "brb_i", R "brb_acc"]
-                          ([ .subi64 (R "brb_im1") (R "brb_i") (R "c1")
-                           , .addi64 (R "brb_sp") (R "sp0") (R "brb_im1") ] ++
-                           stLoadArr (R "brb_arg") OFF_WORK_D (R "brb_sp") 17330 ++
-                           [ .callI64 (R "brb_nacc") "tlean_k_rebuild" [R "st", R "c3", R "brb_acc", R "brb_arg", R "c0"] ])
-                          [R "brb_im1", R "brb_nacc"]
-                      ]
-                      (.proj "wh_reb" 1)
-                  ]
-                  (R "r_let_nt")
-                ])
+                              (stLoadConst (R "wgen0") K_WENV_GEN 17904 ++
+                               [ .addi64 (R "wgen1") (R "wgen0") (R "c1") ] ++
+                               stStoreConst K_WENV_VAL_NEXT (R "c0") 17906 ++
+                               stStoreConst K_WENV_META_NEXT (R "c1") 17908 ++
+                               stStoreConst K_WENV_GEN (R "wgen1") 17910) ]
+                          (R "c0") [] (R "c0")
+                      , .ops
+                          (stLoadConst (R "w_vSave") K_WENV_VAL_NEXT 17914 ++
+                           stLoadConst (R "w_mSave") K_WENV_META_NEXT 17916) ] ++
+                      whLoopStmts seek true held (R "e") (R "c0") (R "c0") ++
+                      [ .ops (stStoreConst K_SPINE_SP (R "sp0") 17340 ++
+                              stLoadConst (R "tail_out") K_SPINE_TAIL 17345 ++
+                              stStoreConst K_SPINE_TAIL (R "c0") 17348 ++
+                              [ .cmpi64 (R "has_tail") .ugt (R "tail_out") (R "c0")
+                              , .cmpi64 (R "any_chg") .eq (.proj "wh_loop" 4) (R "c0") ])
+                      , .ifI64 (R "r_let") (R "has_tail")
+                          [] (R "tail_out")
+                          [ .ifI64 (R "r_let_nt") (R "any_chg")
+                              [] (R "e")
+                              [ .ops [ .cmpi64 (R "has_fenv") .ugt (.proj "wh_loop" 2) (R "c0") ]
+                              , .ifI64 (R "wh_head_mat") (R "has_fenv")
+                                  [ .ops
+                                      [ .callI64 (R "wh_hsub") "tlean_k_env_subst"
+                                          [R "st", .proj "wh_loop" 0, .proj "wh_loop" 2, R "termDepth"] ] ]
+                                  (R "wh_hsub") [] (.proj "wh_loop" 0)
+                              , .whileStmts "wh_reb" [.proj "wh_loop" 1, R "wh_head_mat"]
+                                  [R "rb_i", R "rb_acc"]
+                                  [ .cmpi64 (R "rb_gt") .ugt (R "rb_i") (R "c0") ]
+                                  (R "rb_gt")
+                                  [R "brb_i", R "brb_acc"]
+                                  [ .ops
+                                      ([ .subi64 (R "brb_im1") (R "brb_i") (R "c1")
+                                       , .addi64 (R "brb_sp") (R "sp0") (R "brb_im1") ] ++
+                                       stLoadArr (R "brb_arg_raw") OFF_WORK_D (R "brb_sp") 17330 ++
+                                       [ .cmpi64 (R "brb_is_th") .ugt (R "brb_arg_raw") (R "maxCanon_w") ])
+                                  , .ifI64 (R "brb_arg") (R "brb_is_th")
+                                      [ .ops [ .callI64 (R "brb_m") "tlean_k_materialize_thunk" [R "st", R "brb_arg_raw", R "termDepth"] ] ]
+                                      (R "brb_m") [] (R "brb_arg_raw")
+                                  , .ops
+                                      [ .callI64 (R "brb_nacc") "tlean_k_rebuild" [R "st", R "c3", R "brb_acc", R "brb_arg", R "c0"] ] ]
+                                  [R "brb_im1", R "brb_nacc"]
+                              ]
+                              (.proj "wh_reb" 1)
+                          ]
+                          (R "r_let_nt")
+                      , .ops
+                          (stStoreConst K_WENV_VAL_NEXT (R "w_vSave") 17924 ++
+                           stStoreConst K_WENV_META_NEXT (R "w_mSave") 17928 ++
+                           stStoreConst K_WENV_DEPTH (R "wdepth0") 17912) ]))
                 (if seek then R "r_let" else R "wcache") ]
               (R "whnfAppDone") ]
               (R "whnfLeaf2")
@@ -11709,9 +12636,13 @@ def lowerKernelReduceRecSpine : MLIRFunc :=
       [ .ops
           [ .constI64 (R "c0") 0, .constI64 (R "c1") 1, .constI64 (R "c2") 2
           , .constI64 (R "c3") 3, .constI64 (R "c4") 4, .constI64 (R "c5") 5
+          , .constI64 (R "c32_rr") 32
           , .constI64 (R "c128") 128, .constI64 (R "wcap") WORK_CAP
           , .constI64 (R "termDepth") streamTermDepth
           , .constI64 (R "ccap_rr") C_CAP
+          , .constI64 (R "tbit_rr") THUNK_BIT
+          , .constI64 (R "maxCanon_rr") THUNK_MAX_CANON
+          , .constI64 (R "low32_rr") THUNK_LOW32_MASK
           , .cmpi64 (R "hdc_in_rr") .ult (R "hdcid") (R "ccap_rr")
           ]
       , .ifI64 (R "res") (R "hdc_in_rr")
@@ -11747,79 +12678,154 @@ def lowerKernelReduceRecSpine : MLIRFunc :=
                        , .addi64 (R "maj_slot") (R "sp0") (R "maj_rel")
                        ] ++
                        stLoadArr (R "maj") OFF_WORK_D (R "maj_slot") 155 ++
-                       [ .callI64 (R "rawMajor") "tlean_k_whnf" [R "st", R "maj", R "fuel"] ])
-                  , .whileI64 "rm_peek" [R "rawMajor", R "c0"]
-                      [R "rm_cur", R "rm_cnt"]
-                      (stLoadArr (R "rm_tg") OFF_E_TAG (R "rm_cur") 156 ++
-                       [ .cmpi64 (R "rm_isap") .eq (R "rm_tg") (R "c3")
-                       , .cmpi64 (R "rm_lt") .ult (R "rm_cnt") (R "c128")
-                       , .andi1 (R "rm_go") (R "rm_isap") (R "rm_lt") ])
-                      (R "rm_go")
-                      [R "brm_cur", R "brm_cnt"]
-                      (stLoadArr (R "brm_fn") OFF_E_A (R "brm_cur") 157 ++
-                       [ .addi64 (R "brm_cnt1") (R "brm_cnt") (R "c1") ])
-                      [R "brm_fn", R "brm_cnt1"]
+                       [ .constI64 (R "ecap_rr") E_CAP
+                       , .cmpi64 (R "maj_th_in") .ugt (R "maj") (R "maxCanon_rr")
+                       , .subi64 (R "m_tp") (R "maj") (R "tbit_rr")
+                       , .shrui64 (R "m_h") (R "m_tp") (R "c32_rr")
+                       , .andi64 (R "m_raw") (R "maj") (R "low32_rr") ])
+                  , .ifI64 (R "th_ctor_pk") (R "maj_th_in")
+                      [ .whileI64 "th_msp" [R "m_raw", R "c0"]
+                          [R "tm_cur", R "tm_cnt"]
+                          ([ .cmpi64 (R "tmp") .ugt (R "tm_cur") (R "c0")
+                           , .cmpi64 (R "tml") .ult (R "tm_cur") (R "ecap_rr")
+                           , .andi1 (R "tmok") (R "tmp") (R "tml")
+                           , .selectI64 (R "tmsl") (R "tmok") (R "tm_cur") (R "c0") ] ++
+                           stLoadArr (R "tmtg") OFF_E_TAG (R "tmsl") 3170 ++
+                           [ .cmpi64 (R "tmap") .eq (R "tmtg") (R "c3")
+                           , .cmpi64 (R "tmlt") .ult (R "tm_cnt") (R "c128")
+                           , .andi1 (R "tmg0") (R "tmok") (R "tmap")
+                           , .andi1 (R "tmgo") (R "tmg0") (R "tmlt") ])
+                          (R "tmgo")
+                          [R "btm_cur", R "btm_cnt"]
+                          (stLoadArr (R "btm_fn") OFF_E_A (R "btm_cur") 3175 ++
+                           stLoadArr (R "btm_arg") OFF_E_B (R "btm_cur") 3180 ++
+                           stStoreArr OFF_WORK_A (R "btm_cnt") (R "btm_arg") 3185 ++
+                           [ .addi64 (R "btm_cnt1") (R "btm_cnt") (R "c1") ])
+                          [R "btm_fn", R "btm_cnt1"]
+                      , .ops
+                          ([ .cmpi64 (R "thp") .ugt (.proj "th_msp" 0) (R "c0")
+                           , .cmpi64 (R "thl") .ult (.proj "th_msp" 0) (R "ecap_rr")
+                           , .andi1 (R "thok") (R "thp") (R "thl")
+                           , .selectI64 (R "thsl") (R "thok") (.proj "th_msp" 0) (R "c0") ] ++
+                           stLoadArr (R "thtg") OFF_E_TAG (R "thsl") 3190 ++
+                           stLoadArr (R "thcid") OFF_E_A (R "thsl") 3195 ++
+                           stLoadConst (R "th_ns") K_NAT_SUCC_CID 3200 ++
+                           [ .cmpi64 (R "th_c2") .eq (R "thtg") (R "c2")
+                           , .cmpi64 (R "th_in") .ult (R "thcid") (R "ccap_rr")
+                           , .andi1 (R "th_c0") (R "thok") (R "th_c2")
+                           , .andi1 (R "th_cok") (R "th_c0") (R "th_in")
+                           , .selectI64 (R "th_csl") (R "th_cok") (R "thcid") (R "c0") ] ++
+                           stLoadArr (R "th_cd") OFF_C_DEF (R "th_csl") 3205 ++
+                           [ .cmpi64 (R "th_c4") .eq (R "th_cd") (R "c4")
+                           , .cmpi64 (R "th_isns") .eq (R "thcid") (R "th_ns")
+                           , .selectI64 (R "th_nns_i") (R "th_isns") (R "c0") (R "c1")
+                           , .cmpi64 (R "th_nns") .eq (R "th_nns_i") (R "c1")
+                           , .andi1 (R "th_d0") (R "th_cok") (R "th_c4")
+                           , .andi1 (R "th_is_ctor") (R "th_d0") (R "th_nns")
+                           , .addi64 (R "th_cnt_p1") (.proj "th_msp" 1) (R "c1")
+                           , .shli64 (R "th_cnt_hi") (R "th_cnt_p1") (R "c32_rr")
+                           , .ori64 (R "th_pk_v") (R "th_cnt_hi") (R "thcid")
+                           , .selectI64 (R "th_pk_out") (R "th_is_ctor") (R "th_pk_v") (R "c0") ]) ]
+                      (R "th_pk_out") [] (R "c0")
                   , .ops
-                      (stLoadArr (R "rmh_tg") OFF_E_TAG (.proj "rm_peek" 0) 158 ++
-                       stLoadArr (R "rmh_a") OFF_E_A (.proj "rm_peek" 0) 159 ++
-                       [ .constI64 (R "c7_pk") 7
-                       , .cmpi64 (R "rm_is7") .eq (R "rmh_tg") (R "c7_pk")
-                       , .cmpi64 (R "rm_c0") .eq (.proj "rm_peek" 1) (R "c0")
-                       , .andi1 (R "rm_natlit") (R "rm_is7") (R "rm_c0")
-                       , .cmpi64 (R "rm_is2") .eq (R "rmh_tg") (R "c2")
-                       , .cmpi64 (R "rm_inb") .ult (R "rmh_a") (R "ccap_rr")
-                       , .andi1 (R "rm_c2ok") (R "rm_is2") (R "rm_inb")
-                       , .selectI64 (R "rm_cid") (R "rm_c2ok") (R "rmh_a") (R "c0") ] ++
-                       stLoadArr (R "rm_cd") OFF_C_DEF (R "rm_cid") 3160 ++
-                       [ .cmpi64 (R "rm_is4") .eq (R "rm_cd") (R "c4")
-                       , .andi1 (R "rm_ctor") (R "rm_c2ok") (R "rm_is4")
-                       , .ori1 (R "raw_ready") (R "rm_natlit") (R "rm_ctor") ])
-                  , .ifI64 (R "majw") (R "raw_ready")
-                      [] (R "rawMajor")
-                      [ .ops
-                          (stLoadConst (R "streamMask") K_EXPORT_MASK 7710 ++
-                           [ .cmpi64 (R "fromExport") .ugt (R "streamMask") (R "c0")
-                           , .cmpi64 (R "np_eq2") .eq (R "np") (R "c2")
-                           , .cmpi64 (R "mot_eq1") .eq (R "nmot") (R "c1")
-                           , .cmpi64 (R "min_eq1") .eq (R "nmin") (R "c1")
-                           , .cmpi64 (R "idx_eq1") .eq (R "nidx") (R "c1")
-                           , .andi1 (R "rm1") (R "np_eq2") (R "mot_eq1")
-                           , .andi1 (R "rm2") (R "min_eq1") (R "idx_eq1")
-                           , .andi1 (R "is_refl_cand") (R "rm1") (R "rm2")
-                           , .ori1 (R "need_spool") (R "fromExport") (R "is_refl_cand")
-                           ])
-                      , .ifI64 (R "spool") (R "need_spool")
-                          [ .ops [ .addi64 (R "maj_cnt") (R "maj_idx") (R "c1") ]
-                          , .whileI64 "sp_pl" [R "maj_cnt", R "c0"]
-                              [R "pi", R "pacc"]
-                              [ .cmpi64 (R "pi_pos") .ugt (R "pi") (R "c0") ]
-                              (R "pi_pos")
-                              [R "bpi", R "bpacc"]
-                              ([ .subi64 (R "bpi1") (R "bpi") (R "c1")
-                               , .subi64 (R "prel") (R "am1") (R "bpi1")
-                               , .addi64 (R "pslot") (R "sp0") (R "prel") ] ++
-                               stLoadArr (R "parg") OFF_WORK_D (R "pslot") 160 ++
-                               [ .callI64 (R "npacc") "tlean_k_level_cons" [R "st", R "parg", R "bpacc"] ])
-                              [R "bpi1", R "npacc"]
-                          ] (.proj "sp_pl" 1) [] (R "c0")
-                      , .ifI64 (R "majw_slow") (R "fromExport")
-                          [ .ops [ .callI64 (R "expanded") "tlean_k_struct_major"
-                              [R "st", R "hdcid", R "np", R "spool", R "rawMajor", R "fuel"] ] ]
-                          (R "expanded")
-                          [ .ifI64 (R "majw_r") (R "is_refl_cand")
-                              [ .ops [ .callI64 (R "reflMajor") "tlean_k_refl_major"
-                                  [R "st", R "np", R "nmot", R "nmin", R "nidx", R "rules",
-                                   R "spool", R "maj", R "rawMajor", R "fuel"] ] ]
-                              (R "reflMajor") [] (R "rawMajor") ]
-                          (R "majw_r")
-                      ]
-                      (R "majw_slow")
+                      [ .cmpi64 (R "is_lc") .ugt (R "th_ctor_pk") (R "c0")
+                      , .selectI64 (R "not_lc_i") (R "is_lc") (R "c0") (R "c1")
+                      , .cmpi64 (R "not_lc") .eq (R "not_lc_i") (R "c1")
+                      , .shrui64 (R "lc_len_p1") (R "th_ctor_pk") (R "c32_rr")
+                      , .subi64 (R "lc_len") (R "lc_len_p1") (R "c1")
+                      , .andi64 (R "lc_cid") (R "th_ctor_pk") (R "low32_rr") ]
+                  , .ifI64 (R "rawMajor") (R "is_lc")
+                      [] (R "c0")
+                      [ .ifI64 (R "maj_can_in") (R "maj_th_in")
+                          [ .ops [ .callI64 (R "maj_m_in") "tlean_k_materialize_thunk" [R "st", R "maj", R "termDepth"] ] ]
+                          (R "maj_m_in") [] (R "maj")
+                      , .ops [ .callI64 (R "rm_can") "tlean_k_whnf" [R "st", R "maj_can_in", R "fuel"] ] ]
+                      (R "rm_can")
+                  , .ifI64 (R "majw") (R "is_lc")
+                      [] (R "c0")
+                      [ .whileI64 "rm_peek" [R "rawMajor", R "c0"]
+                          [R "rm_cur", R "rm_cnt"]
+                          (stLoadArr (R "rm_tg") OFF_E_TAG (R "rm_cur") 156 ++
+                           [ .cmpi64 (R "rm_isap") .eq (R "rm_tg") (R "c3")
+                           , .cmpi64 (R "rm_lt") .ult (R "rm_cnt") (R "c128")
+                           , .andi1 (R "rm_go") (R "rm_isap") (R "rm_lt") ])
+                          (R "rm_go")
+                          [R "brm_cur", R "brm_cnt"]
+                          (stLoadArr (R "brm_fn") OFF_E_A (R "brm_cur") 157 ++
+                           [ .addi64 (R "brm_cnt1") (R "brm_cnt") (R "c1") ])
+                          [R "brm_fn", R "brm_cnt1"]
+                      , .ops
+                          (stLoadArr (R "rmh_tg") OFF_E_TAG (.proj "rm_peek" 0) 158 ++
+                           stLoadArr (R "rmh_a") OFF_E_A (.proj "rm_peek" 0) 159 ++
+                           [ .constI64 (R "c7_pk") 7
+                           , .cmpi64 (R "rm_is7") .eq (R "rmh_tg") (R "c7_pk")
+                           , .cmpi64 (R "rm_c0") .eq (.proj "rm_peek" 1) (R "c0")
+                           , .andi1 (R "rm_natlit") (R "rm_is7") (R "rm_c0")
+                           , .cmpi64 (R "rm_is2") .eq (R "rmh_tg") (R "c2")
+                           , .cmpi64 (R "rm_inb") .ult (R "rmh_a") (R "ccap_rr")
+                           , .andi1 (R "rm_c2ok") (R "rm_is2") (R "rm_inb")
+                           , .selectI64 (R "rm_cid") (R "rm_c2ok") (R "rmh_a") (R "c0") ] ++
+                           stLoadArr (R "rm_cd") OFF_C_DEF (R "rm_cid") 3160 ++
+                           [ .cmpi64 (R "rm_is4") .eq (R "rm_cd") (R "c4")
+                           , .andi1 (R "rm_ctor") (R "rm_c2ok") (R "rm_is4")
+                           , .ori1 (R "raw_ready") (R "rm_natlit") (R "rm_ctor") ])
+                      , .ifI64 (R "majw_c") (R "raw_ready")
+                          [] (R "rawMajor")
+                          [ .ops
+                              (stLoadConst (R "streamMask") K_EXPORT_MASK 7710 ++
+                               [ .cmpi64 (R "fromExport") .ugt (R "streamMask") (R "c0")
+                               , .cmpi64 (R "np_eq2") .eq (R "np") (R "c2")
+                               , .cmpi64 (R "mot_eq1") .eq (R "nmot") (R "c1")
+                               , .cmpi64 (R "min_eq1") .eq (R "nmin") (R "c1")
+                               , .cmpi64 (R "idx_eq1") .eq (R "nidx") (R "c1")
+                               , .andi1 (R "rm1") (R "np_eq2") (R "mot_eq1")
+                               , .andi1 (R "rm2") (R "min_eq1") (R "idx_eq1")
+                               , .andi1 (R "is_refl_cand") (R "rm1") (R "rm2")
+                               , .ori1 (R "need_spool") (R "fromExport") (R "is_refl_cand")
+                               ])
+                          , .ifI64 (R "spool") (R "need_spool")
+                              [ .ops [ .addi64 (R "maj_cnt") (R "maj_idx") (R "c1") ]
+                              , .whileStmts "sp_pl" [R "maj_cnt", R "c0"]
+                                  [R "pi", R "pacc"]
+                                  [ .cmpi64 (R "pi_pos") .ugt (R "pi") (R "c0") ]
+                                  (R "pi_pos")
+                                  [R "bpi", R "bpacc"]
+                                  [ .ops
+                                      ([ .subi64 (R "bpi1") (R "bpi") (R "c1")
+                                       , .subi64 (R "prel") (R "am1") (R "bpi1")
+                                       , .addi64 (R "pslot") (R "sp0") (R "prel") ] ++
+                                       stLoadArr (R "parg_raw") OFF_WORK_D (R "pslot") 160 ++
+                                       [ .cmpi64 (R "parg_th") .ugt (R "parg_raw") (R "maxCanon_rr") ])
+                                  , .ifI64 (R "parg") (R "parg_th")
+                                      [ .ops [ .callI64 (R "parg_m") "tlean_k_materialize_thunk" [R "st", R "parg_raw", R "termDepth"] ] ]
+                                      (R "parg_m") [] (R "parg_raw")
+                                  , .ops [ .callI64 (R "npacc") "tlean_k_level_cons" [R "st", R "parg", R "bpacc"] ] ]
+                                  [R "bpi1", R "npacc"]
+                              ] (.proj "sp_pl" 1) [] (R "c0")
+                          , .ifI64 (R "majw_slow") (R "fromExport")
+                              [ .ops [ .callI64 (R "expanded") "tlean_k_struct_major"
+                                  [R "st", R "hdcid", R "np", R "spool", R "rawMajor", R "fuel"] ] ]
+                              (R "expanded")
+                              [ .ifI64 (R "majw_r") (R "is_refl_cand")
+                                  [ .ops [ .cmpi64 (R "maj_is_th") .ugt (R "maj") (R "maxCanon_rr") ]
+                                  , .ifI64 (R "maj_mat") (R "maj_is_th")
+                                      [ .ops [ .callI64 (R "maj_m") "tlean_k_materialize_thunk" [R "st", R "maj", R "termDepth"] ] ]
+                                      (R "maj_m") [] (R "maj")
+                                  , .ops [ .callI64 (R "reflMajor") "tlean_k_refl_major"
+                                      [R "st", R "np", R "nmot", R "nmin", R "nidx", R "rules",
+                                       R "spool", R "maj_mat", R "rawMajor", R "fuel"] ] ]
+                                  (R "reflMajor") [] (R "rawMajor") ]
+                              (R "majw_r")
+                          ]
+                          (R "majw_slow") ]
+                      (R "majw_c")
                   , .whileI64 "msp" [R "majw", R "c0"]
                       [R "mcur", R "mcnt"]
                       (stLoadArr (R "mtg") OFF_E_TAG (R "mcur") 170 ++
                        [ .cmpi64 (R "mis_ap") .eq (R "mtg") (R "c3")
                        , .cmpi64 (R "mcnt_lt") .ult (R "mcnt") (R "c128")
-                       , .andi1 (R "msp_go") (R "mis_ap") (R "mcnt_lt")
+                       , .andi1 (R "msp_go0") (R "mis_ap") (R "mcnt_lt")
+                       , .andi1 (R "msp_go") (R "not_lc") (R "msp_go0")
                        ])
                       (R "msp_go")
                       [R "bmcur", R "bmcnt"]
@@ -11841,19 +12847,23 @@ def lowerKernelReduceRecSpine : MLIRFunc :=
                        , .cmpi64 (R "nlit_z") .eq (R "mhcid") (R "c0")
                        , .selectI64 (R "nat_cid_chk") (R "nlit_z") (R "nzc_rr") (R "nsc_rr")
                        , .cmpi64 (R "nat_cid_ok") .ugt (R "nat_cid_chk") (R "c0")
-                       , .andi1 (R "nat_ok_b") (R "is_nlit") (R "nat_cid_ok")
-                       , .ori1 (R "mh_ok") (R "mh_c2") (R "nat_ok_b")
+                       , .andi1 (R "nat_ok_b0") (R "is_nlit") (R "nat_cid_ok")
+                       , .andi1 (R "nat_ok_b") (R "not_lc") (R "nat_ok_b0")
+                       , .ori1 (R "mh_ok0") (R "mh_c2") (R "nat_ok_b")
+                       , .ori1 (R "mh_ok") (R "is_lc") (R "mh_ok0")
                        ])
                   , .ifI64 (R "r_ct") (R "mh_ok")
-                      [ .ifI64 (R "eff_cid") (R "nat_ok_b")
+                      [ .ifI64 (R "eff_cid_can") (R "nat_ok_b")
                           [ .ifI64 (R "pred_res") (R "nlit_z")
                               [] (R "nzc_rr")
                               [] (R "nsc_rr")
                           ] (R "pred_res")
                           [] (R "mhcid")
                       , .ops
-                          [ .selectI64 (R "lit_cnt") (R "nlit_z") (R "c0") (R "c1")
-                          , .selectI64 (R "eff_cnt") (R "nat_ok_b") (R "lit_cnt") (.proj "msp" 1)
+                          [ .selectI64 (R "eff_cid") (R "is_lc") (R "lc_cid") (R "eff_cid_can")
+                          , .selectI64 (R "lit_cnt") (R "nlit_z") (R "c0") (R "c1")
+                          , .selectI64 (R "eff_cnt_can") (R "nat_ok_b") (R "lit_cnt") (.proj "msp" 1)
+                          , .selectI64 (R "eff_cnt") (R "is_lc") (R "lc_len") (R "eff_cnt_can")
                           ]
                       , .whileStmts "rl" [R "rules", R "c0", R "c0"]
                           [R "rp", R "f_rhs", R "f_nf"]
@@ -11914,21 +12924,26 @@ def lowerKernelReduceRecSpine : MLIRFunc :=
                                stStoreArr OFF_WORK_B (R "bcpi") (R "cparg") 295 ++
                                [ .addi64 (R "bcpi1") (R "bcpi") (R "c1") ])
                               [R "bcpi1"]
-                          , .whileI64 "wr_m" [R "c0"]
+                          , .whileStmts "wr_m" [R "c0"]
                               [R "mi"]
                               [ .cmpi64 (R "mi_lt") .ult (R "mi") (.proj "rl" 2) ]
                               (R "mi_lt")
                               [R "bmi"]
-                              ([ .subi64 (R "em1") (R "eff_cnt") (R "c1")
-                               , .addi64 (R "msrc_off") (R "ownerParams") (R "bmi")
-                               , .subi64 (R "msrc") (R "em1") (R "msrc_off") ] ++
-                               stLoadArr (R "marg") OFF_WORK_A (R "msrc") 300 ++
-                               [ .subi64 (R "nfm1") (.proj "rl" 2) (R "c1")
-                               , .subi64 (R "mrev") (R "nfm1") (R "bmi")
-                               , .addi64 (R "mdst_rel") (R "rem_after") (R "mrev")
-                               , .addi64 (R "mdst") (R "sp0") (R "mdst_rel") ] ++
-                               stStoreArr OFF_WORK_D (R "mdst") (R "marg") 305 ++
-                               [ .addi64 (R "bmi1") (R "bmi") (R "c1") ])
+                              [ .ops
+                                  ([ .subi64 (R "em1") (R "eff_cnt") (R "c1")
+                                   , .addi64 (R "msrc_off") (R "ownerParams") (R "bmi")
+                                   , .subi64 (R "msrc") (R "em1") (R "msrc_off") ] ++
+                                   stLoadArr (R "marg_raw") OFF_WORK_A (R "msrc") 300)
+                              , .ifI64 (R "marg") (R "is_lc")
+                                  [ .ops [ .callI64 (R "marg_w") "tlean_k_wenv_wrap" [R "st", R "m_h", R "marg_raw"] ] ]
+                                  (R "marg_w") [] (R "marg_raw")
+                              , .ops
+                                  ([ .subi64 (R "nfm1") (.proj "rl" 2) (R "c1")
+                                   , .subi64 (R "mrev") (R "nfm1") (R "bmi")
+                                   , .addi64 (R "mdst_rel") (R "rem_after") (R "mrev")
+                                   , .addi64 (R "mdst") (R "sp0") (R "mdst_rel") ] ++
+                                   stStoreArr OFF_WORK_D (R "mdst") (R "marg") 305 ++
+                                   [ .addi64 (R "bmi1") (R "bmi") (R "c1") ]) ]
                               [R "bmi1"]
                           , .whileI64 "wr_p" [R "c0"]
                               [R "pi2"]
@@ -11993,6 +13008,14 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelESubstU
   , lowerKernelReduceNat
   , lowerKernelReduceNatArgs
+  , lowerKernelWenvSnapshot
+  , lowerKernelWenvWrap
+  , lowerKernelWenvCompactReset
+  , lowerKernelWenvUnpack
+  , lowerKernelWenvRestore
+  , lowerKernelMaterializeThunk
+  , lowerKernelExtractCtorField
+  , lowerKernelProjThunk
   , lowerKernelWhnfConstSlow
   , lowerKernelEnvSubst
   , lowerKernelWhnf
