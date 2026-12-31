@@ -6240,7 +6240,7 @@ theorem selfHostEvalArenaBounds :
     E_AST_OFF + E_AST_CAP * 4 <= E_VAL_OFF ∧
     E_VAL_OFF + E_VAL_CAP * 3 <= E_ENV_OFF ∧
     E_ENV_OFF + E_ENV_CAP * 3 <= EBUF_WORDS ∧
-    EBUF_WORDS * 8 = 1280 * 1024 * 1024 ∧ EBUF_WORDS * 8 < 2^64 := by decide
+    EBUF_WORDS * 8 = 2048 * 1024 * 1024 ∧ EBUF_WORDS * 8 < 2^64 := by decide
 
 /-- Failed-instance memoization arrays sit cleanly between `OFF_ZK_RES` and `OFF_U_TAG` within `K_HEAP_WORDS`. -/
 theorem heap_ifail_cache_within_cap :

@@ -4,8 +4,8 @@ namespace Titanium.Codegen
 
 private abbrev R := Reg.named
 
--- The evaluator reserves 1280 MiB of i64 slots via calloc.
-def EBUF_WORDS : Nat := 167772160
+-- The evaluator reserves 2048 MiB of i64 slots via calloc.
+def EBUF_WORDS : Nat := 268435456
 
 -- Eval header slots in ebuf[0..15]
 def EH_AST_CNT : Nat := 0
@@ -22,9 +22,9 @@ def EH_MIN_COL : Nat := 8
 def E_AST_OFF : Nat := 100
 def E_AST_CAP : Nat := 4000000
 def E_VAL_OFF : Nat := 16200000
-def E_VAL_CAP : Nat := 29000000
+def E_VAL_CAP : Nat := 45000000
 def E_ENV_OFF : Nat := E_VAL_OFF + E_VAL_CAP * 3 + 200000
-def E_ENV_CAP : Nat := 20000000
+def E_ENV_CAP : Nat := 36000000
 
 -- AST node kinds
 def EA_NAT : Nat := 1
