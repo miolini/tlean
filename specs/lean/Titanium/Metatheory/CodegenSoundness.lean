@@ -10022,4 +10022,59 @@ theorem prefixStampEquiv_sound {α : Type} (stamp : List α → Nat)
 
 end PrefixStampDeqMemoProofs
 
+-- Wave 9-A
+section Wave9AKernelOptProofs
+
+/-- Bitwise in-place `Lam`/`Pi` (`tag = 4` or `5`) summary combination in
+    `inlineRebuildBinderAlloc` matches `packWord0` / `packSummary` bit-for-bit
+    with shifted `under(sB) = if sB > 1 then sB - 1 else sB` and `joinScope sA (under sB)`. -/
+theorem inlineRebuildBinderWord0Exact
+    (tag cA fA lA sA cB fB lB sB : Nat)
+    (htag : tag = 4 ∨ tag = 5) :
+    let under := if sB > 1 then sB - 1 else sB
+    let sc := if sA = 0 ∨ under = 0 then 0 else if sA < under then under else sA
+    let cb := if cA = 1 ∧ cB = 1 then 1 else 0
+    let fv := if fA = 1 ∨ fB = 1 then 1 else 0
+    let lp := if lA = 1 ∨ lB = 1 then 1 else 0
+    (if sB * 1048576 > 1048576 then sB * 1048576 - 1048576 else sB * 1048576) = under * 1048576 ∧
+    sc * 1048576 + lp * 524288 + fv * 262144 + cb * 131072 + (E_ALLOC_FLAG + tag) =
+      packWord0 tag (packSummary 1 cb fv lp sc) := by
+  unfold packWord0 packSummary E_ALLOC_FLAG
+  dsimp only
+  have hcb : (if cA = 1 ∧ cB = 1 then 1 else 0) < 2 := by split <;> omega
+  have hfv : (if fA = 1 ∨ fB = 1 then 1 else 0) < 2 := by split <;> omega
+  have hlp : (if lA = 1 ∨ lB = 1 then 1 else 0) < 2 := by split <;> omega
+  constructor
+  · split <;> split <;> omega
+  · rcases htag with rfl | rfl <;> omega
+
+/-- Masking `E_HAS_FVAR_FLAG` (`262144 = 1 <<< 18`) in `readTypeMemo` is
+    equivalent to shifting right by `E_DEF_SHIFT + 2` (`18`) and masking bit 0. -/
+theorem readTypeMemo_hasFVar_mask_equiv (w : Nat) :
+    ((w &&& E_HAS_FVAR_FLAG) == 0) = (((w >>> (E_DEF_SHIFT + 2)) &&& 1) == 0) := by
+  have h1 : E_HAS_FVAR_FLAG = 1 <<< 18 := by decide
+  have h2 : E_DEF_SHIFT + 2 = 18 := by decide
+  rw [h1, h2]
+  have heq : (w &&& (1 <<< 18)) = ((w >>> 18) &&& 1) <<< 18 := by
+    apply Nat.eq_of_testBit_eq
+    intro i
+    simp only [Nat.testBit_and, Nat.testBit_shiftLeft, Nat.testBit_shiftRight]
+    by_cases h : 18 ≤ i
+    · have hsub : 18 + (i - 18) = i := by omega
+      simp [h, hsub]
+    · simp [h]
+  rw [heq, Nat.shiftLeft_eq]
+  cases h : ((w >>> 18) &&& 1) with
+  | zero => rfl
+  | succ _ => simp
+
+/-- Exact threshold equivalence for adaptive `OFF_REBUILD` bucket sizing:
+    when `end ≥ E_SCRATCH_BASE`, `end - E_SCRATCH_BASE < 1048576` holds iff
+    `end < E_SCRATCH_BASE + 1048576`. -/
+theorem rebuildThresholdAbs_iff (e : Nat) (h : E_SCRATCH_BASE ≤ e) :
+    (e - E_SCRATCH_BASE < 1048576) ↔ (e < E_SCRATCH_BASE + 1048576) := by
+  omega
+
+end Wave9AKernelOptProofs
+
 end Titanium.Metatheory

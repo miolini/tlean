@@ -485,4 +485,45 @@ theorem eval_tlean_k_whnf_delayed_beta :
     (evalFuncStatefulMem 4 2 env lowerKernelWhnf [0, 4, 4] initMem []).1 = 1 :=
   rfl
 
+set_option maxRecDepth 20000 in
+set_option maxHeartbeats 1200000 in
+/-- Wave 9-A (R3b) `@tlean_k_match_inst`: zero-allocation structural matcher
+    checks `actual == instantiate(dom, OFF_WORK_D[dBase .. dBase + cnt))`
+    across closed terms, `App` with `BVar 0` instantiated from `OFF_WORK_D`,
+    and mismatches, without modifying `K_ENEXT`. -/
+theorem eval_tlean_k_match_inst_sound :
+    let initMem : List (Reg × List (Nat × Int)) :=
+      [ (R "__heap",
+          [ (K_ENEXT, 7)
+          , (OFF_WORK_D + 10, 2)
+          -- id 1: Sort 0 (closed)
+          , (OFF_E_AOS + 4, Int.ofNat (packWord0 1 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 5, 0)
+          -- id 2: Sort 1 (closed, arg for BVar 0)
+          , (OFF_E_AOS + 8, Int.ofNat (packWord0 1 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 9, 1)
+          -- id 3: BVar 0 (scopeCode = 2)
+          , (OFF_E_AOS + 12, Int.ofNat (packWord0 0 (packSummary 1 1 0 0 2)))
+          , (OFF_E_AOS + 13, 0)
+          -- id 4: App(Sort 0, BVar 0) (dom, scopeCode = 2)
+          , (OFF_E_AOS + 16, Int.ofNat (packWord0 3 (packSummary 1 1 0 0 2)))
+          , (OFF_E_AOS + 17, 1)
+          , (OFF_E_AOS + 18, 3)
+          -- id 5: App(Sort 0, Sort 1) (actual matching inst(dom, [Sort 1]))
+          , (OFF_E_AOS + 20, Int.ofNat (packWord0 3 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 21, 1)
+          , (OFF_E_AOS + 22, 2)
+          -- id 6: App(Sort 0, Sort 0) (mismatching actual)
+          , (OFF_E_AOS + 24, Int.ofNat (packWord0 3 (packSummary 1 1 0 0 1)))
+          , (OFF_E_AOS + 25, 1)
+          , (OFF_E_AOS + 26, 1)
+          ]) ]
+    let env := [lowerKernelMatchInstRec, lowerKernelMatchInst].map (fun f => (f.name, f))
+    let rClosed := evalFuncStatefulMem 4 2 env lowerKernelMatchInst [0, 1, 1, 10, 1] initMem []
+    let rMatch := evalFuncStatefulMem 4 2 env lowerKernelMatchInst [0, 5, 4, 10, 1] initMem []
+    let rMiss := evalFuncStatefulMem 4 2 env lowerKernelMatchInst [0, 6, 4, 10, 1] initMem []
+    rClosed.1 = 1 ∧ rMatch.1 = 1 ∧ rMiss.1 = 0 ∧
+    rMatch.2.1 = initMem :=
+  ⟨rfl, rfl, rfl, rfl⟩
+
 end Titanium.Metatheory
