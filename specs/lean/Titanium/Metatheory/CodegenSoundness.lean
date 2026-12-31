@@ -3383,7 +3383,7 @@ theorem memoRowWord (base width count slot field : Nat)
   omega
 
 theorem levelCellBounds (s : Nat) (h : s < LEVEL_CELL_CAP) :
-    OFF_SU_E + SU_CAP * transformWords ≤ OFF_LEVEL_CELL + s ∧
+    OFF_S_TOK_COL + S_TOK_CAP ≤ OFF_LEVEL_CELL + s ∧
     OFF_LEVEL_CELL + s < OFF_EL_E ∧ OFF_EL_E < K_HEAP_WORDS :=
   ⟨Nat.le_trans (by decide) (Nat.le_add_right _ _),
     Nat.lt_of_lt_of_le (Nat.add_lt_add_left h OFF_LEVEL_CELL) (by decide),
@@ -6053,18 +6053,20 @@ theorem heap_tok_str_within_cap :
     OFF_S_TOK_SLEN + S_TOK_CAP <= OFF_S_STR_BUF ∧
     OFF_S_STR_BUF + S_STR_CAP <= K_HEAP_WORDS := by decide
 
-/-- `eSubstU` row fields are distinct after `OFF_S_STR_BUF` and fit within `K_HEAP_WORDS`. -/
+/-- `eSubstU` row fields sit cleanly inside the unused gap `[ndLineWord .. OFF_EXP_E_MAP)`
+    with 4x widened `SU_CAP = 1048576` and fit within `K_HEAP_WORDS`. -/
 theorem heap_su_cache_within_cap :
-    OFF_S_STR_BUF + S_STR_CAP <= OFF_SU_E ∧
+    ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 <= OFF_SU_E * 8 ∧
     OFF_SU_E + 1 <= OFF_SU_UP ∧
     OFF_SU_UP + 1 <= OFF_SU_LV ∧
     OFF_SU_LV + 1 <= OFF_SU_GEN ∧
     OFF_SU_GEN + 1 <= OFF_SU_RES ∧
+    OFF_SU_E + SU_CAP * transformWords <= OFF_EXP_E_MAP ∧
     OFF_SU_E + SU_CAP * transformWords <= K_HEAP_WORDS := by decide
 
 /-- The five cache tables and their row fields are disjoint and fit within `K_HEAP_WORDS`. -/
 theorem heap_ei_el_wh_caches_within_cap :
-    OFF_SU_E + SU_CAP * transformWords <= OFF_LEVEL_CELL ∧
+    OFF_S_TOK_COL + S_TOK_CAP <= OFF_LEVEL_CELL ∧
     93000000 <= OFF_EI_E ∧
     OFF_EI_E + 1 <= OFF_EI_VAL ∧
     OFF_EI_VAL + 1 <= OFF_EI_IDX ∧
@@ -8081,7 +8083,7 @@ theorem letValueSkipsGroup :
     Titanium.Frontend.letValueLimit 2 7 [(0, 14), (1, 0), (0, 4), (0, 2)] = 10 := rfl
 
 theorem tokenColumnLayout : OFF_S_STR_BUF + S_STR_CAP ≤ OFF_S_TOK_COL ∧
-    OFF_S_TOK_COL + S_TOK_CAP ≤ OFF_SU_E := by
+    OFF_S_TOK_COL + S_TOK_CAP ≤ OFF_LEVEL_CELL := by
   constructor <;> decide
 
 theorem reflMajorRuleUnique (refl np nm nb ni : Nat) (rules : List RecRule)
@@ -10189,5 +10191,67 @@ theorem hasFVarOrZeroIff (w1 w2 : Nat) :
     cases hb : Nat.testBit (1 <<< 18) i <;> simp_all
 
 end Wave10BKernelOptProofs
+
+-- Wave 11-A
+section Wave11AOptProofs
+
+/-- `OFF_SU_E` (widened 4x to `1048576` entries = `524K` 2-way buckets),
+    `OFF_C_HEIGHT`, `OFF_U_PARAM_BIT`, `OFF_U_UMASK`, and `OFF_E_UMASK` sit
+    cleanly inside the unused gap `[ndLineWord .. OFF_EXP_E_MAP)` and stay
+    strictly below `300,000,000` with zero overlap. -/
+theorem wave11aHeightAndSuLayout :
+    ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 ≤ OFF_SU_E * 8 ∧
+    OFF_SU_E + SU_CAP * transformWords ≤ OFF_C_HEIGHT ∧
+    OFF_C_HEIGHT + C_CAP ≤ OFF_U_PARAM_BIT ∧
+    OFF_U_PARAM_BIT + C_CAP ≤ OFF_U_UMASK ∧
+    OFF_U_UMASK + U_UMASK_CAP ≤ OFF_E_UMASK ∧
+    OFF_E_UMASK + E_COMMIT_CAP ≤ 300000000 ∧
+    300000000 ≤ OFF_EXP_E_MAP ∧
+    K_MANY_ID < K_UPARAM_BIT_NEXT ∧
+    K_UPARAM_BIT_NEXT < K_TRACE_BUF := by
+  decide
+
+/-- O(1) `uParamMask` soundness: if an expression mask `em` has no overflow bit
+    (`em < UPARAM_OVERFLOW_BIT = 2^63`) and `(em &&& declMask) = em`, then every
+    bit `i` set in `em` is strictly below `63` and is also set in `declMask`. -/
+theorem uParamMaskSubsetSound (em declMask : Nat)
+    (hNoOvf : em < UPARAM_OVERFLOW_BIT)
+    (hSub : (em &&& declMask) = em) :
+    ∀ i, Nat.testBit em i = true → i < 63 ∧ Nat.testBit declMask i = true := by
+  intro i hi
+  have hpow : UPARAM_OVERFLOW_BIT = 2 ^ 63 := by decide
+  rw [hpow] at hNoOvf
+  have hlt : i < 63 := by
+    cases Nat.lt_or_ge i 63 with
+    | inl h => exact h
+    | inr hge =>
+      have hpowLe : 2 ^ 63 ≤ 2 ^ i := Nat.pow_le_pow_right (by decide) hge
+      have hdiv : em / 2 ^ i = 0 := Nat.div_eq_of_lt (Nat.lt_of_lt_of_le hNoOvf hpowLe)
+      rw [Nat.testBit, Nat.shiftRight_eq_div_pow, hdiv] at hi
+      simp at hi
+  have hbit : Nat.testBit (em &&& declMask) i = true := by rw [hSub]; exact hi
+  rw [Nat.testBit_and] at hbit
+  exact ⟨hlt, ((Bool.and_eq_true _ _).mp hbit).2⟩
+
+/-- Height-bounded `tlean_k_seek` sentinel encoding `held = C_CAP + 1 + minH`
+    satisfies `held > C_CAP` and `h < held - C_CAP ↔ h ≤ minH`. -/
+theorem heightSeekSentinelIff (h minH : Nat) :
+    let held := C_CAP + 1 + minH
+    C_CAP < held ∧ (h < held - C_CAP ↔ h ≤ minH) := by
+  dsimp only
+  omega
+
+/-- Reducibility height encoding (`opaque -> 1`, `regular d -> min (d + 2) 999999999`,
+    `abbrev -> HINT_ABBREV_HEIGHT = 1000000000`) preserves Lean 4's height order:
+    `0 < opaque < regular d < abbrev`, and `regular d1 < regular d2` for `d1 < d2 < 999999998`. -/
+theorem reducibilityHeightOrder (d d1 d2 : Nat) (h12 : d1 < d2) (h2 : d2 + 2 ≤ 999999999) :
+    0 < 1 ∧
+    1 < min (d + 2) 999999999 ∧
+    min (d + 2) 999999999 < HINT_ABBREV_HEIGHT ∧
+    min (d1 + 2) 999999999 < min (d2 + 2) 999999999 := by
+  have hAbbrev : HINT_ABBREV_HEIGHT = 1000000000 := rfl
+  omega
+
+end Wave11AOptProofs
 
 end Titanium.Metatheory

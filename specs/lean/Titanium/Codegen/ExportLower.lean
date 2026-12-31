@@ -534,7 +534,7 @@ def lowerExportFullLine : MLIRFunc :=
                                           [R "bai", R "bapool"]
                                           ([ .subi64 (R "bai1") (R "bai") (R "c1") ] ++
                                            stLoadArrE (R "aun") OFF_EXP_TOK (R "bai1") 440 ++
-                                           [ .callI64 (R "napool") "tlean_k_pool_cons" [R "st", R "aun", R "bapool"] ])
+                                           [ .callI64 (R "napool") "tlean_k_level_cons" [R "st", R "aun", R "bapool"] ])
                                           [R "bai1", R "napool"]
                                       , .ops
                                           ([ .callI64 (R "aty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]
@@ -583,7 +583,7 @@ def lowerExportFullLine : MLIRFunc :=
                                               [R "bdi", R "bdpool"]
                                               ([ .subi64 (R "bdi1") (R "bdi") (R "c1") ] ++
                                                stLoadArrE (R "dun") OFF_EXP_TOK (R "bdi1") 510 ++
-                                               [ .callI64 (R "ndpool") "tlean_k_pool_cons" [R "st", R "dun", R "bdpool"] ])
+                                               [ .callI64 (R "ndpool") "tlean_k_level_cons" [R "st", R "dun", R "bdpool"] ])
                                               [R "bdi1", R "ndpool"]
                                           , .ops
                                               ([ .callI64 (R "dty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]
@@ -651,7 +651,7 @@ def lowerExportFullLine : MLIRFunc :=
                                                   [R "bii", R "bipool"]
                                                   ([ .subi64 (R "bii1") (R "bii") (R "c1") ] ++
                                                    stLoadArrE (R "iun") OFF_EXP_TOK (R "bii1") 580 ++
-                                                   [ .callI64 (R "nipool") "tlean_k_pool_cons" [R "st", R "iun", R "bipool"] ])
+                                                   [ .callI64 (R "nipool") "tlean_k_level_cons" [R "st", R "iun", R "bipool"] ])
                                                   [R "bii1", R "nipool"]
                                               , .whileI64 "inc" [R "cend", R "c0", R "c1"]
                                                   [R "ci", R "cpool", R "cok"]
@@ -722,7 +722,7 @@ def lowerExportFullLine : MLIRFunc :=
                                                       [R "bri", R "brpool"]
                                                       ([ .subi64 (R "bri1") (R "bri") (R "c1") ] ++
                                                        stLoadArrE (R "run") OFF_EXP_TOK (R "bri1") 650 ++
-                                                       [ .callI64 (R "nrpool") "tlean_k_pool_cons" [R "st", R "run", R "brpool"] ])
+                                                       [ .callI64 (R "nrpool") "tlean_k_level_cons" [R "st", R "run", R "brpool"] ])
                                                       [R "bri1", R "nrpool"]
                                                   , .whileI64 "rcr" [R "rend", R "c0", R "c1"]
                                                       [R "ci", R "cpool", R "cok"]

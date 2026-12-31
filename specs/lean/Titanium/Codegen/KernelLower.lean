@@ -64,6 +64,7 @@ def K_CTX_EPOCH : Nat := 83600082
 def K_SPINE_SP : Nat := 83600083
 def K_SPINE_TAIL : Nat := 83600084
 def K_MANY_ID : Nat := 83600085
+def K_UPARAM_BIT_NEXT : Nat := 83600086
 def K_COMMITTED_MARK : Nat := 46
 def K_FVAR_NEXT : Nat := 47
 def K_FVAR_DEPTH : Nat := 48
@@ -197,13 +198,29 @@ def OFF_DEQ_E2 : Nat := 664362144
 def OFF_DEQ_CLEN : Nat := 664624288
 def OFF_DEQ_RES : Nat := 664886432
 
-def SU_CAP : Nat := 262144
-def SU_MASK : Nat := 262143
-def OFF_SU_E : Nat := 668000000
+def SU_CAP : Nat := 1048576
+def SU_MASK : Nat := 1048575
+def OFF_SU_E : Nat := 123000000
 def OFF_SU_UP : Nat := OFF_SU_E + 1
 def OFF_SU_LV : Nat := OFF_SU_E + 2
 def OFF_SU_GEN : Nat := OFF_SU_E + 3
 def OFF_SU_RES : Nat := OFF_SU_E + 4
+
+/-- ReducibilityHints height encoding (`OFF_C_HEIGHT`, size `C_CAP`):
+    `0` = non-def / unannotated legacy export, `1` = `opaque`,
+    `min (d + 2) 999999999` = `regular d`, `1000000000` = `abbrev`. -/
+def HINT_ABBREV_HEIGHT : Nat := 1000000000
+def OFF_C_HEIGHT : Nat := 129000000
+
+/-- Parse-time 64-bit `uParamMask` tables inside `[131.2M .. 278M) < 300M < OFF_EXP_E_MAP`:
+    bits `0..62` map the first 63 universe parameter names injectively; bit `63`
+    (`UPARAM_OVERFLOW_BIT`) forces exact fallback to `tlean_nd_scope_slow`. -/
+def OFF_U_PARAM_BIT : Nat := 131200000
+def U_UMASK_CAP : Nat := 4194304
+def OFF_U_UMASK : Nat := 133400000
+def OFF_E_UMASK : Nat := 138000000
+def UPARAM_OVERFLOW_BIT : Nat := 9223372036854775808
+def UPARAM_VALID_MASK : Nat := 9223372036854775807
 
 def EI_CAP : Nat := 1048576
 def EI_MASK : Nat := 1048575
@@ -621,7 +638,51 @@ def lowerKernelAllocU : MLIRFunc :=
                stStoreArr OFF_U_TAG (R "id") (R "tag") 30 ++
                stStoreArr OFF_U_A (R "id") (R "a") 40 ++
                stStoreArr OFF_U_B (R "id") (R "b") 50 ++
-               stStoreArr OFF_U_DEF (R "id") (R "u_def_v") 60)
+               stStoreArr OFF_U_DEF (R "id") (R "u_def_v") 60 ++
+               [ .constI64 (R "um_cap") U_UMASK_CAP
+               , .cmpi64 (R "um_in") .ult (R "id") (R "um_cap")
+               , .cmpi64 (R "um_hp") .ugt (R "u_hp") (R "c0")
+               , .andi1 (R "do_um") (R "um_in") (R "um_hp") ])
+          , .ifI64 (R "um_done") (R "do_um")
+              [ .ifI64 (R "um_val") (R "u_is_p")
+                  [ .ops
+                      [ .constI64 (R "um_ccap") C_CAP
+                      , .constI64 (R "um_ovf") UPARAM_OVERFLOW_BIT
+                      , .cmpi64 (R "um_ain") .ult (R "a") (R "um_ccap") ]
+                  , .ifI64 (R "um_pv") (R "um_ain")
+                      [ .ops
+                          (stLoadArr (R "um_cur") OFF_U_PARAM_BIT (R "a") 120 ++
+                           [ .cmpi64 (R "um_set") .ugt (R "um_cur") (R "c0") ])
+                      , .ifI64 (R "um_pout") (R "um_set")
+                          [] (R "um_cur")
+                          [ .ops
+                              (stLoadConst (R "um_cnt") K_UPARAM_BIT_NEXT 130 ++
+                               [ .constI64 (R "c63_u") 63
+                               , .cmpi64 (R "um_room") .ult (R "um_cnt") (R "c63_u")
+                               , .shli64 (R "um_bit") (R "c1") (R "um_cnt")
+                               , .selectI64 (R "um_new") (R "um_room") (R "um_bit") (R "um_ovf")
+                               , .addi64 (R "um_cnt1") (R "um_cnt") (R "c1")
+                               , .selectI64 (R "um_ncnt") (R "um_room") (R "um_cnt1") (R "um_cnt") ] ++
+                               stStoreConst K_UPARAM_BIT_NEXT (R "um_ncnt") 140 ++
+                               stStoreArr OFF_U_PARAM_BIT (R "a") (R "um_new") 150) ]
+                          (R "um_new") ]
+                      (R "um_pout") [] (R "um_ovf") ]
+                  (R "um_pv")
+                  [ .ops
+                      ([ .constI64 (R "um_ovf2") UPARAM_OVERFLOW_BIT
+                       , .cmpi64 (R "uma_in") .ult (R "ua_sl") (R "um_cap")
+                       , .selectI64 (R "uma_sl") (R "uma_in") (R "ua_sl") (R "c0")
+                       , .cmpi64 (R "umb_in") .ult (R "ub_sl") (R "um_cap")
+                       , .selectI64 (R "umb_sl") (R "umb_in") (R "ub_sl") (R "c0") ] ++
+                       stLoadArr (R "uma_r") OFF_U_UMASK (R "uma_sl") 160 ++
+                       stLoadArr (R "umb_r") OFF_U_UMASK (R "umb_sl") 170 ++
+                       [ .selectI64 (R "uma_v") (R "uma_in") (R "uma_r") (R "um_ovf2")
+                       , .selectI64 (R "umb_v") (R "umb_in") (R "umb_r") (R "um_ovf2")
+                       , .ori64 (R "umab_v") (R "uma_v") (R "umb_v")
+                       , .selectI64 (R "um_nonp") (R "u_is_bin") (R "umab_v") (R "uma_v") ]) ]
+                  (R "um_nonp")
+              , .ops (stStoreArr OFF_U_UMASK (R "id") (R "um_val") 180) ]
+              (R "c0") [] (R "c0")
           ]
           (R "id")
           [ .ops
@@ -843,45 +904,131 @@ private def allocateAppScope : List MLIROp :=
   stStoreExprWord 0 (R "id") (R "appWord0") 17200
 
 /-- Shared expression node population (`words 1..3` + `word0` summary flags)
-    for both scratch (`tlean_k_alloc_e`) and committed (`tlean_k_alloc_commit_e`) allocators. -/
-private def lowerAllocEBody : List MLIRStmt :=
+    for both scratch (`tlean_k_alloc_e`, `trackUMask = false`) and committed
+    (`tlean_k_alloc_commit_e`, `trackUMask = true`) allocators. -/
+private def lowerAllocEBody (trackUMask : Bool) : List MLIRStmt :=
   [ .ops
       (stStoreExprWord 1 (R "id") (R "a") 40 ++
        stStoreExprWord 2 (R "id") (R "b") 50 ++
        stStoreExprWord 3 (R "id") (R "c") 60 ++
        [ .constI64 (R "appTag") 3, .cmpi64 (R "isApp") .eq (R "tag") (R "appTag") ])
   , .ifI64 (R "published") (R "isApp")
-      [ .ops allocateAppScope ] (R "id")
-      [ .ops
+      ([ .ops allocateAppScope ] ++
+       (if trackUMask then
+          [ .ops [ .cmpi64 (R "appHasLp") .ugt (R "appLp") (R "c0") ]
+          , .ifI64 (R "appUmDone") (R "appHasLp")
+              [ .ops
+                  ([ .constI64 (R "umECapA") E_COMMIT_CAP
+                   , .constI64 (R "umOvfA") UPARAM_OVERFLOW_BIT
+                   , .cmpi64 (R "umAIn") .ult (R "a") (R "umECapA")
+                   , .cmpi64 (R "umBIn") .ult (R "b") (R "umECapA")
+                   , .selectI64 (R "umASl") (R "umAIn") (R "a") (R "c0")
+                   , .selectI64 (R "umBSl") (R "umBIn") (R "b") (R "c0") ] ++
+                   stLoadArr (R "umAR") OFF_E_UMASK (R "umASl") 17220 ++
+                   stLoadArr (R "umBR") OFF_E_UMASK (R "umBSl") 17230 ++
+                   [ .selectI64 (R "umAV") (R "umAIn") (R "umAR") (R "umOvfA")
+                   , .selectI64 (R "umBV") (R "umBIn") (R "umBR") (R "umOvfA")
+                   , .ori64 (R "umAppV") (R "umAV") (R "umBV") ] ++
+                   stStoreArr OFF_E_UMASK (R "id") (R "umAppV") 17240) ]
+              (R "c0") [] (R "c0") ]
+        else [])) (R "id")
+      ([ .ops
           [ .constI64 (R "constTag2") 2
           , .cmpi64 (R "isConstAlloc") .eq (R "tag") (R "constTag2")
           , .cmpi64 (R "constHasLvls") .ugt (R "b") (R "c0")
-          , .andi1 (R "walkConstU") (R "isConstAlloc") (R "constHasLvls") ]
-      , .ifI64 (R "constLp") (R "walkConstU")
-          [ .ops [ .constI64 (R "uCapC") U_CAP, .constI64 (R "pCapC") P_CAP, .constI64 (R "c2C") 2 ]
-          , .whileI64 "clu" [R "b", R "c0"]
-              [R "cpl", R "chp"]
-              [ .cmpi64 (R "cp_pos") .ugt (R "cpl") (R "c0")
-              , .cmpi64 (R "cp_lt") .ult (R "cpl") (R "pCapC")
-              , .cmpi64 (R "chp0") .eq (R "chp") (R "c0")
-              , .andi1 (R "cp_v") (R "cp_pos") (R "cp_lt")
-              , .andi1 (R "cp_go") (R "cp_v") (R "chp0") ]
-              (R "cp_go")
-              [R "bcpl", R "bchp"]
-              (stLoadArr (R "cpv") OFF_P_VAL (R "bcpl") 510 ++
-               stLoadArr (R "cpn") OFF_P_NEXT (R "bcpl") 520 ++
-               [ .cmpi64 (R "cpv_lt") .ult (R "cpv") (R "uCapC")
-               , .selectI64 (R "cpv_sl") (R "cpv_lt") (R "cpv") (R "c0") ] ++
-               stLoadArr (R "cpud") OFF_U_DEF (R "cpv_sl") 530 ++
-               [ .andi64 (R "cpbit") (R "cpud") (R "c2C")
-               , .cmpi64 (R "cphit0") .ugt (R "cpbit") (R "c0")
-               , .andi1 (R "cphit") (R "cpv_lt") (R "cphit0")
-               , .selectI64 (R "nchp") (R "cphit") (R "c1") (R "bchp") ])
-              [R "cpn", R "nchp"]
-          ]
-          (.proj "clu" 1) [] (R "c0")
-      , .ops allocateScopeCode
-      ] (R "id")
+          , .andi1 (R "walkConstU") (R "isConstAlloc") (R "constHasLvls") ] ] ++
+       (if trackUMask then
+          [ .ifI64 (R "constUM") (R "walkConstU")
+              [ .ops
+                  [ .constI64 (R "uCapC") U_CAP
+                  , .constI64 (R "uMCapC") U_UMASK_CAP
+                  , .constI64 (R "uOvfC") UPARAM_OVERFLOW_BIT
+                  , .constI64 (R "pCapC") P_CAP
+                  , .constI64 (R "c2C") 2 ]
+              , .whileI64 "clu" [R "b", R "c0"]
+                  [R "cpl", R "cum"]
+                  [ .cmpi64 (R "cp_pos") .ugt (R "cpl") (R "c0")
+                  , .cmpi64 (R "cp_lt") .ult (R "cpl") (R "pCapC")
+                  , .andi1 (R "cp_go") (R "cp_pos") (R "cp_lt") ]
+                  (R "cp_go")
+                  [R "bcpl", R "bcum"]
+                  (stLoadArr (R "cpv") OFF_P_VAL (R "bcpl") 510 ++
+                   stLoadArr (R "cpn") OFF_P_NEXT (R "bcpl") 520 ++
+                   [ .cmpi64 (R "cpv_lt") .ult (R "cpv") (R "uCapC")
+                   , .selectI64 (R "cpv_sl") (R "cpv_lt") (R "cpv") (R "c0") ] ++
+                   stLoadArr (R "cpud") OFF_U_DEF (R "cpv_sl") 530 ++
+                   [ .andi64 (R "cpbit") (R "cpud") (R "c2C")
+                   , .cmpi64 (R "cphit0") .ugt (R "cpbit") (R "c0")
+                   , .andi1 (R "cphit") (R "cpv_lt") (R "cphit0")
+                   , .cmpi64 (R "cpv_mlt") .ult (R "cpv") (R "uMCapC")
+                   , .selectI64 (R "cpv_msl") (R "cpv_mlt") (R "cpv") (R "c0") ] ++
+                   stLoadArr (R "cpum_r") OFF_U_UMASK (R "cpv_msl") 540 ++
+                   [ .selectI64 (R "cpum_v0") (R "cpv_mlt") (R "cpum_r") (R "uOvfC")
+                   , .selectI64 (R "cpum_v") (R "cphit") (R "cpum_v0") (R "c0")
+                   , .ori64 (R "ncum") (R "bcum") (R "cpum_v") ])
+                  [R "cpn", R "ncum"]
+              ]
+              (.proj "clu" 1) [] (R "c0")
+          , .ops
+              [ .cmpi64 (R "constLp_b") .ugt (R "constUM") (R "c0")
+              , .selectI64 (R "constLp") (R "constLp_b") (R "c1") (R "c0") ]
+          , .ops allocateScopeCode
+          , .ops [ .cmpi64 (R "doEUm") .ugt (R "hasLp") (R "c0") ]
+          , .ifI64 (R "eUmDone") (R "doEUm")
+              [ .ops
+                  ([ .constI64 (R "umECapG") E_COMMIT_CAP
+                   , .constI64 (R "umUCapG") U_UMASK_CAP
+                   , .constI64 (R "umOvfG") UPARAM_OVERFLOW_BIT
+                   , .cmpi64 (R "umGAIn") .ult (R "a") (R "umECapG")
+                   , .cmpi64 (R "umGBIn") .ult (R "b") (R "umECapG")
+                   , .cmpi64 (R "umGCIn") .ult (R "c") (R "umECapG")
+                   , .cmpi64 (R "umGUIn") .ult (R "a") (R "umUCapG")
+                   , .selectI64 (R "umGASl") (R "umGAIn") (R "a") (R "c0")
+                   , .selectI64 (R "umGBSl") (R "umGBIn") (R "b") (R "c0")
+                   , .selectI64 (R "umGCSl") (R "umGCIn") (R "c") (R "c0")
+                   , .selectI64 (R "umGUSl") (R "umGUIn") (R "a") (R "c0") ] ++
+                   stLoadArr (R "umGAR") OFF_E_UMASK (R "umGASl") 17250 ++
+                   stLoadArr (R "umGBR") OFF_E_UMASK (R "umGBSl") 17260 ++
+                   stLoadArr (R "umGCR") OFF_E_UMASK (R "umGCSl") 17270 ++
+                   stLoadArr (R "umGUR") OFF_U_UMASK (R "umGUSl") 17280 ++
+                   [ .selectI64 (R "umGAV") (R "umGAIn") (R "umGAR") (R "umOvfG")
+                   , .selectI64 (R "umGBV") (R "umGBIn") (R "umGBR") (R "umOvfG")
+                   , .selectI64 (R "umGCV") (R "umGCIn") (R "umGCR") (R "umOvfG")
+                   , .selectI64 (R "umGUV") (R "umGUIn") (R "umGUR") (R "umOvfG")
+                   , .ori64 (R "umGAB") (R "umGAV") (R "umGBV")
+                   , .ori64 (R "umGABC") (R "umGAB") (R "umGCV")
+                   , .selectI64 (R "umG0") (R "sort") (R "umGUV") (R "c0")
+                   , .selectI64 (R "umG1") (R "const") (R "constUM") (R "umG0")
+                   , .selectI64 (R "umG2") (R "both") (R "umGAB") (R "umG1")
+                   , .selectI64 (R "umG3") (R "let") (R "umGABC") (R "umG2")
+                   , .selectI64 (R "umGF") (R "proj") (R "umGCV") (R "umG3") ] ++
+                   stStoreArr OFF_E_UMASK (R "id") (R "umGF") 17290) ]
+              (R "c0") [] (R "c0") ]
+        else
+          [ .ifI64 (R "constLp") (R "walkConstU")
+              [ .ops [ .constI64 (R "uCapC") U_CAP, .constI64 (R "pCapC") P_CAP, .constI64 (R "c2C") 2 ]
+              , .whileI64 "clu" [R "b", R "c0"]
+                  [R "cpl", R "chp"]
+                  [ .cmpi64 (R "cp_pos") .ugt (R "cpl") (R "c0")
+                  , .cmpi64 (R "cp_lt") .ult (R "cpl") (R "pCapC")
+                  , .cmpi64 (R "chp0") .eq (R "chp") (R "c0")
+                  , .andi1 (R "cp_v") (R "cp_pos") (R "cp_lt")
+                  , .andi1 (R "cp_go") (R "cp_v") (R "chp0") ]
+                  (R "cp_go")
+                  [R "bcpl", R "bchp"]
+                  (stLoadArr (R "cpv") OFF_P_VAL (R "bcpl") 510 ++
+                   stLoadArr (R "cpn") OFF_P_NEXT (R "bcpl") 520 ++
+                   [ .cmpi64 (R "cpv_lt") .ult (R "cpv") (R "uCapC")
+                   , .selectI64 (R "cpv_sl") (R "cpv_lt") (R "cpv") (R "c0") ] ++
+                   stLoadArr (R "cpud") OFF_U_DEF (R "cpv_sl") 530 ++
+                   [ .andi64 (R "cpbit") (R "cpud") (R "c2C")
+                   , .cmpi64 (R "cphit0") .ugt (R "cpbit") (R "c0")
+                   , .andi1 (R "cphit") (R "cpv_lt") (R "cphit0")
+                   , .selectI64 (R "nchp") (R "cphit") (R "c1") (R "bchp") ])
+                  [R "cpn", R "nchp"]
+              ]
+              (.proj "clu" 1) [] (R "c0")
+          , .ops allocateScopeCode ])) (R "id")
   ]
 
 /-- Allocate a scratch (or non-stream) expression node `(tag, a, b, c)` in `%st`;
@@ -903,7 +1050,7 @@ def lowerKernelAllocE : MLIRFunc :=
           ([ .ops
               ([ .addi64 (R "nxt") (R "id") (R "c1") ] ++
                stStoreConst K_ENEXT (R "nxt") 20) ] ++
-           lowerAllocEBody)
+           lowerAllocEBody false)
           (R "published")
           [ .ops
               ([ .constI64 (R "esrc") 2 ] ++
@@ -938,7 +1085,7 @@ def lowerKernelAllocCommitE : MLIRFunc :=
               ([ .ops
                   ([ .addi64 (R "nxt") (R "id") (R "c1") ] ++
                    stStoreConst K_COMMIT_NEXT (R "nxt") 20) ] ++
-               lowerAllocEBody)
+               lowerAllocEBody true)
               (R "published")
               [ .ops
                   ([ .constI64 (R "esrc") 2 ] ++
@@ -2482,47 +2629,25 @@ def lowerKernelUSubst : MLIRFunc :=
               ([ .subi64 (R "f1") (R "fuel") (R "c1") ] ++
                stLoadArr (R "utg") OFF_U_TAG (R "u") 10 ++
                stLoadArr (R "ua") OFF_U_A (R "u") 20 ++
-               stLoadArr (R "ub") OFF_U_B (R "u") 30 ++
-               [ .cmpi64 (R "is_succ") .eq (R "utg") (R "c1")
-               , .cmpi64 (R "is_max") .eq (R "utg") (R "c2")
-               , .cmpi64 (R "is_imax") .eq (R "utg") (R "c3")
-               , .cmpi64 (R "is_param") .eq (R "utg") (R "c4")
-               ])
-          , .ifI64 (R "r_s") (R "is_succ")
+               [ .cmpi64 (R "is_param") .eq (R "utg") (R "c4") ])
+          , .ifI64 (R "r_p") (R "is_param")
               [ .ops
-                  [ .callI64 (R "sa") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
-                  , .cmpi64 (R "sa_eq") .eq (R "sa") (R "ua") ]
-              , .ifI64 (R "rs") (R "sa_eq") [] (R "u")
-                  [ .ops [ .callI64 (R "rs_new") "tlean_k_rebuild_level" [R "st", R "c1", R "sa", R "c0"] ] ]
-                  (R "rs_new")
-              ]
-              (R "rs")
-              [ .ifI64 (R "r_m") (R "is_max")
+                  [ .cmpi64 (R "up0_pos") .ugt (R "uparams") (R "c0")
+                  , .cmpi64 (R "lp0_pos") .ugt (R "lvls") (R "c0")
+                  , .andi1 (R "has_pair0") (R "up0_pos") (R "lp0_pos") ]
+              , .ifI64 (R "rp_res") (R "has_pair0")
                   [ .ops
-                      [ .callI64 (R "ma") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
-                      , .callI64 (R "mb") "tlean_k_u_subst" [R "st", R "ub", R "uparams", R "lvls", R "f1"]
-                      , .cmpi64 (R "ma_eq") .eq (R "ma") (R "ua")
-                      , .cmpi64 (R "mb_eq") .eq (R "mb") (R "ub")
-                      , .andi1 (R "m_eq") (R "ma_eq") (R "mb_eq") ]
-                  , .ifI64 (R "rm") (R "m_eq") [] (R "u")
-                      [ .ops [ .callI64 (R "rm_new") "tlean_k_rebuild_level" [R "st", R "c2", R "ma", R "mb"] ] ]
-                      (R "rm_new")
-                  ]
-                  (R "rm")
-                  [ .ifI64 (R "r_im") (R "is_imax")
+                      (stLoadArr (R "pnm0") OFF_P_VAL (R "uparams") 400 ++
+                       [ .cmpi64 (R "hit0") .eq (R "pnm0") (R "ua") ])
+                  , .ifI64 (R "rp_hit0") (R "hit0")
+                      [ .ops (stLoadArr (R "lval0") OFF_P_VAL (R "lvls") 410) ]
+                      (R "lval0")
                       [ .ops
-                          [ .callI64 (R "ima") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
-                          , .callI64 (R "imb") "tlean_k_u_subst" [R "st", R "ub", R "uparams", R "lvls", R "f1"]
-                          , .cmpi64 (R "ima_eq") .eq (R "ima") (R "ua")
-                          , .cmpi64 (R "imb_eq") .eq (R "imb") (R "ub")
-                          , .andi1 (R "im_eq") (R "ima_eq") (R "imb_eq") ]
-                      , .ifI64 (R "rim") (R "im_eq") [] (R "u")
-                          [ .ops [ .callI64 (R "rim_new") "tlean_k_rebuild_level" [R "st", R "c3", R "ima", R "imb"] ] ]
-                          (R "rim_new")
-                      ]
-                      (R "rim")
-                      [ .ifI64 (R "r_p") (R "is_param")
-                          [ .whileI64 "lp" [R "uparams", R "lvls", R "u", R "c0"]
+                          (stLoadArr (R "pnxt0") OFF_P_NEXT (R "uparams") 420 ++
+                           [ .cmpi64 (R "has_more") .ugt (R "pnxt0") (R "c0") ])
+                      , .ifI64 (R "rp_more") (R "has_more")
+                          [ .ops (stLoadArr (R "lnxt0") OFF_P_NEXT (R "lvls") 430)
+                          , .whileI64 "lp" [R "pnxt0", R "lnxt0", R "u", R "c0"]
                               [R "up", R "lp_v", R "out", R "done"]
                               [ .cmpi64 (R "up_pos") .ugt (R "up") (R "c0")
                               , .cmpi64 (R "lp_pos") .ugt (R "lp_v") (R "c0")
@@ -2546,13 +2671,61 @@ def lowerKernelUSubst : MLIRFunc :=
                           []
                           (R "u")
                       ]
-                      (R "r_p")
+                      (R "rp_more")
                   ]
-                  (R "r_im")
+                  (R "rp_hit0")
+                  []
+                  (R "u")
               ]
-              (R "r_m")
+              (R "rp_res")
+              [ .ops [ .cmpi64 (R "is_succ") .eq (R "utg") (R "c1") ]
+              , .ifI64 (R "r_s") (R "is_succ")
+                  [ .ops
+                      [ .callI64 (R "sa") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
+                      , .cmpi64 (R "sa_eq") .eq (R "sa") (R "ua") ]
+                  , .ifI64 (R "rs") (R "sa_eq") [] (R "u")
+                      [ .ops [ .callI64 (R "rs_new") "tlean_k_rebuild_level" [R "st", R "c1", R "sa", R "c0"] ] ]
+                      (R "rs_new")
+                  ]
+                  (R "rs")
+                  [ .ops
+                      (stLoadArr (R "ub") OFF_U_B (R "u") 30 ++
+                       [ .cmpi64 (R "is_max") .eq (R "utg") (R "c2")
+                       , .cmpi64 (R "is_imax") .eq (R "utg") (R "c3") ])
+                  , .ifI64 (R "r_m") (R "is_max")
+                      [ .ops
+                          [ .callI64 (R "ma") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
+                          , .callI64 (R "mb") "tlean_k_u_subst" [R "st", R "ub", R "uparams", R "lvls", R "f1"]
+                          , .cmpi64 (R "ma_eq") .eq (R "ma") (R "ua")
+                          , .cmpi64 (R "mb_eq") .eq (R "mb") (R "ub")
+                          , .andi1 (R "m_eq") (R "ma_eq") (R "mb_eq") ]
+                      , .ifI64 (R "rm") (R "m_eq") [] (R "u")
+                          [ .ops [ .callI64 (R "rm_new") "tlean_k_rebuild_level" [R "st", R "c2", R "ma", R "mb"] ] ]
+                          (R "rm_new")
+                      ]
+                      (R "rm")
+                      [ .ifI64 (R "r_im") (R "is_imax")
+                          [ .ops
+                              [ .callI64 (R "ima") "tlean_k_u_subst" [R "st", R "ua", R "uparams", R "lvls", R "f1"]
+                              , .callI64 (R "imb") "tlean_k_u_subst" [R "st", R "ub", R "uparams", R "lvls", R "f1"]
+                              , .cmpi64 (R "ima_eq") .eq (R "ima") (R "ua")
+                              , .cmpi64 (R "imb_eq") .eq (R "imb") (R "ub")
+                              , .andi1 (R "im_eq") (R "ima_eq") (R "imb_eq") ]
+                          , .ifI64 (R "rim") (R "im_eq") [] (R "u")
+                              [ .ops [ .callI64 (R "rim_new") "tlean_k_rebuild_level" [R "st", R "c3", R "ima", R "imb"] ] ]
+                              (R "rim_new")
+                          ]
+                          (R "rim")
+                          []
+                          (R "u")
+                      ]
+                      (R "r_im")
+                  ]
+                  (R "r_m")
+              ]
+              (R "r_s")
           ]
-          (R "r_s")
+          (R "r_p")
           []
           (R "u")
       ]
@@ -4482,37 +4655,53 @@ private def lowerESubstUCore : List MLIRStmt :=
                   [ .ops [ .cmpi64 (R "b_eq0") .eq (R "b") (R "c0") ]
                   , .ifI64 (R "rc_z") (R "b_eq0")
                       [] (R "e")
-                      [ .ops [ .constI64 (R "c0p") 0, .constI64 (R "wcap") WORK_CAP ]
-                      , .whileI64 "cp" [R "b", R "c0p", R "c0p"]
-                          [R "pl", R "sp", R "chg"]
-                          [ .cmpi64 (R "p_pos") .ugt (R "pl") (R "c0")
-                          , .cmpi64 (R "sp_lt") .ult (R "sp") (R "wcap")
-                          , .andi1 (R "go_cp") (R "p_pos") (R "sp_lt") ]
-                          (R "go_cp")
-                          [R "bpl", R "bsp", R "bchg"]
-                          (stLoadArr (R "pv") OFF_P_VAL (R "bpl") 50 ++
-                           stLoadArr (R "pn") OFF_P_NEXT (R "bpl") 60 ++
-                           [ .callI64 (R "sv") "tlean_k_u_subst" [R "st", R "pv", R "uparams", R "lvls", R "f32"]
-                           , .cmpi64 (R "sv_eq") .eq (R "sv") (R "pv")
-                           , .selectI64 (R "nchg") (R "sv_eq") (R "bchg") (R "c1") ] ++
-                           stStoreArr OFF_WORK_B (R "bsp") (R "sv") 70 ++
-                           [ .addi64 (R "bsp1") (R "bsp") (R "c1") ])
-                          [R "pn", R "bsp1", R "nchg"]
-                      , .ops [ .cmpi64 (R "no_chg") .eq (.proj "cp" 2) (R "c0") ]
-                      , .ifI64 (R "rc_nc") (R "no_chg")
-                          [] (R "e")
-                          [ .whileI64 "bd" [(.proj "cp" 1), R "c0p"]
-                              [R "bi", R "acc"]
-                              [ .cmpi64 (R "bi_pos") .ugt (R "bi") (R "c0") ]
-                              (R "bi_pos")
-                              [R "bbi", R "bacc"]
-                              ([ .subi64 (R "bbi1") (R "bbi") (R "c1") ] ++
-                               stLoadArr (R "wv") OFF_WORK_B (R "bbi1") 80 ++
-                               [ .callI64 (R "nacc") "tlean_k_level_cons" [R "st", R "wv", R "bacc"] ])
-                              [R "bbi1", R "nacc"]
-                          , .ops [ .callI64 (R "nconst") "tlean_k_rebuild" [R "st", R "c2", R "a", (.proj "bd" 1), R "c0"] ] ]
-                          (R "nconst") ]
-                      (R "rc_nc") ]
+                      [ .ops
+                          (stLoadArr (R "cp_v0") OFF_P_VAL (R "b") 450 ++
+                           stLoadArr (R "cp_n0") OFF_P_NEXT (R "b") 460 ++
+                           [ .cmpi64 (R "cp_single") .eq (R "cp_n0") (R "c0") ])
+                      , .ifI64 (R "rc_one") (R "cp_single")
+                          [ .ops
+                              [ .callI64 (R "sv0") "tlean_k_u_subst" [R "st", R "cp_v0", R "uparams", R "lvls", R "f32"]
+                              , .cmpi64 (R "sv0_eq") .eq (R "sv0") (R "cp_v0") ]
+                          , .ifI64 (R "rc_one_res") (R "sv0_eq")
+                              [] (R "e")
+                              [ .ops
+                                  [ .callI64 (R "nl0") "tlean_k_level_cons" [R "st", R "sv0", R "c0"]
+                                  , .callI64 (R "nc0") "tlean_k_rebuild" [R "st", R "c2", R "a", R "nl0", R "c0"] ] ]
+                              (R "nc0") ]
+                          (R "rc_one_res")
+                          [ .ops [ .constI64 (R "c0p") 0, .constI64 (R "wcap") WORK_CAP ]
+                          , .whileI64 "cp" [R "b", R "c0p", R "c0p"]
+                              [R "pl", R "sp", R "chg"]
+                              [ .cmpi64 (R "p_pos") .ugt (R "pl") (R "c0")
+                              , .cmpi64 (R "sp_lt") .ult (R "sp") (R "wcap")
+                              , .andi1 (R "go_cp") (R "p_pos") (R "sp_lt") ]
+                              (R "go_cp")
+                              [R "bpl", R "bsp", R "bchg"]
+                              (stLoadArr (R "pv") OFF_P_VAL (R "bpl") 50 ++
+                               stLoadArr (R "pn") OFF_P_NEXT (R "bpl") 60 ++
+                               [ .callI64 (R "sv") "tlean_k_u_subst" [R "st", R "pv", R "uparams", R "lvls", R "f32"]
+                               , .cmpi64 (R "sv_eq") .eq (R "sv") (R "pv")
+                               , .selectI64 (R "nchg") (R "sv_eq") (R "bchg") (R "c1") ] ++
+                               stStoreArr OFF_WORK_B (R "bsp") (R "sv") 70 ++
+                               [ .addi64 (R "bsp1") (R "bsp") (R "c1") ])
+                              [R "pn", R "bsp1", R "nchg"]
+                          , .ops [ .cmpi64 (R "no_chg") .eq (.proj "cp" 2) (R "c0") ]
+                          , .ifI64 (R "rc_nc") (R "no_chg")
+                              [] (R "e")
+                              [ .whileI64 "bd" [(.proj "cp" 1), R "c0p"]
+                                  [R "bi", R "acc"]
+                                  [ .cmpi64 (R "bi_pos") .ugt (R "bi") (R "c0") ]
+                                  (R "bi_pos")
+                                  [R "bbi", R "bacc"]
+                                  ([ .subi64 (R "bbi1") (R "bbi") (R "c1") ] ++
+                                   stLoadArr (R "wv") OFF_WORK_B (R "bbi1") 80 ++
+                                   [ .callI64 (R "nacc") "tlean_k_level_cons" [R "st", R "wv", R "bacc"] ])
+                                  [R "bbi1", R "nacc"]
+                              , .ops [ .callI64 (R "nconst") "tlean_k_rebuild" [R "st", R "c2", R "a", (.proj "bd" 1), R "c0"] ] ]
+                              (R "nconst") ]
+                          (R "rc_nc") ]
+                      (R "rc_one") ]
                   (R "rc_z")
                   [ .ifI64 (R "r_app") (R "is_app")
                       (inlineChildESubstU (R "a") (R "sf") 1000 ++
@@ -4817,7 +5006,14 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
            , .andi1 (R "is_defn") (R "defKind") (R "defBody")
            , .cmpi64 (R "matchesHeld") .eq (R "a") (R "held")
            , .cmpi64 (R "holdAll") .eq (R "held") (R "ccap_wc")
-           , .ori1 (R "holdName") (R "matchesHeld") (R "holdAll")
+           , .cmpi64 (R "holdHMode") .ugt (R "held") (R "ccap_wc")
+           , .selectI64 (R "h_sl_cs") (R "holdHMode") (R "a") (R "c0") ] ++
+           stLoadArr (R "h_val_cs") OFF_C_HEIGHT (R "h_sl_cs") 7460 ++
+           [ .subi64 (R "h_lim_cs") (R "held") (R "ccap_wc")
+           , .cmpi64 (R "h_le_cs") .ult (R "h_val_cs") (R "h_lim_cs")
+           , .andi1 (R "holdHeight") (R "holdHMode") (R "h_le_cs")
+           , .ori1 (R "holdName0") (R "matchesHeld") (R "holdAll")
+           , .ori1 (R "holdName") (R "holdName0") (R "holdHeight")
            , .andi1 (R "holdHere") (R "np_anz") (R "holdName")
            , .selectI64 (R "sameHeld") (R "holdHere") (R "c1") (R "c0")
            , .cmpi64 (R "pastHeld") .eq (R "sameHeld") (R "c0")
@@ -4871,7 +5067,7 @@ def lowerKernelWhnfConstSlow : MLIRFunc :=
                        , .cmpi64 (R "nb_l1") .eq (R "nb_tg1") (R "c7")
                        , .andi1 (R "nb_both_lit") (R "nb_l0") (R "nb_l1") ] ++
                        stLoadConst (R "nb_start") K_WH_TRIPS 9045)
-                  , .ifI64 (R "nb_red") (R "matchesHeld")
+                  , .ifI64 (R "nb_red") (R "holdHere")
                       [] (R "c0")
                       [ .ifI64 (R "nb_special") (R "np_m2")
                           [ .ops [ .callI64 (R "mod_power") "tlean_k_power_remainder"
@@ -5825,11 +6021,21 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                                                       [ .ops
                                                           (stLoadArr (R "cval_f") OFF_C_VAL (R "a") 61 ++
                                                            stLoadArr (R "cup_f") OFF_C_UPARAMS (R "a") 71 ++
+                                                           (if seek then
+                                                             [ .cmpi64 (R "f_hmode") .ugt held (R "ccap_wc")
+                                                             , .selectI64 (R "f_hsl") (R "f_hmode") (R "a") (R "c0") ] ++
+                                                             stLoadArr (R "f_hval") OFF_C_HEIGHT (R "f_hsl") 7535 ++
+                                                             [ .subi64 (R "f_hlim") held (R "ccap_wc")
+                                                             , .cmpi64 (R "f_hle") .ult (R "f_hval") (R "f_hlim")
+                                                             , .andi1 (R "f_hhold") (R "f_hmode") (R "f_hle") ]
+                                                           else
+                                                             [ .cmpi64 (R "f_hhold") .ugt (R "c0") (R "c0") ]) ++
                                                            [ .cmpi64 (R "f_anz") .ugt (R "a") (R "c0")
                                                            , .cmpi64 (R "f_body") .ugt (R "cval_f") (R "c0")
                                                            , .cmpi64 (R "f_mh") .eq (R "a") held
                                                            , .cmpi64 (R "f_ha") .eq held (R "ccap_wc")
-                                                           , .ori1 (R "f_hn") (R "f_mh") (R "f_ha")
+                                                           , .ori1 (R "f_hn0") (R "f_mh") (R "f_ha")
+                                                           , .ori1 (R "f_hn") (R "f_hn0") (R "f_hhold")
                                                            , .andi1 (R "f_hh") (R "f_anz") (R "f_hn")
                                                            , .selectI64 (R "f_sh") (R "f_hh") (R "c1") (R "c0")
                                                            , .cmpi64 (R "f_ph") .eq (R "f_sh") (R "c0")
@@ -6392,6 +6598,119 @@ def lowerKernelDeltaApp : MLIRFunc :=
                   (R "sub") [] (R "zero")
               ] (R "open") [] (R "zero")
           ] (R "delta")
+      ]
+  }
+
+/-- Outlined height-ordered lazy delta handler for `tlean_k_is_def_eq` when
+    two `App` expressions have distinct non-zero constant heads. Keeping this
+    outlined keeps `_tlean_k_is_def_eq`'s stack frame small for 20K-deep proofs.
+    Uses height-bounded `tlean_k_seek` (O(1) stack, delayed env, zero
+    `delta_budget` walks) when `OFF_C_HEIGHT` separates the two heads, avoiding
+    redundant `tlean_k_meet` re-seeks when progress was already made. -/
+def lowerKernelHeightDelta : MLIRFunc :=
+  { name := "tlean_k_height_delta"
+    params :=
+      [ (R "st", .ptr), (R "e1", .i64), (R "e2", .i64)
+      , (R "leftHead", .i64), (R "rightHead", .i64), (R "f1", .i64), (R "isStream", .i64) ]
+    retTy := .i64
+    ops := []
+    retVal := R "res"
+    stmts :=
+      [ .ops
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "f32") 32
+           , .constI64 (R "f96") 96
+           , .constI64 (R "ccap") C_CAP
+           , .cmpi64 (R "lh_lt") .ult (R "leftHead") (R "ccap")
+           , .cmpi64 (R "rh_lt") .ult (R "rightHead") (R "ccap")
+           , .selectI64 (R "lh_sl") (R "lh_lt") (R "leftHead") (R "c0")
+           , .selectI64 (R "rh_sl") (R "rh_lt") (R "rightHead") (R "c0") ] ++
+           stLoadArr (R "hL_r") OFF_C_HEIGHT (R "lh_sl") 10 ++
+           stLoadArr (R "hR_r") OFF_C_HEIGHT (R "rh_sl") 20 ++
+           [ .selectI64 (R "hL") (R "lh_lt") (R "hL_r") (R "c0")
+           , .selectI64 (R "hR") (R "rh_lt") (R "hR_r") (R "c0")
+           , .cmpi64 (R "hL_gt") .ugt (R "hL") (R "hR")
+           , .cmpi64 (R "h_eq") .eq (R "hL") (R "hR")
+           , .cmpi64 (R "cid_gt") .ugt (R "leftHead") (R "rightHead")
+           , .andi1 (R "h_tie") (R "h_eq") (R "cid_gt")
+           , .ori1 (R "leftNew") (R "hL_gt") (R "h_tie")
+           , .selectI64 (R "source") (R "leftNew") (R "e1") (R "e2")
+           , .selectI64 (R "target") (R "leftNew") (R "e2") (R "e1")
+           , .selectI64 (R "older") (R "leftNew") (R "rightHead") (R "leftHead")
+           , .selectI64 (R "newer") (R "leftNew") (R "leftHead") (R "rightHead")
+           , .selectI64 (R "hNew") (R "leftNew") (R "hL") (R "hR")
+           , .selectI64 (R "hOld") (R "leftNew") (R "hR") (R "hL")
+           , .cmpi64 (R "hStrict") .ugt (R "hNew") (R "hOld")
+           , .cmpi64 (R "hOldPos") .ugt (R "hOld") (R "c0")
+           , .cmpi64 (R "strm") .ugt (R "isStream") (R "c0")
+           , .andi1 (R "hBothDef") (R "hStrict") (R "hOldPos")
+           , .andi1 (R "useHSeek") (R "hBothDef") (R "strm") ])
+      , .ifI64 (R "res") (R "useHSeek")
+          [ .ops
+              [ .addi64 (R "h_cut0") (R "ccap") (R "c1")
+              , .addi64 (R "h_cut") (R "h_cut0") (R "hOld")
+              , .callI64 (R "h_op") "tlean_k_seek" [R "st", R "source", R "f96", R "h_cut"]
+              , .cmpi64 (R "hop_eq_t") .eq (R "h_op") (R "target") ]
+          , .ifI64 (R "h_hit0") (R "hop_eq_t")
+              [] (R "c1")
+              [ .ops
+                  [ .callI64 (R "h_nh") "tlean_k_app_head" [R "st", R "h_op"]
+                  , .cmpi64 (R "h_al") .eq (R "h_nh") (R "older") ]
+              , .ifI64 (R "h_res") (R "h_al")
+                  [ .ops [ .callI64 (R "h_eq1") "tlean_k_is_def_eq" [R "st", R "h_op", R "target", R "f1"] ] ]
+                  (R "h_eq1")
+                  [ .ops
+                      ([ .cmpi64 (R "hop_same") .eq (R "h_op") (R "source")
+                       , .cmpi64 (R "hnh_p") .ugt (R "h_nh") (R "c0")
+                       , .cmpi64 (R "hnh_lt") .ult (R "h_nh") (R "ccap")
+                       , .cmpi64 (R "hold_p") .ugt (R "hOld") (R "c0")
+                       , .selectI64 (R "hop_chg_i") (R "hop_same") (R "c0") (R "c1")
+                       , .cmpi64 (R "hop_chg") .eq (R "hop_chg_i") (R "c1")
+                       , .andi1 (R "hm0") (R "hnh_p") (R "hnh_lt")
+                       , .andi1 (R "hm1") (R "hop_chg") (R "hold_p")
+                       , .andi1 (R "hm_ok") (R "hm0") (R "hm1")
+                       , .selectI64 (R "hnh_sl") (R "hm_ok") (R "h_nh") (R "c0") ] ++
+                       stLoadArr (R "hMid") OFF_C_HEIGHT (R "hnh_sl") 30 ++
+                       [ .cmpi64 (R "hmid_pos") .ugt (R "hMid") (R "c0")
+                       , .cmpi64 (R "hmid_lt") .ult (R "hMid") (R "hOld")
+                       , .andi1 (R "hmid_rng") (R "hmid_pos") (R "hmid_lt")
+                       , .andi1 (R "tryMid") (R "hm_ok") (R "hmid_rng") ])
+                  , .ifI64 (R "mid_res") (R "tryMid")
+                      [ .ops
+                          [ .callI64 (R "t_op") "tlean_k_seek" [R "st", R "target", R "f96", R "h_nh"]
+                          , .cmpi64 (R "top_eq") .eq (R "t_op") (R "h_op") ]
+                      , .ifI64 (R "m_hit0") (R "top_eq")
+                          [] (R "c1")
+                          [ .ops
+                              [ .callI64 (R "t_nh") "tlean_k_app_head" [R "st", R "t_op"]
+                              , .cmpi64 (R "m_al") .eq (R "t_nh") (R "h_nh") ]
+                          , .ifI64 (R "m_eq_r") (R "m_al")
+                              [ .ops [ .callI64 (R "m_eq") "tlean_k_is_def_eq" [R "st", R "h_op", R "t_op", R "f1"] ] ]
+                              (R "m_eq") [] (R "c0") ]
+                          (R "m_eq_r") ]
+                      (R "m_hit0")
+                      [ .ifI64 (R "h_fb") (R "hop_same")
+                          [ .ops [ .callI64 (R "h_meet") "tlean_k_meet"
+                              [R "st", R "source", R "target", R "newer", R "older", R "f1"] ] ]
+                          (R "h_meet") [] (R "c0") ]
+                      (R "h_fb") ]
+                  (R "mid_res") ]
+              (R "h_res") ]
+          (R "h_hit0")
+          [ .ops
+              [ .callI64 (R "opened") "tlean_k_delta_app" [R "st", R "source", R "f32"]
+              , .callI64 (R "newHead") "tlean_k_app_head" [R "st", R "opened"]
+              , .cmpi64 (R "aligned") .eq (R "newHead") (R "older") ]
+          , .ifI64 (R "retry_leg") (R "aligned")
+              [ .ops [ .callI64 (R "eqOpened") "tlean_k_is_def_eq" [R "st", R "opened", R "target", R "f1"] ] ]
+              (R "eqOpened")
+              [ .ifI64 (R "tryMeet") (R "strm")
+                  [ .ops [ .callI64 (R "meet") "tlean_k_meet"
+                      [R "st", R "source", R "target", R "newer", R "older", R "f1"] ] ]
+                  (R "meet") [] (R "c0") ]
+              (R "tryMeet") ]
+          (R "retry_leg")
       ]
   }
 
@@ -7530,18 +7849,9 @@ def lowerKernelIsDefEq : MLIRFunc :=
                                           , .andi1 (R "tryDelta") (R "distinct") (R "hasHead") ]
                                       , .ifI64 (R "converted") (R "tryDelta")
                                           [ .ops
-                                              [ .callI64 (R "opened") "tlean_k_delta_app" [R "st", R "source", R "f32"]
-                                              , .callI64 (R "newHead") "tlean_k_app_head" [R "st", R "opened"]
-                                              , .cmpi64 (R "aligned") .eq (R "newHead") (R "older") ]
-                                          , .ifI64 (R "retry") (R "aligned")
-                                              [ .ops [ .callI64 (R "eqOpened") "tlean_k_is_def_eq" [R "st", R "opened", R "target", R "f1"] ] ]
-                                              (R "eqOpened")
-                                              [ .ifI64 (R "tryMeet") (R "memo_fixed") [] (R "c0")
-                                                  [ .ops [ .callI64 (R "meet") "tlean_k_meet"
-                                                      [R "st", R "source", R "target", R "newer", R "older", R "f1"] ] ]
-                                                  (R "meet") ]
-                                              (R "tryMeet")
-                                          ] (R "retry")
+                                              [ .callI64 (R "hd_res") "tlean_k_height_delta"
+                                                  [R "st", R "e1", R "e2", R "leftHead", R "rightHead", R "f1", R "memo_limit"] ] ]
+                                          (R "hd_res")
                                           [ .ops
                                               [ .cmpi64 (R "unnamed") .eq (R "older") (R "c0")
                                               , .cmpi64 (R "exporting") .ugt (R "memo_limit") (R "c0")
@@ -11473,7 +11783,7 @@ def kernelLowerFuncs : List MLIRFunc :=
   , lowerKernelWhnf
   , lowerKernelSeek
   , lowerKernelTryStructEta
-  , lowerKernelDeltaBudget, lowerKernelAppHead, lowerKernelDeltaApp
+  , lowerKernelDeltaBudget, lowerKernelAppHead, lowerKernelDeltaApp, lowerKernelHeightDelta
   , lowerKernelEmptyStructureCached
   , lowerKernelDeqBinChain
   , lowerKernelIsProofEq

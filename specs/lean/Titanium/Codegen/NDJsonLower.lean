@@ -295,6 +295,7 @@ private def ndCommitLimit : Nat := 83000018
 private def ndScopeEmpty : Nat := 83000019
 private def ndNextScopeId : Nat := 83000020
 private def ndScopeCacheNext : Nat := 83000021
+private def ndScopeMask : Nat := 83000022
 private def ndScopeCacheBase : Nat := 83000032
 def ndLineWord : Nat := 120000000
 private def ndTraceProp : Nat := 83600079
@@ -1029,11 +1030,15 @@ private def ndReadExpr : MLIRFunc :=
                           [ nrequire (nall [nlt (nc 0) (nv "prior"), neqv (nread K_COMMIT_NEXT) id])
                           , nbranch nok
                               (nseq
-                                [ nstoreExpr4 id
-                                    (ngetExprWord 0 (nv "prior"))
+                                [ nbind "mw0" (ngetExprWord 0 (nv "prior"))
+                                , nstoreExpr4 id
+                                    (nv "mw0")
                                     (ngetExprWord 1 (nv "prior"))
                                     (ngetExprWord 2 (nv "prior"))
                                     (ngetExprWord 3 (nv "prior"))
+                                , nbranch (nand (nv "mw0") (nc E_HAS_UPARAM_FLAG))
+                                    (nput OFF_E_UMASK id (nget OFF_E_UMASK (nv "prior")))
+                                    (nc 0)
                                 , nset K_COMMIT_NEXT (ninc id) ])
                               (nc 0) ])
                         (nseq
@@ -1112,7 +1117,12 @@ private def ndContext : MLIRFunc :=
       , nbind "p3" (nbranch (nlt (nc 3) cnt) (nname (nv "e3")) (nc 0))
       , nbranch nok
           (nseq
-            [ nbind "hitId" findCached
+            [ nbind "dm0" (nget OFF_U_PARAM_BIT (nv "p0"))
+            , nbind "dm1" (nbranch (nlt (nc 1) cnt) (nor (nv "dm0") (nget OFF_U_PARAM_BIT (nv "p1"))) (nv "dm0"))
+            , nbind "dm2" (nbranch (nlt (nc 2) cnt) (nor (nv "dm1") (nget OFF_U_PARAM_BIT (nv "p2"))) (nv "dm1"))
+            , nbind "dm3" (nbranch (nlt (nc 3) cnt) (nor (nv "dm2") (nget OFF_U_PARAM_BIT (nv "p3"))) (nv "dm2"))
+            , nset ndScopeMask (nand (nv "dm3") (nc UPARAM_VALID_MASK))
+            , nbind "hitId" findCached
             , nbranch (nv "hitId")
                 (nseq
                   [ nset ndScopeId (nv "hitId")
@@ -1142,10 +1152,13 @@ private def ndContext : MLIRFunc :=
   let largeContext :=
     nseq
       [ freshScope
+      , nset ndScopeMask (nc 0)
       , neach "declParams" params (nseq
           [ nbind "id" (nname (nv "element"))
           , nrequire (nnot (neqv (nget ndAllowed id) (nread ndScopeId)))
-          , nput ndAllowed id (nread ndScopeId) ]) ]
+          , nput ndAllowed id (nread ndScopeId)
+          , nset ndScopeMask (nor (nread ndScopeMask)
+              (nand (nget OFF_U_PARAM_BIT id) (nc UPARAM_VALID_MASK))) ]) ]
   nfunction "tlean_nd_context" ["obj"]
     (nseq
       [ nbind "params" (nfield (nv "obj") "levelParams")
@@ -1154,7 +1167,7 @@ private def ndContext : MLIRFunc :=
           (nseq
             [ nbind "cnt" (nval params)
             , nbranch (nnot cnt)
-                (nset ndScopeEmpty (nc 1))
+                (nseq [nset ndScopeEmpty (nc 1), nset ndScopeMask (nc 0)])
                 (nseq
                   [ nset ndScopeEmpty (nc 0)
                   , nbranch (nlt cnt (nc 5)) smallContext largeContext ]) ])
@@ -1275,14 +1288,18 @@ private def ndScopeExpr : MLIRFunc :=
       (nlet1 (ngetExprWord 0 e) (fun w0 =>
         nbranch (nnot (nand w0 (nc E_HAS_UPARAM_FLAG))) (nc 0)
           (nbranch (nread ndScopeEmpty) nfail
-            (nseq
-              [ nbind "slot" (nand e (nc 2097151))
-              , nbind "cur" (nget ndVisited slot)
-              , nbind "key" (nadd (nshl (nread ndScopeId) (nc 32)) e)
-              , nbranch (neqv cur key) (nc 1)
-                  (nbranch (nv "fuel")
-                    (ncall "tlean_nd_scope_slow" [e, nv "fuel", slot, key, nand w0 (nc E_TAG_MASK)])
-                    nfail) ])))))
+            (nlet1 (nbranch (nlt e (nc E_COMMIT_CAP)) (nget OFF_E_UMASK e) (nc 0)) (fun em =>
+              nbranch (nall [nlt (nc 0) em, nlt em (nc UPARAM_OVERFLOW_BIT),
+                  neqv (nand em (nread ndScopeMask)) em])
+                (nc 1)
+                (nseq
+                  [ nbind "slot" (nand e (nc 2097151))
+                  , nbind "cur" (nget ndVisited slot)
+                  , nbind "key" (nadd (nshl (nread ndScopeId) (nc 32)) e)
+                  , nbranch (neqv cur key) (nc 1)
+                      (nbranch (nv "fuel")
+                        (ncall "tlean_nd_scope_slow" [e, nv "fuel", slot, key, nand w0 (nc E_TAG_MASK)])
+                        nfail) ])))))))
 
 private def ncontext (obj : NX) : NX := ncall "tlean_nd_context" [obj]
 private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [ndMapExpr slot,nc streamScopeDepth]
@@ -1437,7 +1454,18 @@ private def ndReadDecl : MLIRFunc :=
       , ncommit 4262 0
       , nbind "commitOk" nok
       , nset K_LET_PROOF (nv "priorLetProof")
-      , nbranch (nand nok (nis mode 0)) (ncall "tlean_nd_register_op" [name]) (nc 0)
+      , nbranch (nand nok (nis mode 0))
+          (nseq
+            [ nbind "hNode" (nfield x "hints")
+            , nbind "cHeight"
+                (nbranch (nwordIs (nv "hNode") "opaque") (nc 1)
+                  (nbranch (nwordIs (nv "hNode") "abbrev") (nc HINT_ABBREV_HEIGHT)
+                    (nseq
+                      [ nbind "regH" (nadd (nval (nfield (nv "hNode") "regular")) (nc 2))
+                      , nbranch (nlt (nv "regH") (nc HINT_ABBREV_HEIGHT)) (nv "regH") (nc (HINT_ABBREV_HEIGHT - 1)) ])))
+            , nput OFF_C_HEIGHT name (nv "cHeight")
+            , ncall "tlean_nd_register_op" [name] ])
+          (nc 0)
       , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
       , nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
           (ncall "tlean_trace_reject_decl"
@@ -2113,6 +2141,41 @@ private def ndBufNum : MLIRFunc :=
 
 private def bnum (pos : NX) : NX := nbufCall "tlean_nd_buf_num" [pos]
 
+private def bcharAt (baseReg : Reg) (off : Nat) : NX :=
+  fun i =>
+    ([.ops
+      [ .constI64 (.tmp i) off
+      , .gepI8 (.tmp (i + 1)) baseReg (.tmp i)
+      , .loadI8Ptr (.tmp (i + 2)) (.tmp (i + 1))
+      , .extui8to64 (.tmp (i + 3)) (.tmp (i + 2)) ]],
+     Reg.tmp (i + 3), i + 4)
+
+private def bnumInlineUnroll (baseReg : Reg) (pos : NX) (offs : List Nat) (acc : NX) : NX :=
+  match offs with
+  | [] => nor (nshl (nplus pos 9) (nc 32)) acc
+  | off :: rest =>
+    nlet1 (nminus (bcharAt baseReg off) 48) (fun d =>
+      nbranch (nlt d (nc 10))
+        (bnumInlineUnroll baseReg pos rest (nadd (nmul acc (nc 10)) d))
+        (nor (nshl (nplus pos off) (nc 32)) acc))
+
+/-- Inline unrolled 1..9-digit decimal parser for hot loops (`appRun`) eliminating
+    function-call and callee-save spill overhead on 73% of NDJSON rows. -/
+private def bnumInline (pos : NX) : NX :=
+  fun i =>
+    let rp := pos i
+    let baseReg := Reg.tmp rp.2.2
+    let posRef : NX := fun j => ([], rp.2.1, j)
+    let inner :=
+      (nlet1 (nminus (bcharAt baseReg 0) 48) (fun first =>
+        nbranch (nlt first (nc 10))
+          (nbranch first
+            (bnumInlineUnroll baseReg posRef [1, 2, 3, 4, 5, 6, 7, 8] first)
+            (nshl (ninc posRef) (nc 32)))
+          (nor (nshl posRef (nc 32)) (nc ndCompactLimit)))) (rp.2.2 + 1)
+    (rp.1 ++ [.ops [.gepI8 baseReg (.named "buf") rp.2.1]] ++ inner.1,
+     inner.2.1, inner.2.2)
+
 /-- Commit a primary expression directly into `aos[i + 1]` in O(1) without
     calling `tlean_k_alloc_commit_e` or touching `OFF_EXP_E_MAP`.
     Caller guarantees `ndIeDirect == 1`, `i == ndExprs`, and `i + 1 < ndCommitLimit`. -/
@@ -2164,6 +2227,9 @@ private def ndBufAppBody (pos : NX) : NX :=
                         , nbind "ak" (ninc a)
                         , nbind "wf" (ngetAosWord0 (nv "fk"))
                         , nbind "wa" (ngetAosWord0 (nv "ak"))
+                        , nbranch (nand (nor (nv "wf") (nv "wa")) (nc E_HAS_UPARAM_FLAG))
+                            (nput OFF_E_UMASK (ninc i) (nor (nget OFF_E_UMASK (nv "fk")) (nget OFF_E_UMASK (nv "ak"))))
+                            (nc 0)
                         , ndDirectStoreExpr i (nword0App (nv "wf") (nv "wa"))
                             (nv "fk") (nv "ak") (nc 0) (nplus (nv "p3") 2) ])
                       (nc 0) ])
@@ -2265,6 +2331,9 @@ private def ndBufFastBinder : MLIRFunc :=
                                     , nbind "wt" (ngetAosWord0 (nv "tk"))
                                     , nbind "wb" (ngetAosWord0 (nv "bk"))
                                     , nbind "tag" (nbranch pi (nc 5) (nc 4))
+                                    , nbranch (nand (nor (nv "wt") (nv "wb")) (nc E_HAS_UPARAM_FLAG))
+                                        (nput OFF_E_UMASK (ninc i) (nor (nget OFF_E_UMASK (nv "tk")) (nget OFF_E_UMASK (nv "bk"))))
+                                        (nc 0)
                                     , ndDirectStoreExpr i (nword0Binder (nv "tag") (nv "wt") (nv "wb"))
                                         (nv "tk") (nv "bk") info (nv "endP") ])
                                   (nc 0) ])
@@ -2294,17 +2363,21 @@ private def ndBufFastConst : MLIRFunc :=
     , nbranch (nv "uOk") (nput OFF_EXP_TOK tok u) (nc 0)
     , nand (nv "uOk") (nis (bchar (nv "pNext")) 44) ]
   let buildPool :=
-    nloop "cpool" ["go","idx","pool","hlp"] [nlt (nc 2) (nv "tokEnd"), nv "tokEnd", nc 0, nc 0]
+    nloop "cpool" ["go","idx","pool","hlp","um"] [nlt (nc 2) (nv "tokEnd"), nv "tokEnd", nc 0, nc 0, nc 0]
       [ nseq
           [ nbind "idx1" (nminus (nv "idx") 1)
           , nbind "uid" (nget OFF_EXP_TOK (nv "idx1"))
           , nbind "uk" (nget OFF_EXP_U_MAP (nv "uid"))
           , nbind "ubit" (nand (nget OFF_U_DEF (nv "uk")) (nc 2))
+          , nbind "ukum" (nbranch (nv "ubit")
+              (nbranch (nlt (nv "uk") (nc U_UMASK_CAP)) (nget OFF_U_UMASK (nv "uk")) (nc UPARAM_OVERFLOW_BIT))
+              (nc 0))
           , nbind "npool" (ncall "tlean_k_level_cons" [nv "uk", nv "pool"])
           , nlt (nc 2) (nv "idx1") ]
       , nv "idx1"
       , nv "npool"
-      , nor (nv "hlp") (nv "ubit") ] 2
+      , nor (nv "hlp") (nv "ubit")
+      , nor (nv "um") (nv "ukum") ] 2
   nfunctionAos "tlean_nd_buf_const" ["pos","bytes"]
     (nseq
       [ nbind "m0" (bmatchFast pos [123,34,99,111,110,115,116,34,58,123,34,110,97,109,101,34,58])
@@ -2341,9 +2414,12 @@ private def ndBufFastConst : MLIRFunc :=
                             (nseq
                               [ nbind "pool" buildPool
                               , nbind "hlp" (fun i => ([], Reg.proj "cpool" 3, i))
+                              , nbind "cum" (fun i => ([], Reg.proj "cpool" 4, i))
                               , nbranch (nnot (nread K_ERR))
-                                  (ndDirectStoreExpr i (nword0Const (nv "hlp"))
-                                    (nv "slot") (nv "pool") (nc 0) (nv "endP"))
+                                  (nseq
+                                    [ nbranch (nv "hlp") (nput OFF_E_UMASK (ninc i) (nv "cum")) (nc 0)
+                                    , ndDirectStoreExpr i (nword0Const (nv "hlp"))
+                                        (nv "slot") (nv "pool") (nc 0) (nv "endP") ])
                                   nfail ])
                             nfail ])
                       nfail ])
@@ -2408,6 +2484,10 @@ private def ndBufFastIe : MLIRFunc :=
                 , nbind "wt" (ngetAosWord0 (nv "tk"))
                 , nbind "wv" (ngetAosWord0 (nv "vk"))
                 , nbind "wb" (ngetAosWord0 (nv "bk"))
+                , nbranch (nand (nor (nor (nv "wt") (nv "wv")) (nv "wb")) (nc E_HAS_UPARAM_FLAG))
+                    (nput OFF_E_UMASK (ninc i)
+                      (nor (nor (nget OFF_E_UMASK (nv "tk")) (nget OFF_E_UMASK (nv "vk"))) (nget OFF_E_UMASK (nv "bk"))))
+                    (nc 0)
                 , ndDirectStoreExpr i (nword0Let (nv "wt") (nv "wv") (nv "wb"))
                     (nv "tk") (nv "vk") (nv "bk") (nplus (nv "p7") 3) ])
               (nc 0) ])
@@ -2436,6 +2516,9 @@ private def ndBufFastIe : MLIRFunc :=
                     nlt (nv "slot") (nc C_CAP)])
                     (nseq
                       [ nbind "ws" (ngetAosWord0 (nv "sk"))
+                      , nbranch (nand (nv "ws") (nc E_HAS_UPARAM_FLAG))
+                          (nput OFF_E_UMASK (ninc i) (nget OFF_E_UMASK (nv "sk")))
+                          (nc 0)
                       , ndDirectStoreExpr i (nword0Proj (nv "ws"))
                           (nv "slot") (nv "idx") (nv "sk") (nplus (nv "p4") 3) ])
                     nfail ])
@@ -2451,6 +2534,10 @@ private def ndBufFastIe : MLIRFunc :=
         (nbranch (nget OFF_EXP_U_DEF (nv "u"))
           (nseq
             [ nbind "uk" (nget OFF_EXP_U_MAP (nv "u"))
+            , nbranch (nand (nget OFF_U_DEF (nv "uk")) (nc 2))
+                (nput OFF_E_UMASK (ninc i)
+                  (nbranch (nlt (nv "uk") (nc U_UMASK_CAP)) (nget OFF_U_UMASK (nv "uk")) (nc UPARAM_OVERFLOW_BIT)))
+                (nc 0)
             , ndDirectStoreExpr i (nword0Sort (nv "uk")) (nv "uk") (nc 0) (nc 0) (nplus (nv "p2") 2) ])
           (nc 0))
         (nc 0) ]
@@ -2681,15 +2768,15 @@ private def ndBufFastDispatch : MLIRFunc :=
                   , nbind "anext"
                       (nbranch (nv "am0")
                         (nseq
-                          [ nbind "apa" (bnum (nplus (nv "ap") 14))
+                          [ nbind "apa" (bnumInline (nplus (nv "ap") 14))
                           , nbind "ap1" (npackPos (nv "apa"))
                           , nbranch (bmatch (nv "ap1") [44,34,102,110,34,58])
                               (nseq
-                                [ nbind "apf" (bnum (nplus (nv "ap1") 6))
+                                [ nbind "apf" (bnumInline (nplus (nv "ap1") 6))
                                 , nbind "ap2" (npackPos (nv "apf"))
                                 , nbranch (bmatch (nv "ap2") [125,44,34,105,101,34,58])
                                     (nseq
-                                      [ nbind "api" (bnum (nplus (nv "ap2") 7))
+                                      [ nbind "api" (bnumInline (nplus (nv "ap2") 7))
                                       , nbind "ap3" (npackPos (nv "api"))
                                       , nbind "aarg" (npackVal (nv "apa"))
                                       , nbind "afn" (npackVal (nv "apf"))
@@ -2702,6 +2789,10 @@ private def ndBufFastDispatch : MLIRFunc :=
                                             , nbind "aak" (ninc (nv "aarg"))
                                             , nbind "awf" (ngetAosWord0 (nv "afk"))
                                             , nbind "awa" (ngetAosWord0 (nv "aak"))
+                                            , nbranch (nand (nor (nv "awf") (nv "awa")) (nc E_HAS_UPARAM_FLAG))
+                                                (nput OFF_E_UMASK (ninc (nv "ai"))
+                                                  (nor (nget OFF_E_UMASK (nv "afk")) (nget OFF_E_UMASK (nv "aak"))))
+                                                (nc 0)
                                             , nstoreAos4 (ninc (nv "ai"))
                                                 (nword0App (nv "awf") (nv "awa"))
                                                 (nv "afk") (nv "aak") (nc 0)
