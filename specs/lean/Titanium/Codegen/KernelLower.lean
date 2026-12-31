@@ -949,7 +949,7 @@ private def inlineRebuildAppAlloc (n : Nat) : List MLIROp :=
   , .shli64 (r 43) (r 9) (r 39)
   , .gepI64 (r 44) (R "aosBase") (r 43)
   , .loadI64Ptr (r 10) (r 44)
-  , .constI64 (r 11) (18446744073709551616 - 1048576)
+  , .constI64 (r 11) 18446744073708503040
   , .constI64 (r 12) 131072
   , .constI64 (r 13) (E_HAS_FVAR_FLAG + E_HAS_UPARAM_FLAG)
   , .constI64 (r 14) (E_ALLOC_FLAG + 3)
