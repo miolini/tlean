@@ -4395,3 +4395,9 @@
 - [PROVED: Lean 4] `lake build` + `Audit.lean` (`115/115` Lake jobs, `0` warnings): `1048` Kernel (0 axioms), `1427` Frontend (0 axioms), `1920` Metatheory, `1651` Codegen lowering (0 axioms), `78` Codegen stdlib-boundary (allowlist only, 0 unsafe).
 - [VERIFIED-IR: LLVM 23] Stage 1 == Stage 2 bit-for-bit MLIR SHA-256 `28b7d27d78d2ec4d7e18392672250f965394e8cdaec69a86e2a3ad74f03315ed`; `./build/tlean --self-test` and `./build/tlean_stage2 --self-test` OK; `tests/cli_missing_file.sh` OK.
 - [DIFF-TESTED: Lean 4] Full `con-leche.ndjson` (700M, 13.1M lines) PASS (`exit=0`, `10.77s` real, `72.50G` instr, `2.30 GB` max RSS), all 3 `con-leche` repros PASS, Arena `494/494` (`259/259` good incl. `unit_like_eta_fail`, `235/235` bad) PASS, `init.ndjson` `27.39G` (`4.12s` user).
+
+## 2026-12-31 - Wave 12-B Formal Specs: Accept-Only Hash-Consed NbE (Lean 4 + IronTLA) (4fadfc7)
+
+- Commit `4fadfc7`: Added formal specifications for the Wave 12-B accept-only hash-consed Value NbE engine in `specs/lean/Titanium/Kernel/NbE.lean` (10-variant `NbEVal`, `NbEResult`, 64-bit hash-cons key packing, `nbeElimGuard`, `[300M..360M)` layout, `dualCheckDecl`), `specs/lean/Titanium/Metatheory/NbESoundness.lean` (`dualCheckDecl_sound`, `vAppKey_injective`, `vProof_sound`, `nbeArenaLayout_disjoint`), and `specs/tla/NbEAcceptOnlySafety.{tla,cfg}` + 3 mutants.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`119/119` Lake jobs, `0` warnings): `1224` Kernel (0 axioms), `1427` Frontend (0 axioms), `1945` Metatheory, `1651` Codegen lowering (0 axioms), `78` Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA `0.17.1`: `NbEAcceptOnlySafety.cfg` `970` total / `400` distinct / diameter `11` (`0` errors); `3/3` mutants caught (`MutantAcceptReject` depth `3`, `MutantEpochLeak` depth `6`, `MutantProofElim` depth `3`).
