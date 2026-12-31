@@ -2042,19 +2042,37 @@ private def bmatch (base : NX) (bytes : List Nat) : NX :=
     (acc.1 + 1, nand acc.2 (nis (bchar atPos) b))
   (bytes.foldl step (0, nc 1)).2
 
-private def bmatchChunks (base : NX) (off : Nat) : Nat → List Nat → NX
-  | 0, _ => nc 1
-  | fuel + 1, bs =>
+private def listTakeL (fuel : List Nat) (xs : List Nat) : List Nat :=
+  match fuel with
+  | [] => []
+  | _ :: frest =>
+    match xs with
+    | [] => []
+    | x :: xrest => x :: listTakeL frest xrest
+
+private def listDropL (fuel : List Nat) (xs : List Nat) : List Nat :=
+  match fuel with
+  | [] => xs
+  | _ :: frest =>
+    match xs with
+    | [] => []
+    | _ :: xrest => listDropL frest xrest
+
+private def bmatchChunks (base : NX) (off : Nat) (fuel : List Nat) (bs : List Nat) : NX :=
+  match fuel with
+  | [] => nc 1
+  | _ :: frest =>
     if bs.isEmpty then nc 1
     else
-      let head := bs.take 8
-      let tail := bs.drop 8
+      let eight : List Nat := [0, 0, 0, 0, 0, 0, 0, 0]
+      let head := listTakeL eight bs
+      let tail := listDropL eight bs
       let p := if off == 0 then base else nplus base off
       if tail.isEmpty then bmatch p head
-      else nbranch (bmatch p head) (bmatchChunks base (off + 8) fuel tail) (nc 0)
+      else nbranch (bmatch p head) (bmatchChunks base (off + 8) frest tail) (nc 0)
 
 private def bmatchFast (base : NX) (bytes : List Nat) : NX :=
-  bmatchChunks base 0 (bytes.length + 1) bytes
+  bmatchChunks base 0 (0 :: bytes) bytes
 
 private def npackVal (packed : NX) : NX := nand packed (nc 4294967295)
 private def npackPos (packed : NX) : NX := nshr packed (nc 32)
@@ -2068,13 +2086,13 @@ private def bcharBase (off : Nat) : NX :=
       , .extui8to64 (.tmp (i + 3)) (.tmp (i + 2)) ]],
      Reg.tmp (i + 3), i + 4)
 
-private def ndBufNumUnroll (pos : NX) : Nat → NX → NX
-  | 0, acc => nor (nshl (nplus pos 9) (nc 32)) acc
-  | rem + 1, acc =>
-    let off := 9 - (rem + 1)
+private def ndBufNumUnroll (pos : NX) (offs : List Nat) (acc : NX) : NX :=
+  match offs with
+  | [] => nor (nshl (nplus pos 9) (nc 32)) acc
+  | off :: rest =>
     nlet1 (nminus (bcharBase off) 48) (fun d =>
       nbranch (nlt d (nc 10))
-        (ndBufNumUnroll pos rem (nadd (nmul acc (nc 10)) d))
+        (ndBufNumUnroll pos rest (nadd (nmul acc (nc 10)) d))
         (nor (nshl (nplus pos off) (nc 32)) acc))
 
 /-- Inline unrolled 1..9-digit decimal parser over `buf`.
@@ -2087,7 +2105,7 @@ private def ndBufNum : MLIRFunc :=
       let inner :=
         (nlet1 (nminus (bcharBase 0) 48) (fun first =>
           nbranch (nlt first (nc 10))
-            (nbranch first (ndBufNumUnroll pos 8 first) (nshl (ninc pos) (nc 32)))
+            (nbranch first (ndBufNumUnroll pos [1, 2, 3, 4, 5, 6, 7, 8] first) (nshl (ninc pos) (nc 32)))
             (nor (nshl pos (nc 32)) (nc ndCompactLimit)))) i
       ([.ops [.gepI8 (.named "pbase") (.named "buf") (.named "pos")]] ++ inner.1,
        inner.2.1, inner.2.2)
