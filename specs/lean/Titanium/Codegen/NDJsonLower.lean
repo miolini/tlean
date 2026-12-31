@@ -150,6 +150,98 @@ private def nget (base : Nat) (x : NX) : NX :=
       (a.1 ++ [.ops [.gepI64 (.tmp n) (.named "st") a.2.1, .loadI64Ptr (.tmp (n+1)) (.tmp n)]],
        Reg.tmp (n+1), n+2)
 
+private def nstoreExpr4 (id w0 w1 w2 w3 : NX) : NX :=
+  fun i =>
+    let ri := id i
+    let r0 := w0 ri.2.2
+    let r1 := w1 r0.2.2
+    let r2 := w2 r1.2.2
+    let r3 := w3 r2.2.2
+    let n := r3.2.2
+    (ri.1 ++ r0.1 ++ r1.1 ++ r2.1 ++ r3.1 ++ [.ops
+      [ .constI64 (.tmp n) OFF_E_AOS
+      , .constI64 (.tmp (n + 1)) 2
+      , .shli64 (.tmp (n + 2)) ri.2.1 (.tmp (n + 1))
+      , .addi64 (.tmp (n + 3)) (.tmp n) (.tmp (n + 2))
+      , .gepI64 (.tmp (n + 4)) (.named "st") (.tmp (n + 3))
+      , .storeI64Ptr r0.2.1 (.tmp (n + 4))
+      , .constI64 (.tmp (n + 5)) 1
+      , .gepI64 (.tmp (n + 6)) (.tmp (n + 4)) (.tmp (n + 5))
+      , .storeI64Ptr r1.2.1 (.tmp (n + 6))
+      , .gepI64 (.tmp (n + 7)) (.tmp (n + 4)) (.tmp (n + 1))
+      , .storeI64Ptr r2.2.1 (.tmp (n + 7))
+      , .constI64 (.tmp (n + 8)) 3
+      , .gepI64 (.tmp (n + 9)) (.tmp (n + 4)) (.tmp (n + 8))
+      , .storeI64Ptr r3.2.1 (.tmp (n + 9))
+      ]],
+     ri.2.1, n + 10)
+
+private def E_SCOPE_MASK_HI : Nat := 18446744073708503040
+private def E_SCOPE_ONE : Nat := 1048576
+private def E_BELOW_BIT : Nat := 131072
+private def E_FV_LP_MASK : Nat := 786432
+private def E_PROJ_COPY_MASK : Nat := 18446744073709420544
+
+private def njoinHi (sa sb : NX) : NX :=
+  fun i =>
+    let ra := sa i
+    let rb := sb ra.2.2
+    let n := rb.2.2
+    (ra.1 ++ rb.1 ++ [.ops
+      [ .constI64 (.tmp n) 0
+      , .cmpi64 (.tmp (n + 1)) .eq ra.2.1 (.tmp n)
+      , .cmpi64 (.tmp (n + 2)) .eq rb.2.1 (.tmp n)
+      , .ori1 (.tmp (n + 3)) (.tmp (n + 1)) (.tmp (n + 2))
+      , .cmpi64 (.tmp (n + 4)) .ult ra.2.1 rb.2.1
+      , .selectI64 (.tmp (n + 5)) (.tmp (n + 4)) rb.2.1 ra.2.1
+      , .selectI64 (.tmp (n + 6)) (.tmp (n + 3)) (.tmp n) (.tmp (n + 5))
+      ]],
+     Reg.tmp (n + 6), n + 7)
+
+private def nunderHi (sb : NX) : NX :=
+  fun i =>
+    let rb := sb i
+    let n := rb.2.2
+    (rb.1 ++ [.ops
+      [ .constI64 (.tmp n) E_SCOPE_ONE
+      , .cmpi64 (.tmp (n + 1)) .ugt rb.2.1 (.tmp n)
+      , .subi64 (.tmp (n + 2)) rb.2.1 (.tmp n)
+      , .selectI64 (.tmp (n + 3)) (.tmp (n + 1)) (.tmp (n + 2)) rb.2.1
+      ]],
+     Reg.tmp (n + 3), n + 4)
+
+private def nword0App (wf wa : NX) : NX :=
+  nlet1 (njoinHi (nand wf (nc E_SCOPE_MASK_HI)) (nand wa (nc E_SCOPE_MASK_HI))) (fun scopeHi =>
+    nor scopeHi
+      (nor (nand (nand wf wa) (nc E_BELOW_BIT))
+        (nor (nand (nor wf wa) (nc E_FV_LP_MASK)) (nc 65539))))
+
+private def nword0Binder (tag wt wb : NX) : NX :=
+  nlet1 (njoinHi (nand wt (nc E_SCOPE_MASK_HI)) (nunderHi (nand wb (nc E_SCOPE_MASK_HI)))) (fun scopeHi =>
+    nor scopeHi
+      (nor (nand (nand wt wb) (nc E_BELOW_BIT))
+        (nor (nand (nor wt wb) (nc E_FV_LP_MASK)) (nor (nc E_ALLOC_FLAG) tag))))
+
+private def nword0Let (wt wv wb : NX) : NX :=
+  nlet1 (njoinHi (nand wt (nc E_SCOPE_MASK_HI)) (nand wv (nc E_SCOPE_MASK_HI))) (fun domHi =>
+    nlet1 (njoinHi domHi (nunderHi (nand wb (nc E_SCOPE_MASK_HI)))) (fun scopeHi =>
+      nor scopeHi
+        (nor (nand (nand (nand wt wv) wb) (nc E_BELOW_BIT))
+          (nor (nand (nor (nor wt wv) wb) (nc E_FV_LP_MASK)) (nc 65542)))))
+
+private def nword0Proj (ws : NX) : NX :=
+  nor (nand ws (nc E_PROJ_COPY_MASK)) (nc 65545)
+
+private def nword0BVar (idx : NX) : NX :=
+  nor (nshl (nadd idx (nc 2)) (nc 20)) (nc 196608)
+
+private def nword0Sort (uk : NX) : NX :=
+  nlet1 (nand (nget OFF_U_DEF uk) (nc 2)) (fun ubit =>
+    nadd (nc 1245185) (nshl ubit (nc 18)))
+
+private def nword0Const (hasLpBit : NX) : NX :=
+  nadd (nc 1245186) (nshl hasLpBit (nc 18))
+
 private def nput (base : Nat) (x y : NX) : NX :=
   fun i =>
     let a := nadd (nc base) x i
@@ -197,6 +289,13 @@ private def ndNatName : Nat := 83000011
 private def ndZeroName : Nat := 83000012
 private def ndSuccName : Nat := 83000013
 private def ndReflName : Nat := 83000015
+private def ndIeDirect : Nat := 83000016
+private def ndAuxCommitNext : Nat := 83000017
+private def ndCommitLimit : Nat := 83000018
+private def ndScopeEmpty : Nat := 83000019
+private def ndNextScopeId : Nat := 83000020
+private def ndScopeCacheNext : Nat := 83000021
+private def ndScopeCacheBase : Nat := 83000032
 def ndLineWord : Nat := 120000000
 private def ndTraceProp : Nat := 83600079
 private def ndKind : Nat := 83200000
@@ -511,14 +610,124 @@ private def ndPushToken : MLIRFunc :=
 private def npush (v : NX) : NX := ncall "tlean_nd_push" [v]
 private def nbegin (xs : List NX) : NX := nseq ([nset ndTokens (nc 0)] ++ xs.map npush)
 
+private def ndMapExpr (slot : NX) : NX :=
+  nlet1 slot (fun s => nbranch (nread ndIeDirect) s (nget OFF_EXP_E_MAP s))
+
+/-- Disable direct `ie -> ie + 1` mode by backfilling `OFF_EXP_E_MAP[1..ndExprs]`.
+    If `jumpOverAux != 0`, advance `K_COMMIT_NEXT` past the aux committed region
+    so primary allocations continue up to `E_COMMIT_CAP`. -/
+private def ndDisableDirect : MLIRFunc :=
+  let k := nv "k"
+  let limit := nv "limit"
+  nfunction "tlean_nd_disable_direct" ["jumpOverAux"]
+    (nbranch (nread ndIeDirect)
+      (nseq
+        [ nbind "limit" (nread ndExprs)
+        , nloop "backfill" ["go","k"] [nlt (nc 0) limit, nc 1]
+            [ nseq [nput OFF_EXP_E_MAP k k, nlt k limit], ninc k ] 1
+        , nset ndIeDirect (nc 0)
+        , nbranch (nv "jumpOverAux")
+            (nseq
+              [ nset K_COMMIT_NEXT (nread ndAuxCommitNext)
+              , nset ndCommitLimit (nc E_COMMIT_CAP) ])
+            (nc 0) ])
+      (nc 0))
+
+/-- Allocate an auxiliary committed expression node (`strVal`/`byteArrayVal`
+    expansion or `ndCommitTree` folded header) in `[ndAuxCommitBase .. E_COMMIT_CAP)`
+    so `K_COMMIT_NEXT` remains lockstep with `ndExprs + 1` while `ndIeDirect == 1`. -/
+private def ndAllocAuxCommit : MLIRFunc :=
+  let tag := nv "tag"
+  let a := nv "a"
+  let b := nv "b"
+  let c := nv "c"
+  let allocFallback :=
+    nbranch (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit))
+      (ncall "tlean_k_alloc_commit_e" [tag, a, b, c])
+      (nseq [nset K_ERR (nc 1), nfail])
+  nfunction "tlean_nd_alloc_aux_commit" ["tag","a","b","c"]
+    (nbranch (nread ndIeDirect)
+      (nseq
+        [ nbind "aux" (nread ndAuxCommitNext)
+        , nbranch (nlt (nv "aux") (nc E_COMMIT_CAP))
+            (nseq
+              [ nbind "saved" (nread K_COMMIT_NEXT)
+              , nset K_COMMIT_NEXT (nv "aux")
+              , nbind "ke" (ncall "tlean_k_alloc_commit_e" [tag, a, b, c])
+              , nset ndAuxCommitNext (nread K_COMMIT_NEXT)
+              , nset K_COMMIT_NEXT (nv "saved")
+              , nv "ke" ])
+            (nseq [ncall "tlean_nd_disable_direct" [nc 0], allocFallback]) ])
+      allocFallback)
+
+/-- Materialize only the `OFF_EXP_E_MAP` slots referenced by a single
+    `tlean_exp_process_line` call while `ndIeDirect == 1`. -/
+private def ndMatCommit : MLIRFunc :=
+  let tag := nv "tag"
+  let pos := nv "pos"
+  let exprs := nv "exprs"
+  let mat := fun (s : NX) =>
+    nlet1 s (fun sv =>
+      nbranch (nand (nlt (nc 0) sv) (nnot (nlt exprs sv)))
+        (nput OFF_EXP_E_MAP sv sv) (nc 0))
+  let tok := fun (idx : Nat) => nget OFF_EXP_TOK (nc idx)
+  let matInd :=
+    nseq
+      [ mat (tok 2)
+      , nbind "nctors" (tok 3)
+      , nloop "matCtor" ["go","k"] [nlt (nc 0) (nv "nctors"), nc 0]
+          [ nseq
+              [ mat (nget OFF_EXP_TOK (nplus (nadd (nv "k") (nv "k")) 5))
+              , nlt (ninc (nv "k")) (nv "nctors") ]
+          , ninc (nv "k") ] 1 ]
+  let matRec :=
+    nseq
+      [ mat (tok 1)
+      , nbind "nrules" (tok 6)
+      , nloop "matRule" ["go","k"] [nlt (nc 0) (nv "nrules"), nc 0]
+          [ nseq
+              [ mat (nget OFF_EXP_TOK (nplus (nmul (nv "k") (nc 3)) 9))
+              , nlt (ninc (nv "k")) (nv "nrules") ]
+          , ninc (nv "k") ] 1 ]
+  let matDecl :=
+    nbranch (nis tag 4262) (nseq [mat (tok 1), mat (tok 2)])
+      (nbranch (nis tag 56) (mat (tok 1))
+        (nbranch (nis tag 9668) matInd
+          (nbranch (nis tag 18595) matRec (nc 0))))
+  let matExpr :=
+    nseq
+      [ nbranch (nnot (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit)))
+          (ncall "tlean_nd_disable_direct" [nc 1]) (nc 0)
+      , nbranch (nread ndIeDirect)
+          (nbranch (nis tag 161) (nseq [mat (tok 1), mat (tok 2)])
+            (nbranch (nor (nis tag 172) (nis tag 176)) (nseq [mat (tok 3), mat (tok 4)])
+              (nbranch (nis tag 186) (nseq [mat (tok 2), mat (tok 3), mat (tok 4)])
+                (nbranch (nis tag 170) (mat (tok 3)) (nc 0)))))
+          (nrequire (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit))) ]
+  nfunction "tlean_nd_mat_commit" ["tag","pos"]
+    (nbranch (nread ndIeDirect)
+      (nseq
+        [ nbind "exprs" (nread ndExprs)
+        , nbranch pos
+            (nbranch (nlt tag (nc 200)) matExpr (nc 0))
+            matDecl ])
+      (nbranch (nand pos (nlt tag (nc 200)))
+        (nrequire (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit)))
+        (nc 0)))
+
 /-- This is the only declaration sink. It reuses the original type and
     value checks, returning failure on malformed rows and kernel errors. -/
 private def ndCommitTokens : MLIRFunc :=
   nfunction "tlean_nd_commit" ["tag","position","word"]
     (nbranch nok
-      (nseq [nbind "rc" (ncall "tlean_exp_process_line"
-                [nv "tag",nread ndTokens,nc 1,nc 0,nv "position",nv "word"]),
-        nrequire (nand (nnot (nv "rc")) (nnot (nread K_ERR)))])
+      (nseq
+        [ ncall "tlean_nd_mat_commit" [nv "tag", nv "position"]
+        , nbranch nok
+            (nseq
+              [ nbind "rc" (ncall "tlean_exp_process_line"
+                  [nv "tag",nread ndTokens,nc 1,nc 0,nv "position",nv "word"])
+              , nrequire (nand (nnot (nv "rc")) (nnot (nread K_ERR))) ])
+            (nc 0) ])
       (nc 0))
 
 private def ncommit (tag pos : Nat) : NX := ncall "tlean_nd_commit" [nc tag,nc pos,nc 0]
@@ -811,9 +1020,30 @@ private def ndReadExpr : MLIRFunc :=
           [ ("mdata", sub "mdata" 2
               (nseq [nrequire (ntag (nfield x "data") 3),
                 nbind "prior" (nexpr (nfield x "expr")),
-                nbind "aliasId" (nget OFF_EXP_E_MAP (nv "prior")),
-                nrequire (nand (nlt (nc 0) (nv "aliasId")) (nnot (nget OFF_EXP_E_MAP id))),
-                nbranch nok (nput OFF_EXP_E_MAP id (nv "aliasId")) (nc 0)]))
+                nbranch (nread ndIeDirect)
+                  (nseq
+                    [ nbranch (nnot (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit)))
+                        (ncall "tlean_nd_disable_direct" [nc 1]) (nc 0)
+                    , nbranch (nread ndIeDirect)
+                        (nseq
+                          [ nrequire (nall [nlt (nc 0) (nv "prior"), neqv (nread K_COMMIT_NEXT) id])
+                          , nbranch nok
+                              (nseq
+                                [ nstoreExpr4 id
+                                    (ngetExprWord 0 (nv "prior"))
+                                    (ngetExprWord 1 (nv "prior"))
+                                    (ngetExprWord 2 (nv "prior"))
+                                    (ngetExprWord 3 (nv "prior"))
+                                , nset K_COMMIT_NEXT (ninc id) ])
+                              (nc 0) ])
+                        (nseq
+                          [ nbind "aliasIdD" (nget OFF_EXP_E_MAP (nv "prior"))
+                          , nrequire (nand (nlt (nc 0) (nv "aliasIdD")) (nnot (nget OFF_EXP_E_MAP id)))
+                          , nbranch nok (nput OFF_EXP_E_MAP id (nv "aliasIdD")) (nc 0) ]) ])
+                  (nseq
+                    [ nbind "aliasId" (nget OFF_EXP_E_MAP (nv "prior"))
+                    , nrequire (nand (nlt (nc 0) (nv "aliasId")) (nnot (nget OFF_EXP_E_MAP id)))
+                    , nbranch nok (nput OFF_EXP_E_MAP id (nv "aliasId")) (nc 0) ])]))
           , ("natVal", literal)
           , ("strVal", ncall "tlean_nd_text" [id,nfield root "strVal",nc 0])
           , ("byteArrayVal", ncall "tlean_nd_text" [id,nfield root "byteArrayVal",nc 1])
@@ -847,16 +1077,88 @@ private def ndCtorFields : Nat := 93000000
 private def ndContext : MLIRFunc :=
   let params := nv "params"
   let id := nv "id"
-  let bump := ninc (nread ndScopeId)
+  let cnt := nv "cnt"
+  let freshScope := nseq
+    [ nbind "nsid" (ninc (nread ndNextScopeId))
+    , nset ndNextScopeId (nv "nsid")
+    , nset ndScopeId (nv "nsid")
+    , nv "nsid" ]
+  let markOne := fun (p : NX) =>
+    nseq
+      [ nrequire (nnot (neqv (nget ndAllowed p) (nread ndScopeId)))
+      , nput ndAllowed p (nread ndScopeId) ]
+  let findCached :=
+    nloop "scfind" ["go","slot","hit"] [nc 1, nc 0, nc 0]
+      [ nseq
+          [ nbind "off" (nmul (nv "slot") (nc 6))
+          , nbind "sid" (nget ndScopeCacheBase (nv "off"))
+          , nbind "matched" (nall [nlt (nc 0) (nv "sid"),
+              neqv (nget ndScopeCacheBase (nplus (nv "off") 1)) cnt,
+              neqv (nget ndScopeCacheBase (nplus (nv "off") 2)) (nv "p0"),
+              neqv (nget ndScopeCacheBase (nplus (nv "off") 3)) (nv "p1"),
+              neqv (nget ndScopeCacheBase (nplus (nv "off") 4)) (nv "p2"),
+              neqv (nget ndScopeCacheBase (nplus (nv "off") 5)) (nv "p3")])
+          , nand (nnot (nv "matched")) (nlt (ninc (nv "slot")) (nc 16)) ]
+      , ninc (nv "slot")
+      , nbranch (nv "matched") (nv "sid") (nv "hit") ] 2
+  let smallContext :=
+    nseq
+      [ nbind "e0" (ninc params), nbind "p0" (nname (nv "e0"))
+      , nbind "e1" (nbranch (nlt (nc 1) cnt) (nend (nv "e0")) (nc 0))
+      , nbind "p1" (nbranch (nlt (nc 1) cnt) (nname (nv "e1")) (nc 0))
+      , nbind "e2" (nbranch (nlt (nc 2) cnt) (nend (nv "e1")) (nc 0))
+      , nbind "p2" (nbranch (nlt (nc 2) cnt) (nname (nv "e2")) (nc 0))
+      , nbind "e3" (nbranch (nlt (nc 3) cnt) (nend (nv "e2")) (nc 0))
+      , nbind "p3" (nbranch (nlt (nc 3) cnt) (nname (nv "e3")) (nc 0))
+      , nbranch nok
+          (nseq
+            [ nbind "hitId" findCached
+            , nbranch (nv "hitId")
+                (nseq
+                  [ nset ndScopeId (nv "hitId")
+                  , nput ndAllowed (nv "p0") (nv "hitId")
+                  , nbranch (nlt (nc 1) cnt) (nput ndAllowed (nv "p1") (nv "hitId")) (nc 0)
+                  , nbranch (nlt (nc 2) cnt) (nput ndAllowed (nv "p2") (nv "hitId")) (nc 0)
+                  , nbranch (nlt (nc 3) cnt) (nput ndAllowed (nv "p3") (nv "hitId")) (nc 0) ])
+                (nseq
+                  [ nbind "newId" freshScope
+                  , markOne (nv "p0")
+                  , nbranch (nlt (nc 1) cnt) (markOne (nv "p1")) (nc 0)
+                  , nbranch (nlt (nc 2) cnt) (markOne (nv "p2")) (nc 0)
+                  , nbranch (nlt (nc 3) cnt) (markOne (nv "p3")) (nc 0)
+                  , nbranch nok
+                      (nseq
+                        [ nbind "ev" (nread ndScopeCacheNext)
+                        , nbind "eoff" (nmul (nv "ev") (nc 6))
+                        , nput ndScopeCacheBase (nv "eoff") (nv "newId")
+                        , nput ndScopeCacheBase (nplus (nv "eoff") 1) cnt
+                        , nput ndScopeCacheBase (nplus (nv "eoff") 2) (nv "p0")
+                        , nput ndScopeCacheBase (nplus (nv "eoff") 3) (nv "p1")
+                        , nput ndScopeCacheBase (nplus (nv "eoff") 4) (nv "p2")
+                        , nput ndScopeCacheBase (nplus (nv "eoff") 5) (nv "p3")
+                        , nset ndScopeCacheNext (nand (ninc (nv "ev")) (nc 15)) ])
+                      (nc 0) ]) ])
+          (nc 0) ]
+  let largeContext :=
+    nseq
+      [ freshScope
+      , neach "declParams" params (nseq
+          [ nbind "id" (nname (nv "element"))
+          , nrequire (nnot (neqv (nget ndAllowed id) (nread ndScopeId)))
+          , nput ndAllowed id (nread ndScopeId) ]) ]
   nfunction "tlean_nd_context" ["obj"]
     (nseq
       [ nbind "params" (nfield (nv "obj") "levelParams")
       , nrequire (nand (ntag params 4) (nlt (nval params) (nc ndTokenBound)))
-      , nset ndScopeId bump
-      , neach "declParams" params (nseq
-          [ nbind "id" (nname (nv "element"))
-          , nrequire (nnot (neqv (nget ndAllowed id) (nread ndScopeId)))
-          , nput ndAllowed id (nread ndScopeId) ]) ])
+      , nbranch nok
+          (nseq
+            [ nbind "cnt" (nval params)
+            , nbranch (nnot cnt)
+                (nset ndScopeEmpty (nc 1))
+                (nseq
+                  [ nset ndScopeEmpty (nc 0)
+                  , nbranch (nlt cnt (nc 5)) smallContext largeContext ]) ])
+          (nc 0) ])
 
 private def ndVisit (table mask : Nat) (term fuel body : NX) : NX :=
   let slot := nand term (nc mask)
@@ -920,11 +1222,15 @@ private def ndScopeExprSlow : MLIRFunc :=
   let scopeHi := nsub key e
   let down := fun (child : NX) =>
     nlet1 child (fun ch =>
-      nbranch (nnot (nand (ngetExprWord 0 ch) (nc E_HAS_UPARAM_FLAG))) (nc 0)
-        (nlet1 (nget ndVisited (nand ch (nc 2097151))) (fun cv =>
-          nbranch (neqv cv ch) (nc 0)
-            (nbranch (nand (nlt (nc 0) ch) (neqv cv (nadd scopeHi ch))) (nc 1)
-              (ncall "tlean_nd_scope" [ch, nminus (nv "fuel") 1])))))
+      nlet1 (ngetExprWord 0 ch) (fun cw =>
+        nbranch (nnot (nand cw (nc E_HAS_UPARAM_FLAG))) (nc 0)
+          (nlet1 (nand ch (nc 2097151)) (fun cslot =>
+            nlet1 (nadd scopeHi ch) (fun ckey =>
+              nbranch (nand (nlt (nc 0) ch) (neqv (nget ndVisited cslot) ckey)) (nc 1)
+                (nbranch (nlt (nc 1) (nv "fuel"))
+                  (ncall "tlean_nd_scope_slow"
+                    [ch, nminus (nv "fuel") 1, cslot, ckey, nand cw (nc E_TAG_MASK)])
+                  nfail))))))
   let level := fun (u : NX) =>
     nlet1 u (fun lu =>
       nbranch (nnot (nand (nget OFF_U_DEF lu) (nc 2))) (nc 0)
@@ -961,37 +1267,32 @@ private def ndScopeExprSlow : MLIRFunc :=
 
 private def ndScopeExpr : MLIRFunc :=
   let e := nv "e"
-  let tag := nv "tag"
   let slot := nv "slot"
   let cur := nv "cur"
   let key := nv "key"
   nfunction "tlean_nd_scope" ["e","fuel"]
     (nbranch (nor (nnot e) (nnot nok)) (nc 0)
-      (nbranch (nnot (nand (ngetExprWord 0 e) (nc E_HAS_UPARAM_FLAG))) (nc 0)
-        (nseq
-          [ nbind "slot" (nand e (nc 2097151))
-          , nbind "cur" (nget ndVisited slot)
-          , nbranch (neqv cur e) (nc 0)
-              (nseq
-                [ nbind "key" (nadd (nshl (nread ndScopeId) (nc 32)) e)
-                , nbranch (neqv cur key) (nc 1)
-                    (nbranch (nv "fuel")
-                      (nseq
-                        [ nbind "tag" (nget OFF_E_TAG e)
-                        , nbranch (nany [nnot tag, nis tag 7, nis tag 8])
-                            (nseq [nput ndVisited slot e, nc 0])
-                            (ncall "tlean_nd_scope_slow" [e, nv "fuel", slot, key, tag]) ])
-                      nfail) ]) ])))
+      (nlet1 (ngetExprWord 0 e) (fun w0 =>
+        nbranch (nnot (nand w0 (nc E_HAS_UPARAM_FLAG))) (nc 0)
+          (nbranch (nread ndScopeEmpty) nfail
+            (nseq
+              [ nbind "slot" (nand e (nc 2097151))
+              , nbind "cur" (nget ndVisited slot)
+              , nbind "key" (nadd (nshl (nread ndScopeId) (nc 32)) e)
+              , nbranch (neqv cur key) (nc 1)
+                  (nbranch (nv "fuel")
+                    (ncall "tlean_nd_scope_slow" [e, nv "fuel", slot, key, nand w0 (nc E_TAG_MASK)])
+                    nfail) ])))))
 
 private def ncontext (obj : NX) : NX := ncall "tlean_nd_context" [obj]
-private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [nget OFF_EXP_E_MAP slot,nc streamScopeDepth]
+private def nscoped (slot : NX) : NX := ncall "tlean_nd_scope" [ndMapExpr slot,nc streamScopeDepth]
 
 private def ndSpine : MLIRFunc :=
   let e := nv "e"
   let seen := nv "seen"
   let more := nv "more"
   nfunction "tlean_nd_spine" ["slot","want"]
-    (nloop "binders" ["active","e","seen"] [nc 1,nget OFF_EXP_E_MAP (nv "slot"),nc 0]
+    (nloop "binders" ["active","e","seen"] [nc 1,ndMapExpr (nv "slot"),nc 0]
       [ nseq [nbind "more" (neqv (nget OFF_E_TAG e) (nv "want")), more]
       , nbranch more (nget OFF_E_B e) (nc 0), nadd seen more ] 2)
 
@@ -1114,9 +1415,12 @@ private def ndReadDecl : MLIRFunc :=
   let checkProp := nseq
     [ nbind "typeId" (nget OFF_C_TY name)
     , nbind "sort" (ncall "tlean_k_infer_type" [nv "typeId",nc streamTermDepth])
-    , nbind "wh" (ncall "tlean_k_whnf" [nv "sort",nc 256])
+    , nbind "wh" (nbranch (nis (nget OFF_E_TAG (nv "sort")) 1) (nv "sort")
+        (ncall "tlean_k_whnf" [nv "sort",nc 256]))
     , nbind "propOk" (nall [nis (nget OFF_E_TAG (nv "wh")) 1,
-        ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"),nc 256], nnot (nread K_ERR)])
+        nor (nnot (nget OFF_E_A (nv "wh")))
+          (ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"),nc 256]),
+        nnot (nread K_ERR)])
     , nset ndTraceProp (nv "propOk")
     , nrequire (nv "propOk") ]
   nfunction "tlean_nd_decl" ["x","mode"]
@@ -1205,7 +1509,7 @@ private def ndReadRec : MLIRFunc :=
     , nbranch nok (ncall "tlean_nd_single_equation" [x,ndecl t,r,i]) (nc 0)
     , npush (nv "ctor"), npush (nv "nf"), npush (nv "rhs") ]
   let checkRule := nseq
-    [ nbind "expr" (nget OFF_EXP_E_MAP (nexpr (nfield r "rhs")))
+    [ nbind "expr" (ndMapExpr (nexpr (nfield r "rhs")))
     , nbind "inferred" (ncall "tlean_k_infer_type" [nv "expr",nc streamTermDepth])
     , nrequire (nand (nlt (nc 0) (nv "inferred")) (nnot (nread K_ERR))) ]
   nfunction "tlean_nd_rec" ["x","ind","list"]
@@ -1666,11 +1970,62 @@ private def nfunctionBuf (name : String) (args : List String) (body : NX) : MLIR
     stmts := a.1
     retVal := a.2.1 }
 
+private def nfunctionAos (name : String) (args : List String) (body : NX) : MLIRFunc :=
+  let a := body 0
+  { name := name
+    params := [(Reg.named "st", .ptr), (Reg.named "buf", .ptr), (Reg.named "aos", .ptr)] ++ args.map (fun k => (Reg.named k, MLIRType.i64))
+    retTy := .i64
+    ops := []
+    stmts := a.1
+    retVal := a.2.1 }
+
 private def nbufCall (fn : String) (xs : List NX) : NX :=
   fun i =>
     let a := nargs xs i
     let r := Reg.tmp a.2.2
     (a.1 ++ [.ops [.callI64 r fn ([Reg.named "st", Reg.named "buf"] ++ a.2.1)]], r, a.2.2 + 1)
+
+private def naosCall (fn : String) (xs : List NX) : NX :=
+  fun i =>
+    let a := nargs xs i
+    let r := Reg.tmp a.2.2
+    (a.1 ++ [.ops [.callI64 r fn ([Reg.named "st", Reg.named "buf", Reg.named "aos"] ++ a.2.1)]], r, a.2.2 + 1)
+
+private def ngetAosWord0 (x : NX) : NX :=
+  fun i =>
+    let rx := x i
+    let n := rx.2.2
+    (rx.1 ++ [.ops
+      [ .constI64 (.tmp n) 2
+      , .shli64 (.tmp (n + 1)) rx.2.1 (.tmp n)
+      , .gepI64 (.tmp (n + 2)) (.named "aos") (.tmp (n + 1))
+      , .loadI64Ptr (.tmp (n + 3)) (.tmp (n + 2))
+      ]],
+     Reg.tmp (n + 3), n + 4)
+
+private def nstoreAos4 (id w0 w1 w2 w3 : NX) : NX :=
+  fun i =>
+    let ri := id i
+    let r0 := w0 ri.2.2
+    let r1 := w1 r0.2.2
+    let r2 := w2 r1.2.2
+    let r3 := w3 r2.2.2
+    let n := r3.2.2
+    (ri.1 ++ r0.1 ++ r1.1 ++ r2.1 ++ r3.1 ++ [.ops
+      [ .constI64 (.tmp n) 2
+      , .shli64 (.tmp (n + 1)) ri.2.1 (.tmp n)
+      , .gepI64 (.tmp (n + 2)) (.named "aos") (.tmp (n + 1))
+      , .storeI64Ptr r0.2.1 (.tmp (n + 2))
+      , .constI64 (.tmp (n + 3)) 1
+      , .gepI64 (.tmp (n + 4)) (.tmp (n + 2)) (.tmp (n + 3))
+      , .storeI64Ptr r1.2.1 (.tmp (n + 4))
+      , .gepI64 (.tmp (n + 5)) (.tmp (n + 2)) (.tmp n)
+      , .storeI64Ptr r2.2.1 (.tmp (n + 5))
+      , .constI64 (.tmp (n + 6)) 3
+      , .gepI64 (.tmp (n + 7)) (.tmp (n + 2)) (.tmp (n + 6))
+      , .storeI64Ptr r3.2.1 (.tmp (n + 7))
+      ]],
+     ri.2.1, n + 8)
 
 private def bchar (pos : NX) : NX :=
   fun i =>
@@ -1687,47 +2042,69 @@ private def bmatch (base : NX) (bytes : List Nat) : NX :=
     (acc.1 + 1, nand acc.2 (nis (bchar atPos) b))
   (bytes.foldl step (0, nc 1)).2
 
+private def bmatchChunks (base : NX) (off : Nat) : Nat → List Nat → NX
+  | 0, _ => nc 1
+  | fuel + 1, bs =>
+    if bs.isEmpty then nc 1
+    else
+      let head := bs.take 8
+      let tail := bs.drop 8
+      let p := if off == 0 then base else nplus base off
+      if tail.isEmpty then bmatch p head
+      else nbranch (bmatch p head) (bmatchChunks base (off + 8) fuel tail) (nc 0)
+
+private def bmatchFast (base : NX) (bytes : List Nat) : NX :=
+  bmatchChunks base 0 (bytes.length + 1) bytes
+
 private def npackVal (packed : NX) : NX := nand packed (nc 4294967295)
 private def npackPos (packed : NX) : NX := nshr packed (nc 32)
 
-/-- Inline register-only decimal parser over `buf`.
+private def bcharBase (off : Nat) : NX :=
+  fun i =>
+    ([.ops
+      [ .constI64 (.tmp i) off
+      , .gepI8 (.tmp (i + 1)) (.named "pbase") (.tmp i)
+      , .loadI8Ptr (.tmp (i + 2)) (.tmp (i + 1))
+      , .extui8to64 (.tmp (i + 3)) (.tmp (i + 2)) ]],
+     Reg.tmp (i + 3), i + 4)
+
+private def ndBufNumUnroll (pos : NX) : Nat → NX → NX
+  | 0, acc => nor (nshl (nplus pos 9) (nc 32)) acc
+  | rem + 1, acc =>
+    let off := 9 - (rem + 1)
+    nlet1 (nminus (bcharBase off) 48) (fun d =>
+      nbranch (nlt d (nc 10))
+        (ndBufNumUnroll pos rem (nadd (nmul acc (nc 10)) d))
+        (nor (nshl (nplus pos off) (nc 32)) acc))
+
+/-- Inline unrolled 1..9-digit decimal parser over `buf`.
+    Computes `pbase = buf + pos` once so all 9 loads use immediate offsets.
     Returns `(endPos << 32) | val`, or `(pos << 32) | ndCompactLimit` on non-digit. -/
 private def ndBufNum : MLIRFunc :=
   let pos := nv "pos"
-  let p := nv "p"
-  let v := nv "v"
-  let d := nv "d"
-  let first := nv "first"
-  let step := nseq
-    [ nbind "d" (nminus (bchar p) 48)
-    , nbind "take" (nand (nlt d (nc 10)) (nlt v (nc ndCompactLimit)))
-    , nv "take" ]
-  let more :=
-    nseq
-      [ nbind "done"
-          (nloop "bnum" ["go","p","v"] [nc 1, ninc pos, first]
-            [ step
-            , nbranch (nv "take") (ninc p) p
-            , nbranch (nv "take") (nadd (nmul v (nc 10)) d) v ] 2)
-      , nor (nshl (fun i => ([], Reg.proj "bnum" 1, i)) (nc 32)) (nv "done") ]
-  nfunctionBuf "tlean_nd_buf_num" ["pos"]
-    (nseq
-      [ nbind "first" (nminus (bchar pos) 48)
-      , nbranch (nlt first (nc 10))
-          (nbranch first more (nshl (ninc pos) (nc 32)))
-          (nor (nshl pos (nc 32)) (nc ndCompactLimit)) ])
+  let body : NX :=
+    fun i =>
+      let inner :=
+        (nlet1 (nminus (bcharBase 0) 48) (fun first =>
+          nbranch (nlt first (nc 10))
+            (nbranch first (ndBufNumUnroll pos 8 first) (nshl (ninc pos) (nc 32)))
+            (nor (nshl pos (nc 32)) (nc ndCompactLimit)))) i
+      ([.ops [.gepI8 (.named "pbase") (.named "buf") (.named "pos")]] ++ inner.1,
+       inner.2.1, inner.2.2)
+  nfunctionBuf "tlean_nd_buf_num" ["pos"] body
 
 private def bnum (pos : NX) : NX := nbufCall "tlean_nd_buf_num" [pos]
 
-/-- Direct kernel expression commit bypassing OFF_EXP_TOK and tlean_exp_process_line.
-    Caller guarantees `i == ndExprs` and `nok == 1`, so `OFF_EXP_E_MAP[i+1]` is vacant. -/
-private def ndCommitExprDirect (i : NX) (tag a b c : NX) (retPos : NX) : NX :=
+/-- Commit a primary expression directly into `aos[i + 1]` in O(1) without
+    calling `tlean_k_alloc_commit_e` or touching `OFF_EXP_E_MAP`.
+    Caller guarantees `ndIeDirect == 1`, `i == ndExprs`, and `i + 1 < ndCommitLimit`. -/
+private def ndDirectStoreExpr (i w0 w1 w2 w3 retPos : NX) : NX :=
   nseq
     [ nbind "slotI" (ninc i)
-    , nbind "ke" (ncall "tlean_k_alloc_commit_e" [tag, a, b, c])
-    , nbranch (nand (nlt (nc 0) (nv "ke")) (nnot (nread K_ERR)))
-        (nseq [nput OFF_EXP_E_MAP (nv "slotI") (nv "ke"), nset ndExprs (nv "slotI"), retPos])
-        nfail ]
+    , nstoreAos4 (nv "slotI") w0 w1 w2 w3
+    , nset K_COMMIT_NEXT (ninc (nv "slotI"))
+    , nset ndExprs (nv "slotI")
+    , retPos ]
 
 /-- Direct kernel level commit bypassing OFF_EXP_TOK and tlean_exp_process_line. -/
 private def ndCommitLevelDirect (id : NX) (tag a b : NX) (retPos : NX) : NX :=
@@ -1740,41 +2117,44 @@ private def ndCommitLevelDirect (id : NX) (tag a b : NX) (retPos : NX) : NX :=
           nfail ])
     (nc 0)
 
-/-- Zero-copy fast path for {"app":{"arg":a,"fn":f},"ie":i}\n.
-    Branches immediately after each literal separator to avoid NEON SLP
-    overhead while staying compact so LLVM inlines `tlean_k_alloc_e`. -/
-private def ndBufFastApp : MLIRFunc :=
-  let pos := nv "pos"
+/-- Zero-copy leaf fast path for {"app":{"arg":a,"fn":f},"ie":i}\n.
+    Uses hoisted `aos` base pointer and direct `ie -> ie + 1` AoS storage with
+    zero `OFF_EXP_E_MAP` accesses and zero calls to `tlean_k_alloc_commit_e`. -/
+private def ndBufAppBody (pos : NX) : NX :=
   let i := nv "i"
   let a := nv "arg"
   let f := nv "fn"
-  nfunctionBuf "tlean_nd_buf_app" ["pos"]
-    (nbranch (bmatch (nplus pos 3) [112,112,34,58,123,34,97,114,103,34,58])
-      (nseq
-        [ nbind "pa" (bnum (nplus pos 14))
-        , nbind "p1" (npackPos (nv "pa"))
-        , nbranch (bmatch (nv "p1") [44,34,102,110,34,58])
-            (nseq
-              [ nbind "pf" (bnum (nplus (nv "p1") 6))
-              , nbind "p2" (npackPos (nv "pf"))
-              , nbranch (bmatch (nv "p2") [125,44,34,105,101,34,58])
-                  (nseq
-                    [ nbind "pi" (bnum (nplus (nv "p2") 7))
-                    , nbind "p3" (npackPos (nv "pi"))
-                    , nbind "arg" (npackVal (nv "pa"))
-                    , nbind "fn" (npackVal (nv "pf"))
-                    , nbind "i" (npackVal (nv "pi"))
-                    , nbranch (nall [bmatch (nv "p3") [125,10], nvalidIndex i, nlt a i, nlt f i])
-                        (nseq
-                          [ nbind "fk" (nget OFF_EXP_E_MAP (ninc f))
-                          , nbind "ak" (nget OFF_EXP_E_MAP (ninc a))
-                          , nbranch (nand (nlt (nc 0) (nv "fk")) (nlt (nc 0) (nv "ak")))
-                              (ndCommitExprDirect i (nc 3) (nv "fk") (nv "ak") (nc 0) (nplus (nv "p3") 2))
-                              (nc 0) ])
-                        (nc 0) ])
-                  (nc 0) ])
-            (nc 0) ])
-      (nc 0))
+  nbranch (bmatchFast (nplus pos 3) [112,112,34,58,123,34,97,114,103,34,58])
+    (nseq
+      [ nbind "pa" (bnum (nplus pos 14))
+      , nbind "p1" (npackPos (nv "pa"))
+      , nbranch (bmatch (nv "p1") [44,34,102,110,34,58])
+          (nseq
+            [ nbind "pf" (bnum (nplus (nv "p1") 6))
+            , nbind "p2" (npackPos (nv "pf"))
+            , nbranch (bmatch (nv "p2") [125,44,34,105,101,34,58])
+                (nseq
+                  [ nbind "pi" (bnum (nplus (nv "p2") 7))
+                  , nbind "p3" (npackPos (nv "pi"))
+                  , nbind "arg" (npackVal (nv "pa"))
+                  , nbind "fn" (npackVal (nv "pf"))
+                  , nbind "i" (npackVal (nv "pi"))
+                  , nbranch (nall [bmatch (nv "p3") [125,10], nvalidIndex i,
+                      nlt a i, nlt f i, nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
+                      (nseq
+                        [ nbind "fk" (ninc f)
+                        , nbind "ak" (ninc a)
+                        , nbind "wf" (ngetAosWord0 (nv "fk"))
+                        , nbind "wa" (ngetAosWord0 (nv "ak"))
+                        , ndDirectStoreExpr i (nword0App (nv "wf") (nv "wa"))
+                            (nv "fk") (nv "ak") (nc 0) (nplus (nv "p3") 2) ])
+                      (nc 0) ])
+                (nc 0) ])
+          (nc 0) ])
+    (nc 0)
+
+private def ndBufFastApp : MLIRFunc :=
+  nfunctionAos "tlean_nd_buf_app" ["pos"] (ndBufAppBody (nv "pos"))
 
 /-- Parse binderInfo string directly in buf. Returns `(endPos << 32) | info` (info=4 on miss). -/
 private def ndBufInfo : MLIRFunc :=
@@ -1788,12 +2168,12 @@ private def ndBufInfo : MLIRFunc :=
       , nbranch (nis c0 100)
           (ret (bmatch pos [100,101,102,97,117,108,116]) 7 0)
           (nbranch (nis c0 115)
-            (ret (bmatch pos [115,116,114,105,99,116,73,109,112,108,105,99,105,116]) 14 2)
+            (ret (bmatchFast pos [115,116,114,105,99,116,73,109,112,108,105,99,105,116]) 14 2)
             (nbranch (nis (bchar (ninc pos)) 109)
               (ret (bmatch pos [105,109,112,108,105,99,105,116]) 8 1)
-              (ret (bmatch pos [105,110,115,116,73,109,112,108,105,99,105,116]) 12 3))) ])
+              (ret (bmatchFast pos [105,110,115,116,73,109,112,108,105,99,105,116]) 12 3))) ])
 
-/-- Zero-copy fast path for forallE (pi=1) and lam (pi=0). -/
+/-- Zero-copy leaf fast path for forallE (pi=1) and lam (pi=0). -/
 private def ndBufFastBinder : MLIRFunc :=
   let pos := nv "pos"
   let pi := nv "pi"
@@ -1802,53 +2182,75 @@ private def ndBufFastBinder : MLIRFunc :=
   let name := nv "name"
   let ty := nv "type"
   let body := nv "body"
-  nfunctionBuf "tlean_nd_buf_binder" ["pos","pi"]
+  let parseInfo := fun (p : NX) =>
+    nlet1 p (fun ip =>
+      nlet1 (bchar ip) (fun c0 =>
+        nbranch (nis c0 100)
+          (nbranch (bmatch ip [100,101,102,97,117,108,116])
+            (nshl (nplus ip 7) (nc 32)) (nc 4))
+          (nbranch (nis c0 115)
+            (nbranch (bmatchFast ip [115,116,114,105,99,116,73,109,112,108,105,99,105,116])
+              (nor (nshl (nplus ip 14) (nc 32)) (nc 2)) (nc 4))
+            (nbranch (nis (bchar (ninc ip)) 109)
+              (nbranch (bmatch ip [105,109,112,108,105,99,105,116])
+                (nor (nshl (nplus ip 8) (nc 32)) (nc 1)) (nc 4))
+              (nbranch (bmatchFast ip [105,110,115,116,73,109,112,108,105,99,105,116])
+                (nor (nshl (nplus ip 12) (nc 32)) (nc 3)) (nc 4))))))
+  nfunctionAos "tlean_nd_buf_binder" ["pos","pi"]
     (nseq
       [ nbind "hdr"
           (nbranch pi
-            (nbranch (bmatch pos [123,34,102,111,114,97,108,108,69,34,58,123,34,98,105,110,100,101,114,73,110,102,111,34,58,34])
+            (nbranch (bmatchFast pos [123,34,102,111,114,97,108,108,69,34,58,123,34,98,105,110,100,101,114,73,110,102,111,34,58,34])
               (nshl (nplus pos 26) (nc 32)) (nc 0))
             (nbranch (bmatch pos [123,34,105,101,34,58])
               (nseq
                 [ nbind "pi0" (bnum (nplus pos 6))
                 , nbind "p0" (npackPos (nv "pi0"))
-                , nbranch (bmatch (nv "p0") [44,34,108,97,109,34,58,123,34,98,105,110,100,101,114,73,110,102,111,34,58,34])
+                , nbranch (bmatchFast (nv "p0") [44,34,108,97,109,34,58,123,34,98,105,110,100,101,114,73,110,102,111,34,58,34])
                     (nor (nshl (nplus (nv "p0") 22) (nc 32)) (npackVal (nv "pi0"))) (nc 0) ])
               (nc 0)))
       , nbranch (nv "hdr")
           (nseq
-            [ nbind "pinfo" (nbufCall "tlean_nd_buf_info" [npackPos (nv "hdr")])
+            [ nbind "pinfo" (parseInfo (npackPos (nv "hdr")))
             , nbind "info" (npackVal (nv "pinfo")), nbind "p1" (npackPos (nv "pinfo"))
-            , nbind "mb" (bmatch (nv "p1") [34,44,34,98,111,100,121,34,58])
-            , nbind "pb" (bnum (nplus (nv "p1") 9))
-            , nbind "body" (npackVal (nv "pb")), nbind "p2" (npackPos (nv "pb"))
-            , nbind "mn" (bmatch (nv "p2") [44,34,110,97,109,101,34,58])
-            , nbind "pn" (bnum (nplus (nv "p2") 8))
-            , nbind "name" (npackVal (nv "pn")), nbind "p3" (npackPos (nv "pn"))
-            , nbind "mt" (bmatch (nv "p3") [44,34,116,121,112,101,34,58])
-            , nbind "pt" (bnum (nplus (nv "p3") 8))
-            , nbind "type" (npackVal (nv "pt")), nbind "p4" (npackPos (nv "pt"))
-            , nbind "tail"
-                (nbranch pi
-                  (nbranch (bmatch (nv "p4") [125,44,34,105,101,34,58])
-                    (nseq
-                      [ nbind "pi1" (bnum (nplus (nv "p4") 7))
-                      , nbind "p5" (npackPos (nv "pi1"))
-                      , nbranch (bmatch (nv "p5") [125,10])
-                          (nor (nshl (nplus (nv "p5") 2) (nc 32)) (npackVal (nv "pi1"))) (nc 0) ])
-                    (nc 0))
-                  (nbranch (bmatch (nv "p4") [125,125,10])
-                    (nor (nshl (nplus (nv "p4") 3) (nc 32)) (npackVal (nv "hdr"))) (nc 0)))
-            , nbind "i" (npackVal (nv "tail"))
-            , nbind "endP" (npackPos (nv "tail"))
-            , nbranch (nall [nv "mb", nv "mn", nv "mt", nlt (nc 0) (nv "endP"),
-                nvalidIndex i, nlt info (nc 4), nlt name (nread ndNames),
-                nlt ty i, nlt body i])
+            , nbranch (nand (nlt info (nc 4)) (bmatchFast (nv "p1") [34,44,34,98,111,100,121,34,58]))
                 (nseq
-                  [ nbind "tk" (nget OFF_EXP_E_MAP (ninc ty))
-                  , nbind "bk" (nget OFF_EXP_E_MAP (ninc body))
-                  , nbranch (nand (nlt (nc 0) (nv "tk")) (nlt (nc 0) (nv "bk")))
-                      (ndCommitExprDirect i (nbranch pi (nc 5) (nc 4)) (nv "tk") (nv "bk") info (nv "endP"))
+                  [ nbind "pb" (bnum (nplus (nv "p1") 9))
+                  , nbind "body" (npackVal (nv "pb")), nbind "p2" (npackPos (nv "pb"))
+                  , nbranch (bmatch (nv "p2") [44,34,110,97,109,101,34,58])
+                      (nseq
+                        [ nbind "pn" (bnum (nplus (nv "p2") 8))
+                        , nbind "name" (npackVal (nv "pn")), nbind "p3" (npackPos (nv "pn"))
+                        , nbranch (bmatch (nv "p3") [44,34,116,121,112,101,34,58])
+                            (nseq
+                              [ nbind "pt" (bnum (nplus (nv "p3") 8))
+                              , nbind "type" (npackVal (nv "pt")), nbind "p4" (npackPos (nv "pt"))
+                              , nbind "tail"
+                                  (nbranch pi
+                                    (nbranch (bmatch (nv "p4") [125,44,34,105,101,34,58])
+                                      (nseq
+                                        [ nbind "pi1" (bnum (nplus (nv "p4") 7))
+                                        , nbind "p5" (npackPos (nv "pi1"))
+                                        , nbranch (bmatch (nv "p5") [125,10])
+                                            (nor (nshl (nplus (nv "p5") 2) (nc 32)) (npackVal (nv "pi1"))) (nc 0) ])
+                                      (nc 0))
+                                    (nbranch (bmatch (nv "p4") [125,125,10])
+                                      (nor (nshl (nplus (nv "p4") 3) (nc 32)) (npackVal (nv "hdr"))) (nc 0)))
+                              , nbind "i" (npackVal (nv "tail"))
+                              , nbind "endP" (npackPos (nv "tail"))
+                              , nbranch (nall [nlt (nc 0) (nv "endP"), nvalidIndex i,
+                                  nlt name (nread ndNames), nlt ty i, nlt body i,
+                                  nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
+                                  (nseq
+                                    [ nbind "tk" (ninc ty)
+                                    , nbind "bk" (ninc body)
+                                    , nbind "wt" (ngetAosWord0 (nv "tk"))
+                                    , nbind "wb" (ngetAosWord0 (nv "bk"))
+                                    , nbind "tag" (nbranch pi (nc 5) (nc 4))
+                                    , ndDirectStoreExpr i (nword0Binder (nv "tag") (nv "wt") (nv "wb"))
+                                        (nv "tk") (nv "bk") info (nv "endP") ])
+                                  (nc 0) ])
+                            (nc 0) ])
                       (nc 0) ])
                 (nc 0) ])
           (nc 0) ])
@@ -1874,18 +2276,20 @@ private def ndBufFastConst : MLIRFunc :=
     , nbranch (nv "uOk") (nput OFF_EXP_TOK tok u) (nc 0)
     , nand (nv "uOk") (nis (bchar (nv "pNext")) 44) ]
   let buildPool :=
-    nloop "cpool" ["go","idx","pool"] [nlt (nc 2) (nv "tokEnd"), nv "tokEnd", nc 0]
+    nloop "cpool" ["go","idx","pool","hlp"] [nlt (nc 2) (nv "tokEnd"), nv "tokEnd", nc 0, nc 0]
       [ nseq
           [ nbind "idx1" (nminus (nv "idx") 1)
           , nbind "uid" (nget OFF_EXP_TOK (nv "idx1"))
           , nbind "uk" (nget OFF_EXP_U_MAP (nv "uid"))
+          , nbind "ubit" (nand (nget OFF_U_DEF (nv "uk")) (nc 2))
           , nbind "npool" (ncall "tlean_k_level_cons" [nv "uk", nv "pool"])
           , nlt (nc 2) (nv "idx1") ]
       , nv "idx1"
-      , nv "npool" ] 2
-  nfunctionBuf "tlean_nd_buf_const" ["pos","bytes"]
+      , nv "npool"
+      , nor (nv "hlp") (nv "ubit") ] 2
+  nfunctionAos "tlean_nd_buf_const" ["pos","bytes"]
     (nseq
-      [ nbind "m0" (bmatch pos [123,34,99,111,110,115,116,34,58,123,34,110,97,109,101,34,58])
+      [ nbind "m0" (bmatchFast pos [123,34,99,111,110,115,116,34,58,123,34,110,97,109,101,34,58])
       , nbranch (nv "m0")
           (nseq
             [ nbind "pn" (bnum (nplus pos 17))
@@ -1906,7 +2310,8 @@ private def ndBufFastConst : MLIRFunc :=
             , nbind "endP" (nplus (nv "p4") 2)
             , nbind "m3" (nand (nlt (nv "endP") bytes) (bmatch (nv "p4") [125,10]))
             , nbranch (nall [nv "m1", nlt (nc 0) (nv "tokEnd"), nv "m2", nv "m3",
-                nvalidIndex i, nlt (nc 0) name, nlt name (nread ndNames)])
+                nvalidIndex i, nlt (nc 0) name, nlt name (nread ndNames),
+                nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
                 (nseq
                   [ nbind "slot" (ndIntern name)
                   , nbranch (nall [nok, nnot (neqv (nv "slot") (nread ndHole)), nlt (nv "slot") (nc C_CAP)])
@@ -1917,18 +2322,22 @@ private def ndBufFastConst : MLIRFunc :=
                         , nbranch (nv "arOk")
                             (nseq
                               [ nbind "pool" buildPool
-                              , ndCommitExprDirect i (nc 2) (nv "slot") (nv "pool") (nc 0) (nv "endP") ])
+                              , nbind "hlp" (fun i => ([], Reg.proj "cpool" 3, i))
+                              , nbranch (nnot (nread K_ERR))
+                                  (ndDirectStoreExpr i (nword0Const (nv "hlp"))
+                                    (nv "slot") (nv "pool") (nc 0) (nv "endP"))
+                                  nfail ])
                             nfail ])
                       nfail ])
                 (nc 0) ])
           (nc 0) ])
 
-/-- Zero-copy fast path for {"bvar":idx,"ie":i}\n. -/
+/-- Zero-copy leaf fast path for {"bvar":idx,"ie":i}\n. -/
 private def ndBufFastBVar : MLIRFunc :=
   let pos := nv "pos"
   let i := nv "i"
   let idx := nv "idx"
-  nfunctionBuf "tlean_nd_buf_bvar" ["pos"]
+  nfunctionAos "tlean_nd_buf_bvar" ["pos"]
     (nseq
       [ nbind "m0" (bmatch pos [123,34,98,118,97,114,34,58])
       , nbranch (nv "m0")
@@ -1939,8 +2348,9 @@ private def ndBufFastBVar : MLIRFunc :=
             , nbind "pi" (bnum (nplus (nv "p1") 6))
             , nbind "i" (npackVal (nv "pi")), nbind "p2" (npackPos (nv "pi"))
             , nbind "m2" (bmatch (nv "p2") [125,10])
-            , nbranch (nall [nv "m1", nv "m2", nvalidIndex i, nlt idx (nc streamBinderDepth)])
-                (ndCommitExprDirect i (nc 0) idx (nc 0) (nc 0) (nplus (nv "p2") 2))
+            , nbranch (nall [nv "m1", nv "m2", nvalidIndex i, nlt idx (nc streamBinderDepth),
+                nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
+                (ndDirectStoreExpr i (nword0BVar idx) idx (nc 0) (nc 0) (nplus (nv "p2") 2))
                 (nc 0) ])
           (nc 0) ])
 
@@ -1950,67 +2360,83 @@ private def ndBufFastIe : MLIRFunc :=
   let i := nv "i"
   let p1 := nv "p1"
   let fastLet := nseq
-    [ nbind "m0" (bmatch p1 [108,101,116,69,34,58,123,34,98,111,100,121,34,58])
-    , nbind "pb" (bnum (nplus p1 14))
-    , nbind "body" (npackVal (nv "pb")), nbind "p2" (npackPos (nv "pb"))
-    , nbind "m1" (bmatch (nv "p2") [44,34,110,97,109,101,34,58])
-    , nbind "pn" (bnum (nplus (nv "p2") 8))
-    , nbind "name" (npackVal (nv "pn")), nbind "p3" (npackPos (nv "pn"))
-    , nbind "m2" (bmatch (nv "p3") [44,34,110,111,110,100,101,112,34,58])
-    , nbind "p4" (nplus (nv "p3") 10)
-    , nbind "isF" (nis (bchar (nv "p4")) 102)
-    , nbind "mBool" (nbranch (nv "isF") (bmatch (nv "p4") [102,97,108,115,101]) (bmatch (nv "p4") [116,114,117,101]))
-    , nbind "p5" (nbranch (nv "isF") (nplus (nv "p4") 5) (nplus (nv "p4") 4))
-    , nbind "m3" (bmatch (nv "p5") [44,34,116,121,112,101,34,58])
-    , nbind "pt" (bnum (nplus (nv "p5") 8))
-    , nbind "ty" (npackVal (nv "pt")), nbind "p6" (npackPos (nv "pt"))
-    , nbind "m4" (bmatch (nv "p6") [44,34,118,97,108,117,101,34,58])
-    , nbind "pv" (bnum (nplus (nv "p6") 9))
-    , nbind "val" (npackVal (nv "pv")), nbind "p7" (npackPos (nv "pv"))
-    , nbind "m5" (bmatch (nv "p7") [125,125,10])
-    , nbranch (nall [nv "m0", nv "m1", nv "m2", nv "mBool", nv "m3", nv "m4", nv "m5",
-        nvalidIndex i, nlt (nv "name") (nread ndNames), nlt (nv "ty") i, nlt (nv "val") i, nlt (nv "body") i])
+    [ nbind "m0" (bmatchFast p1 [108,101,116,69,34,58,123,34,98,111,100,121,34,58])
+    , nbranch (nv "m0")
         (nseq
-          [ nbind "tk" (nget OFF_EXP_E_MAP (ninc (nv "ty")))
-          , nbind "vk" (nget OFF_EXP_E_MAP (ninc (nv "val")))
-          , nbind "bk" (nget OFF_EXP_E_MAP (ninc (nv "body")))
-          , nbranch (nall [nlt (nc 0) (nv "tk"), nlt (nc 0) (nv "vk"), nlt (nc 0) (nv "bk")])
-              (ndCommitExprDirect i (nc 6) (nv "tk") (nv "vk") (nv "bk") (nplus (nv "p7") 3))
+          [ nbind "pb" (bnum (nplus p1 14))
+          , nbind "body" (npackVal (nv "pb")), nbind "p2" (npackPos (nv "pb"))
+          , nbind "m1" (bmatch (nv "p2") [44,34,110,97,109,101,34,58])
+          , nbind "pn" (bnum (nplus (nv "p2") 8))
+          , nbind "name" (npackVal (nv "pn")), nbind "p3" (npackPos (nv "pn"))
+          , nbind "m2" (bmatchFast (nv "p3") [44,34,110,111,110,100,101,112,34,58])
+          , nbind "p4" (nplus (nv "p3") 10)
+          , nbind "isF" (nis (bchar (nv "p4")) 102)
+          , nbind "mBool" (nbranch (nv "isF") (bmatch (nv "p4") [102,97,108,115,101]) (bmatch (nv "p4") [116,114,117,101]))
+          , nbind "p5" (nbranch (nv "isF") (nplus (nv "p4") 5) (nplus (nv "p4") 4))
+          , nbind "m3" (bmatch (nv "p5") [44,34,116,121,112,101,34,58])
+          , nbind "pt" (bnum (nplus (nv "p5") 8))
+          , nbind "ty" (npackVal (nv "pt")), nbind "p6" (npackPos (nv "pt"))
+          , nbind "m4" (bmatchFast (nv "p6") [44,34,118,97,108,117,101,34,58])
+          , nbind "pv" (bnum (nplus (nv "p6") 9))
+          , nbind "val" (npackVal (nv "pv")), nbind "p7" (npackPos (nv "pv"))
+          , nbind "m5" (bmatch (nv "p7") [125,125,10])
+          , nbranch (nall [nv "m1", nv "m2", nv "mBool", nv "m3", nv "m4", nv "m5",
+              nvalidIndex i, nlt (nv "name") (nread ndNames), nlt (nv "ty") i, nlt (nv "val") i, nlt (nv "body") i,
+              nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
+              (nseq
+                [ nbind "tk" (ninc (nv "ty"))
+                , nbind "vk" (ninc (nv "val"))
+                , nbind "bk" (ninc (nv "body"))
+                , nbind "wt" (ngetAosWord0 (nv "tk"))
+                , nbind "wv" (ngetAosWord0 (nv "vk"))
+                , nbind "wb" (ngetAosWord0 (nv "bk"))
+                , ndDirectStoreExpr i (nword0Let (nv "wt") (nv "wv") (nv "wb"))
+                    (nv "tk") (nv "vk") (nv "bk") (nplus (nv "p7") 3) ])
               (nc 0) ])
         (nc 0) ]
   let fastProj := nseq
-    [ nbind "m0" (bmatch p1 [112,114,111,106,34,58,123,34,105,100,120,34,58])
-    , nbind "px" (bnum (nplus p1 13))
-    , nbind "idx" (npackVal (nv "px")), nbind "p2" (npackPos (nv "px"))
-    , nbind "m1" (bmatch (nv "p2") [44,34,115,116,114,117,99,116,34,58])
-    , nbind "ps" (bnum (nplus (nv "p2") 10))
-    , nbind "s" (npackVal (nv "ps")), nbind "p3" (npackPos (nv "ps"))
-    , nbind "m2" (bmatch (nv "p3") [44,34,116,121,112,101,78,97,109,101,34,58])
-    , nbind "ptn" (bnum (nplus (nv "p3") 12))
-    , nbind "tn" (npackVal (nv "ptn")), nbind "p4" (npackPos (nv "ptn"))
-    , nbind "m3" (bmatch (nv "p4") [125,125,10])
-    , nbranch (nall [nv "m0", nv "m1", nv "m2", nv "m3",
-        nvalidIndex i, nlt (nv "idx") (nc ndTokenBound), nlt (nv "s") i,
-        nlt (nc 0) (nv "tn"), nlt (nv "tn") (nread ndNames)])
+    [ nbind "m0" (bmatchFast p1 [112,114,111,106,34,58,123,34,105,100,120,34,58])
+    , nbranch (nv "m0")
         (nseq
-          [ nbind "sk" (nget OFF_EXP_E_MAP (ninc (nv "s")))
-          , nbind "slot" (ndIntern (nv "tn"))
-          , nbranch (nall [nok, nnot (neqv (nv "slot") (nread ndHole)),
-              nlt (nv "slot") (nc C_CAP), nlt (nc 0) (nv "sk")])
-              (ndCommitExprDirect i (nc 9) (nv "slot") (nv "idx") (nv "sk") (nplus (nv "p4") 3))
-              nfail ])
+          [ nbind "px" (bnum (nplus p1 13))
+          , nbind "idx" (npackVal (nv "px")), nbind "p2" (npackPos (nv "px"))
+          , nbind "m1" (bmatchFast (nv "p2") [44,34,115,116,114,117,99,116,34,58])
+          , nbind "ps" (bnum (nplus (nv "p2") 10))
+          , nbind "s" (npackVal (nv "ps")), nbind "p3" (npackPos (nv "ps"))
+          , nbind "m2" (bmatchFast (nv "p3") [44,34,116,121,112,101,78,97,109,101,34,58])
+          , nbind "ptn" (bnum (nplus (nv "p3") 12))
+          , nbind "tn" (npackVal (nv "ptn")), nbind "p4" (npackPos (nv "ptn"))
+          , nbind "m3" (bmatch (nv "p4") [125,125,10])
+          , nbranch (nall [nv "m1", nv "m2", nv "m3",
+              nvalidIndex i, nlt (nv "idx") (nc ndTokenBound), nlt (nv "s") i,
+              nlt (nc 0) (nv "tn"), nlt (nv "tn") (nread ndNames),
+              nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
+              (nseq
+                [ nbind "sk" (ninc (nv "s"))
+                , nbind "slot" (ndIntern (nv "tn"))
+                , nbranch (nall [nok, nnot (neqv (nv "slot") (nread ndHole)),
+                    nlt (nv "slot") (nc C_CAP)])
+                    (nseq
+                      [ nbind "ws" (ngetAosWord0 (nv "sk"))
+                      , ndDirectStoreExpr i (nword0Proj (nv "ws"))
+                          (nv "slot") (nv "idx") (nv "sk") (nplus (nv "p4") 3) ])
+                    nfail ])
+              (nc 0) ])
         (nc 0) ]
   let fastSort := nseq
     [ nbind "m0" (bmatch p1 [115,111,114,116,34,58])
     , nbind "pu" (bnum (nplus p1 6))
     , nbind "u" (npackVal (nv "pu")), nbind "p2" (npackPos (nv "pu"))
     , nbind "m1" (bmatch (nv "p2") [125,10])
-    , nbranch (nall [nv "m0", nv "m1", nvalidIndex i, nlt (nv "u") (nread ndLevels)])
+    , nbranch (nall [nv "m0", nv "m1", nvalidIndex i, nlt (nv "u") (nread ndLevels),
+        nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
         (nbranch (nget OFF_EXP_U_DEF (nv "u"))
-          (ndCommitExprDirect i (nc 1) (nget OFF_EXP_U_MAP (nv "u")) (nc 0) (nc 0) (nplus (nv "p2") 2))
+          (nseq
+            [ nbind "uk" (nget OFF_EXP_U_MAP (nv "u"))
+            , ndDirectStoreExpr i (nword0Sort (nv "uk")) (nv "uk") (nc 0) (nc 0) (nplus (nv "p2") 2) ])
           (nc 0))
         (nc 0) ]
-  nfunctionBuf "tlean_nd_buf_ie" ["pos"]
+  nfunctionAos "tlean_nd_buf_ie" ["pos"]
     (nseq
       [ nbind "mh" (bmatch pos [123,34,105,101,34,58])
       , nbranch (nv "mh")
@@ -2024,7 +2450,7 @@ private def ndBufFastIe : MLIRFunc :=
                   [ nbind "c" (bchar p1)
                   , nbranch (nis (nv "c") 108)
                       (nbranch (nis (bchar (ninc p1)) 97)
-                        (nbufCall "tlean_nd_buf_binder" [pos, nc 0])
+                        (naosCall "tlean_nd_buf_binder" [pos, nc 0])
                         fastLet)
                       (nbranch (nis (nv "c") 112) fastProj
                         (nbranch (nis (nv "c") 115) fastSort (nc 0))) ])
@@ -2216,28 +2642,41 @@ private def ndBufFastIn : MLIRFunc :=
                 (nc 0) ])
           (nc 0) ])
 
-/-- Top-level zero-copy NDJSON line dispatcher directly over ndBuffer.
-    Caller guarantees `pos + 128 < bytes`. Returns `newPos > pos` (past LF) on hit, or `0` on miss. -/
+/-- Top-level zero-copy NDJSON burst dispatcher directly over ndBuffer.
+    Hoists `aos` pointer across the entire burst, inlines `app` (73% of lines),
+    and returns `(rows << 32) | finalPos`. -/
 private def ndBufFastDispatch : MLIRFunc :=
-  let pos := nv "pos"
+  let p := nv "bp"
   let bytes := nv "bytes"
   let k := nv "k"
   let sub := nv "sub"
-  nfunctionBuf "tlean_nd_fast_buf" ["pos","bytes"]
-    (nbranch (nand (nis (bchar pos) 123) (nis (bchar (ninc pos)) 34))
+  let oneLine :=
+    nbranch (nand (nis (bchar p) 123) (nis (bchar (ninc p)) 34))
       (nseq
-        [ nbind "k" (bchar (nplus pos 2))
-        , nbranch (nis k 97) (nbufCall "tlean_nd_buf_app" [pos])
-            (nbranch (nis k 102) (nbufCall "tlean_nd_buf_binder" [pos, nc 1])
+        [ nbind "k" (bchar (nplus p 2))
+        , nbranch (nis k 97) (ndBufAppBody p)
+            (nbranch (nis k 102) (naosCall "tlean_nd_buf_binder" [p, nc 1])
               (nbranch (nis k 105)
                 (nseq
-                  [ nbind "sub" (bchar (nplus pos 3))
-                  , nbranch (nis sub 101) (nbufCall "tlean_nd_buf_ie" [pos])
-                      (nbranch (nis sub 110) (nbufCall "tlean_nd_buf_in" [pos, bytes])
-                        (nbranch (nis sub 108) (nbufCall "tlean_nd_buf_level" [pos]) (nc 0))) ])
-                (nbranch (nis k 99) (nbufCall "tlean_nd_buf_const" [pos, bytes])
-                  (nbranch (nis k 98) (nbufCall "tlean_nd_buf_bvar" [pos]) (nc 0))))) ])
-      (nc 0))
+                  [ nbind "sub" (bchar (nplus p 3))
+                  , nbranch (nis sub 101) (naosCall "tlean_nd_buf_ie" [p])
+                      (nbranch (nis sub 110) (nbufCall "tlean_nd_buf_in" [p, bytes])
+                        (nbranch (nis sub 108) (nbufCall "tlean_nd_buf_level" [p]) (nc 0))) ])
+                (nbranch (nis k 99) (naosCall "tlean_nd_buf_const" [p, bytes])
+                  (nbranch (nis k 98) (naosCall "tlean_nd_buf_bvar" [p]) (nc 0))))) ])
+      (nc 0)
+  nfunctionAos "tlean_nd_fast_buf" ["pos","bytes"]
+    (nseq
+      [ nbind "rows"
+          (nloop "fburst" ["fgo","bp","frows"]
+            [nlt (nplus (nv "pos") 128) bytes, nv "pos", nc 0]
+            [ nseq
+                [ nbind "fnxt" oneLine
+                , nbind "fok" (nand nok (nlt (nc 0) (nv "fnxt")))
+                , nand (nv "fok") (nlt (nplus (nv "fnxt") 128) bytes) ]
+            , nbranch (nv "fok") (nv "fnxt") p
+            , nadd (nv "frows") (nv "fok") ] 2)
+      , nor (nshl (nv "rows") (nc 32)) (fun i => ([], Reg.proj "fburst" 1, i)) ])
 
 private def ndRefill : NX :=
   fun i =>
@@ -2299,31 +2738,27 @@ private def ndReadStream : MLIRFunc :=
   let file := nnot (nv "use_stdin")
   let callFastBuf : NX :=
     fun i =>
-      let p := nv "fp_pos" i
+      let p := nv "start0" i
       let b := nv "bytes" p.2.2
       let n := b.2.2
       (p.1 ++ b.1 ++ [.ops
         [ .constI64 (.tmp n) ndBuffer
         , .gepI64 (.tmp (n+1)) (.named "st") (.tmp n)
-        , .callI64 (.tmp (n+2)) "tlean_nd_fast_buf" [.named "st", .tmp (n+1), p.2.1, b.2.1] ]],
-       Reg.tmp (n+2), n+3)
+        , .constI64 (.tmp (n+2)) OFF_E_AOS
+        , .gepI64 (.tmp (n+3)) (.named "st") (.tmp (n+2))
+        , .callI64 (.tmp (n+4)) "tlean_nd_fast_buf" [.named "st", .tmp (n+1), .tmp (n+3), p.2.1, b.2.1] ]],
+       Reg.tmp (n+4), n+5)
   let fastBurst :=
-    nloop "fast" ["fgo","fp_pos","frows"]
-      [nall [nv "again", file, endLine, nread ndHeader, nlt (nplus (nv "start0") 128) (nv "bytes")],
-       nv "start0", nc 0]
-      [ nseq
-          [ nbind "fnxt" callFastBuf
-          , nbind "fok" (nand nok (nlt (nc 0) (nv "fnxt")))
-          , nand (nv "fok") (nlt (nplus (nv "fnxt") 128) (nv "bytes")) ]
-      , nbranch (nv "fok") (nv "fnxt") (nv "fp_pos")
-      , nadd (nv "frows") (nv "fok") ] 2
+    nbranch (nall [nv "again", file, endLine, nread ndHeader, nlt (nplus (nv "start0") 128) (nv "bytes")])
+      callFastBuf (nv "start0")
   let next := nseq
     [ step
     , nbind "refill" (nall [nv "again",file,neqv (nv "pos") (nv "available")])
     , nbind "bytes" (nbranch (nv "refill") ndRefill (nv "available"))
     , nbind "start0" (nbranch (nv "refill") (nc 0) (nv "pos"))
-    , nbind "fastRows" fastBurst
-    , nbind "start" (fun i => ([], Reg.proj "fast" 1, i))
+    , nbind "fastPack" fastBurst
+    , nbind "start" (npackVal (nv "fastPack"))
+    , nbind "fastRows" (npackPos (nv "fastPack"))
     , nbind "again2" (nand (nv "again") nok)
     , nbind "filled" (nbranch endLine (nc 0) (ninc len))
     , nbind "bulk" (nbranch (nall [nv "again2",file,nor (nv "refill") endLine])
@@ -2339,6 +2774,12 @@ private def ndReadStream : MLIRFunc :=
     , nset K_COMMIT_NEXT (nc 1)
     , nset K_ENEXT (nc E_SCRATCH_BASE)
     , nset K_COMMITTED_MARK (nc E_SCRATCH_BASE)
+    , nset ndIeDirect (nc 1)
+    , nset ndAuxCommitNext (nc ndAuxCommitBase)
+    , nset ndCommitLimit (nc ndAuxCommitBase)
+    , nset ndScopeEmpty (nc 0)
+    , nset ndNextScopeId (nc 0)
+    , nset ndScopeCacheNext (nc 0)
     , nbind "atLine" (nloop "lines" ["more","ch","len","row","pos","available"]
         [nc 1,nc 123,nc 0,nc 1,nc 0,nc 0]
         [next,nbranch (nv "again2") get (nc 0),nadd (nv "filled") (nv "bulk"),
@@ -2471,16 +2912,24 @@ private def ndWideLiteral : MLIRFunc :=
     [ step, ninc p, nbranch (nv "more")
         (ncall "tlean_nd_digit_step" [nv "parent",nminus c 48]) (nv "parent") ] 2
   let install := nseq
-    [ nbind "expr0" (ncall "tlean_k_pack_literal" [nv "number"])
-    , nbind "expr" (nbranch (nand (nlt (nc 0) (nv "expr0")) (nnot (nread K_ERR)))
+    [ nbranch (nand (nread ndIeDirect) (nnot (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit))))
+        (ncall "tlean_nd_disable_direct" [nc 1]) (nc 0)
+    , nrequire (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit))
+    , nbind "expr0" (nbranch nok (ncall "tlean_k_pack_literal" [nv "number"]) (nc 0))
+    , nbind "expr" (nbranch (nall [nok, nlt (nc 0) (nv "expr0"), nnot (nread K_ERR)])
         (ncall "tlean_k_alloc_commit_e" [nget OFF_E_TAG (nv "expr0"), nget OFF_E_A (nv "expr0"), nc 0, nc 0])
         (nc 0))
     , nrequire (nand (nlt (nc 0) (nv "expr")) (nnot (nread K_ERR)))
-    , nbranch nok (nput OFF_EXP_E_MAP id (nv "expr")) (nc 0) ]
+    , nbranch nok
+        (nbranch (nread ndIeDirect)
+          (nrequire (neqv (nv "expr") id))
+          (nput OFF_EXP_E_MAP id (nv "expr")))
+        (nc 0) ]
   nfunction "tlean_nd_wide" ["id","start"]
     (nseq
       [ nbind "number" intern
-      , nrequire (nall [nlt (nc 0) (nv "number"), nnot (nget OFF_EXP_E_MAP id),
+      , nrequire (nall [nlt (nc 0) (nv "number"),
+          nor (nread ndIeDirect) (nnot (nget OFF_EXP_E_MAP id)),
           nlt (nc 0) (nread K_NAT_CID)])
       , nbranch nok install (nc 0) ])
 
@@ -3800,7 +4249,7 @@ private def ndReadPrimitive : MLIRFunc :=
     (nseq
       [ nrequire (nshape obj 3 4),nbind "name" (ndecl obj),ncontext obj,nscoped (nty obj)
       , nbind "params" (nfield obj "levelParams")
-      , nbind "ty" (nget OFF_EXP_E_MAP (nty obj))
+      , nbind "ty" (ndMapExpr (nty obj))
       , nrequire (nnot (nget OFF_C_DEF name))
       , nbind "primitive" (nbranch nok validate (nc 0))
       , nrequire (nnot (nread K_ERR))
@@ -3843,7 +4292,10 @@ private def ndRegisterStructure : MLIRFunc :=
     , nbind "body" (nget OFF_E_B e),nand nok (nis (nget OFF_E_TAG (nv "body")) 5) ]
   let enable := nseq
     [ nbind "ctor" (nname (ninc ids)),nbind "ty" (nget OFF_C_TY ctor)
-    , nset ndScopeId (ninc (nread ndScopeId))
+    , nset ndScopeEmpty (nc 0)
+    , nbind "stSid" (ninc (nread ndNextScopeId))
+    , nset ndNextScopeId (nv "stSid")
+    , nset ndScopeId (nv "stSid")
     , nloop "domains" ["more","e"] [nis (nget OFF_E_TAG (nv "ty")) 5,nv "ty"]
         [step,nv "body"] 1
     , nbranch nok
@@ -4345,7 +4797,17 @@ private def ndReadText : MLIRFunc :=
   let wrap := nv "wrap"
   let next := nget OFF_P_NEXT ptr
   let cNode := fun (tag : Nat) (a : NX) (b : NX) =>
-    ncall "tlean_k_alloc_commit_e" [nc tag, a, b, nc 0]
+    nlet1 a (fun va =>
+      nlet1 b (fun vb =>
+        nbranch (nread ndIeDirect)
+          (nlet1 (nread ndAuxCommitNext) (fun aux =>
+            nbranch (nlt aux (nc E_COMMIT_CAP))
+              (nseq
+                [ nstoreExpr4 aux (nc (1245184 + tag)) va vb (nc 0)
+                , nset ndAuxCommitNext (ninc aux)
+                , aux ])
+              (ncall "tlean_nd_alloc_aux_commit" [nc tag, va, vb, nc 0])))
+          (ncall "tlean_nd_alloc_aux_commit" [nc tag, va, vb, nc 0])))
   let cWord := fun (n : NX) => cNode 7 n (nc 0)
   let cConst := fun (cid : NX) => cNode 2 cid (nc 0)
   let cApp := fun (f : NX) (x : NX) => cNode 3 f x
@@ -4372,13 +4834,22 @@ private def ndReadText : MLIRFunc :=
     , nrequire (nall [nlt (nc 0) wrap,nnot (nread K_ERR),nlt (nc 0) (nv "type"),
         kIsMono (nv "type") (nbranch bytes (nread ndByteName) (nread ndStringName))])
     , nbranch nok
-        (nseq [nbind "literal" (ncall "tlean_k_alloc_commit_e"
-                  [nc 8,wrap,nget OFF_E_A (nv "type"),nv "values"]),
-          nrequire (nand (nlt (nc 0) (nv "literal")) (nnot (nread K_ERR))),
-          nbranch nok (nput OFF_EXP_E_MAP id (nv "literal")) (nc 0)])
+        (nseq
+          [ nbranch (nand (nread ndIeDirect) (nnot (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit))))
+              (ncall "tlean_nd_disable_direct" [nc 1]) (nc 0)
+          , nrequire (nlt (nread K_COMMIT_NEXT) (nread ndCommitLimit))
+          , nbind "literal" (nbranch nok (ncall "tlean_k_alloc_commit_e"
+                [nc 8,wrap,nget OFF_E_A (nv "type"),nv "values"]) (nc 0))
+          , nrequire (nand (nlt (nc 0) (nv "literal")) (nnot (nread K_ERR)))
+          , nbranch nok
+              (nbranch (nread ndIeDirect)
+                (nrequire (neqv (nv "literal") id))
+                (nput OFF_EXP_E_MAP id (nv "literal")))
+              (nc 0) ])
         (nc 0) ]
   nfunction "tlean_nd_text" ["id","node","bytes"]
-    (nseq [nrequire (nall [ntag node 2,nnot (nget OFF_EXP_E_MAP id),math,nbranch bytes array text]),
+    (nseq [nrequire (nall [ntag node 2,nor (nread ndIeDirect) (nnot (nget OFF_EXP_E_MAP id)),
+        math,nbranch bytes array text]),
       nbranch nok (nseq [nbind "values" (ncall "tlean_nd_values" [nval node,bytes]),
         nbranch nok build (nc 0)]) (nc 0)])
 
@@ -4427,8 +4898,8 @@ private def gChild (e : NX) (tag right : Nat) : NX :=
   ncall "tlean_nd_child" [e,nc tag,nc right]
 private def gVar (x : NX) : NX := kNode 0 x (nc 0)
 private def gIsVar (e i : NX) : NX := nand (nis (nget OFF_E_TAG e) 0) (neqv (nget OFF_E_A e) i)
-private def gRef (node : NX) : NX := nget OFF_EXP_E_MAP (nexpr node)
-private def gType (x : NX) : NX := nget OFF_EXP_E_MAP (nty x)
+private def gRef (node : NX) : NX := ndMapExpr (nexpr node)
+private def gType (x : NX) : NX := ndMapExpr (nty x)
 private def gAt (array i : NX) : NX := ninc (nadd array i)
 private def gActive : NX := nlt (nc 0) (nread K_GROUP)
 private def gLift (e n : NX) : NX := ncall "tlean_k_e_lift" [e,nc 0,n,nc streamTermDepth]
@@ -4475,21 +4946,21 @@ private def ndCommitTree : MLIRFunc :=
     , nbranch (nrange tg 3 6)
         (nseq [nbind "ca" (recCall a), nbind "cb" (recCall b),
           nbranch (nand (nlt (nc 0) (nv "ca")) (nlt (nc 0) (nv "cb")))
-            (ncall "tlean_k_alloc_commit_e" [tg, nv "ca", nv "cb", c]) (nc 0)])
+            (ncall "tlean_nd_alloc_aux_commit" [tg, nv "ca", nv "cb", c]) (nc 0)])
         (nbranch (nis tg 6)
           (nseq [nbind "ca" (recCall a), nbind "cb" (recCall b), nbind "cc" (recCall c),
             nbranch (nall [nlt (nc 0) (nv "ca"), nlt (nc 0) (nv "cb"), nlt (nc 0) (nv "cc")])
-              (ncall "tlean_k_alloc_commit_e" [tg, nv "ca", nv "cb", nv "cc"]) (nc 0)])
+              (ncall "tlean_nd_alloc_aux_commit" [tg, nv "ca", nv "cb", nv "cc"]) (nc 0)])
           (nbranch (nis tg 9)
             (nseq [nbind "cc" (recCall c),
               nbranch (nlt (nc 0) (nv "cc"))
-                (ncall "tlean_k_alloc_commit_e" [tg, a, b, nv "cc"]) (nc 0)])
+                (ncall "tlean_nd_alloc_aux_commit" [tg, a, b, nv "cc"]) (nc 0)])
             (nbranch (nis tg 8)
               (nseq [nbind "ca" (recCall a),
                 nbranch (nlt (nc 0) (nv "ca"))
-                  (ncall "tlean_k_alloc_commit_e" [tg, nv "ca", b, c]) (nc 0)])
+                  (ncall "tlean_nd_alloc_aux_commit" [tg, nv "ca", b, c]) (nc 0)])
               (nbranch (nis tg E_FVAR_TAG) (nc 0)
-                (ncall "tlean_k_alloc_commit_e" [tg, a, b, c]))))) ]
+                (ncall "tlean_nd_alloc_aux_commit" [tg, a, b, c]))))) ]
   nfunction "tlean_nd_commit_tree" ["e","fuel"]
     (nbranch (nor (nlt e (nc E_SCRATCH_BASE)) (nnot (nlt e (nc E_CAP)))) e
       (nbranch fuel copy (nc 0)))
@@ -5058,8 +5529,8 @@ private def ndDefinitionCopy : MLIRFunc :=
     [nval ps,ninc ps,nget OFF_C_UPARAMS old,nc 1]
     [step,nend p,nget OFF_P_NEXT cell,nv "valid"] 3
   let same := nseq
-    [ nbind "ty" (nget OFF_EXP_E_MAP (nty x))
-    , nbind "value" (nget OFF_EXP_E_MAP (nexpr (nfield x "value")))
+    [ nbind "ty" (ndMapExpr (nty x))
+    , nbind "value" (ndMapExpr (nexpr (nfield x "value")))
     , nbranch (nall [nlt (nc 0) (nv "ty"),nlt (nc 0) (nv "value"),
         neqv (nv "ty") (nget OFF_C_TY old),ntag ps 4,neqv (nval ps) (nget OFF_C_NPARAMS old),
         neqv (nv "base") (nget ndSourceBase old),nok])
@@ -5086,14 +5557,15 @@ private def ndDeclarationGroup : MLIRFunc :=
   let xs := nv "xs"
   let i := nv "element"
   let name := nv "name"
-  let fresh := ninc (nread ndScopeId)
+  let fresh := ninc (nread ndNextScopeId)
   let single := nseq [nbind "old" (nname (ninc xs)),
     nbranch (neqv (nv "old") name) (nc 1)
       (ncall "tlean_nd_definition_copy" [nv "decl",nv "old",name,nv "mode"])]
   nfunction "tlean_nd_decl_group" ["xs","name","decl","mode"]
     (nbranch (nshape xs 4 1) single
       (nseq [nrequire (nand (ntag xs 4) (nrange (nval xs) 2 ndTokenBound)),
-        nset ndScopeId fresh,
+        nset ndScopeEmpty (nc 0),
+        nbind "dgSid" fresh, nset ndNextScopeId (nv "dgSid"), nset ndScopeId (nv "dgSid"),
         neach "members" xs (nseq [nbind "id" (nname i),
           nrequire (nnot (neqv (nget ndAllowed (nv "id")) (nread ndScopeId))),
           nput ndAllowed (nv "id") (nread ndScopeId)]),
@@ -7949,6 +8421,9 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndParse
   , ndUnsigned
   , ndPushToken
+  , ndDisableDirect
+  , ndAllocAuxCommit
+  , ndMatCommit
   , ndCommitTokens
   , ndArray
   , ndMetadata

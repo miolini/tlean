@@ -925,8 +925,88 @@ theorem batchStorageLowering :
     ndLineWord * 8 + Titanium.Frontend.ndLineBound + 1 < OFF_EXP_E_MAP * 8 ∧
     ndLineWord < OFF_STRING_EDGE ∧
     ndLineWord * 8 + (OFF_STRING_EDGE - ndLineWord) * 8 = OFF_STRING_EDGE * 8 ∧
-    ndBuffer * 8 + Titanium.Frontend.ndReadBlock < 84000000 * 8 ∧
-    84000000 ≤ ndLineWord := by decide
+    ndBuffer * 8 + Titanium.Frontend.ndReadBlock < 88200000 * 8 ∧
+    88200000 ≤ ndLineWord := by decide
+
+theorem ndAuxCommitLayout_disjoint :
+    1 < Titanium.Frontend.ndAuxCommitBase ∧
+    Titanium.Frontend.ndAuxCommitBase < E_COMMIT_CAP ∧
+    Titanium.Frontend.ndAuxCommitBase + 20000000 = E_COMMIT_CAP ∧
+    E_COMMIT_CAP = E_SCRATCH_BASE := by decide
+
+theorem ndScopeEmptyAllowed_iff (hlp : Bool) :
+    Titanium.Frontend.ndScopeEmptyAllowed hlp = true ↔ hlp = false := by
+  cases hlp <;> simp [Titanium.Frontend.ndScopeEmptyAllowed]
+
+theorem ndScopeReuseOK_sound (prevCnt cnt : Nat) (same : Bool) :
+    Titanium.Frontend.ndScopeReuseOK prevCnt cnt same = true →
+      0 < cnt ∧ cnt ≤ 4 ∧ prevCnt = cnt ∧ same = true := by
+  unfold Titanium.Frontend.ndScopeReuseOK
+  intro h
+  simp only [Bool.and_eq_true, Nat.blt_eq, Nat.ble_eq, beq_iff_eq] at h
+  exact ⟨h.1.1.1, h.1.1.2, h.1.2, h.2⟩
+
+theorem ndDirectUnderHi_eq (sc : Nat) :
+    Titanium.Frontend.ndDirectUnderHi (sc * 1048576) =
+      (if sc > 1 then sc - 1 else sc) * 1048576 := by
+  unfold Titanium.Frontend.ndDirectUnderHi
+  by_cases h : 1 < sc
+  · have hlt : 1048576 < sc * 1048576 := by omega
+    have hblt : Nat.blt 1048576 (sc * 1048576) = true := Nat.blt_eq.mpr hlt
+    simp [hblt, h]
+    omega
+  · have hle : ¬ (1048576 < sc * 1048576) := by omega
+    have hblt : Nat.blt 1048576 (sc * 1048576) = false := by
+      cases hb : Nat.blt 1048576 (sc * 1048576)
+      · rfl
+      · exact False.elim (hle (Nat.blt_eq.mp hb))
+    simp [hblt, h]
+
+theorem ndDirectJoinHi_eq (sa sb : Nat) :
+    Titanium.Frontend.ndDirectJoinHi (sa * 1048576) (sb * 1048576) =
+      (if sa = 0 ∨ sb = 0 then 0 else if sa < sb then sb else sa) * 1048576 := by
+  unfold Titanium.Frontend.ndDirectJoinHi
+  by_cases h0 : sa = 0 ∨ sb = 0
+  · rcases h0 with rfl | rfl <;> simp
+  · have hsa : sa ≠ 0 := fun ha => h0 (Or.inl ha)
+    have hsb : sb ≠ 0 := fun hb => h0 (Or.inr hb)
+    have ha0 : (sa * 1048576 == 0) = false := by
+      cases h : (sa * 1048576 == 0)
+      · rfl
+      · exfalso; have := beq_iff_eq.mp h; omega
+    have hb0 : (sb * 1048576 == 0) = false := by
+      cases h : (sb * 1048576 == 0)
+      · rfl
+      · exfalso; have := beq_iff_eq.mp h; omega
+    simp only [ha0, hb0, Bool.or_self, Bool.false_eq_true, ↓reduceIte, hsa, hsb, or_self]
+    by_cases hlt : sa < sb
+    · have h1 : Nat.blt (sa * 1048576) (sb * 1048576) = true := Nat.blt_eq.mpr (by omega)
+      simp [h1, hlt]
+    · have h1 : Nat.blt (sa * 1048576) (sb * 1048576) = false := by
+        cases hb : Nat.blt (sa * 1048576) (sb * 1048576)
+        · rfl
+        · exfalso; have := Nat.blt_eq.mp hb; omega
+      simp [h1, hlt]
+
+theorem ndDirectWord0BVar_eq (idx : Nat) :
+    packWord0 0 (packSummary 1 1 0 0 (idx + 2)) = (idx + 2) * 1048576 + 196608 := by
+  unfold packWord0 packSummary
+  omega
+
+theorem ndDirectWord0Sort_eq (hlp : Nat) (h : hlp < 2) :
+    packWord0 1 (packSummary 1 1 0 hlp 1) = 1245185 + (hlp * 2) * 262144 := by
+  unfold packWord0 packSummary
+  omega
+
+theorem ndDirectWord0Const_eq (hlp : Nat) (h : hlp < 2) :
+    packWord0 2 (packSummary 1 1 0 hlp 1) = 1245186 + (hlp * 2) * 262144 := by
+  unfold packWord0 packSummary
+  omega
+
+theorem ndClosedWord0_eq (tag : Nat) (htag : tag < 65536) :
+    packWord0 tag (packSummary 1 1 0 0 1) = 1245184 + tag := by
+  unfold packWord0 packSummary
+  rw [Nat.mod_eq_of_lt htag]
 
 theorem fieldRetryLowering (name mode : Nat) (direct changed : Bool) (e : Expr) :
     positiveAfterHead name mode direct changed e =

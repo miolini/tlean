@@ -28,9 +28,24 @@ def ndPageBytes (size : Nat) : Nat := (size - ndPageBlock) / ndPageBlock * ndPag
 
 /-- For a buffered reader, only bytes returned by the last successful
     read belong to the stream. A short read preserves all those bytes. -/
-def ndReadBlock : Nat := 65536
+def ndReadBlock : Nat := 2097152
 def ndUnread (block : List UInt8) (position : Nat) (rest : List UInt8) : List UInt8 :=
   block.drop position ++ rest
+
+/-- Primary `ie` indices map directly to `kernel_id = ie + 1` in
+    `[1 .. ndAuxCommitBase)`. Auxiliary committed nodes (`strVal`,
+    `byteArrayVal`, folded inductive headers) allocate monotonically in
+    `[ndAuxCommitBase .. E_COMMIT_CAP)` so child indices always precede
+    their parents while preserving `ie -> ie + 1` across the stream. -/
+def ndAuxCommitBase : Nat := 120000000
+def ndScopeMaskHi : Nat := 18446744073708503040
+def ndDirectJoinHi (sa sb : Nat) : Nat :=
+  if sa == 0 || sb == 0 then 0 else if Nat.blt sa sb then sb else sa
+def ndDirectUnderHi (sb : Nat) : Nat :=
+  if Nat.blt 1048576 sb then sb - 1048576 else sb
+def ndScopeEmptyAllowed (hasLevelParam : Bool) : Bool := !hasLevelParam
+def ndScopeReuseOK (prevCnt cnt : Nat) (same : Bool) : Bool :=
+  Nat.blt 0 cnt && Nat.ble cnt 4 && prevCnt == cnt && same
 
 /-- A mask selects one candidate. The full identity is always compared.
     The export reader can grow the table between declarations. -/
