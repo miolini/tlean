@@ -42,4 +42,5 @@ import Titanium.Kernel.V2.FlatSpineNbE
 import Titanium.Metatheory.KernelV2Soundness
 import Titanium.Frontend.StreamingV2
 import Titanium.Metatheory.FrontendV2Soundness
+import Titanium.Codegen.V2CompiledLower
 import Titanium.Audit

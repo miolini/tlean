@@ -4520,3 +4520,18 @@
 - Phase 3 Stage A (`specs/lean/Titanium/Frontend/StreamingV2.lean`, `specs/lean/Titanium/Metatheory/FrontendV2Soundness.lean`): Implemented zero-copy `Slice`/`ByteBuf` SWAR lexer/parser and deterministic `--self-check` manifest verifier specs with full soundness proofs.
 - [PROVED: Lean 4] `lake build` + `Audit.lean` (`154/154` Lake jobs, `0` warnings): `1356` Kernel (0 axioms), `1320` Frontend (0 axioms), `358` Compiler (0 axioms), `2117` Metatheory, `1728` Codegen lowering (0 axioms), `36` Codegen stdlib-boundary (allowlist only, 0 unsafe).
 - [MODEL-CHECKED: IronTLA] IronTLA `1.6.2` (`miolini/irontla@1e2868d`): `SegmentedArenaV2.cfg` `782` states generated / `233` distinct states / depth `16` (`0` errors); both negative mutants (`MutantChunkOverflow`, `MutantAliasedLinearWrite`) caught violations.
+
+## 2027-01-01 - TitaniumLEAN v2 (0.2.0): Compiled v2 Lowering, `--self-check`, 66-Spec Provenance, and Synchronized Minor Version Bump
+
+- Added `specs/lean/Titanium/Codegen/V2CompiledLower.lean` (0 axioms, 0 unsafe, Stage-2 self-host safe) emitting `@tlean_v2_chunk_of`, `@tlean_v2_slot_of`, `@tlean_v2_pack_header`, `@tlean_v2_linear_check`, and `@tlean_v2_self_check_verify`, wired into `MLIREmitter.lean` and `Titanium.lean`.
+- Added `[PROVED: Lean 4]` `rfl` compiler-equivalence proofs (`v2LinearCheckProg_wellOwned`, `lowerV2PackHeader_eq_compiler`, `lowerV2LinearCheck_eq_compiler`) in `specs/lean/Titanium/Metatheory/FrontendV2Soundness.lean`.
+- Added `tlean --self-check` CLI command in `specs/lean/Titanium/Codegen/Lower.lean` (listed in `--help` and `--features` as `v2-self-check`, verified for Stage 1 and Stage 2 in `tests/run_diff_tests.sh`).
+- Completed 66/66 `Spec-SHA256` provenance headers across `MLIREmitter.lean`, `Main.lean`, `SelfHostEvalLower.lean` (`selfHostSpecPaths.length = 66`), and `CodegenSoundness.lean` (`magnitudeProvenance`), adding `FlatNbE.lean`, `LazyClosure.lean`, `NbE.lean`, `WhnfThunk.lean`, `ClosureCheckerSafety.tla`, `FlatNbESafety.tla`, `LazyClosureSafety.tla`, `NbEAcceptOnlySafety.tla`, `SegmentedArenaV2.tla`, and `WhnfThunkSafety.tla`.
+- Applied synchronized minor version bump `0.1.7 -> 0.2.0` across `specs/lean/lakefile.toml`, `specs/lean/Titanium/Codegen/Lower.lean`, and `tests/run_diff_tests.sh`, and updated `docs/TRACEABILITY.md` and `README.md`.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`157/157` Lake jobs, `0` warnings): `1356` Kernel (0 axioms), `1320` Frontend (0 axioms), `358` Compiler (0 axioms), `2122` Metatheory, `1734` Codegen lowering (0 axioms), `36` Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] IronTLA `1.6.2` (`miolini/irontla@1e2868d`, Vulkan/MLIR Apple M1):
+  - `SegmentedArenaV2.cfg`: `782` states generated / `233` distinct states / diameter `16` (`0` errors) + 2/2 mutants (`MutantChunkOverflow`, `MutantAliasedLinearWrite`) caught.
+  - `FlatNbESafety.cfg`: `5,303` states generated / `1,855` distinct states / diameter `20` (`0` errors) + 3/3 mutants caught.
+  - All 30+ TLA+ specs and mutants in `tests/run_diff_tests.sh` Gate 3 passed.
+- [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `caad7c8303c886e836d1a5a5bc4d175d3901b5814d0d0ca2bc1aeae7054de97e`; `./build/tlean --version` (`0.2.0`), `./build/tlean --self-test`, `./build/tlean --self-check`, and `./build/tlean_stage2 --self-check` OK.
+- [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); `tests/run_diff_tests.sh` Gates 0, 0b, 0c, 1, 2, 3, 4 (66/66 `Spec-SHA256`), 5, 6, 7a, and all `0.2.0` version-sync / `--self-check` assertions PASS (Gate 7b `tests/positive/add_one_symbolic.lean` is a pre-existing `rc=1` reproduced identically on baseline `5160b58`).

@@ -24,6 +24,14 @@ Once built, TitaniumLEAN can also regenerate its own build output without needin
 
 Testing against real Mathlib libraries is actively underway. TitaniumLEAN can already load large parts of Mathlib, look up core definitions from analysis and number theory, and accept simple statements drawn from them.
 
+## TitaniumLEAN v2 (`0.2.0`) Architecture
+
+TitaniumLEAN `0.2.0` adds the verified v2 architecture stack while preserving drop-in Lean 4 compatibility and bit-for-bit Stage 2 self-hosting:
+
+- **Verified QTT / 2LTT / LinearIR / TypedSSA Compiler (`specs/lean/Titanium/Compiler/`)**: `[PROVED: Lean 4]` constructive `0`-axiom compiler pipeline (`QTT.lean`, `Staging.lean`, `LinearIR.lean`, `LowerMLIR.lean`) with erasure, staging, linear ownership non-aliasing, and `TypedSSA -> MLIR` semantic preservation proofs in `Metatheory/CompilerSoundness.lean`.
+- **Unified 32-bit Segmented-Arena Flat-Spine NbE Kernel (`specs/lean/Titanium/Kernel/V2/`)**: `[PROVED: Lean 4]` 2 MiB segmented chunks and 16-byte packed nodes (`Arena.lean`, `FlatSpineNbE.lean`, `KernelV2Soundness.lean`) plus `[MODEL-CHECKED: IronTLA]` chunk-bound and linear-exclusivity safety in `specs/tla/SegmentedArenaV2.tla`.
+- **Zero-Copy Streaming Frontend & `--self-check` (`specs/lean/Titanium/Frontend/StreamingV2.lean`, `Codegen/V2CompiledLower.lean`)**: `[PROVED: Lean 4]` zero-copy `Slice` lexer/decimal/SWAR proofs (`FrontendV2Soundness.lean`), `[VERIFIED-IR: LLVM 23]` compiled v2 MLIR functions (`@tlean_v2_chunk_of`, `@tlean_v2_slot_of`, `@tlean_v2_pack_header`, `@tlean_v2_linear_check`, `@tlean_v2_self_check_verify`), and `[DIFF-TESTED: Lean 4]` `./build/tlean --self-check` CLI verification.
+
 ## What is still in progress
 
 TitaniumLEAN is not yet a full replacement for official Lean on every large real-world project. Broader support for the full Lean standard library, more advanced proof tactics, and full checking of complex Mathlib theorems and proofs are still being built and tested. Performance and memory use on very large imported libraries are also being improved.

@@ -9,6 +9,7 @@ import Titanium.Codegen.OleanLower
 import Titanium.Codegen.SHA256Lower
 import Titanium.Codegen.SelfHostParseLower
 import Titanium.Codegen.SelfHostEvalLower
+import Titanium.Codegen.V2CompiledLower
 
 namespace Titanium.Codegen
 
@@ -16,7 +17,7 @@ namespace Titanium.Codegen
 def buildKernelModule
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec : String) : MLIRModule :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec flatNbESpec lazyClosureSpec nbeSpec whnfThunkSpec tlaClosureSpec tlaFlatNbESpec tlaLazyClosureSpec tlaNbEAcceptSpec tlaSegArenaV2Spec tlaWhnfThunkSpec : String) : MLIRModule :=
   { provenance :=
       [ "AUTO-GENERATED FROM MODEL SPECS - DO NOT EDIT BY HAND"
       , s!"Spec-SHA256: specs/lean/Titanium/Kernel/Level.lean {sha256Hex levelSpec}"
@@ -75,6 +76,16 @@ def buildKernelModule
       , s!"Spec-SHA256: specs/lean/Titanium/Codegen/KernelLower.lean {sha256Hex nativeLowerSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Codegen/MLIR.lean {sha256Hex typedMLIRSpec}"
       , s!"Spec-SHA256: specs/lean/Titanium/Codegen/SelfHostEvalLower.lean {sha256Hex selfHostEvalSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/FlatNbE.lean {sha256Hex flatNbESpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/LazyClosure.lean {sha256Hex lazyClosureSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/NbE.lean {sha256Hex nbeSpec}"
+      , s!"Spec-SHA256: specs/lean/Titanium/Kernel/WhnfThunk.lean {sha256Hex whnfThunkSpec}"
+      , s!"Spec-SHA256: specs/tla/ClosureCheckerSafety.tla {sha256Hex tlaClosureSpec}"
+      , s!"Spec-SHA256: specs/tla/FlatNbESafety.tla {sha256Hex tlaFlatNbESpec}"
+      , s!"Spec-SHA256: specs/tla/LazyClosureSafety.tla {sha256Hex tlaLazyClosureSpec}"
+      , s!"Spec-SHA256: specs/tla/NbEAcceptOnlySafety.tla {sha256Hex tlaNbEAcceptSpec}"
+      , s!"Spec-SHA256: specs/tla/SegmentedArenaV2.tla {sha256Hex tlaSegArenaV2Spec}"
+      , s!"Spec-SHA256: specs/tla/WhnfThunkSafety.tla {sha256Hex tlaWhnfThunkSpec}"
       , "Toolchain: leanprover/lean4:v4.37.0-rc2 -> LLVM/MLIR 23"
       ]
     globals := driverGlobals ++ ndJsonGlobals
@@ -117,16 +128,16 @@ def buildKernelModule
       , lowerExportStdinChecker
       , lowerCliCheckLeanArgs
       , lowerMainCLI
-      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ ndJsonFuncs ++ flatNbELowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs ++ oleanLowerFuncs
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ ndJsonFuncs ++ flatNbELowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs ++ oleanLowerFuncs ++ v2CompiledFuncs
   }
 
 /-- Emit deterministic MLIR lowered from typed AST & verified Lean 4 / TLA+ specs. -/
 def emitKernelMLIR
     (levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
      surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec : String) : String :=
+     tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec flatNbESpec lazyClosureSpec nbeSpec whnfThunkSpec tlaClosureSpec tlaFlatNbESpec tlaLazyClosureSpec tlaNbEAcceptSpec tlaSegArenaV2Spec tlaWhnfThunkSpec : String) : String :=
   printModule (buildKernelModule levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec
     exprArenaSpec surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec)
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec flatNbESpec lazyClosureSpec nbeSpec whnfThunkSpec tlaClosureSpec tlaFlatNbESpec tlaLazyClosureSpec tlaNbEAcceptSpec tlaSegArenaV2Spec tlaWhnfThunkSpec)
 
 end Titanium.Codegen

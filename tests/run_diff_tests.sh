@@ -603,6 +603,11 @@ if ! echo "$st_out" | grep -q "kernel self-test: OK"; then
   echo "ERROR: './build/tlean --self-test' unexpected output: $st_out" >&2
   exit 1
 fi
+sc_out="$(./build/tlean --self-check)"
+if ! echo "$sc_out" | grep -q "v2 self-check: OK"; then
+  echo "ERROR: './build/tlean --self-check' unexpected output: $sc_out" >&2
+  exit 1
+fi
 run_expect_rc 2 ./build/tlean --unknown-flag >/dev/null
 run_expect_rc 2 ./build/tlean --check-export >/dev/null
 run_expect_rc 2 ./build/tlean --badflag foo >/dev/null
@@ -1188,9 +1193,10 @@ run_expect_rc 0 ./build/tlean "$long_input"
 printf ' ' >> "$long_input"
 run_expect_rc 1 ./build/tlean "$long_input"
 run_expect_rc 1 bash -c 'printf "import LongInput\n" | ./build/tlean -I generated/tests --stdin'
-run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "0.1.7" ]'
-run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "0.1.7" ]'
-run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-0.1.7"'
+run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "0.2.0" ]'
+run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "0.2.0" ]'
+run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-0.2.0"'
+run_expect_rc 0 bash -c './build/tlean --features | grep -q "v2-self-check"'
 run_expect_rc 0 bash -c 'grep -q "^version = \"$(./build/tlean --short-version)\"$" specs/lean/lakefile.toml'
 run_expect_rc 0 bash -c './build/tlean --features | grep -q "stage2-self-hosted"'
 run_expect_rc 0 ./build/tlean tests/positive/kernel_typecheck.lean
@@ -2798,6 +2804,7 @@ if test -e "$TMP_AQ/incomplete.mlir"; then
 fi
 rm -rf "$TMP_AQ"
 run_expect_rc 0 bash -c './build/tlean_stage2 --self-test | grep -q "\[tlean\] kernel self-test: OK"'
+run_expect_rc 0 bash -c './build/tlean_stage2 --self-check | grep -q "\[tlean\] v2 self-check: OK"'
 run_expect_rc 0 bash -c './build/tlean_stage2 --audit-project specs/lean | grep -q "\[tlean\] project audit: OK"'
 TMP_RUN_DIR=$(mktemp -d)
 TMP_RUN="$TMP_RUN_DIR/run.lean"

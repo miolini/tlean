@@ -5540,7 +5540,7 @@ end HeapAndNestedCFProofs
 
 /-- The path slots are confined to the reserved portion of the string buffer. -/
 theorem magnitudeProvenance :
-    selfHostSpecPaths.length = 56 ∧
+    selfHostSpecPaths.length = 66 ∧
     selfHostSpecPaths[49]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 66, 111, 111, 108, 67, 108, 97, 105, 109, 46, 116, 108, 97] ∧
     selfHostSpecPaths[48]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 68, 101, 99, 108, 97, 114, 97, 116, 105, 111, 110, 67, 111, 112, 121, 46, 116, 108, 97] ∧
     selfHostSpecPaths[47]? = some [115, 112, 101, 99, 115, 47, 116, 108, 97, 47, 83, 121, 109, 98, 111, 108, 83, 108, 111, 116, 115, 46, 116, 108, 97] ∧

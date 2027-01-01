@@ -1,4 +1,6 @@
 import Titanium.Frontend.StreamingV2
+import Titanium.Compiler.LowerMLIR
+import Titanium.Codegen.V2CompiledLower
 
 /-!
 # TitaniumLEAN v2 Streaming Frontend & `--self-check` Soundness Proofs
@@ -310,5 +312,45 @@ theorem selfCheckManifest_ok_iff_all_ok (mods : List SelfCheckModule)
 
 theorem selfCheckDigest_deterministic (mods : List SelfCheckModule) :
     selfCheckDigest mods = selfCheckDigest mods := rfl
+
+/-- Intrinsically typed `TypedSSA` source for `@tlean_v2_pack_header`. -/
+def v2PackHeaderSSA : Titanium.Compiler.SSAFunc :=
+  { name := "tlean_v2_pack_header"
+  , params := [.i64, .i64]
+  , retTy := .i64
+  , body :=
+      .letInstr (.constI64 256)
+        (.letInstr (.mulI64 (.succ (.succ .zero)) .zero)
+          (.letInstr (.addI64 (.succ (.succ .zero)) .zero)
+            (.ret .zero)))
+  }
+
+/-- LinearIR source for `@tlean_v2_linear_check`. -/
+def v2LinearCheckProg : Titanium.Compiler.LinearProg :=
+  { name := "tlean_v2_linear_check"
+  , numParams := 0
+  , ownedBufs := [0, 1]
+  , bufStride := 4
+  , ops :=
+      [ .constVal 0 1
+      , .constVal 1 42
+      , .bufWrite 0 0 1
+      , .constVal 2 99
+      , .bufWrite 1 0 2
+      , .bufRead 3 0 0
+      , .bufRead 4 1 0
+      , .binOp 5 .add 3 4
+      ]
+  , retReg := 5
+  }
+
+theorem v2LinearCheckProg_wellOwned :
+    Titanium.Compiler.linearProgWellOwned v2LinearCheckProg = true := rfl
+
+theorem lowerV2PackHeader_eq_compiler :
+    Titanium.Codegen.lowerV2PackHeader = Titanium.Compiler.lowerSSAFunc v2PackHeaderSSA := rfl
+
+theorem lowerV2LinearCheck_eq_compiler :
+    Titanium.Codegen.lowerV2LinearCheck = Titanium.Compiler.lowerLinearToMLIR v2LinearCheckProg := rfl
 
 end Titanium.Metatheory.FrontendV2Soundness

@@ -109,10 +109,20 @@ def main (args : List String) : IO UInt32 := do
   let nativeLowerSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/KernelLower.lean"
   let typedMLIRSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/MLIR.lean"
   let selfHostEvalSpec ← IO.FS.readFile "specs/lean/Titanium/Codegen/SelfHostEvalLower.lean"
+  let flatNbESpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/FlatNbE.lean"
+  let lazyClosureSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/LazyClosure.lean"
+  let nbeSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/NbE.lean"
+  let whnfThunkSpec ← IO.FS.readFile "specs/lean/Titanium/Kernel/WhnfThunk.lean"
+  let tlaClosureSpec ← IO.FS.readFile "specs/tla/ClosureCheckerSafety.tla"
+  let tlaFlatNbESpec ← IO.FS.readFile "specs/tla/FlatNbESafety.tla"
+  let tlaLazyClosureSpec ← IO.FS.readFile "specs/tla/LazyClosureSafety.tla"
+  let tlaNbEAcceptSpec ← IO.FS.readFile "specs/tla/NbEAcceptOnlySafety.tla"
+  let tlaSegArenaV2Spec ← IO.FS.readFile "specs/tla/SegmentedArenaV2.tla"
+  let tlaWhnfThunkSpec ← IO.FS.readFile "specs/tla/WhnfThunkSafety.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec flatNbESpec lazyClosureSpec nbeSpec whnfThunkSpec tlaClosureSpec tlaFlatNbESpec tlaLazyClosureSpec tlaNbEAcceptSpec tlaSegArenaV2Spec tlaWhnfThunkSpec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0

@@ -3046,21 +3046,49 @@ def lowerMainCLI : MLIRFunc :=
                           ]
                           (R "c0")
                           [ .ops
-                              [ .addrOf (R "p_feat_flag") "str_flag_features"
-                              , .callExtern (R "cmp_feat") "strcmp" [R "a2_arg1", R "p_feat_flag"] [.ptr, .ptr] .i32
-                              , .cmpi32 (R "is_feat") .eq (R "cmp_feat") (R "rc0")
+                              [ .addrOf (R "p_sc_flag") "str_flag_self_check"
+                              , .callExtern (R "cmp_sc") "strcmp" [R "a2_arg1", R "p_sc_flag"] [.ptr, .ptr] .i32
+                              , .cmpi32 (R "is_sc") .eq (R "cmp_sc") (R "rc0")
                               ]
-                          , .ifI64 (R "feat_out") (R "is_feat")
+                          , .ifI64 (R "sc_out") (R "is_sc")
                               [ .ops
-                                  [ .addrOf (R "p_feat_str") "str_features"
-                                  , .callExtern (R "pft_rc") "puts" [R "p_feat_str"] [.ptr] .i32
+                                  [ .callI64 (R "v2_sc_rc") "tlean_v2_self_check_verify" []
+                                  , .cmpi64 (R "v2_sc_ok") .eq (R "v2_sc_rc") (R "c0")
+                                  , .andi1 (R "sc_all_ok") (R "all_ok") (R "v2_sc_ok")
                                   ]
+                              , .ifI64 (R "sc_rc") (R "sc_all_ok")
+                                  [ .ops
+                                      [ .addrOf (R "p_sc_ok") "str_selfcheck_ok"
+                                      , .callExtern (R "psc_ok_rc") "puts" [R "p_sc_ok"] [.ptr] .i32
+                                      ]
+                                  ]
+                                  (R "c0")
+                                  [ .ops
+                                      [ .addrOf (R "p_sc_fail") "str_selfcheck_fail"
+                                      , .callExtern (R "psc_fail_rc") "puts" [R "p_sc_fail"] [.ptr] .i32
+                                      ]
+                                  ]
+                                  (R "c1")
                               ]
-                              (R "c0")
-                              [ .ops [ .callI64 (R "a2_lean_rc") "tlean_cli_check_lean_args" [R "c2", R "argv"] ] ]
-                              (R "a2_lean_rc")
+                              (R "sc_rc")
+                              [ .ops
+                                  [ .addrOf (R "p_feat_flag") "str_flag_features"
+                                  , .callExtern (R "cmp_feat") "strcmp" [R "a2_arg1", R "p_feat_flag"] [.ptr, .ptr] .i32
+                                  , .cmpi32 (R "is_feat") .eq (R "cmp_feat") (R "rc0")
+                                  ]
+                              , .ifI64 (R "feat_out") (R "is_feat")
+                                  [ .ops
+                                      [ .addrOf (R "p_feat_str") "str_features"
+                                      , .callExtern (R "pft_rc") "puts" [R "p_feat_str"] [.ptr] .i32
+                                      ]
+                                  ]
+                                  (R "c0")
+                                  [ .ops [ .callI64 (R "a2_lean_rc") "tlean_cli_check_lean_args" [R "c2", R "argv"] ] ]
+                                  (R "a2_lean_rc")
+                              ]
+                              (R "feat_out")
                           ]
-                          (R "feat_out")
+                          (R "sc_out")
                       ]
                       (R "sver_out")
                   ]
@@ -3446,9 +3474,9 @@ def lowerMainCLI : MLIRFunc :=
 /-- Globals used by the native driver. The checker lowering and its
     proofs are independent of the collection of frontend functions. -/
 def driverGlobals : List GlobalStr :=
-  [ { sym := "str_version", text := "TitaniumLEAN (tlean) version 0.1.7 (Lean 4.37.0-rc2 compatible, stage-2 self-hosted LLVM/MLIR)" }
-  , { sym := "str_short_version", text := "0.1.7" }
-  , { sym := "str_features", text := "tlean-0.1.7 lean4-compat-4.37.0-rc2 stage2-self-hosted kernel-whnf-defeq-inductive-quotient export-checker export-ndjson olean-deserializer lean-surface-frontend mathlib-tactics polymorphic-ops mlir-llvm23" }
+  [ { sym := "str_version", text := "TitaniumLEAN (tlean) version 0.2.0 (Lean 4.37.0-rc2 compatible, stage-2 self-hosted LLVM/MLIR)" }
+  , { sym := "str_short_version", text := "0.2.0" }
+  , { sym := "str_features", text := "tlean-0.2.0 lean4-compat-4.37.0-rc2 stage2-self-hosted v2-compiled-lower v2-self-check kernel-whnf-defeq-inductive-quotient export-checker export-ndjson olean-deserializer lean-surface-frontend mathlib-tactics polymorphic-ops mlir-llvm23" }
   , { sym := "str_flag_version", text := "--version" }
   , { sym := "str_flag_v", text := "-v" }
   , { sym := "str_flag_V", text := "-V" }
@@ -3457,6 +3485,7 @@ def driverGlobals : List GlobalStr :=
   , { sym := "str_flag_help", text := "--help" }
   , { sym := "str_flag_h", text := "-h" }
   , { sym := "str_flag_self_test", text := "--self-test" }
+  , { sym := "str_flag_self_check", text := "--self-check" }
   , { sym := "str_flag_check_tebc", text := "--check-tebc" }
   , { sym := "str_flag_check_tkbc", text := "--check-tkbc" }
   , { sym := "str_flag_check_export", text := "--check-export" }
@@ -3496,16 +3525,18 @@ def driverGlobals : List GlobalStr :=
   , { sym := "str_mode_forall_prop", text := "forall_prop" }
   , { sym := "str_mode_or_to_type", text := "or_to_type" }
   , { sym := "str_mode_proof_irrel", text := "proof_irrel" }
-  , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.1.7 - Spec-Driven Self-Hosted Lean 4 Compiler & Kernel" }
-  , { sym := "str_help_2", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --help | --version | -V | --features" }
+  , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.2.0 - Spec-Driven Self-Hosted Lean 4 Compiler & Kernel" }
+  , { sym := "str_help_2", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --self-check | --help | --version | -V | --features" }
   , { sym := "str_help_3", text := "--check-export accepts legacy text or Lean NDJSON. Exit codes: 0 = valid, 1 = rejected or unsupported, 2 = usage or I/O error" }
   , { sym := "str_selftest_ok", text := "[tlean] kernel self-test: OK" }
   , { sym := "str_selftest_fail", text := "[tlean] kernel self-test: FAIL" }
+  , { sym := "str_selfcheck_ok", text := "[tlean] v2 self-check: OK" }
+  , { sym := "str_selfcheck_fail", text := "[tlean] v2 self-check: FAIL" }
   , { sym := "str_audit_ok", text := "[tlean] project audit: OK" }
   , { sym := "str_err_audit", text := "[tlean] error: project audit rejected" }
   , { sym := "str_sh_ok", text := "[tlean] stage-2 self-host emission: OK" }
   , { sym := "str_err_sh", text := "[tlean] error: self-host emission failed" }
-  , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --help | --version | -V | --features" }
+  , { sym := "str_usage_err", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --self-check | --help | --version | -V | --features" }
   , { sym := "str_err_lean", text := "[tlean] error: lean check rejected" }
   , { sym := "str_err_export", text := "[tlean] error: export kernel check rejected" }
   , { sym := "str_olean_ok", text := "[tlean] olean check: OK" }
