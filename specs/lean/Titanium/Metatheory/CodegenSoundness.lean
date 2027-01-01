@@ -11081,6 +11081,52 @@ theorem wave14a_polyPackingBounds :
     NBE_LVL_TYPE0 = NBE_LVL_PROP + 1 := by
   decide
 
+theorem wave14c_nbeStateSlotsDisjoint :
+    NBE_P_PMASK < NBE_P_FNSHAPE ∧
+    NBE_P_FNSHAPE < NBE_STATE_WORDS := by
+  decide
+
+theorem wave14c_fnShapePackingLayout :
+    NBE_SHAPE_KIND_NONE < NBE_SHAPE_KIND_ARG ∧
+    NBE_SHAPE_KIND_ARG < NBE_SHAPE_KIND_PROJ ∧
+    NBE_SHAPE_KIND_PROJ ≤ NBE_SHAPE_KIND_MASK ∧
+    NBE_SHAPE_KIND_MASK + 1 = 2 ^ NBE_SHAPE_ARITY_SHIFT ∧
+    (NBE_SHAPE_ARITY_MASK + 1) * (2 ^ NBE_SHAPE_ARITY_SHIFT) = 2 ^ NBE_SHAPE_IDX_SHIFT ∧
+    (NBE_SHAPE_IDX_MASK + 1) * (2 ^ NBE_SHAPE_IDX_SHIFT) = 2 ^ NBE_SHAPE_IND_SHIFT ∧
+    C_CAP * (2 ^ NBE_SHAPE_IND_SHIFT) < NBE_SHAPE_DONE_BIT ∧
+    NBE_SHAPE_DONE_BIT = 2 ^ 63 := by
+  decide
+
+theorem wave14c_fnShapeArgRoundtrip (arity argIdx : Nat)
+    (ha : arity < 256) (hi : argIdx < 256) :
+    let w := NBE_SHAPE_DONE_BIT + NBE_SHAPE_KIND_ARG + arity * 4 + argIdx * 1024
+    w / NBE_SHAPE_DONE_BIT = 1 ∧
+    w % 4 = NBE_SHAPE_KIND_ARG ∧
+    (w / 4) % 256 = arity ∧
+    (w / 1024) % 4096 = argIdx := by
+  dsimp only
+  unfold NBE_SHAPE_DONE_BIT NBE_SHAPE_KIND_ARG
+  omega
+
+theorem wave14c_fnShapeProjRoundtrip (arity pidx ind : Nat)
+    (ha : arity < 256) (hp : pidx < 4096) (hind : ind < C_CAP) :
+    let w := NBE_SHAPE_DONE_BIT + NBE_SHAPE_KIND_PROJ + arity * 4 + pidx * 1024 + ind * 4194304
+    w / NBE_SHAPE_DONE_BIT = 1 ∧
+    w % 4 = NBE_SHAPE_KIND_PROJ ∧
+    (w / 4) % 256 = arity ∧
+    (w / 1024) % 4096 = pidx ∧
+    (w / 4194304) % 4294967296 = ind := by
+  dsimp only
+  unfold NBE_SHAPE_DONE_BIT NBE_SHAPE_KIND_PROJ C_CAP at *
+  omega
+
+theorem wave14c_quotHeaderSlotsDisjoint :
+    0 < K_QUOT_MK_CID ∧
+    K_QUOT_MK_CID < K_QUOT_LIFT_CID ∧
+    K_QUOT_LIFT_CID < K_QUOT_IND_CID ∧
+    K_QUOT_IND_CID < K_NBE_INFO_PTR := by
+  decide
+
 end Wave14AInfrastructureProofs
 
 end Titanium.Metatheory

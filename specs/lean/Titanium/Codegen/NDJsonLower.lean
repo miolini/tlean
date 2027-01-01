@@ -228,6 +228,31 @@ private def ninfoStore (id val : NX) : NX :=
       ]],
      rv.2.1, n + 1)
 
+/-- Load `einfo[id]` if `K_NBE_INFO_PTR` is non-null and `id < NBE_INFO_CAP`;
+    otherwise return `INFO_OVER` to trigger the conservative fallback. -/
+private def ninfoLoadOrOver (id : NX) : NX :=
+  fun i =>
+    let rx := id i
+    let n := rx.2.2
+    (rx.1 ++
+      [ .ops
+          [ .constI64 (.tmp n) K_NBE_INFO_PTR
+          , .gepI64 (.tmp (n + 1)) (.named "st") (.tmp n)
+          , .loadPtr (.tmp (n + 2)) (.tmp (n + 1))
+          , .nullPtr (.tmp (n + 3))
+          , .ptrNe (.tmp (n + 4)) (.tmp (n + 2)) (.tmp (n + 3))
+          , .constI64 (.tmp (n + 5)) NBE_INFO_CAP
+          , .cmpi64 (.tmp (n + 6)) .ult rx.2.1 (.tmp (n + 5))
+          , .andi1 (.tmp (n + 7)) (.tmp (n + 4)) (.tmp (n + 6))
+          , .constI64 (.tmp (n + 8)) INFO_OVER ]
+      , .ifI64 (.tmp (n + 9)) (.tmp (n + 7))
+          [ .ops
+              [ .gepI64 (.tmp (n + 10)) (.tmp (n + 2)) rx.2.1
+              , .loadI64Ptr (.tmp (n + 11)) (.tmp (n + 10)) ] ]
+          (.tmp (n + 11))
+          [] (.tmp (n + 8)) ],
+     Reg.tmp (n + 9), n + 12)
+
 /-- Branchless `bvar idx` info word (mask shift amount to `< 64` to avoid LLVM poison). -/
 private def ninfoBVar (idx : NX) : NX :=
   fun i =>
@@ -2315,15 +2340,13 @@ private def bnumSwar8Cont (pos : NX) (cont : NX → NX → NX) : NX :=
       nlet1 (nxor w (nc 3472328296227680304)) (fun u =>
         nlet1 (nand (nor u (nadd u (nc 8536140394893047414))) (nc 9259542123273814144)) (fun nonDig =>
           nlet1 (nshr (ncttz nonDig) (nc 3)) (fun k =>
-            nbranch (nlt (nc 0) k)
-              (nbranch (nand (nlt (nc 1) k) (nnot (nand u (nc 255))))
-                (nc 0)
-                (nlet1 (nshl (nsub (nc 8) k) (nc 3)) (fun sh =>
-                  nlet1 (nshl u sh) (fun d =>
-                    nlet1 (nand (nshr (nmul d (nc 2561)) (nc 8)) (nc 71777214294589695)) (fun p1 =>
-                      nlet1 (nand (nshr (nmul p1 (nc 6553601)) (nc 16)) (nc 281470681808895)) (fun p2 =>
-                        nlet1 (nshr (nmul p2 (nc 42949672960001)) (nc 32)) (fun val =>
-                          cont val (nadd p k))))))))
+            nbranch (nand (nlt (nc 0) k) (nor (nis k 1) (nlt (nc 0) (nand u (nc 255)))))
+              (nlet1 (nshl (nsub (nc 8) k) (nc 3)) (fun sh =>
+                nlet1 (nshl u sh) (fun d =>
+                  nlet1 (nand (nshr (nmul d (nc 2561)) (nc 8)) (nc 71777214294589695)) (fun p1 =>
+                    nlet1 (nand (nshr (nmul p1 (nc 6553601)) (nc 16)) (nc 281470681808895)) (fun p2 =>
+                      nlet1 (nshr (nmul p2 (nc 42949672960001)) (nc 32)) (fun val =>
+                        cont val (nadd p k)))))))
               (nc 0))))))
 
 /-- 4-op XOR-SWAR branchless 1..8-digit decimal parser with scalar 9th digit on `k == 8`.
@@ -2469,13 +2492,10 @@ private def ndBufFastBinder : MLIRFunc :=
         , nbind "bk" (ninc fbody)
         , nbind "wt" (ngetAosWord0 (nv "tk"))
         , nbind "wb" (ngetAosWord0 (nv "bk"))
-        , nlet1 (nand (nv "wt") (nc E_HAS_UPARAM_FLAG)) (fun hlt =>
-            nlet1 (nand (nv "wb") (nc E_HAS_UPARAM_FLAG)) (fun hlb =>
-              nbranch (nor hlt hlb)
-                (nput OFF_E_UMASK (ninc fi)
-                  (nor (nbranch hlt (nget OFF_E_UMASK (nv "tk")) (nc 0))
-                       (nbranch hlb (nget OFF_E_UMASK (nv "bk")) (nc 0))))
-                (nc 0)))
+        , nbranch (nand (nor (nv "wt") (nv "wb")) (nc E_HAS_UPARAM_FLAG))
+            (nput OFF_E_UMASK (ninc fi)
+              (nor (nget OFF_E_UMASK (nv "tk")) (nget OFF_E_UMASK (nv "bk"))))
+            (nc 0)
         , ninfoBinder (ninc fi) (nv "tk") (nv "bk")
         , ndDirectStoreExpr fi (nword0Binder (nc 5) (nv "wt") (nv "wb"))
             (nv "tk") (nv "bk") info (nplus fp5 2) ])
@@ -2577,7 +2597,7 @@ private def ndBufFastConst : MLIRFunc :=
                           nvalidIndex (nv "i0"), nlt (nc 0) name, nlt name (nread ndNames),
                           nread ndIeDirect, nlt (ninc (nv "i0")) (nread ndCommitLimit)])
                           (nseq
-                            [ nbind "slot0" (ndIntern name)
+                            [ nbind "slot0" (nlet1 (nget ndSlotBase name) (fun s => nbranch s s (ndIntern name)))
                             , nbranch (nall [nok, nnot (neqv (nv "slot0") (nread ndHole)), nlt (nv "slot0") (nc C_CAP)])
                                 (nseq
                                   [ nbind "cdef0" (nget OFF_C_DEF (nv "slot0"))
@@ -2608,7 +2628,7 @@ private def ndBufFastConst : MLIRFunc :=
                             nvalidIndex i, nlt (nc 0) name, nlt name (nread ndNames),
                             nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
                             (nseq
-                              [ nbind "slot" (ndIntern name)
+                              [ nbind "slot" (nlet1 (nget ndSlotBase name) (fun s => nbranch s s (ndIntern name)))
                               , nbranch (nall [nok, nnot (neqv (nv "slot") (nread ndHole)), nlt (nv "slot") (nc C_CAP)])
                                   (nseq
                                     [ nbind "cdef" (nget OFF_C_DEF (nv "slot"))
@@ -2664,13 +2684,10 @@ private def ndBufFastIe : MLIRFunc :=
         , nbind "lbk" (ninc lbody)
         , nbind "lwt" (ngetAosWord0 (nv "ltk"))
         , nbind "lwb" (ngetAosWord0 (nv "lbk"))
-        , nlet1 (nand (nv "lwt") (nc E_HAS_UPARAM_FLAG)) (fun hlt =>
-            nlet1 (nand (nv "lwb") (nc E_HAS_UPARAM_FLAG)) (fun hlb =>
-              nbranch (nor hlt hlb)
-                (nput OFF_E_UMASK (ninc i)
-                  (nor (nbranch hlt (nget OFF_E_UMASK (nv "ltk")) (nc 0))
-                       (nbranch hlb (nget OFF_E_UMASK (nv "lbk")) (nc 0))))
-                (nc 0)))
+        , nbranch (nand (nor (nv "lwt") (nv "lwb")) (nc E_HAS_UPARAM_FLAG))
+            (nput OFF_E_UMASK (ninc i)
+              (nor (nget OFF_E_UMASK (nv "ltk")) (nget OFF_E_UMASK (nv "lbk"))))
+            (nc 0)
         , ninfoBinder (ninc i) (nv "ltk") (nv "lbk")
         , ndDirectStoreExpr i (nword0Binder (nc 4) (nv "lwt") (nv "lwb"))
             (nv "ltk") (nv "lbk") (nv "linfo") (nplus lp5 3) ])
@@ -2711,10 +2728,10 @@ private def ndBufFastIe : MLIRFunc :=
     [ nbind "m0" (bmatchFast p1 [108,101,116,69,34,58,123,34,98,111,100,121,34,58])
     , nbranch (nv "m0")
         (nseq
-          [ nbind "pb" (bnum (nplus p1 14))
+          [ nbind "pb" (bnumInline (nplus p1 14))
           , nbind "body" (npackVal (nv "pb")), nbind "p2" (npackPos (nv "pb"))
           , nbind "m1" (bmatch (nv "p2") [44,34,110,97,109,101,34,58])
-          , nbind "pn" (bnum (nplus (nv "p2") 8))
+          , nbind "pn" (bnumInline (nplus (nv "p2") 8))
           , nbind "name" (npackVal (nv "pn")), nbind "p3" (npackPos (nv "pn"))
           , nbind "m2" (bmatchFast (nv "p3") [44,34,110,111,110,100,101,112,34,58])
           , nbind "p4" (nplus (nv "p3") 10)
@@ -2722,10 +2739,10 @@ private def ndBufFastIe : MLIRFunc :=
           , nbind "mBool" (nbranch (nv "isF") (bmatch (nv "p4") [102,97,108,115,101]) (bmatch (nv "p4") [116,114,117,101]))
           , nbind "p5" (nbranch (nv "isF") (nplus (nv "p4") 5) (nplus (nv "p4") 4))
           , nbind "m3" (bmatch (nv "p5") [44,34,116,121,112,101,34,58])
-          , nbind "pt" (bnum (nplus (nv "p5") 8))
+          , nbind "pt" (bnumInline (nplus (nv "p5") 8))
           , nbind "ty" (npackVal (nv "pt")), nbind "p6" (npackPos (nv "pt"))
           , nbind "m4" (bmatchFast (nv "p6") [44,34,118,97,108,117,101,34,58])
-          , nbind "pv" (bnum (nplus (nv "p6") 9))
+          , nbind "pv" (bnumInline (nplus (nv "p6") 9))
           , nbind "val" (npackVal (nv "pv")), nbind "p7" (npackPos (nv "pv"))
           , nbind "m5" (bmatch (nv "p7") [125,125,10])
           , nbranch (nall [nv "m1", nv "m2", nv "mBool", nv "m3", nv "m4", nv "m5",
@@ -2738,15 +2755,11 @@ private def ndBufFastIe : MLIRFunc :=
                 , nbind "wt" (ngetAosWord0 (nv "tk"))
                 , nbind "wv" (ngetAosWord0 (nv "vk"))
                 , nbind "wb" (ngetAosWord0 (nv "bk"))
-                , nlet1 (nand (nv "wt") (nc E_HAS_UPARAM_FLAG)) (fun hlt =>
-                    nlet1 (nand (nv "wv") (nc E_HAS_UPARAM_FLAG)) (fun hlv =>
-                      nlet1 (nand (nv "wb") (nc E_HAS_UPARAM_FLAG)) (fun hlb =>
-                        nbranch (nor (nor hlt hlv) hlb)
-                          (nput OFF_E_UMASK (ninc i)
-                            (nor (nor (nbranch hlt (nget OFF_E_UMASK (nv "tk")) (nc 0))
-                                      (nbranch hlv (nget OFF_E_UMASK (nv "vk")) (nc 0)))
-                                 (nbranch hlb (nget OFF_E_UMASK (nv "bk")) (nc 0))))
-                          (nc 0))))
+                , nbranch (nand (nor (nor (nv "wt") (nv "wv")) (nv "wb")) (nc E_HAS_UPARAM_FLAG))
+                    (nput OFF_E_UMASK (ninc i)
+                      (nor (nor (nget OFF_E_UMASK (nv "tk")) (nget OFF_E_UMASK (nv "vk")))
+                           (nget OFF_E_UMASK (nv "bk"))))
+                    (nc 0)
                 , ninfoLet (ninc i) (nv "tk") (nv "vk") (nv "bk")
                 , ndDirectStoreExpr i (nword0Let (nv "wt") (nv "wv") (nv "wb"))
                     (nv "tk") (nv "vk") (nv "bk") (nplus (nv "p7") 3) ])
@@ -2756,13 +2769,13 @@ private def ndBufFastIe : MLIRFunc :=
     [ nbind "m0" (bmatchFast p1 [112,114,111,106,34,58,123,34,105,100,120,34,58])
     , nbranch (nv "m0")
         (nseq
-          [ nbind "px" (bnum (nplus p1 13))
+          [ nbind "px" (bnumInline (nplus p1 13))
           , nbind "idx" (npackVal (nv "px")), nbind "p2" (npackPos (nv "px"))
           , nbind "m1" (bmatchFast (nv "p2") [44,34,115,116,114,117,99,116,34,58])
-          , nbind "ps" (bnum (nplus (nv "p2") 10))
+          , nbind "ps" (bnumInline (nplus (nv "p2") 10))
           , nbind "s" (npackVal (nv "ps")), nbind "p3" (npackPos (nv "ps"))
           , nbind "m2" (bmatchFast (nv "p3") [44,34,116,121,112,101,78,97,109,101,34,58])
-          , nbind "ptn" (bnum (nplus (nv "p3") 12))
+          , nbind "ptn" (bnumInline (nplus (nv "p3") 12))
           , nbind "tn" (npackVal (nv "ptn")), nbind "p4" (npackPos (nv "ptn"))
           , nbind "m3" (bmatch (nv "p4") [125,125,10])
           , nbranch (nall [nv "m1", nv "m2", nv "m3",
@@ -2771,7 +2784,7 @@ private def ndBufFastIe : MLIRFunc :=
               nread ndIeDirect, nlt (ninc i) (nread ndCommitLimit)])
               (nseq
                 [ nbind "sk" (ninc (nv "s"))
-                , nbind "slot" (ndIntern (nv "tn"))
+                , nbind "slot" (nlet1 (nget ndSlotBase (nv "tn")) (fun ps => nbranch ps ps (ndIntern (nv "tn"))))
                 , nbranch (nall [nok, nnot (neqv (nv "slot") (nread ndHole)),
                     nlt (nv "slot") (nc C_CAP)])
                     (nseq
@@ -2787,7 +2800,7 @@ private def ndBufFastIe : MLIRFunc :=
         (nc 0) ]
   let fastSort := nseq
     [ nbind "m0" (bmatch p1 [115,111,114,116,34,58])
-    , nbind "pu" (bnum (nplus p1 6))
+    , nbind "pu" (bnumInline (nplus p1 6))
     , nbind "u" (npackVal (nv "pu")), nbind "p2" (npackPos (nv "pu"))
     , nbind "m1" (bmatch (nv "p2") [125,10])
     , nbranch (nall [nv "m0", nv "m1", nvalidIndex i, nlt (nv "u") (nread ndLevels),
@@ -2827,7 +2840,7 @@ private def ndBufFastLevel : MLIRFunc :=
   let validId := nall [neqv id (nread ndLevels), nlt (nc 0) id, nlt id (nc ndLevelBound)]
   let fastSucc := nseq
     [ nbind "m0" (bmatch p1 [115,117,99,99,34,58])
-    , nbind "pu" (bnum (nplus p1 6))
+    , nbind "pu" (bnumInline (nplus p1 6))
     , nbind "u" (npackVal (nv "pu")), nbind "p2" (npackPos (nv "pu"))
     , nbind "m1" (bmatch (nv "p2") [125,10])
     , nbranch (nall [nv "m0", nv "m1", validId, nlt (nv "u") id, nget OFF_EXP_U_DEF (nv "u")])
@@ -2835,7 +2848,7 @@ private def ndBufFastLevel : MLIRFunc :=
         (nc 0) ]
   let fastParam := nseq
     [ nbind "m0" (bmatch p1 [112,97,114,97,109,34,58])
-    , nbind "pp" (bnum (nplus p1 7))
+    , nbind "pp" (bnumInline (nplus p1 7))
     , nbind "p" (npackVal (nv "pp")), nbind "p2" (npackPos (nv "pp"))
     , nbind "m1" (bmatch (nv "p2") [125,10])
     , nbranch (nall [nv "m0", nv "m1", validId, nlt (nc 0) (nv "p"), nlt (nv "p") (nread ndNames),
@@ -2848,10 +2861,10 @@ private def ndBufFastLevel : MLIRFunc :=
         (nc 0) ]
   let fastPair := fun (tag : Nat) (pfx : List Nat) => nseq
     [ nbind "m0" (bmatch p1 pfx)
-    , nbind "pa" (bnum (nplus p1 pfx.length))
+    , nbind "pa" (bnumInline (nplus p1 pfx.length))
     , nbind "a" (npackVal (nv "pa")), nbind "p2" (npackPos (nv "pa"))
     , nbind "mc" (nis (bchar (nv "p2")) 44)
-    , nbind "pb" (bnum (ninc (nv "p2")))
+    , nbind "pb" (bnumInline (ninc (nv "p2")))
     , nbind "b" (npackVal (nv "pb")), nbind "p3" (npackPos (nv "pb"))
     , nbind "m1" (bmatch (nv "p3") [93,125,10])
     , nbranch (nall [nv "m0", nv "mc", nv "m1", validId, nlt (nv "a") id, nlt (nv "b") id,
@@ -2863,7 +2876,7 @@ private def ndBufFastLevel : MLIRFunc :=
       [ nbind "mh" (bmatch pos [123,34,105,108,34,58])
       , nbranch (nv "mh")
           (nseq
-            [ nbind "pid" (bnum (nplus pos 6))
+            [ nbind "pid" (bnumInline (nplus pos 6))
             , nbind "id" (npackVal (nv "pid")), nbind "p0" (npackPos (nv "pid"))
             , nbind "mSep" (bmatch (nv "p0") [44,34])
             , nbind "p1" (nplus (nv "p0") 2)
@@ -2932,24 +2945,28 @@ private def ndBufFastIn : MLIRFunc :=
         nseq
           [ nbind "rawParent" rpVal
           , nbind "strStart" (nplus p2Val 8)
-          , nbranch (nall [bmatch p2Val [44,34,115,116,114,34,58,34], nlt (nc 0) rawParent, nlt rawParent id])
+          , nbranch (nand (bmatch p2Val [44,34,115,116,114,34,58,34]) (nlt rawParent id))
               (nseq
-                [ nbind "mapped" (nget ndSlotBase rawParent)
-                , nbranch (nnot isSpecialParent)
+                [ nbind "seed" (mix rawParent (nc 65537))
+                , nbind "maxSp" (nsub bytes (nc 16))
+                , nbind "rawH"
+                    (nloop "bnscan" ["go","sp","h"] [nc 1, nv "strStart", nv "seed"]
+                      [ scanStr
+                      , nbranch (nv "okCh") (ninc (nv "sp")) (nv "sp")
+                      , nbranch (nv "okCh") (mix (nv "h") (nv "ch")) (nv "h") ] 2)
+                , nbind "pEnd" (fun i => ([], Reg.proj "bnscan" 1, i))
+                , nbind "retPos" (nplus (nv "pEnd") 4)
+                , nbranch (nand (nlt (nv "retPos") bytes) (bmatch (nv "pEnd") [34,125,125,10]))
                     (nseq
-                      [ nbind "seed" (mix rawParent (nc 65537))
-                      , nbind "maxSp" (nsub bytes (nc 16))
-                      , nbind "rawH"
-                          (nloop "bnscan" ["go","sp","h"] [nc 1, nv "strStart", nv "seed"]
-                            [ scanStr
-                            , nbranch (nv "okCh") (ninc (nv "sp")) (nv "sp")
-                            , nbranch (nv "okCh") (mix (nv "h") (nv "ch")) (nv "h") ] 2)
-                      , nbind "pEnd" (fun i => ([], Reg.proj "bnscan" 1, i))
-                      , nbind "retPos" (nplus (nv "pEnd") 4)
-                      , nbranch (nand (nlt (nv "retPos") bytes) (bmatch (nv "pEnd") [34,125,125,10]))
+                      [ nbind "strLen" (nsub (nv "pEnd") (nv "strStart"))
+                      , nbind "nonSpecial"
+                          (nbranch (nlt (nc 0) rawParent)
+                            (nbranch (nlt (nc 10) (nv "strLen")) (nc 1)
+                              (nseq [nbind "mapped" (nget ndSlotBase rawParent), nnot isSpecialParent]))
+                            (nlt (nc 11) (nv "strLen")))
+                      , nbranch (nv "nonSpecial")
                           (nseq
-                            [ nbind "strLen" (nsub (nv "pEnd") (nv "strStart"))
-                            , nbind "finalH" (nmul (nv "rawH") (nc 1000003))
+                            [ nbind "finalH" (nmul (nv "rawH") (nc 1000003))
                             , nbind "slot" (nand (nv "finalH") (nc (ndNameBuckets - 1)))
                             , nbind "head" (nget ndNameHead (nv "slot"))
                             , nloop "bnprobe" ["more","cid"] [nlt (nc 0) (nv "head"), nv "head"]
@@ -3035,13 +3052,10 @@ private def ndBufFastDispatch : MLIRFunc :=
       , nbind "aak" (ninc aarg)
       , nbind "awf" (ngetAosWord0 (nv "afk"))
       , nbind "awa" (ngetAosWord0 (nv "aak"))
-      , nlet1 (nand (nv "awf") (nc E_HAS_UPARAM_FLAG)) (fun hlf =>
-          nlet1 (nand (nv "awa") (nc E_HAS_UPARAM_FLAG)) (fun hla =>
-            nbranch (nor hlf hla)
-              (nput OFF_E_UMASK (ninc (nv "ai"))
-                (nor (nbranch hlf (nget OFF_E_UMASK (nv "afk")) (nc 0))
-                     (nbranch hla (nget OFF_E_UMASK (nv "aak")) (nc 0))))
-              (nc 0)))
+      , nbranch (nand (nor (nv "awf") (nv "awa")) (nc E_HAS_UPARAM_FLAG))
+          (nput OFF_E_UMASK (ninc (nv "ai"))
+            (nor (nget OFF_E_UMASK (nv "afk")) (nget OFF_E_UMASK (nv "aak"))))
+          (nc 0)
       , ninfoApp (ninc (nv "ai")) (nv "afk") (nv "aak")
       , nstoreAos4 (ninc (nv "ai"))
           (nword0App (nv "awf") (nv "awa"))
@@ -3088,25 +3102,25 @@ private def ndBufFastDispatch : MLIRFunc :=
                 , nbind "ap3v" (npackVal (nv "aInfo"))
                 , nbind "aok" (nlt (nc 0) (nv "dLen"))
                 , nbind "anext" (nbranch (nv "aok") (nplus (nv "ap3v") 2) (nv "ap"))
-                , nbind "wasFast" (nand (nv "aok") (nlt (nc 0) (nv "ieRem")))
+                , nbind "needSeed" (nand (nv "aok") (nnot (nv "ieRem")))
                 , nbind "nMask"
-                    (nbranch (nv "wasFast") (nv "ieMask")
+                    (nbranch (nv "ieRem") (nv "ieMask")
                       (nbranch (nv "aok")
                         (nshr (nc 18446744073709551615) (nshl (nsub (nc 8) (nv "dLen")) (nc 3)))
                         (nc 0)))
-                , nbind "seedLsh" (nbranch (nand (nv "aok") (nnot (nv "wasFast")))
+                , nbind "seedLsh" (nbranch (nv "needSeed")
                     (nshl (nminus (nv "dLen") 1) (nc 3)) (nc 0))
                 , nbind "nStep"
-                    (nbranch (nv "wasFast") (nv "ieStep")
+                    (nbranch (nv "ieRem") (nv "ieStep")
                       (nbranch (nv "aok") (nshl (nc 1) (nv "seedLsh")) (nc 0)))
                 , nbind "seedW"
-                    (nbranch (nand (nv "aok") (nnot (nv "wasFast")))
+                    (nbranch (nv "needSeed")
                       (nand (bload64 (nsub (nv "ap3v") (nv "dLen"))) (nv "nMask")) (nc 0))
                 , nbind "nAsc"
-                    (nbranch (nv "wasFast") (nadd (nv "ieAsc") (nv "ieStep"))
+                    (nbranch (nv "ieRem") (nadd (nv "ieAsc") (nv "ieStep"))
                       (nadd (nv "seedW") (nv "nStep")))
                 , nbind "nRem"
-                    (nbranch (nv "wasFast") (nminus (nv "ieRem") 1)
+                    (nbranch (nv "ieRem") (nminus (nv "ieRem") 1)
                       (nbranch (nv "aok")
                         (nsub (nc 57) (nand (nshr (nv "seedW") (nv "seedLsh")) (nc 255)))
                         (nc 0)))
@@ -9124,6 +9138,38 @@ private def kCheckClosedArgFn : MLIRFunc :=
             (ncall "tlean_k_check_open" [arg, expDom, nread K_FV_FRAME_SP, nc 0, nc 0, budget])
             (nc 0)))))
 
+/-- Inline O(1) type resolution for closed spine arguments (`FVar`, monomorphic
+    `Const`, or `OFF_E_TY_CACHE` hit) using already-loaded `aw0`/`atg` before
+    falling back to `tlean_k_infer_type`. -/
+private def kResolveClosedArgFast (arg argInB aw0 atg budget : NX) : NX :=
+  nbranch (nand argInB (nlt (nc 0) budget))
+    (nbranch (nis atg E_FVAR_TAG)
+      (nget OFF_FVAR_TY (nget OFF_E_A arg))
+      (nlet1
+        (nbranch (nis atg 2)
+          (nlet1 (nget OFF_E_A arg) (fun (cid : NX) =>
+            nbranch (nand (nnot (nget OFF_E_B arg)) (nlt cid (nc C_CAP)))
+              (nbranch (nnot (nget OFF_C_NPARAMS cid)) (nget OFF_C_TY cid) (nc 0))
+              (nc 0)))
+          (nc 0))
+        (fun (monoTy : NX) =>
+          nbranch (nlt (nc 0) monoTy) monoTy
+            (nlet1 (nread K_ENEXT) (fun (lim : NX) =>
+              nlet1 (nread K_TYPE_EPOCH) (fun (ep : NX) =>
+                nlet1
+                  (nbranch (nall [nnot (nread K_NO_TY_CACHE), nlt arg lim, nlt ep (nc typeMemoBase)])
+                    (nlet1 (nget OFF_E_TY_CACHE arg) (fun (mw : NX) =>
+                      nlet1 (nshr mw (nc 32)) (fun (st : NX) =>
+                        nlet1 (nand mw (nc 4294967295)) (fun (mv : NX) =>
+                          nbranch (nall [nlt (nc 0) mv, nlt mv lim,
+                              nor (neqv st ep) (nand (nis st 1) (nnot (nand aw0 (nc E_HAS_FVAR_FLAG))))])
+                            mv (nc 0)))))
+                    (nc 0))
+                  (fun (hit : NX) =>
+                    nbranch (nlt (nc 0) hit) hit
+                      (ncall "tlean_k_infer_type" [arg, budget]))))))))
+    (ncall "tlean_k_infer_type" [arg, budget])
+
 /-- Collect a suffix of an application once into `OFF_WORK_D[sp0 .. sp0 + size)`
     and check it from left to right in O(size). Peels both monomorphic and
     polymorphic `Const` Pi telescopes lazily without upfront `e_subst_u`,
@@ -9167,16 +9213,18 @@ private def kInferSpine : MLIRFunc :=
     , nbind "arrow" (nbranch visible ty expose)
     , nbind "arg" (nget OFF_WORK_D (nadd sp0 (nminus rem 1)))
     , nbind "match"
-        (nbranch (nand (nis (nget OFF_E_TAG arrow) 5) (nnot (nread K_ERR)))
-          (nbranch (nall [nnot (nread K_CTX_LEN), nlt (nminus (nv "arg") 1) (nc (E_CAP - 1)),
-              nor (nis (nget OFF_E_TAG (nv "arg")) 4) (nis (nget OFF_E_TAG (nv "arg")) 6)])
-            (ncall "tlean_k_check_closed_arg"
-              [nv "arg", nget OFF_E_A arrow, nadd sp0 rem, binders, curU, budget])
-            (nlet1 (ncall "tlean_k_infer_type" [nv "arg", budget]) (fun (actual : NX) =>
-              nbranch (nand (nlt (nc 0) actual) (nnot (nread K_ERR)))
-                (kCheckArgAgainstDom actual (nget OFF_E_A arrow) (nadd sp0 rem)
-                  binders curU budget)
-                (nc 0))))
+        (nbranch (nand (nor visible (nis (nget OFF_E_TAG arrow) 5)) (nnot (nread K_ERR)))
+          (nlet1 (nlt (nminus (nv "arg") 1) (nc (E_CAP - 1))) (fun (argInB : NX) =>
+            nlet1 (nbranch argInB (ngetExprWord 0 (nv "arg")) (nc 0)) (fun (aw0 : NX) =>
+              nlet1 (nand aw0 (nc E_TAG_MASK)) (fun (atg : NX) =>
+                nbranch (nall [nnot (nread K_CTX_LEN), argInB, nor (nis atg 4) (nis atg 6)])
+                  (ncall "tlean_k_check_closed_arg"
+                    [nv "arg", nget OFF_E_A arrow, nadd sp0 rem, binders, curU, budget])
+                  (nlet1 (kResolveClosedArgFast (nv "arg") argInB aw0 atg budget) (fun (actual : NX) =>
+                    nbranch (nand (nlt (nc 0) actual) (nnot (nread K_ERR)))
+                      (kCheckArgAgainstDom actual (nget OFF_E_A arrow) (nadd sp0 rem)
+                        binders curU budget)
+                      (nc 0)))))))
           (nc 0))
     , nand (nv "match") (nlt (nc 1) rem) ]
   let check := nloop "arguments" ["checking","type","pending","remaining","uact"]
@@ -9187,7 +9235,8 @@ private def kInferSpine : MLIRFunc :=
     , nbind "head" gather
     , nbind "size" (loopValue "unroll" 2)
     , nset K_SPINE_SP (nadd sp0 size)
-    , nbind "hdIsCst" (nis (nget OFF_E_TAG (nv "head")) 2)
+    , nbind "hdTag" (nget OFF_E_TAG (nv "head"))
+    , nbind "hdIsCst" (nis (nv "hdTag") 2)
     , nbind "hdCid" (nbranch (nv "hdIsCst") (nget OFF_E_A (nv "head")) (nc 0))
     , nbind "hdLv" (nbranch (nv "hdIsCst") (nget OFF_E_B (nv "head")) (nc 0))
     , nbind "hdNp" (nbranch (nand (nv "hdIsCst") (nlt (nv "hdCid") (nc C_CAP)))
@@ -9199,11 +9248,14 @@ private def kInferSpine : MLIRFunc :=
         (kLookupConstTyCache (nv "head")) (nc 0))
     , nbind "hdUseRaw" (nand (nv "hdFastOk")
         (nor (nnot (nv "hdLv")) (nand (nnot (nis (nv "hdDef") 4)) (nnot (nis (nv "hdDef") 6)))))
-    , nbind "upList" (nbranch (nv "hdFastOk") (nget OFF_C_UPARAMS (nv "hdCid")) (nc 0))
+    , nbind "upList" (nbranch (nand (nv "hdFastOk") (nlt (nc 0) (nv "hdLv")))
+        (nget OFF_C_UPARAMS (nv "hdCid")) (nc 0))
     , nbind "initial"
         (nbranch (nlt (nc 0) (nv "hdCached")) (nv "hdCached")
           (nbranch (nv "hdUseRaw") (nget OFF_C_TY (nv "hdCid"))
-            (ncall "tlean_k_infer_type" [nv "head", nsub fuel size])))
+            (nbranch (nand (nis (nv "hdTag") E_FVAR_TAG) (nlt size fuel))
+              (nget OFF_FVAR_TY (nget OFF_E_A (nv "head")))
+              (ncall "tlean_k_infer_type" [nv "head", nsub fuel size]))))
     , nbind "initU"
         (nbranch (nall [nnot (nv "hdCached"), nv "hdUseRaw", nlt (nc 0) (nv "hdLv"),
             nlt (nc 0) (nv "upList"), nlt (nminus (nv "initial") 1) (nc (E_CAP - 1))])
@@ -9268,16 +9320,18 @@ private def kCheckSpine : MLIRFunc :=
     , nbind "arrow" (nbranch visible ty expose)
     , nbind "arg" (nget OFF_WORK_D (nadd sp0 (nminus rem 1)))
     , nbind "match"
-        (nbranch (nand (nis (nget OFF_E_TAG arrow) 5) (nnot (nread K_ERR)))
-          (nbranch (nall [nnot (nread K_CTX_LEN), nlt (nminus (nv "arg") 1) (nc (E_CAP - 1)),
-              nor (nis (nget OFF_E_TAG (nv "arg")) 4) (nis (nget OFF_E_TAG (nv "arg")) 6)])
-            (ncall "tlean_k_check_closed_arg"
-              [nv "arg", nget OFF_E_A arrow, nadd sp0 rem, binders, curU, budget])
-            (nlet1 (ncall "tlean_k_infer_type" [nv "arg", budget]) (fun (actual : NX) =>
-              nbranch (nand (nlt (nc 0) actual) (nnot (nread K_ERR)))
-                (kCheckArgAgainstDom actual (nget OFF_E_A arrow) (nadd sp0 rem)
-                  binders curU budget)
-                (nc 0))))
+        (nbranch (nand (nor visible (nis (nget OFF_E_TAG arrow) 5)) (nnot (nread K_ERR)))
+          (nlet1 (nlt (nminus (nv "arg") 1) (nc (E_CAP - 1))) (fun (argInB : NX) =>
+            nlet1 (nbranch argInB (ngetExprWord 0 (nv "arg")) (nc 0)) (fun (aw0 : NX) =>
+              nlet1 (nand aw0 (nc E_TAG_MASK)) (fun (atg : NX) =>
+                nbranch (nall [nnot (nread K_CTX_LEN), argInB, nor (nis atg 4) (nis atg 6)])
+                  (ncall "tlean_k_check_closed_arg"
+                    [nv "arg", nget OFF_E_A arrow, nadd sp0 rem, binders, curU, budget])
+                  (nlet1 (kResolveClosedArgFast (nv "arg") argInB aw0 atg budget) (fun (actual : NX) =>
+                    nbranch (nand (nlt (nc 0) actual) (nnot (nread K_ERR)))
+                      (kCheckArgAgainstDom actual (nget OFF_E_A arrow) (nadd sp0 rem)
+                        binders curU budget)
+                      (nc 0)))))))
           (nc 0))
     , nand (nv "match") (nlt (nc 1) rem) ]
   let check := nloop "cargs" ["checking","type","pending","remaining","uact"]
@@ -9288,7 +9342,8 @@ private def kCheckSpine : MLIRFunc :=
     , nbind "head" gather
     , nbind "size" (loopValue "cunroll" 2)
     , nset K_SPINE_SP (nadd sp0 size)
-    , nbind "hdIsCst" (nis (nget OFF_E_TAG (nv "head")) 2)
+    , nbind "hdTag" (nget OFF_E_TAG (nv "head"))
+    , nbind "hdIsCst" (nis (nv "hdTag") 2)
     , nbind "hdCid" (nbranch (nv "hdIsCst") (nget OFF_E_A (nv "head")) (nc 0))
     , nbind "hdLv" (nbranch (nv "hdIsCst") (nget OFF_E_B (nv "head")) (nc 0))
     , nbind "hdNp" (nbranch (nand (nv "hdIsCst") (nlt (nv "hdCid") (nc C_CAP)))
@@ -9300,11 +9355,14 @@ private def kCheckSpine : MLIRFunc :=
         (kLookupConstTyCache (nv "head")) (nc 0))
     , nbind "hdUseRaw" (nand (nv "hdFastOk")
         (nor (nnot (nv "hdLv")) (nand (nnot (nis (nv "hdDef") 4)) (nnot (nis (nv "hdDef") 6)))))
-    , nbind "upList" (nbranch (nv "hdFastOk") (nget OFF_C_UPARAMS (nv "hdCid")) (nc 0))
+    , nbind "upList" (nbranch (nand (nv "hdFastOk") (nlt (nc 0) (nv "hdLv")))
+        (nget OFF_C_UPARAMS (nv "hdCid")) (nc 0))
     , nbind "initial"
         (nbranch (nlt (nc 0) (nv "hdCached")) (nv "hdCached")
           (nbranch (nv "hdUseRaw") (nget OFF_C_TY (nv "hdCid"))
-            (ncall "tlean_k_infer_type" [nv "head", nsub fuel size])))
+            (nbranch (nand (nis (nv "hdTag") E_FVAR_TAG) (nlt size fuel))
+              (nget OFF_FVAR_TY (nget OFF_E_A (nv "head")))
+              (ncall "tlean_k_infer_type" [nv "head", nsub fuel size]))))
     , nbind "initU"
         (nbranch (nall [nnot (nv "hdCached"), nv "hdUseRaw", nlt (nc 0) (nv "hdLv"),
             nlt (nc 0) (nv "upList"), nlt (nminus (nv "initial") 1) (nc (E_CAP - 1))])
@@ -9739,16 +9797,19 @@ private def kCheckOpenArgFn : MLIRFunc :=
   let hasBVar0Cached := fun (cod : NX) =>
     nlet1 cod (fun (c : NX) =>
       nbranch (nlt (nminus c 1) (nc (E_CAP - 1)))
-        (nbranch (nis (nshr (ngetExprWord 0 c) (nc E_SCOPE_SHIFT)) 1)
-          (nc 0)
-          (nlet1 (nbranch (nlt c (nc E_SCRATCH_BASE)) (nc 1) (nadd (nread K_TYPE_EPOCH) (nc 2))) (fun (btag : NX) =>
-            nlet1 (nor (nshl btag (nc 31)) c) (fun (bkey : NX) =>
-              nlet1 (nand (nxor c (nshr c (nc 15))) (nc BVAR0_CACHE_MASK)) (fun (bsl : NX) =>
-                nlet1 (nget OFF_BVAR0_CACHE bsl) (fun (be : NX) =>
-                  nbranch (neqv (nshr be (nc 1)) bkey)
-                    (nand be (nc 1))
-                    (nlet1 (nnot (ncall "tlean_k_has_bvar0" [c, nc 0, nc 6])) (fun (ans : NX) =>
-                      nseq [nput OFF_BVAR0_CACHE bsl (nor (nshl bkey (nc 1)) ans), ans]))))))))
+        (nlet1 (ninfoLoadOrOver c) (fun (iw : NX) =>
+          nbranch (nand iw (nc 1)) (nc 1)
+            (nbranch (nnot (nand iw (nc INFO_OVER))) (nc 0)
+              (nbranch (nis (nshr (ngetExprWord 0 c) (nc E_SCOPE_SHIFT)) 1)
+                (nc 0)
+                (nlet1 (nbranch (nlt c (nc E_SCRATCH_BASE)) (nc 1) (nadd (nread K_TYPE_EPOCH) (nc 2))) (fun (btag : NX) =>
+                  nlet1 (nor (nshl btag (nc 31)) c) (fun (bkey : NX) =>
+                    nlet1 (nand (nxor c (nshr c (nc 15))) (nc BVAR0_CACHE_MASK)) (fun (bsl : NX) =>
+                      nlet1 (nget OFF_BVAR0_CACHE bsl) (fun (be : NX) =>
+                        nbranch (neqv (nshr be (nc 1)) bkey)
+                          (nand be (nc 1))
+                          (nlet1 (nnot (ncall "tlean_k_has_bvar0" [c, nc 0, nc 6])) (fun (ans : NX) =>
+                            nseq [nput OFF_BVAR0_CACHE bsl (nor (nshl bkey (nc 1)) ans), ans])))))))))))
         (nc 1))
   nfunction "tlean_k_check_open_arg" ["argIdx", "arrow", "binders", "curU", "openEp", "budget"]
     (nlet1 (nget OFF_E_A arrow) (fun (dom : NX) =>
@@ -9827,7 +9888,7 @@ private def kOpenSpineCore (isCheck : Bool) : MLIRFunc :=
     , nbind "curU" (nbranch visible uact (nc 0))
     , nbind "arrow" (nbranch visible ty expose)
     , nbind "match"
-        (nbranch (nand (nis (nget OFF_E_TAG arrow) 5) (nnot (nread K_ERR)))
+        (nbranch (nand (nor visible (nis (nget OFF_E_TAG arrow) 5)) (nnot (nread K_ERR)))
           (ncall "tlean_k_check_open_arg"
             [nadd sp0 (nminus rem 1), arrow, binders, curU, openEp, budget])
           (nc 0))
@@ -9880,7 +9941,8 @@ private def kOpenSpineCore (isCheck : Bool) : MLIRFunc :=
         (kLookupConstTyCache (nv "head")) (nc 0))
     , nbind "hdUseRaw" (nand (nv "hdFastOk")
         (nor (nnot (nv "hdLv")) (nand (nnot (nis (nv "hdDef") 4)) (nnot (nis (nv "hdDef") 6)))))
-    , nbind "upList" (nbranch (nv "hdFastOk") (nget OFF_C_UPARAMS (nv "hdCid")) (nc 0))
+    , nbind "upList" (nbranch (nand (nv "hdFastOk") (nlt (nc 0) (nv "hdLv")))
+        (nget OFF_C_UPARAMS (nv "hdCid")) (nc 0))
     , nbind "initial"
         (nbranch (nlt (nc 0) (nv "hdCached")) (nv "hdCached")
           (nbranch (nv "hdUseRaw") (nget OFF_C_TY (nv "hdCid"))
