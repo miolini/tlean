@@ -413,14 +413,14 @@ private def ndScopeMask : Nat := 83000022
 private def ndScopeCacheBase : Nat := 83000032
 def ndLineWord : Nat := 126500000
 private def ndTraceProp : Nat := 83600079
-private def ndParQueuePtr : Nat := 83601000
-private def ndParQueueLen : Nat := 83601001
-private def ndParNThreads : Nat := 83601002
-private def ndParUndeclCnt : Nat := 83601003
-private def ndParUndeclOverflow : Nat := 83601004
-private def ndThmQueuePtr : Nat := 83601005
-private def ndThmQueueLen : Nat := 83601006
-private def ndParNbePoolPtr : Nat := 83601007
+def ndParQueuePtr : Nat := 83601000
+def ndParQueueLen : Nat := 83601001
+def ndParNThreads : Nat := 83601002
+def ndParUndeclCnt : Nat := 83601003
+def ndParUndeclOverflow : Nat := 83601004
+def ndThmQueuePtr : Nat := 83601005
+def ndThmQueueLen : Nat := 83601006
+def ndParNbePoolPtr : Nat := 83601007
 private def PAR_Q_CAP : Nat := 16384
 private def THM_Q_CAP : Nat := 65536
 private def ndKind : Nat := 83200000
@@ -3670,7 +3670,7 @@ private def ndParWorkerFn : MLIRFunc :=
           , .constI64 (R "c5") 5
           , .constI64 (R "c6") 6
           , .constI64 (R "c7") 7
-          , .constI64 (R "fuel") streamTermDepth
+          , .constI64 (R "fuel") 65536
           , .nullPtr (R "pnull")
           , .loadPtr (R "st") (R "arg")
           , .gepI64 (R "p_q") (R "arg") (R "c1")
@@ -3792,7 +3792,7 @@ private def ndParFlushQueueFn : MLIRFunc :=
           , .constI64 (R "c7") 7
           , .constI64 (R "c8") 8
           , .constI32 (R "rc0") 0
-          , .constI64 (R "fuel") streamTermDepth
+          , .constI64 (R "fuel") 65536
           , .nullPtr (R "pnull")
           , .constI64 (R "off_w") ndParNThreads
           , .gepI64 (R "sw") (R "st") (R "off_w")

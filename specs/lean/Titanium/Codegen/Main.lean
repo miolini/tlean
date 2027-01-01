@@ -119,10 +119,11 @@ def main (args : List String) : IO UInt32 := do
   let tlaNbEAcceptSpec ← IO.FS.readFile "specs/tla/NbEAcceptOnlySafety.tla"
   let tlaSegArenaV2Spec ← IO.FS.readFile "specs/tla/SegmentedArenaV2.tla"
   let tlaWhnfThunkSpec ← IO.FS.readFile "specs/tla/WhnfThunkSafety.tla"
+  let tlaParCheckV2Spec ← IO.FS.readFile "specs/tla/ParallelCheckV2.tla"
   let mlir := Titanium.Codegen.emitKernelMLIR
     levelSpec exprSpec envSpec reduceSpec tcSpec indSpec bytecodeSpec exprArenaSpec
     surfaceSpec tlaEnvSpec tlaParSpec tlaIndSpec tlaArenaSpec tlaRetentionSpec tlaStringPoolSpec tlaExtensionRegistrySpec tlaHoleContextSpec tlaExportSpec
-    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec flatNbESpec lazyClosureSpec nbeSpec whnfThunkSpec tlaClosureSpec tlaFlatNbESpec tlaLazyClosureSpec tlaNbEAcceptSpec tlaSegArenaV2Spec tlaWhnfThunkSpec
+    tlaNativeKernelSpec tlaSelfHostSpec tlaOleanSpec tlaElabSpec tlaHeadSpec tlaRewriteSpec tlaAliasSpec tlaLevelCellSpec tlaTypeMemoSpec ndFrontendSpec ndLowerSpec ndStreamSpec conversionSpec headBudgetSpec streamReleaseSpec magnitudeRunsSpec limbScratchSpec bitwiseGateSpec packedMagnitudesSpec spineReplaySpec memoRowsSpec rebuildProbeSpec literalSuffixSpec proofTrialSpec branchTrialSpec literalZeroSpec letTrialSpec nestedProductSpec relationBlockSpec symbolSlotsSpec declarationCopySpec boolClaimSpec ndBufferSpec exportHeapSpec exportLowerSpec nativeLowerSpec typedMLIRSpec selfHostEvalSpec flatNbESpec lazyClosureSpec nbeSpec whnfThunkSpec tlaClosureSpec tlaFlatNbESpec tlaLazyClosureSpec tlaNbEAcceptSpec tlaSegArenaV2Spec tlaWhnfThunkSpec tlaParCheckV2Spec
   IO.FS.createDirAll "generated/tests"
   IO.FS.writeFile "generated/tlean_kernel.mlir" mlir
   writeBytecodeFile "generated/tests/valid_level_imax.tkbc" Titanium.Kernel.Bytecode.progValidLevelIMax 0

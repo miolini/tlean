@@ -1193,9 +1193,9 @@ run_expect_rc 0 ./build/tlean "$long_input"
 printf ' ' >> "$long_input"
 run_expect_rc 1 ./build/tlean "$long_input"
 run_expect_rc 1 bash -c 'printf "import LongInput\n" | ./build/tlean -I generated/tests --stdin'
-run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "0.2.0" ]'
-run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "0.2.0" ]'
-run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-0.2.0"'
+run_expect_rc 0 bash -c '[ "$(./build/tlean -V)" = "0.2.1" ]'
+run_expect_rc 0 bash -c '[ "$(./build/tlean --short-version)" = "0.2.1" ]'
+run_expect_rc 0 bash -c './build/tlean --features | grep -q "tlean-0.2.1"'
 run_expect_rc 0 bash -c './build/tlean --features | grep -q "v2-self-check"'
 run_expect_rc 0 bash -c 'grep -q "^version = \"$(./build/tlean --short-version)\"$" specs/lean/lakefile.toml'
 run_expect_rc 0 bash -c './build/tlean --features | grep -q "stage2-self-hosted"'

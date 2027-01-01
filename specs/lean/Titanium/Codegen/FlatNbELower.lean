@@ -92,6 +92,7 @@ def NBE_SHAPE_IDX_MASK : Nat := 4095
 def NBE_SHAPE_IND_SHIFT : Nat := 22
 
 private def NBE_PMASK_DONE_BIT : Nat := 72057594037927936
+private def NBE_PMASK_RET_PROP_BIT : Nat := 144115188075855872
 private def NBE_PMASK_BITS_MASK : Nat := 72057594037927935
 private def NBE_NAT_FAST_LIM : Nat := 1073741824
 
@@ -138,6 +139,8 @@ private def fbin (op : Reg → Reg → Reg → MLIROp) (x y : FX) : FX :=
 private def fadd (x y : FX) : FX := fbin MLIROp.addi64 x y
 private def fsub (x y : FX) : FX := fbin MLIROp.subi64 x y
 private def fmul (x y : FX) : FX := fbin MLIROp.mulI64 x y
+private def fdiv (x y : FX) : FX := fbin MLIROp.divui64 x y
+private def frem (x y : FX) : FX := fbin MLIROp.remui64 x y
 private def fand (x y : FX) : FX := fbin MLIROp.andi64 x y
 private def fior (x y : FX) : FX := fbin MLIROp.ori64 x y
 private def fxor (x y : FX) : FX := fbin MLIROp.xori64 x y
@@ -1275,12 +1278,7 @@ private def nbeEvalCoreFn : MLIRFunc :=
                             (fseq
                               [ fbind "ecid" (valW2 (fv "fv0"))
                               , fbind "edef" (stGetArr OFF_C_DEF (fv "ecid"))
-                              , fbind "canMask"
-                                  (fany
-                                    [ fis (fv "edef") 1
-                                    , fis (fv "edef") 3
-                                    , fand (fis (fv "edef") 4) (fnot (stGetArr OFF_C_ISPROP (stGetArr OFF_CTOR_OWNER (fv "ecid"))))
-                                    , fand (fis (fv "edef") 2) (fis (stGetArr OFF_C_HEIGHT (fv "ecid")) 1) ])
+                              , fbind "canMask" (fany [fis (fv "edef") 1, fis (fv "edef") 3])
                               , fbranch (fv "canMask")
                                   (fcallNbe "tlean_nbe_get_pmask" [fv "ecid", fadd lbase llen])
                                   (fc 0) ])
@@ -1495,48 +1493,99 @@ private def nbeDeltaStepFn : MLIRFunc :=
                     (fc 0) ])
               (fc 0)) ]))
 
-/-- Fast O(1) Nat primitive reduction on two small `vLitNat` values (`< 2^30`).
+/-- Extract a small concrete `Nat` (`< NBE_NAT_FAST_LIM`) from `vLitNat`, `Nat.zero`,
+    or `Nat.succ (vLitNat k)`. Returns `val + 1` on success, `0` if not a small Nat. -/
+private def nbeAsNatFn : MLIRFunc :=
+  let v := fv "v"
+  fnNbe "tlean_nbe_as_nat" ["v"]
+    (fbranch (fnot v) (fc 0)
+      (fseq
+        [ fbind "nt" (valTag v)
+        , fbranch (fis (fv "nt") FVAL_TAG_LIT_NAT)
+            (fseq
+              [ fbind "nv" (valW2 v)
+              , fbranch (flt (fv "nv") (fc NBE_NAT_FAST_LIM)) (finc (fv "nv")) (fc 0) ])
+            (fbranch (fis (fv "nt") FVAL_TAG_CONST)
+              (fbranch (fand (flt (fc 0) (stRead K_NAT_ZERO_CID)) (feqv (valW2 v) (stRead K_NAT_ZERO_CID)))
+                (fc 1) (fc 0))
+              (fbranch (fis (fv "nt") FVAL_TAG_APP)
+                (fbranch (feqv (valArity v) (fc 1))
+                  (fbranch (fis (valTag (valW2 v)) FVAL_TAG_CONST)
+                    (fbranch (fand (flt (fc 0) (stRead K_NAT_SUCC_CID)) (feqv (valW2 (valW2 v)) (stRead K_NAT_SUCC_CID)))
+                      (fseq
+                        [ fbind "s0" (valSlot v (fc 0))
+                        , fbranch (fis (valTag (fv "s0")) FVAL_TAG_LIT_NAT)
+                            (fseq
+                              [ fbind "sn" (valW2 (fv "s0"))
+                              , fbranch (flt (finc (fv "sn")) (fc NBE_NAT_FAST_LIM)) (fadd (fv "sn") (fc 2)) (fc 0) ])
+                            (fc 0) ])
+                      (fc 0))
+                    (fc 0))
+                  (fc 0))
+                (fc 0))) ]))
+
+/-- Fast O(1) Nat primitive reduction on two small Nat values (`< 2^30`).
+    Supports `add`, `sub`, `mul`, `div`, `mod`, `beq`, `ble`, `land`, `lor`, `xor`.
     Returns `0` if not a reducible Nat primitive application. -/
 private def nbeNatStepFn : MLIRFunc :=
   let vid := fv "vid"
   let fsp := fv "fsp"
   let fuel := fv "fuel"
   fnNbe "tlean_nbe_nat_step" ["vid", "fsp", "fuel"]
-    (fbranch (fall [fis (valTag vid) FVAL_TAG_APP, feqv (valArity vid) (fc 2),
-                    fis (valTag (valW2 vid)) FVAL_TAG_CONST, flt (fc 0) fuel])
-      (fseq
-        [ fbind "cid" (valW2 (valW2 vid))
-        , fbind "isAdd" (feqv (fv "cid") (stRead K_NAT_ADD_CID))
-        , fbind "isSub" (feqv (fv "cid") (stRead K_NAT_SUB_CID))
-        , fbind "isMul" (feqv (fv "cid") (stRead K_NAT_MUL_CID))
-        , fbind "isBeq" (feqv (fv "cid") (stRead K_NAT_BEQ_CID))
-        , fbind "isBle" (feqv (fv "cid") (stRead K_NAT_BLE_CID))
-        , fbranch (fany [fv "isAdd", fv "isSub", fv "isMul", fv "isBeq", fv "isBle"])
-            (fseq
-              [ fbind "a" (fcallNbe "tlean_nbe_whnf" [valSlot vid (fc 0), fsp, fdec fuel])
-              , fbind "b" (fbranch (fv "a") (fcallNbe "tlean_nbe_whnf" [valSlot vid (fc 1), fsp, fdec fuel]) (fc 0))
-              , fbranch (fall [fv "a", fv "b", fis (valTag (fv "a")) FVAL_TAG_LIT_NAT, fis (valTag (fv "b")) FVAL_TAG_LIT_NAT])
-                  (fseq
-                    [ fbind "na" (valW2 (fv "a"))
-                    , fbind "nb" (valW2 (fv "b"))
-                    , fbranch (fand (flt (fv "na") (fc NBE_NAT_FAST_LIM)) (flt (fv "nb") (fc NBE_NAT_FAST_LIM)))
-                        (fbranch (fv "isAdd")
+    (fbranch (fall [fis (valTag vid) FVAL_TAG_APP, feqv (valArity vid) (fc 2), flt (fc 0) fuel])
+      (fbranch (fis (valTag (valW2 vid)) FVAL_TAG_CONST)
+        (fseq
+          [ fbind "cid" (valW2 (valW2 vid))
+          , fbind "isAdd" (feqv (fv "cid") (stRead K_NAT_ADD_CID))
+          , fbind "isSub" (feqv (fv "cid") (stRead K_NAT_SUB_CID))
+          , fbind "isMul" (feqv (fv "cid") (stRead K_NAT_MUL_CID))
+          , fbind "isDiv" (feqv (fv "cid") (stRead K_NAT_DIV_CID))
+          , fbind "isMod" (feqv (fv "cid") (stRead K_NAT_MOD_CID))
+          , fbind "isBeq" (feqv (fv "cid") (stRead K_NAT_BEQ_CID))
+          , fbind "isBle" (feqv (fv "cid") (stRead K_NAT_BLE_CID))
+          , fbind "isAnd" (feqv (fv "cid") (stRead K_NAT_LAND_CID))
+          , fbind "isOr" (feqv (fv "cid") (stRead K_NAT_LOR_CID))
+          , fbind "isXor" (feqv (fv "cid") (stRead K_NAT_XOR_CID))
+          , fbranch (fany [fv "isAdd", fv "isSub", fv "isMul", fv "isDiv", fv "isMod",
+                           fv "isBeq", fv "isBle", fv "isAnd", fv "isOr", fv "isXor"])
+              (fseq
+                [ fbind "a" (fcallNbe "tlean_nbe_whnf" [valSlot vid (fc 0), fsp, fdec fuel])
+                , fbind "b" (fbranch (fv "a") (fcallNbe "tlean_nbe_whnf" [valSlot vid (fc 1), fsp, fdec fuel]) (fc 0))
+                , fbind "na1" (fbranch (fv "a") (fcallNbe "tlean_nbe_as_nat" [fv "a"]) (fc 0))
+                , fbind "nb1" (fbranch (fv "b") (fcallNbe "tlean_nbe_as_nat" [fv "b"]) (fc 0))
+                , fbranch (fand (fv "na1") (fv "nb1"))
+                    (fseq
+                      [ fbind "na" (fdec (fv "na1"))
+                      , fbind "nb" (fdec (fv "nb1"))
+                      , fbranch (fv "isAdd")
                           (fcallNbeOnly "tlean_nbe_intern" [fc FVAL_TAG_LIT_NAT, fadd (fv "na") (fv "nb"), fc 0, fc 0, fc 0])
                           (fbranch (fv "isSub")
                             (fcallNbeOnly "tlean_nbe_intern"
                               [fc FVAL_TAG_LIT_NAT, fbranch (flt (fv "nb") (fv "na")) (fsub (fv "na") (fv "nb")) (fc 0), fc 0, fc 0, fc 0])
                             (fbranch (fv "isMul")
                               (fcallNbeOnly "tlean_nbe_intern" [fc FVAL_TAG_LIT_NAT, fmul (fv "na") (fv "nb"), fc 0, fc 0, fc 0])
-                              (fbranch (fand (fv "isBeq") (flt (fc 0) (stRead K_BOOL_TRUE_CID)))
+                              (fbranch (fv "isDiv")
                                 (fcallNbeOnly "tlean_nbe_intern"
-                                  [fc FVAL_TAG_CONST, fbranch (feqv (fv "na") (fv "nb")) (stRead K_BOOL_TRUE_CID) (stRead K_BOOL_FALSE_CID), fc 0, fc 0, fc 0])
-                                (fbranch (fand (fv "isBle") (flt (fc 0) (stRead K_BOOL_TRUE_CID)))
+                                  [fc FVAL_TAG_LIT_NAT, fbranch (fv "nb") (fdiv (fv "na") (fv "nb")) (fc 0), fc 0, fc 0, fc 0])
+                                (fbranch (fv "isMod")
                                   (fcallNbeOnly "tlean_nbe_intern"
-                                    [fc FVAL_TAG_CONST, fbranch (fnot (flt (fv "nb") (fv "na"))) (stRead K_BOOL_TRUE_CID) (stRead K_BOOL_FALSE_CID), fc 0, fc 0, fc 0])
-                                  (fc 0))))))
-                        (fc 0) ])
-                  (fc 0) ])
-            (fc 0) ])
+                                    [fc FVAL_TAG_LIT_NAT, fbranch (fv "nb") (frem (fv "na") (fv "nb")) (fv "na"), fc 0, fc 0, fc 0])
+                                  (fbranch (fv "isAnd")
+                                    (fcallNbeOnly "tlean_nbe_intern" [fc FVAL_TAG_LIT_NAT, fand (fv "na") (fv "nb"), fc 0, fc 0, fc 0])
+                                    (fbranch (fv "isOr")
+                                      (fcallNbeOnly "tlean_nbe_intern" [fc FVAL_TAG_LIT_NAT, fior (fv "na") (fv "nb"), fc 0, fc 0, fc 0])
+                                      (fbranch (fv "isXor")
+                                        (fcallNbeOnly "tlean_nbe_intern" [fc FVAL_TAG_LIT_NAT, fxor (fv "na") (fv "nb"), fc 0, fc 0, fc 0])
+                                        (fbranch (fand (fv "isBeq") (flt (fc 0) (stRead K_BOOL_TRUE_CID)))
+                                          (fcallNbeOnly "tlean_nbe_intern"
+                                            [fc FVAL_TAG_CONST, fbranch (feqv (fv "na") (fv "nb")) (stRead K_BOOL_TRUE_CID) (stRead K_BOOL_FALSE_CID), fc 0, fc 0, fc 0])
+                                          (fbranch (fand (fv "isBle") (flt (fc 0) (stRead K_BOOL_TRUE_CID)))
+                                            (fcallNbeOnly "tlean_nbe_intern"
+                                              [fc FVAL_TAG_CONST, fbranch (fnot (flt (fv "nb") (fv "na"))) (stRead K_BOOL_TRUE_CID) (stRead K_BOOL_FALSE_CID), fc 0, fc 0, fc 0])
+                                            (fc 0)))))))))) ])
+                    (fc 0) ])
+              (fc 0) ])
+        (fc 0))
       (fc 0))
 
 /-- Recursor iota reduction on `vApp(vConst(recCid, lvArgs), args[0..n))`.
@@ -1740,8 +1789,74 @@ private def nbeGetPmaskFn : MLIRFunc :=
                 (floop "pmk" ["go", "curT", "bi", "pm"]
                   [fand (flt (fc 0) (fv "ty0")) (fis (eTag (fv "ty0")) 5), fv "ty0", fc 0, fc 0]
                   [step, fv "nextT", fv "bi1", fv "nmask"] 3)
-            , pStoreI64 NBE_P_PMASK cid (fior (fc NBE_PMASK_DONE_BIT) (fv "res"))
+            , fbind "endT" (floopVal "pmk" 1)
+            , fbind "endBi" (floopVal "pmk" 2)
+            , fbind "endD" (fadd fsp (fv "endBi"))
+            , fbind "retProp"
+                (fbranch (fand (flt (fc 0) (fv "endT")) (fnot (fis (eTag (fv "endT")) 5)))
+                  (fseq
+                    [ fbind "rty" (fcallNbe "tlean_nbe_infer" [fv "endT", fv "endD", fc 256])
+                    , fbind "rw" (fbranch (fv "rty") (fcallNbe "tlean_nbe_whnf" [fv "rty", fv "endD", fc 256]) (fc 0))
+                    , fbranch (fv "rw")
+                        (fand (fis (valTag (fv "rw")) FVAL_TAG_SORT) (fis (valW2 (fv "rw")) NBE_LVL_PROP))
+                        (fc 0) ])
+                  (fc 0))
+            , fbind "stored" (fior (fc NBE_PMASK_DONE_BIT)
+                (fior (fbranch (fv "retProp") (fc NBE_PMASK_RET_PROP_BIT) (fc 0)) (fv "res")))
+            , pStoreI64 NBE_P_PMASK cid (fv "stored")
             , fv "res" ]) ])
+
+/-- Return `1` iff constant `cid`'s type has a `Prop` return sort (i.e. `cid` is a theorem
+    or proof constructor/helper whose applications live in `Prop`). -/
+private def nbeConstReturnsPropFn : MLIRFunc :=
+  let cid := fv "cid"
+  let fsp := fv "fsp"
+  fnNbe "tlean_nbe_const_returns_prop" ["cid", "fsp"]
+    (fseq
+      [ fbind "w0" (pLoadI64 NBE_P_PMASK cid)
+      , fbind "w1"
+          (fbranch (fand (fv "w0") (fc NBE_PMASK_DONE_BIT))
+            (fv "w0")
+            (fseq
+              [ fcallNbe "tlean_nbe_get_pmask" [cid, fsp]
+              , pLoadI64 NBE_P_PMASK cid ]))
+      , flt (fc 0) (fand (fv "w1") (fc NBE_PMASK_RET_PROP_BIT)) ])
+
+/-- Return `1` iff value `v` is provably a proof term (inhabitant of a `Prop` type).
+    Strictly conservative: never returns `1` for `Sort`, `Pi`, `LitNat`, `LitStr`, or `Type`. -/
+private def nbeValIsProofFn : MLIRFunc :=
+  let v := fv "v"
+  let fsp := fv "fsp"
+  fnNbe "tlean_nbe_val_is_proof" ["v", "fsp"]
+    (fbranch (fnot v) (fc 0)
+      (fseq
+        [ fbind "ptg" (valTag v)
+        , fbranch (fis (fv "ptg") FVAL_TAG_ERASED) (fc 1)
+            (fbranch (fis (fv "ptg") FVAL_TAG_LOCAL)
+              (fcallNbe "tlean_nbe_is_prop_val" [valW3 v, fsp, fc 16])
+              (fbranch (fis (fv "ptg") FVAL_TAG_PROJ)
+                (stGetArr OFF_C_ISPROP (valW2 v))
+                (fbranch (fis (fv "ptg") FVAL_TAG_CONST)
+                  (fseq
+                    [ fbind "pcid" (valW2 v)
+                    , fbind "pdef" (stGetArr OFF_C_DEF (fv "pcid"))
+                    , fbranch (fis (fv "pdef") 4)
+                        (stGetArr OFF_C_ISPROP (stGetArr OFF_CTOR_OWNER (fv "pcid")))
+                        (fbranch (fis (fv "pdef") 2)
+                          (fcallNbe "tlean_nbe_const_returns_prop" [fv "pcid", fsp])
+                          (fc 0)) ])
+                  (fbranch (fis (fv "ptg") FVAL_TAG_APP)
+                    (fbranch (fis (valTag (valW2 v)) FVAL_TAG_CONST)
+                      (fseq
+                        [ fbind "acid" (valW2 (valW2 v))
+                        , fbind "adef" (stGetArr OFF_C_DEF (fv "acid"))
+                        , fbranch (fis (fv "adef") 4)
+                            (stGetArr OFF_C_ISPROP (stGetArr OFF_CTOR_OWNER (fv "acid")))
+                            (fbranch (fis (fv "adef") 2)
+                              (fcallNbe "tlean_nbe_const_returns_prop" [fv "acid", fsp])
+                              (fc 0)) ])
+                      (fc 0))
+                    (fc 0))))) ]))
 
 /-- Quotient reduction for `Quot.lift` (`arity >= 6`, `minor = args[3]`, `major = args[5]`)
     and `Quot.ind` (`arity >= 5`, `minor = args[3]`, `major = args[4]`):
@@ -2050,11 +2165,12 @@ private def nbeNonDeltaStepFn : MLIRFunc :=
                       (fc 0)) ])
               (fc 0)) ]))
 
-private def nbeEqFn : MLIRFunc :=
+private def nbeEqCoreFn : MLIRFunc :=
   let v1 := fv "v1"
   let v2 := fv "v2"
   let fsp := fv "fsp"
   let fuel := fv "fuel"
+  let allowPI := fv "allowPI"
   let checkAppArgs := fun (useWh : Bool) (x1 : FX) (x2 : FX) =>
     let va1 := if useWh then "wa1" else "fa1"
     let va2 := if useWh then "wa2" else "fa2"
@@ -2104,13 +2220,13 @@ private def nbeEqFn : MLIRFunc :=
               (fcallNbe "tlean_nbe_nondelta_step" [v1, fsp, fdec fuel]) (fc 0))
           , fbranch (fis (fv "nd1") 1) (fc 0)
               (fbranch (flt (fc 1) (fv "nd1"))
-                (fcallNbe "tlean_nbe_eq" [fv "nd1", v2, fsp, fdec fuel])
+                (fcallNbe "tlean_nbe_eq_core" [fv "nd1", v2, fsp, fdec fuel, allowPI])
                 (fseq
                   [ fbind "nd2" (fbranch (fany [fis (fv "t2") FVAL_TAG_PROJ, fis (fv "t2") FVAL_TAG_APP])
                       (fcallNbe "tlean_nbe_nondelta_step" [v2, fsp, fdec fuel]) (fc 0))
                   , fbranch (fis (fv "nd2") 1) (fc 0)
                       (fbranch (flt (fc 1) (fv "nd2"))
-                        (fcallNbe "tlean_nbe_eq" [v1, fv "nd2", fsp, fdec fuel])
+                        (fcallNbe "tlean_nbe_eq_core" [v1, fv "nd2", fsp, fdec fuel, allowPI])
                         (fseq
                           [ fbind "h1" (fcallNbe "tlean_nbe_delta_height" [v1])
                           , fbind "h2" (fcallNbe "tlean_nbe_delta_height" [v2])
@@ -2121,14 +2237,14 @@ private def nbeEqFn : MLIRFunc :=
                     (fcallNbe "tlean_nbe_nat_step" [v1, fsp, fdec fuel]) (fc 0))
                 , fbind "u1" (fbranch (fv "n1") (fv "n1")
                     (fcallNbe "tlean_nbe_delta_step" [v1, fsp, fdec fuel]))
-                , fbranch (fv "u1") (fcallNbe "tlean_nbe_eq" [fv "u1", v2, fsp, fdec fuel]) (fc 0) ])
+                , fbranch (fv "u1") (fcallNbe "tlean_nbe_eq_core" [fv "u1", v2, fsp, fdec fuel, allowPI]) (fc 0) ])
               (fbranch (flt (fc 1) (fv "h2"))
                 (fseq
                   [ fbind "n2" (fbranch (fis (fv "t2") FVAL_TAG_APP)
                       (fcallNbe "tlean_nbe_nat_step" [v2, fsp, fdec fuel]) (fc 0))
                   , fbind "u2" (fbranch (fv "n2") (fv "n2")
                       (fcallNbe "tlean_nbe_delta_step" [v2, fsp, fdec fuel]))
-                  , fbranch (fv "u2") (fcallNbe "tlean_nbe_eq" [v1, fv "u2", fsp, fdec fuel]) (fc 0) ])
+                  , fbranch (fv "u2") (fcallNbe "tlean_nbe_eq_core" [v1, fv "u2", fsp, fdec fuel, allowPI]) (fc 0) ])
                 -- Both are in WHNF (or stuck proj / rec / nat prim)
                 (fseq
                   [ fbind "w1" (fbranch (fany [fis (fv "t1") FVAL_TAG_PROJ, fis (fv "t1") FVAL_TAG_APP])
@@ -2160,9 +2276,9 @@ private def nbeEqFn : MLIRFunc :=
                                             , fv "cli1", fv "clSame" ] 2)
                                           (fc 1) ])
                                     (fc 0))
-                                  -- vApp
+                                  -- vApp (compare heads with allowPI = 0 so un-typed heads never falsely match)
                                   (fbranch (fand (fis (fv "wt1") FVAL_TAG_APP) (fis (fv "wt2") FVAL_TAG_APP))
-                                  (fbranch (fcallNbe "tlean_nbe_eq" [valW2 (fv "w1"), valW2 (fv "w2"), fsp, fdec fuel])
+                                  (fbranch (fcallNbe "tlean_nbe_eq_core" [valW2 (fv "w1"), valW2 (fv "w2"), fsp, fdec fuel, fc 0])
                                     (checkAppArgs true (fv "w1") (fv "w2"))
                                     (fc 0))
                                   -- vPi / vPil
@@ -2233,24 +2349,38 @@ private def nbeEqFn : MLIRFunc :=
                                                       [fc FVAL_TAG_LIT_NAT, fdec (valW2 (fv "w2")), fc 0, fc 0, fc 0])
                                                   , fcallNbe "tlean_nbe_eq" [valSlot (fv "w1") (fc 0), fv "p2", fsp, fdec fuel] ])
                                                 (fc 0)))
-                                            (fc 0)))))))))
-                          -- Structure eta fallback when structural comparison did not match
+                                            (fbranch (fand (fis (fv "wt1") FVAL_TAG_LIT_STR) (fis (fv "wt2") FVAL_TAG_LIT_STR))
+                                              (feqv (eA (valW2 (fv "w1"))) (eA (valW2 (fv "w2"))))
+                                              (fc 0))))))))))
+                          -- Structure eta + O(1) proof irrelevance fallback
                           , fbranch (fv "structEq")
                               (fc 1)
                               (fbranch (fcallNbe "tlean_nbe_struct_eta_eq" [fv "w1", fv "w2", fsp, fdec fuel])
                                 (fc 1)
-                                (fcallNbe "tlean_nbe_struct_eta_eq" [fv "w2", fv "w1", fsp, fdec fuel])) ])) ])) ])) ])) ]) ]
-  fnNbe "tlean_nbe_eq" ["v1", "v2", "fsp", "fuel"]
+                                (fbranch (fcallNbe "tlean_nbe_struct_eta_eq" [fv "w2", fv "w1", fsp, fdec fuel])
+                                  (fc 1)
+                                  (fbranch allowPI
+                                    (fbranch (fcallNbe "tlean_nbe_val_is_proof" [fv "w1", fsp])
+                                      (fcallNbe "tlean_nbe_val_is_proof" [fv "w2", fsp])
+                                      (fc 0))
+                                    (fc 0)))) ])) ])) ])) ])) ]) ]
+  fnNbe "tlean_nbe_eq_core" ["v1", "v2", "fsp", "fuel", "allowPI"]
     (fbranch (fany [fnot v1, fnot v2]) (fc 0)
       (fbranch (feqv v1 v2) (fc 1)
         (fbranch (fnot fuel) (fc 0)
-          (fseq
-            [ fbind "c" (fcallNbeOnly "tlean_nbe_eqs_get" [v1, v2])
-            , fbranch (flt (fv "c") (fc 2))
-                (fv "c")
-                (fseq
-                  [ fbind "res" eqUncached
-                  , fcallNbeOnly "tlean_nbe_eqs_put" [v1, v2, fv "res"] ]) ]))))
+          (fbranch allowPI
+            (fseq
+              [ fbind "c" (fcallNbeOnly "tlean_nbe_eqs_get" [v1, v2])
+              , fbranch (flt (fv "c") (fc 2))
+                  (fv "c")
+                  (fseq
+                    [ fbind "res" eqUncached
+                    , fcallNbeOnly "tlean_nbe_eqs_put" [v1, v2, fv "res"] ]) ])
+            eqUncached))))
+
+private def nbeEqFn : MLIRFunc :=
+  fnNbe "tlean_nbe_eq" ["v1", "v2", "fsp", "fuel"]
+    (fcallNbe "tlean_nbe_eq_core" [fv "v1", fv "v2", fv "fsp", fv "fuel", fc 1])
 
 /-! ### 8. Bidirectional Type Checking (`infer`, `check`, `check_def`) -/
 
@@ -2855,13 +2985,17 @@ def flatNbELowerFuncs : List MLIRFunc :=
   , nbeDeltaHeightFn
   , nbeUnfoldConstFn
   , nbeDeltaStepFn
+  , nbeAsNatFn
   , nbeNatStepFn
   , nbeRecStepFn
   , nbeGetPmaskFn
+  , nbeConstReturnsPropFn
+  , nbeValIsProofFn
   , nbeQuotStepFn
   , nbeWhnfFn
   , nbeStructEtaEqFn
   , nbeNonDeltaStepFn
+  , nbeEqCoreFn
   , nbeEqFn
   , nbeIsPropValFn
   , nbeInferProjFn

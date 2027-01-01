@@ -3474,9 +3474,9 @@ def lowerMainCLI : MLIRFunc :=
 /-- Globals used by the native driver. The checker lowering and its
     proofs are independent of the collection of frontend functions. -/
 def driverGlobals : List GlobalStr :=
-  [ { sym := "str_version", text := "TitaniumLEAN (tlean) version 0.2.0 (Lean 4.37.0-rc2 compatible, stage-2 self-hosted LLVM/MLIR)" }
-  , { sym := "str_short_version", text := "0.2.0" }
-  , { sym := "str_features", text := "tlean-0.2.0 lean4-compat-4.37.0-rc2 stage2-self-hosted v2-compiled-lower v2-self-check kernel-whnf-defeq-inductive-quotient export-checker export-ndjson olean-deserializer lean-surface-frontend mathlib-tactics polymorphic-ops mlir-llvm23" }
+  [ { sym := "str_version", text := "TitaniumLEAN (tlean) version 0.2.1 (Lean 4.37.0-rc2 compatible, stage-2 self-hosted LLVM/MLIR)" }
+  , { sym := "str_short_version", text := "0.2.1" }
+  , { sym := "str_features", text := "tlean-0.2.1 lean4-compat-4.37.0-rc2 stage2-self-hosted v2-compiled-lower v2-self-check v2-parallel-nbe kernel-whnf-defeq-inductive-quotient export-checker export-ndjson olean-deserializer lean-surface-frontend mathlib-tactics polymorphic-ops mlir-llvm23" }
   , { sym := "str_flag_version", text := "--version" }
   , { sym := "str_flag_v", text := "-v" }
   , { sym := "str_flag_V", text := "-V" }
@@ -3525,7 +3525,7 @@ def driverGlobals : List GlobalStr :=
   , { sym := "str_mode_forall_prop", text := "forall_prop" }
   , { sym := "str_mode_or_to_type", text := "or_to_type" }
   , { sym := "str_mode_proof_irrel", text := "proof_irrel" }
-  , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.2.0 - Spec-Driven Self-Hosted Lean 4 Compiler & Kernel" }
+  , { sym := "str_help_1", text := "TitaniumLEAN (tlean) 0.2.1 - Spec-Driven Self-Hosted Lean 4 Compiler & Kernel" }
   , { sym := "str_help_2", text := "Usage: tlean [-q|--quiet] [--stats] [-D<opt>] (<file.lean> | --stdin) | --run <file.lean> | --self-host <root> <out.mlir> | --audit-project <dir> | --sha256 <file|-> | --check-export <file|-> | --check-tebc <file|-> | --check-tkbc <file|-> | --self-test | --self-check | --help | --version | -V | --features" }
   , { sym := "str_help_3", text := "--check-export accepts legacy text or Lean NDJSON. Exit codes: 0 = valid, 1 = rejected or unsupported, 2 = usage or I/O error" }
   , { sym := "str_selftest_ok", text := "[tlean] kernel self-test: OK" }
