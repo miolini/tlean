@@ -11053,7 +11053,8 @@ theorem wave14a_nbeStateSlotsDisjoint :
     NBE_PROP_VID < NBE_TYPE0_VID ∧
     NBE_TYPE0_VID < NBE_STATS_ACCEPT ∧
     NBE_STATS_ACCEPT < NBE_STATS_FALLBACK ∧
-    NBE_STATS_FALLBACK < NBE_STATE_WORDS := by
+    NBE_STATS_FALLBACK < NBE_P_PMASK ∧
+    NBE_P_PMASK < NBE_STATE_WORDS := by
   decide
 
 theorem wave14a_nbeTableBounds :

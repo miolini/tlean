@@ -4485,3 +4485,18 @@
 - [PROVED: Lean 4] `lake build` + `Audit.lean` (`134/134` Lake jobs, `0` warnings, `0` axioms in Kernel/Frontend/Codegen lowering, `0` unsafe).
 - [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `f6c920562d95c54374e2e27341494071e7c8226e8fdd69b595be075bfb4aac3f`; `./build/tlean --self-test` and `./build/tlean_stage2 --self-test` OK.
 - [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); ARM64 benchmarks vs `5caab3d`: `init_prelude.ndjson` `273.6M -> 204.5M` instr (`-25.2%`), `110.3M -> 80.9M` cycles (`-26.6%`); `init.ndjson` `19.40G -> 18.61G` instr (`-4.1%`, `-798M`), `9.10G -> 8.25G` cycles (`-9.3%`), `2.06 GiB -> 1.95-2.02 GiB` RSS.
+
+## 2026-12-31 - Wave 14-B+: LitNat/LitStr, Recursor Iota + Eq.rec K-Rule, Nat Prims, pmask Proof Erasure, App(Lam) Beta, and Prop-Struct Proj
+
+- Extended `specs/lean/Titanium/Codegen/FlatNbELower.lean` (0 axioms, 0 unsafe) with:
+  - `LitNat` (`tag 8`) and `LitStr` (`tag 9`) evaluation, inference, and `Nat.zero`/`Nat.succ` conversion in `tlean_nbe_eq`;
+  - Recursor iota reduction (`tlean_nbe_rec_step`) supporting constructors, `LitNat` zero/succ, `erasedElimGuard`, and `Eq.rec` K-reduction (`a == b -> minor`);
+  - Fast O(1) `Nat` primitive reduction (`tlean_nbe_nat_step`: `add`, `sub`, `mul`, `beq`, `ble` on `< 2^30` literals);
+  - Lazy exact 56-bit `Prop`-argument bitmask (`tlean_nbe_get_pmask`, cached in `NBE_P_PMASK = 17`) skipping masked `Prop` arguments in `tlean_nbe_eq`;
+  - `App(Lam)` beta-redex inference in `tlean_nbe_infer_core`, Prop-structure Prop-field projection inference (`And.1`/`And.2`/`Iff.1`/`Iff.2`) in `tlean_nbe_infer_proj`, and fast `vApp(vConst)` WHNF dispatch gating.
+- Updated `wave14a_nbeStateSlotsDisjoint` in `specs/lean/Titanium/Metatheory/CodegenSoundness.lean` and `docs/TRACEABILITY.md`.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`134/134` Lake jobs, `0` warnings): `1379` Kernel (0 axioms), `1427` Frontend (0 axioms), `1988` Metatheory, `1749` Codegen lowering (0 axioms), `83` Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `00cc6c849afcaee985e18eafd6dc59289997a0c5dbc5aac9e4d623ad9bd0e148`; `./build/tlean --self-test` and `./build/tlean_stage2 --self-test` OK.
+- [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; `tests/cli_ndjson.sh tlean` PASS (file and stdin); Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); ARM64 benchmarks vs `5caab3d` baseline:
+  - `init_prelude.ndjson`: `273.6M -> 203.3M` instr (`-25.7%`), `110.3M -> 80.8M` cycles (`-26.8%`), `173 MiB -> 96 MiB` RSS (`-44.5%`).
+  - `init.ndjson` (352 MB): `4.83s -> 4.16s` real (`-13.9%`), `4.15s -> 3.74s` user (`-9.9%`), `19.40G -> 18.47G` instr (`-4.8%`, `-936M`), `9.10G -> 7.96G` cycles (`-12.5%`), `2.06 GiB -> 2.02 GiB` RSS.
