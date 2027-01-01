@@ -27,6 +27,16 @@ import Titanium.Codegen.SelfHost
 import Titanium.Metatheory.SelfHostSoundness
 import Titanium.Codegen.MLIREmitter
 import Titanium.Codegen.Main
+import Titanium.Compiler.QTT
+import Titanium.Compiler.Staging
+import Titanium.Compiler.LinearIR
+import Titanium.Compiler.LowerMLIR
+import Titanium.Metatheory.CompilerSoundness
+import Titanium.Kernel.V2.Arena
+import Titanium.Kernel.V2.FlatSpineNbE
+import Titanium.Metatheory.KernelV2Soundness
+import Titanium.Frontend.StreamingV2
+import Titanium.Metatheory.FrontendV2Soundness
 
 namespace Titanium.Audit
 
@@ -80,17 +90,23 @@ private def isInstanceAux (env : Environment) (nm : Name) : Bool :=
     (Lean.Meta.isInstanceCore env nm ||
       (hasSuffixAny s [".beq", ".repr", ".decEq"] && Lean.Meta.isInstanceCore env nm.getPrefix))
 
+private def isGeneratedNumberedAux (s : String) (marker : String) : Bool :=
+  match s.splitOn marker with
+  | [_, tail] => !tail.isEmpty && tail.toList.all Char.isDigit
+  | _ => false
+
 private def isCompilerAux (env : Environment) (nm : Name) : Bool :=
   let s := nm.toString
   nm.isInternal ||
   s.startsWith "Titanium.Audit." ||
   (s.splitOn "._").length > 1 ||
   isInstanceAux env nm ||
+  isGeneratedNumberedAux s ".eq_" ||
+  isGeneratedNumberedAux s ".match_" ||
   hasSuffixAny s
     [ ".rec", ".recOn", ".casesOn", ".noConfusion", ".noConfusionType"
     , ".below", ".brecOn", ".ctorIdx", ".sizeOf_spec", ".inj", ".injEq"
-    , ".elim", ".mk", ".reprPrec", ".match_1", ".match_2", ".match_3"
-    , ".eq_1", ".eq_2", ".eq_3", ".eq_def"
+    , ".elim", ".mk", ".reprPrec", ".eq_def"
     ]
 
 #eval show CoreM Unit from do
@@ -99,6 +115,7 @@ private def isCompilerAux (env : Environment) (nm : Name) : Bool :=
     throwError "Audit failure: ordinary declarations with an inst prefix must be checked"
   let mut kernelCount : Nat := 0
   let mut frontendCount : Nat := 0
+  let mut compilerCount : Nat := 0
   let mut metaCount : Nat := 0
   let mut codegenPureCount : Nat := 0
   let mut codegenBoundaryCount : Nat := 0
@@ -120,6 +137,10 @@ private def isCompilerAux (env : Environment) (nm : Name) : Bool :=
           if !axioms.isEmpty then
             throwError "Audit failure: constructive frontend target {nm} depends on axioms {axioms.toList}"
           frontendCount := frontendCount + 1
+        else if s.startsWith "Titanium.Compiler." then
+          if !axioms.isEmpty then
+            throwError "Audit failure: constructive compiler target {nm} depends on axioms {axioms.toList}"
+          compilerCount := compilerCount + 1
         else if s.startsWith "Titanium.Metatheory." then
           metaCount := metaCount + 1
         else if s.startsWith "Titanium.Codegen." || s == "main" then
@@ -131,8 +152,8 @@ private def isCompilerAux (env : Environment) (nm : Name) : Bool :=
             codegenPureCount := codegenPureCount + 1
         else
           throwError "Audit failure: uncategorized namespace for {nm}"
-  if kernelCount == 0 || frontendCount == 0 || metaCount == 0 || codegenPureCount == 0 || codegenBoundaryCount == 0 then
-    throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, frontend={frontendCount}, meta={metaCount}, codegenPure={codegenPureCount}, codegenBoundary={codegenBoundaryCount})"
-  IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {frontendCount} Frontend (0 axioms), {metaCount} Metatheory, {codegenPureCount} Codegen lowering (0 axioms), {codegenBoundaryCount} Codegen stdlib-boundary (allowlist only, 0 unsafe)."
+  if kernelCount == 0 || frontendCount == 0 || compilerCount == 0 || metaCount == 0 || codegenPureCount == 0 || codegenBoundaryCount == 0 then
+    throwError "Audit failure: unexpected empty namespace count (kernel={kernelCount}, frontend={frontendCount}, compiler={compilerCount}, meta={metaCount}, codegenPure={codegenPureCount}, codegenBoundary={codegenBoundaryCount})"
+  IO.println s!"[Audit.lean] Namespace-wide audit passed: {kernelCount} Kernel (0 axioms), {frontendCount} Frontend (0 axioms), {compilerCount} Compiler (0 axioms), {metaCount} Metatheory, {codegenPureCount} Codegen lowering (0 axioms), {codegenBoundaryCount} Codegen stdlib-boundary (allowlist only, 0 unsafe)."
 
 end Titanium.Audit

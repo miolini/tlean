@@ -32,4 +32,14 @@ import Titanium.Metatheory.SurfaceSoundness
 import Titanium.Metatheory.OleanSoundness
 import Titanium.Codegen.SelfHost
 import Titanium.Metatheory.SelfHostSoundness
+import Titanium.Compiler.QTT
+import Titanium.Compiler.Staging
+import Titanium.Compiler.LinearIR
+import Titanium.Compiler.LowerMLIR
+import Titanium.Metatheory.CompilerSoundness
+import Titanium.Kernel.V2.Arena
+import Titanium.Kernel.V2.FlatSpineNbE
+import Titanium.Metatheory.KernelV2Soundness
+import Titanium.Frontend.StreamingV2
+import Titanium.Metatheory.FrontendV2Soundness
 import Titanium.Audit
