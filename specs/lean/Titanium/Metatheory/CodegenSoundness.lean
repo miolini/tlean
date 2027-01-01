@@ -6,6 +6,7 @@ import Titanium.Kernel.Bytecode
 import Titanium.Kernel.Reduce
 import Titanium.Frontend.Surface
 import Titanium.Frontend.Export
+import Titanium.Kernel.FlatNbE
 
 namespace Titanium.Metatheory
 
@@ -11034,6 +11035,42 @@ theorem wave14a_headerSlotsDisjoint :
     K_NBE_STATE_PTR < Titanium.Frontend.ndLinkBase ∧
     NBE_INFO_CAP = E_COMMIT_CAP := by
   decide
+
+theorem wave14a_nbeStateSlotsDisjoint :
+    NBE_P_VALS < NBE_P_VAL_HT ∧
+    NBE_P_VAL_HT < NBE_P_MEMO ∧
+    NBE_P_MEMO < NBE_P_EQS ∧
+    NBE_P_EQS < NBE_P_FRAME ∧
+    NBE_P_FRAME < NBE_P_DOMS ∧
+    NBE_P_DOMS < NBE_P_SCRATCH ∧
+    NBE_P_SCRATCH < NBE_P_CONST_TY ∧
+    NBE_P_CONST_TY < NBE_EPOCH ∧
+    NBE_EPOCH < NBE_VALS_TOP ∧
+    NBE_VALS_TOP < NBE_SCRATCH_SP ∧
+    NBE_SCRATCH_SP < NBE_OVERFLOW ∧
+    NBE_OVERFLOW < NBE_ERASED_VID ∧
+    NBE_ERASED_VID < NBE_PROP_VID ∧
+    NBE_PROP_VID < NBE_TYPE0_VID ∧
+    NBE_TYPE0_VID < NBE_STATS_ACCEPT ∧
+    NBE_STATS_ACCEPT < NBE_STATS_FALLBACK ∧
+    NBE_STATS_FALLBACK < NBE_STATE_WORDS := by
+  decide
+
+theorem wave14a_nbeTableBounds :
+    NBE_VAL_HT_MASK + 1 = NBE_VAL_HT_CAP ∧
+    NBE_MEMO_MASK + 1 = NBE_MEMO_CAP ∧
+    NBE_EQS_MASK + 1 = NBE_EQS_CAP ∧
+    NBE_VALS_KEEP_VID < NBE_VALS_MAX_VID ∧
+    NBE_VALS_MAX_VID = NBE_VALS_CAP_UNITS * 2 ∧
+    NBE_VALS_MAX_VID < FLAT_VAL_ID_BOUND ∧
+    NBE_VALS_KEEP_VID % 2 = 0 ∧
+    NBE_VALS_MAX_VID % 2 = 0 := by
+  decide
+
+theorem wave14a_flatValRecordFootprint (arity : Nat) :
+    flatValByteSize arity = (4 + (arity + 1) / 2) * 8 := by
+  unfold flatValByteSize FLAT_VAL_HEADER_BYTES FLAT_VAL_SLOT_BYTES
+  omega
 
 end Wave14AInfrastructureProofs
 

@@ -617,10 +617,18 @@ def lowerExportFullLine : MLIRFunc :=
                                                ])
                                           , .ifI64 (R "d_ok_i") (R "df_use_clo")
                                               [ .ops
-                                                  [ .callI64 (R "df_rst_v") "tlean_k_clo_reset" [R "st"]
-                                                  , .callI64 (R "d_bidir_ok") "tlean_k_check_def_bidir"
-                                                      [R "st", R "e1k", R "e2k", R "inferFuel", R "declFuel"] ] ]
-                                              (R "d_bidir_ok")
+                                                  [ .callI64 (R "d_nbe_ok") "tlean_nbe_check_def"
+                                                      [R "st", R "e1k", R "e2k", R "inferFuel"]
+                                                  , .cmpi64 (R "d_nbe_acc") .eq (R "d_nbe_ok") (R "c1") ]
+                                              , .ifI64 (R "d_fast_res") (R "d_nbe_acc")
+                                                  []
+                                                  (R "c1")
+                                                  [ .ops
+                                                      [ .callI64 (R "df_rst_v") "tlean_k_clo_reset" [R "st"]
+                                                      , .callI64 (R "d_bidir_ok") "tlean_k_check_def_bidir"
+                                                          [R "st", R "e1k", R "e2k", R "inferFuel", R "declFuel"] ] ]
+                                                  (R "d_bidir_ok") ]
+                                              (R "d_fast_res")
                                               [ .ops
                                                   ([ .constI64 (R "df_ucap") U_CAP
                                                    , .callI64 (R "dty") "tlean_k_infer_type" [R "st", R "e1k", R "inferFuel"]

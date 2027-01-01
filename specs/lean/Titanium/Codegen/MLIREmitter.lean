@@ -3,6 +3,7 @@ import Titanium.Codegen.SHA256
 import Titanium.Codegen.KernelLower
 import Titanium.Codegen.ExportLower
 import Titanium.Codegen.NDJsonLower
+import Titanium.Codegen.FlatNbELower
 import Titanium.Codegen.SurfaceParseLower
 import Titanium.Codegen.OleanLower
 import Titanium.Codegen.SHA256Lower
@@ -116,7 +117,7 @@ def buildKernelModule
       , lowerExportStdinChecker
       , lowerCliCheckLeanArgs
       , lowerMainCLI
-      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ ndJsonFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs ++ oleanLowerFuncs
+      ] ++ kernelLowerFuncs ++ exportLowerFuncs ++ ndJsonFuncs ++ flatNbELowerFuncs ++ surfaceLowerFuncs ++ sha256LowerFuncs ++ selfHostParseLowerFuncs ++ selfHostEvalLowerFuncs ++ oleanLowerFuncs
   }
 
 /-- Emit deterministic MLIR lowered from typed AST & verified Lean 4 / TLA+ specs. -/

@@ -3506,6 +3506,7 @@ private def ndReadStream : MLIRFunc :=
     , nset ndNextScopeId (nc 0)
     , nset ndScopeCacheNext (nc 0)
     , nrequire ndAllocInfoBuf
+    , nrequire (ncall "tlean_nbe_init" [])
     , nbind "atLine" (nbranch nok ndRunStream (nc 0))
     , nbranch (nand nok (nlt (nc 0) (nread ndPendingCopies)))
         (nrequire (ncall "tlean_nd_resolve_copies" [])) (nc 0)
@@ -3514,6 +3515,7 @@ private def ndReadStream : MLIRFunc :=
           (nbranch (nand (nread ndHeader) (nlt (nc 0) (nread ndCommitted)))
             (nc 0) (ndPuts (nword "ndNoDecl")))
           (ncall "tlean_nd_report" [nv "atLine"]))
+    , ncall "tlean_nbe_free" []
     , ndFreeInfoBuf
     , nv "streamRc" ]
   let a := body 0
