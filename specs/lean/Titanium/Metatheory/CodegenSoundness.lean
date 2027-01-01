@@ -11072,6 +11072,14 @@ theorem wave14a_flatValRecordFootprint (arity : Nat) :
   unfold flatValByteSize FLAT_VAL_HEADER_BYTES FLAT_VAL_SLOT_BYTES
   omega
 
+theorem wave14a_polyPackingBounds :
+    E_COMMIT_CAP < FLAT_VAL_ID_BOUND ∧
+    P_CAP < FLAT_VAL_ID_BOUND ∧
+    NBE_VALS_MAX_VID < NBE_LVL_CONCRETE_BIT ∧
+    NBE_LVL_PROP = NBE_LVL_CONCRETE_BIT ∧
+    NBE_LVL_TYPE0 = NBE_LVL_PROP + 1 := by
+  decide
+
 end Wave14AInfrastructureProofs
 
 end Titanium.Metatheory

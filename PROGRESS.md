@@ -4477,3 +4477,11 @@
 - [MODEL-CHECKED: IronTLA] IronTLA `0.17.1`: `FlatNbESafety.cfg` `5,303` states generated / `1,855` distinct states / diameter `20` (`0` errors).
 - [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `e069d28e69359bd181ba2a13c85d740ec3e0431984513e5115d7a691fe54db2b`; `./build/tlean --self-test` and `./build/tlean_stage2 --self-test` OK.
 - [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; `tests/cli_ndjson.sh tlean tlean_stage2` PASS (file and stdin); Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); ARM64 benchmarks vs `5caab3d`: `init_prelude.ndjson` `273.6M -> 209.7M` instr (`-23.4%`), `110.3M -> 87.7M` cycles (`-20.5%`), `173 MiB -> 95 MiB` RSS (`-45%`); `init.ndjson` `19.40G -> 19.16G` instr (`-246M`), `9.10G -> 8.79G` cycles (`-3.4%`), `4.15s -> 4.05s` user, `2.06 GiB -> 2.02 GiB` RSS.
+
+## 2026-12-31 - Wave 14-A Phase 2: Universe-Polymorphic Levels, Polymorphic Constants, and Struct Proj Inference
+
+- Extended `specs/lean/Titanium/Codegen/FlatNbELower.lean` (0 axioms, 0 unsafe) with canonical 32-bit `LvlVal` encoding (bit 31 = concrete `Nat` level, bit 31 = `0` = hash-consed symbolic `LParam`/`LSucc`/`LMax`/`LIMax` in `VALS` with zero kernel arena mutation), `tlean_nbe_lvl_{succ,max,imax}`, `tlean_nbe_eval_level`, `tlean_nbe_eval_lvl_list`, universe-polymorphic `vConst`/`vLam`/`vPi`/`vSort`, polymorphic delta unfolding (`tlean_nbe_unfold_const`), and non-Prop structure projection type inference (`tlean_nbe_infer_proj`).
+- Added `[PROVED: Lean 4]` `wave14a_polyPackingBounds` in `specs/lean/Titanium/Metatheory/CodegenSoundness.lean`.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`134/134` Lake jobs, `0` warnings, `0` axioms in Kernel/Frontend/Codegen lowering, `0` unsafe).
+- [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `f6c920562d95c54374e2e27341494071e7c8226e8fdd69b595be075bfb4aac3f`; `./build/tlean --self-test` and `./build/tlean_stage2 --self-test` OK.
+- [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); ARM64 benchmarks vs `5caab3d`: `init_prelude.ndjson` `273.6M -> 204.5M` instr (`-25.2%`), `110.3M -> 80.9M` cycles (`-26.6%`); `init.ndjson` `19.40G -> 18.61G` instr (`-4.1%`, `-798M`), `9.10G -> 8.25G` cycles (`-9.3%`), `2.06 GiB -> 1.95-2.02 GiB` RSS.
