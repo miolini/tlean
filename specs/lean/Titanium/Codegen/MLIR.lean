@@ -68,6 +68,7 @@ inductive MLIROp where
   | trunci64to8 (dst src : Reg)
   | trunci64to32 (dst src : Reg)
   | addrOf (dst : Reg) (sym : String)
+  | funcPtr (dst : Reg) (sym : String)
   | nullPtr (dst : Reg)
   | ptrToI64 (dst ptr : Reg)
   | ptrEq (dst lhs rhs : Reg)
@@ -228,6 +229,7 @@ def evalOpsWith (evalCall : String → List Nat → Nat)
       | .trunci64to8 dst src => regSet regs dst (regGet regs src % 256)
       | .trunci64to32 dst src => regSet regs dst (regGet regs src % 4294967296)
       | .addrOf dst _ => regSet regs dst 0
+      | .funcPtr dst _ => regSet regs dst 0
       | .nullPtr dst => regSet regs dst 0
       | .ptrToI64 dst ptr => regSet regs dst (regGet regs ptr)
       | .ptrEq dst _ _ => regSet regs dst 0
@@ -545,6 +547,8 @@ private def evalOpsTrieWith (fnEnv : List (String × MLIRFunc))
       strictStoreTrie dst (t.get src % 4294967296)
         (fun t' => evalOpsTrieWith fnEnv evalCall rest t' mem stdin) t
     | .addrOf dst _ =>
+      evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
+    | .funcPtr dst _ =>
       evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
     | .nullPtr dst =>
       evalOpsTrieWith fnEnv evalCall rest (t.set dst 0) mem stdin
@@ -873,6 +877,8 @@ private def printOp (indent : String) (fnEnv : List (String × MLIRFunc)) : MLIR
     s!"{indent}%{printReg dst} = arith.trunci %{printReg src} : i64 to i32"
   | .addrOf dst sym =>
     s!"{indent}%{printReg dst} = llvm.mlir.addressof @{sym} : !llvm.ptr"
+  | .funcPtr dst sym =>
+    s!"{indent}%{printReg dst}_fn = func.constant @{sym} : (!llvm.ptr) -> !llvm.ptr\n{indent}%{printReg dst} = builtin.unrealized_conversion_cast %{printReg dst}_fn : (!llvm.ptr) -> !llvm.ptr to !llvm.ptr"
   | .nullPtr dst =>
     s!"{indent}%{printReg dst} = llvm.mlir.zero : !llvm.ptr"
   | .ptrToI64 dst ptr =>

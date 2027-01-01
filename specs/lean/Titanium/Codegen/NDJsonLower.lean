@@ -413,6 +413,16 @@ private def ndScopeMask : Nat := 83000022
 private def ndScopeCacheBase : Nat := 83000032
 def ndLineWord : Nat := 126500000
 private def ndTraceProp : Nat := 83600079
+private def ndParQueuePtr : Nat := 83601000
+private def ndParQueueLen : Nat := 83601001
+private def ndParNThreads : Nat := 83601002
+private def ndParUndeclCnt : Nat := 83601003
+private def ndParUndeclOverflow : Nat := 83601004
+private def ndThmQueuePtr : Nat := 83601005
+private def ndThmQueueLen : Nat := 83601006
+private def ndParNbePoolPtr : Nat := 83601007
+private def PAR_Q_CAP : Nat := 16384
+private def THM_Q_CAP : Nat := 65536
 private def ndKind : Nat := 83200000
 private def ndValue : Nat := 83300000
 private def ndEnd : Nat := 83400000
@@ -889,7 +899,15 @@ private def ndCommitTokens : MLIRFunc :=
                   [nv "tag",nread ndTokens,nc 1,nc 0,nv "position",nv "word"])
               , nrequire (nand (nnot (nv "rc")) (nnot (nread K_ERR)))
               , nbranch (nall [nok, nv "position", nlt (nv "tag") (nc 200)])
-                  (ncall "tlean_nd_set_info" [nget OFF_EXP_E_MAP (nget OFF_EXP_TOK (nc 0))])
+                  (nseq
+                    [ ncall "tlean_nd_set_info" [nget OFF_EXP_E_MAP (nget OFF_EXP_TOK (nc 0))]
+                    , nbranch (nis (nv "tag") 163)
+                        (nlet1 (nget OFF_EXP_TOK (nc 1)) (fun (cslot : NX) =>
+                          nbranch (nlt cslot (nc C_CAP))
+                            (nbranch (nnot (nget OFF_C_DEF cslot))
+                              (ncall "tlean_par_note_undecl" [cslot]) (nc 0))
+                            (nc 0)))
+                        (nc 0) ])
                   (nc 0) ])
             (nc 0) ])
       (nc 0))
@@ -1628,35 +1646,82 @@ private def ndReadDecl : MLIRFunc :=
       , nrequire (ncall "tlean_nd_decl_group" [nfield x "all",name,x,mode])
       , ncontext x, nscoped (nty x), nscoped (nexpr (nfield x "value"))
       , nbegin [name,nty x,nexpr (nfield x "value")], nparams x
-      , nbind "priorLetProof" (nread K_LET_PROOF)
-      , nset K_LET_PROOF (nis mode 1)
-      , nset ndTraceProp (nc 2)
-      , ncommit 4262 0
-      , nbind "commitOk" nok
-      , nset K_LET_PROOF (nv "priorLetProof")
-      , nbranch (nand nok (nis mode 0))
+      , nbind "e1k" (ndMapExpr (nget OFF_EXP_TOK (nc 1)))
+      , nbind "e2k" (ndMapExpr (nget OFF_EXP_TOK (nc 2)))
+      , nbind "canPar"
+          (nall [nok, nlt (nc 1) (nread ndParNThreads),
+            nnot (nget OFF_C_DEF name), nnot (nget OFF_C_HEIGHT name),
+            nlt (nc 0) (nv "e1k"), nlt (nv "e1k") (nc E_COMMIT_CAP),
+            nlt (nc 0) (nv "e2k"), nlt (nv "e2k") (nc E_COMMIT_CAP)])
+      , nbranch (nv "canPar")
           (nseq
-            [ nbind "hNode" (nfield x "hints")
-            , nbind "cHeight"
-                (nbranch (nwordIs (nv "hNode") "opaque") (nc 1)
-                  (nbranch (nwordIs (nv "hNode") "abbrev") (nc HINT_ABBREV_HEIGHT)
-                    (nseq
-                      [ nbind "regH" (nadd (nval (nfield (nv "hNode") "regular")) (nc 2))
-                      , nbranch (nlt (nv "regH") (nc HINT_ABBREV_HEIGHT)) (nv "regH") (nc (HINT_ABBREV_HEIGHT - 1)) ])))
-            , nput OFF_C_HEIGHT name (nv "cHeight")
-            , ncall "tlean_nd_register_op" [name] ])
-          (nc 0)
-      , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
-      , nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
-          (ncall "tlean_trace_reject_decl"
-            [name, nread ndCommitted, mode, nv "commitOk",
-             nadd (nmul (nread K_ERR) (nc 100)) (nread K_ERR_SRC), nread ndTraceProp])
-          (nc 0)
-      , nbranch (nand nok (nlt (nc 0) mode))
-          (nseq [nput OFF_CHECKED_THEOREM name
-              (nbranch (nand (nis mode 1) (nnot (nread ndModern))) (nget OFF_C_VAL name) (nc 0)),
-            nput OFF_C_VAL name (nc 0)]) (nc 0)
-      , nbranch nok (nseq [ncall "tlean_nd_release" [name, nc E_SCRATCH_BASE],nrecord]) (nc 0) ])
+            [ nbind "ntok" (nread ndTokens)
+            , nbind "dpool"
+                (nloop "paru" ["go","di","dp"] [nlt (nc 3) (nv "ntok"), nv "ntok", nc 0]
+                  [ nseq
+                      [ nbind "di1" (nminus (nv "di") 1)
+                      , nbind "ndp" (ncall "tlean_k_level_cons" [nget OFF_EXP_TOK (nv "di1"), nv "dp"])
+                      , nlt (nc 3) (nv "di1") ]
+                  , nv "di1", nv "ndp" ] 2)
+            , nbranch (nnot (nread K_ERR))
+                (nseq
+                  [ nput OFF_C_DEF name (nc 2)
+                  , nput OFF_C_TY name (nv "e1k")
+                  , nput OFF_C_VAL name (nbranch (nis mode 0) (nv "e2k") (nc 0))
+                  , nbranch (nand (nis mode 1) (nnot (nread ndModern)))
+                      (nput OFF_CHECKED_THEOREM name (nv "e2k")) (nc 0)
+                  , nput OFF_C_UPARAMS name (nv "dpool")
+                  , nput OFF_C_NPARAMS name (nminus (nv "ntok") 3)
+                  , nbranch (nis mode 0)
+                      (nseq
+                        [ nbind "hNodeP" (nfield x "hints")
+                        , nbind "cHeightP"
+                            (nbranch (nwordIs (nv "hNodeP") "opaque") (nc 1)
+                              (nbranch (nwordIs (nv "hNodeP") "abbrev") (nc HINT_ABBREV_HEIGHT)
+                                (nseq
+                                  [ nbind "regHP" (nadd (nval (nfield (nv "hNodeP") "regular")) (nc 2))
+                                  , nbranch (nlt (nv "regHP") (nc HINT_ABBREV_HEIGHT)) (nv "regHP") (nc (HINT_ABBREV_HEIGHT - 1)) ])))
+                        , nput OFF_C_HEIGHT name (nv "cHeightP")
+                        , ncall "tlean_nd_register_op" [name] ])
+                      (nc 0)
+                  , nbranch (nis mode 1)
+                      (ncall "tlean_par_enqueue_thm" [name, nv "e1k", nv "e2k"])
+                      (ncall "tlean_par_enqueue" [name, nv "e1k", nv "e2k", mode])
+                  , nbranch nok nrecord (nc 0) ])
+                nfail ])
+          (nseq
+            [ ncall "tlean_par_flush" []
+            , nbranch (nget OFF_C_HEIGHT name) (ncall "tlean_par_flush_thms" []) (nc 0)
+            , nbind "priorLetProof" (nread K_LET_PROOF)
+            , nset K_LET_PROOF (nis mode 1)
+            , nset ndTraceProp (nc 2)
+            , ncommit 4262 0
+            , nbind "commitOk" nok
+            , nset K_LET_PROOF (nv "priorLetProof")
+            , nbranch (nand nok (nis mode 0))
+                (nseq
+                  [ nbind "hNode" (nfield x "hints")
+                  , nbind "cHeight"
+                      (nbranch (nwordIs (nv "hNode") "opaque") (nc 1)
+                        (nbranch (nwordIs (nv "hNode") "abbrev") (nc HINT_ABBREV_HEIGHT)
+                          (nseq
+                            [ nbind "regH" (nadd (nval (nfield (nv "hNode") "regular")) (nc 2))
+                            , nbranch (nlt (nv "regH") (nc HINT_ABBREV_HEIGHT)) (nv "regH") (nc (HINT_ABBREV_HEIGHT - 1)) ])))
+                  , nput OFF_C_HEIGHT name (nv "cHeight")
+                  , ncall "tlean_nd_register_op" [name] ])
+                (nput OFF_C_HEIGHT name (nc 0))
+            , nbranch (nand nok (nis mode 1)) checkProp (nc 0)
+            , nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
+                (ncall "tlean_trace_reject_decl"
+                  [name, nread ndCommitted, mode, nv "commitOk",
+                   nadd (nmul (nread K_ERR) (nc 100)) (nread K_ERR_SRC), nread ndTraceProp])
+                (nc 0)
+            , nbranch (nand nok (nlt (nc 0) mode))
+                (nseq [nput OFF_CHECKED_THEOREM name
+                    (nbranch (nand (nis mode 1) (nnot (nread ndModern))) (nget OFF_C_VAL name) (nc 0)),
+                  nput OFF_C_VAL name (nc 0)]) (nc 0)
+            , nbranch nok (nseq [ncall "tlean_nd_release" [name, nc E_SCRATCH_BASE],nrecord]) (nc 0)
+            , ncall "tlean_par_clean_undecl" [] ]) ])
 
 private def ndReadCtor : MLIRFunc :=
   let x := nv "x"
@@ -1793,11 +1858,13 @@ private def ndReadInd : MLIRFunc :=
     , nset K_COMMITTED_MARK (nc E_SCRATCH_BASE)
     , nbranch nok (nseq [ncall "tlean_nd_release" [nc 0, nc E_SCRATCH_BASE], nrecord]) (nc 0) ]
   nfunction "tlean_nd_ind" ["block"]
-    (nseq [nbind "types" (nfield block "types"), nbind "ctors" (nfield block "ctors"),
+    (nseq [ncall "tlean_par_flush" [],
+      nbind "types" (nfield block "types"), nbind "ctors" (nfield block "ctors"),
       nbind "recs" (nfield block "recs"),
-      nbranch (nshape block 3 3)
+      nbranch (nand nok (nshape block 3 3))
         (nbranch (nall [nshape (nv "types") 4 1,ntag cs 4,nshape rs 4 1])
           checked (ncall "tlean_nd_group" [nv "types",cs,rs])) nfail,
+      ncall "tlean_par_clean_undecl" [],
       nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
         (ncall "tlean_trace_reject_decl"
           [nc 0, nread ndCommitted, nc 20, nok, nread K_ERR, nc 2])
@@ -2159,8 +2226,8 @@ private def ndSparsePages : MLIRFunc :=
                   , .subi64 (r "skip") (r "size") (r "part")
                   , .gepI8 (r "start") (r "st") (r "skip")
                   , .constI64 (r "bytes") (ndPageBytes (PACKED_HEAP_WORDS * 8))
-                  , .constI32 (r "noHuge") 15
-                  , .callExtern (r "rc") "madvise" [r "start",r "bytes",r "noHuge"]
+                  , .constI32 (r "hugePage") 14
+                  , .callExtern (r "rc") "madvise" [r "start",r "bytes",r "hugePage"]
                       [.ptr,.i64,.i32] .i32
                   , .extsi32to64 (r "result") (r "rc") ] ]
               (r "result") [] (r "zero") ]
@@ -2601,6 +2668,7 @@ private def ndBufFastConst : MLIRFunc :=
                             , nbranch (nall [nok, nnot (neqv (nv "slot0") (nread ndHole)), nlt (nv "slot0") (nc C_CAP)])
                                 (nseq
                                   [ nbind "cdef0" (nget OFF_C_DEF (nv "slot0"))
+                                  , nbranch (nnot (nv "cdef0")) (ncall "tlean_par_note_undecl" [nv "slot0"]) (nc 0)
                                   , nbranch (nor (nnot (nv "cdef0")) (nnot (nget OFF_C_NPARAMS (nv "slot0"))))
                                       (ndDirectStoreExpr (nv "i0") (nword0Const (nc 0))
                                           (nv "slot0") (nc 0) (nc 0) (nplus (nv "p40") 2))
@@ -2632,6 +2700,7 @@ private def ndBufFastConst : MLIRFunc :=
                               , nbranch (nall [nok, nnot (neqv (nv "slot") (nread ndHole)), nlt (nv "slot") (nc C_CAP)])
                                   (nseq
                                     [ nbind "cdef" (nget OFF_C_DEF (nv "slot"))
+                                    , nbranch (nnot (nv "cdef")) (ncall "tlean_par_note_undecl" [nv "slot"]) (nc 0)
                                     , nbind "arOk" (nor (nnot (nv "cdef"))
                                         (neqv (nminus (nv "tokEnd") 2) (nget OFF_C_NPARAMS (nv "slot"))))
                                     , nbranch (nv "arOk")
@@ -3506,6 +3575,716 @@ private def ndFreeInfoBuf : NX :=
         [] (.tmp (i + 5)) ],
      Reg.tmp (i + 6), i + 7)
 
+private def ndParNoteUndeclFn : MLIRFunc :=
+  let slot := nv "slot"
+  nfunction "tlean_par_note_undecl" ["slot"]
+    (nbranch (nlt slot (nc C_CAP))
+      (nseq [nput OFF_C_HEIGHT slot (nc 1), nc 1])
+      (nc 1))
+
+private def ndParCleanUndeclFn : MLIRFunc :=
+  nfunction "tlean_par_clean_undecl" [] (nc 1)
+
+/-- Portable CPU core count on Linux (`sysconf(84)`) and macOS (`sysconf(58)`),
+    clamped to `[1, 16]`. -/
+private def ndParNThreadsFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_nthreads"
+    params := [(R "st", .ptr)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI32 (R "sc_lin") 84
+          , .constI32 (R "sc_mac") 58
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c16") 16
+          , .callExtern (R "n_lin") "sysconf" [R "sc_lin"] [.i32] .i64
+          , .cmpi64 (R "lin_bad") .slt (R "n_lin") (R "c1")
+          ]
+      , .ifI64 (R "n_raw") (R "lin_bad")
+          [ .ops [ .callExtern (R "n_mac") "sysconf" [R "sc_mac"] [.i32] .i64 ] ]
+          (R "n_mac")
+          []
+          (R "n_lin")
+      , .ops
+          [ .cmpi64 (R "too_lo") .slt (R "n_raw") (R "c1")
+          , .selectI64 (R "n_lo") (R "too_lo") (R "c1") (R "n_raw")
+          , .cmpi64 (R "too_hi") .ugt (R "n_lo") (R "c16")
+          , .selectI64 (R "n_clamped") (R "too_hi") (R "c16") (R "n_lo")
+          ]
+      ]
+    retVal := R "n_clamped" }
+
+/-- Sequential fallback checker for a single queued declaration `(cid, e1k, e2k, mode)`. -/
+private def ndParCheckOneFbFn : MLIRFunc :=
+  let cid := nv "cid"
+  let e1k := nv "e1k"
+  let e2k := nv "e2k"
+  let mode := nv "mode"
+  let checkPropFb :=
+    nseq
+      [ nbind "cloSortU" (nread K_CLO_TYPE_SORT_U)
+      , nbranch (nlt (nv "cloSortU") (nc U_CAP))
+          (nand
+            (nor (nnot (nv "cloSortU"))
+              (ncall "tlean_k_u_is_zero" [nv "cloSortU", nc 256]))
+            (nnot (nread K_ERR)))
+          (nseq
+            [ nbind "sort" (ncall "tlean_k_infer_type" [e1k, nc streamTermDepth])
+            , nbind "wh" (nbranch (nis (nget OFF_E_TAG (nv "sort")) 1) (nv "sort")
+                (ncall "tlean_k_whnf" [nv "sort", nc 256]))
+            , nall [nis (nget OFF_E_TAG (nv "wh")) 1,
+                nor (nnot (nget OFF_E_A (nv "wh")))
+                  (ncall "tlean_k_u_is_zero" [nget OFF_E_A (nv "wh"), nc 256]),
+                nnot (nread K_ERR)] ]) ]
+  nfunction "tlean_par_check_one_fb" ["cid","e1k","e2k","mode"]
+    (nseq
+      [ nbind "priorLP" (nread K_LET_PROOF)
+      , nset K_LET_PROOF (nis mode 1)
+      , ncall "tlean_k_clo_reset" []
+      , nbind "bok" (ncall "tlean_k_check_def_bidir" [e1k, e2k, nc streamTermDepth, nc 256])
+      , nset K_LET_PROOF (nv "priorLP")
+      , nbind "pok" (nbranch (nand (nv "bok") (nnot (nread K_ERR)))
+          (nbranch (nis mode 1) checkPropFb (nc 1)) (nc 0))
+      , ncall "tlean_nd_release" [cid, nc E_SCRATCH_BASE]
+      , nv "pok" ])
+
+/-- Zero-lock strided pthread worker: lazily initializes or reuses private
+    `1`-graded linear `nbeState` from `pool[tid]`, checks `i = tid, tid + W, ...`
+    read-only against `st` via `tlean_nbe_check_def_local`, and records fallback
+    indices into its private `fbBuf`. -/
+private def ndParWorkerFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_worker"
+    params := [(R "arg", .ptr)]
+    retTy := .ptr
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
+          , .constI64 (R "c7") 7
+          , .constI64 (R "fuel") streamTermDepth
+          , .nullPtr (R "pnull")
+          , .loadPtr (R "st") (R "arg")
+          , .gepI64 (R "p_q") (R "arg") (R "c1")
+          , .loadPtr (R "q") (R "p_q")
+          , .gepI64 (R "p_tid") (R "arg") (R "c2")
+          , .loadI64Ptr (R "tid") (R "p_tid")
+          , .gepI64 (R "p_w") (R "arg") (R "c3")
+          , .loadI64Ptr (R "w") (R "p_w")
+          , .gepI64 (R "p_cnt") (R "arg") (R "c4")
+          , .loadI64Ptr (R "cnt") (R "p_cnt")
+          , .gepI64 (R "p_fb") (R "arg") (R "c5")
+          , .loadPtr (R "fb") (R "p_fb")
+          , .constI64 (R "off_pool") ndParNbePoolPtr
+          , .gepI64 (R "sp") (R "st") (R "off_pool")
+          , .loadPtr (R "pool") (R "sp")
+          , .gepPtr (R "pslot") (R "pool") (R "tid")
+          , .loadPtr (R "nbe0") (R "pslot")
+          , .ptrEq (R "need_init") (R "nbe0") (R "pnull")
+          ]
+      , .ifI64 (R "init_r") (R "need_init")
+          [ .ops
+              [ .callExtern (R "nbe_new") "tlean_nbe_init_local" [R "st"] [.ptr] .ptr
+              , .storePtr (R "nbe_new") (R "pslot")
+              ]
+          ]
+          (R "c0")
+          []
+          (R "c0")
+      , .ops
+          [ .loadPtr (R "nbe") (R "pslot")
+          , .ptrNe (R "nbe_ok") (R "nbe") (R "pnull")
+          ]
+      , .ifI64 (R "w_done") (R "nbe_ok")
+          [ .whileStmts "pw" [R "tid", R "c0"]
+              [R "wi", R "wfb"]
+              [ .cmpi64 (R "wgo") .ult (R "wi") (R "cnt") ]
+              (R "wgo")
+              [R "bi", R "bfb"]
+              [ .ops
+                  [ .shli64 (R "base") (R "bi") (R "c2")
+                  , .addi64 (R "o1") (R "base") (R "c1")
+                  , .addi64 (R "o2") (R "base") (R "c2")
+                  , .addi64 (R "o3") (R "base") (R "c3")
+                  , .gepI64 (R "pe1") (R "q") (R "o1")
+                  , .loadI64Ptr (R "e1k") (R "pe1")
+                  , .gepI64 (R "pe2") (R "q") (R "o2")
+                  , .loadI64Ptr (R "e2k") (R "pe2")
+                  , .gepI64 (R "pm") (R "q") (R "o3")
+                  , .loadI64Ptr (R "mode") (R "pm")
+                  , .callI64 (R "res") "tlean_nbe_check_def_local" [R "st", R "nbe", R "e1k", R "e2k", R "fuel"]
+                  , .cmpi64 (R "is_thm") .eq (R "mode") (R "c1")
+                  , .cmpi64 (R "res_prop") .eq (R "res") (R "c2")
+                  , .cmpi64 (R "res_pos") .ugt (R "res") (R "c0")
+                  , .selectI64 (R "acc_i") (R "is_thm") (R "c1") (R "c0")
+                  , .cmpi64 (R "need_prop") .eq (R "acc_i") (R "c1")
+                  ]
+              , .ifI64 (R "nfb") (R "need_prop")
+                  [ .ifI64 (R "nfb_p") (R "res_prop")
+                      []
+                      (R "bfb")
+                      [ .ops
+                          [ .gepI64 (R "fslot_p") (R "fb") (R "bfb")
+                          , .storeI64Ptr (R "bi") (R "fslot_p")
+                          , .addi64 (R "bfb1_p") (R "bfb") (R "c1")
+                          ]
+                      ]
+                      (R "bfb1_p")
+                  ]
+                  (R "nfb_p")
+                  [ .ifI64 (R "nfb_d") (R "res_pos")
+                      []
+                      (R "bfb")
+                      [ .ops
+                          [ .gepI64 (R "fslot_d") (R "fb") (R "bfb")
+                          , .storeI64Ptr (R "bi") (R "fslot_d")
+                          , .addi64 (R "bfb1_d") (R "bfb") (R "c1")
+                          ]
+                      ]
+                      (R "bfb1_d")
+                  ]
+                  (R "nfb_d")
+              , .ops [ .addi64 (R "ni") (R "bi") (R "w") ]
+              ]
+              [R "ni", R "nfb"]
+          , .ops
+              [ .gepI64 (R "p_fbc") (R "arg") (R "c6")
+              , .storeI64Ptr (.proj "pw" 1) (R "p_fbc")
+              ]
+          ]
+          (R "c0")
+          [ .ops
+              [ .gepI64 (R "p_oom") (R "arg") (R "c7")
+              , .storeI64Ptr (R "c1") (R "p_oom")
+              ]
+          ]
+          (R "c1")
+      ]
+    retVal := R "pnull" }
+
+/-- Flush `cnt` queued declarations in queue `q`: uses `W` zero-lock strided
+    pthreads (with reusable per-worker `nbeState` pool) when `cnt >= 8 && W >= 2`,
+    falling back to sequential `tlean_par_check_one_fb` only on items not accepted
+    by `FlatNbE`. -/
+private def ndParFlushQueueFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_flush_queue"
+    params := [(R "st", .ptr), (R "q", .ptr), (R "cnt", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "c4") 4
+          , .constI64 (R "c5") 5
+          , .constI64 (R "c6") 6
+          , .constI64 (R "c7") 7
+          , .constI64 (R "c8") 8
+          , .constI32 (R "rc0") 0
+          , .constI64 (R "fuel") streamTermDepth
+          , .nullPtr (R "pnull")
+          , .constI64 (R "off_w") ndParNThreads
+          , .gepI64 (R "sw") (R "st") (R "off_w")
+          , .loadI64Ptr (R "w0") (R "sw")
+          , .cmpi64 (R "w_gt") .ugt (R "w0") (R "cnt")
+          , .selectI64 (R "w") (R "w_gt") (R "cnt") (R "w0")
+          , .cmpi64 (R "has_work") .ugt (R "cnt") (R "c0")
+          , .ptrNe (R "q_ok") (R "q") (R "pnull")
+          , .andi1 (R "do_work") (R "has_work") (R "q_ok")
+          ]
+      , .ifI64 (R "flush_ok") (R "do_work")
+          [ .ops
+              [ .cmpi64 (R "ge16") .ugt (R "cnt") (R "c7")
+              , .cmpi64 (R "ge2w") .ugt (R "w") (R "c1")
+              , .andi1 (R "use_par") (R "ge16") (R "ge2w")
+              ]
+          , .ifI64 (R "all_ok") (R "use_par")
+              [ .ops
+                  [ .callExtern (R "thrs") "calloc" [R "w", R "c8"] [.i64, .i64] .ptr
+                  , .mulI64 (R "wctx_words") (R "w") (R "c8")
+                  , .callExtern (R "wctxs") "calloc" [R "wctx_words", R "c8"] [.i64, .i64] .ptr
+                  , .divui64 (R "fb_q") (R "cnt") (R "w")
+                  , .addi64 (R "fb_cap") (R "fb_q") (R "c2")
+                  , .funcPtr (R "wfn") "tlean_par_worker"
+                  ]
+              , .whileStmts "spw" [R "c0"]
+                  [R "si"]
+                  [ .cmpi64 (R "sgo") .ult (R "si") (R "w") ]
+                  (R "sgo")
+                  [R "tid"]
+                  [ .ops
+                      [ .mulI64 (R "wbase") (R "tid") (R "c8")
+                      , .gepI64 (R "ctx") (R "wctxs") (R "wbase")
+                      , .callExtern (R "fb") "calloc" [R "fb_cap", R "c8"] [.i64, .i64] .ptr
+                      , .storePtr (R "st") (R "ctx")
+                      , .gepI64 (R "c_q") (R "ctx") (R "c1")
+                      , .storePtr (R "q") (R "c_q")
+                      , .gepI64 (R "c_tid") (R "ctx") (R "c2")
+                      , .storeI64Ptr (R "tid") (R "c_tid")
+                      , .gepI64 (R "c_w") (R "ctx") (R "c3")
+                      , .storeI64Ptr (R "w") (R "c_w")
+                      , .gepI64 (R "c_cnt") (R "ctx") (R "c4")
+                      , .storeI64Ptr (R "cnt") (R "c_cnt")
+                      , .gepI64 (R "c_fb") (R "ctx") (R "c5")
+                      , .storePtr (R "fb") (R "c_fb")
+                      , .gepI64 (R "c_oom") (R "ctx") (R "c7")
+                      , .ptrEq (R "fb_null") (R "fb") (R "pnull")
+                      , .cmpi64 (R "is_bg") .ugt (R "tid") (R "c0")
+                      ]
+                  , .ifI64 (R "sp_res") (R "fb_null")
+                      [ .ops [ .storeI64Ptr (R "c2") (R "c_oom") ] ]
+                      (R "c0")
+                      [ .ifI64 (R "bg_res") (R "is_bg")
+                          [ .ops
+                              [ .gepI64 (R "thr_slot") (R "thrs") (R "tid")
+                              , .callExtern (R "prc") "pthread_create"
+                                  [R "thr_slot", R "pnull", R "wfn", R "ctx"]
+                                  [.ptr, .ptr, .ptr, .ptr] .i32
+                              , .cmpi32 (R "p_fail") .eq (R "prc") (R "rc0")
+                              ]
+                          , .ifI64 (R "pf_r") (R "p_fail")
+                              []
+                              (R "c0")
+                              [ .ops [ .storeI64Ptr (R "c2") (R "c_oom") ] ]
+                              (R "c1")
+                          ]
+                          (R "pf_r")
+                          []
+                          (R "c0")
+                      ]
+                      (R "bg_res")
+                  , .ops [ .addi64 (R "ntid") (R "tid") (R "c1") ]
+                  ]
+                  [R "ntid"]
+              , .ops [ .callExtern (R "w0_ret") "tlean_par_worker" [R "wctxs"] [.ptr] .ptr ]
+              , .whileStmts "jnw" [R "c1"]
+                  [R "ji"]
+                  [ .cmpi64 (R "jgo") .ult (R "ji") (R "w") ]
+                  (R "jgo")
+                  [R "jtid"]
+                  [ .ops
+                      [ .mulI64 (R "jbase") (R "jtid") (R "c8")
+                      , .gepI64 (R "jctx") (R "wctxs") (R "jbase")
+                      , .gepI64 (R "j_oom") (R "jctx") (R "c7")
+                      , .loadI64Ptr (R "oom_v") (R "j_oom")
+                      , .cmpi64 (R "was_spawned") .ult (R "oom_v") (R "c2")
+                      ]
+                  , .ifI64 (R "jn_r") (R "was_spawned")
+                      [ .ops
+                          [ .gepI64 (R "jthr_p") (R "thrs") (R "jtid")
+                          , .loadI64Ptr (R "jthr") (R "jthr_p")
+                          , .callExtern (R "jrc") "pthread_join" [R "jthr", R "pnull"] [.i64, .ptr] .i32
+                          ]
+                      ]
+                      (R "c0")
+                      []
+                      (R "c0")
+                  , .ops [ .addi64 (R "njtid") (R "jtid") (R "c1") ]
+                  ]
+                  [R "njtid"]
+              , .whileStmts "fbw" [R "c0", R "c1"]
+                  [R "fi", R "fok"]
+                  [ .cmpi64 (R "fgo") .ult (R "fi") (R "w") ]
+                  (R "fgo")
+                  [R "ftid", R "cur_ok"]
+                  [ .ops
+                      [ .mulI64 (R "fbase") (R "ftid") (R "c8")
+                      , .gepI64 (R "fctx") (R "wctxs") (R "fbase")
+                      , .gepI64 (R "f_fb") (R "fctx") (R "c5")
+                      , .loadPtr (R "ffb") (R "f_fb")
+                      , .gepI64 (R "f_fbc") (R "fctx") (R "c6")
+                      , .loadI64Ptr (R "ffbc") (R "f_fbc")
+                      , .gepI64 (R "f_oom") (R "fctx") (R "c7")
+                      , .loadI64Ptr (R "foom") (R "f_oom")
+                      , .cmpi64 (R "had_oom") .ugt (R "foom") (R "c0")
+                      ]
+                  , .ifI64 (R "next_ok") (R "had_oom")
+                      [ .whileStmts "fboom" [R "ftid", R "cur_ok"]
+                          [R "oi", R "ook"]
+                          [ .cmpi64 (R "ol") .ult (R "oi") (R "cnt")
+                          , .cmpi64 (R "oo") .eq (R "ook") (R "c1")
+                          , .andi1 (R "ogo") (R "ol") (R "oo")
+                          ]
+                          (R "ogo")
+                          [R "bi", R "bok"]
+                          [ .ops
+                              [ .shli64 (R "qb") (R "bi") (R "c2")
+                              , .gepI64 (R "p0") (R "q") (R "qb")
+                              , .loadI64Ptr (R "ocid") (R "p0")
+                              , .addi64 (R "qb1") (R "qb") (R "c1")
+                              , .gepI64 (R "p1") (R "q") (R "qb1")
+                              , .loadI64Ptr (R "oe1") (R "p1")
+                              , .addi64 (R "qb2") (R "qb") (R "c2")
+                              , .gepI64 (R "p2") (R "q") (R "qb2")
+                              , .loadI64Ptr (R "oe2") (R "p2")
+                              , .addi64 (R "qb3") (R "qb") (R "c3")
+                              , .gepI64 (R "p3") (R "q") (R "qb3")
+                              , .loadI64Ptr (R "om") (R "p3")
+                              , .callI64 (R "ores") "tlean_par_check_one_fb" [R "st", R "ocid", R "oe1", R "oe2", R "om"]
+                              , .addi64 (R "nbi") (R "bi") (R "w")
+                              ]
+                          ]
+                          [R "nbi", R "ores"]
+                      ]
+                      (.proj "fboom" 1)
+                      [ .whileStmts "fblist" [R "c0", R "cur_ok"]
+                          [R "li", R "lok"]
+                          [ .cmpi64 (R "ll") .ult (R "li") (R "ffbc")
+                          , .cmpi64 (R "lo") .eq (R "lok") (R "c1")
+                          , .andi1 (R "lgo") (R "ll") (R "lo")
+                          ]
+                          (R "lgo")
+                          [R "ki", R "kok"]
+                          [ .ops
+                              [ .gepI64 (R "pk") (R "ffb") (R "ki")
+                              , .loadI64Ptr (R "idx") (R "pk")
+                              , .shli64 (R "qb") (R "idx") (R "c2")
+                              , .gepI64 (R "p0") (R "q") (R "qb")
+                              , .loadI64Ptr (R "fcid") (R "p0")
+                              , .addi64 (R "qb1") (R "qb") (R "c1")
+                              , .gepI64 (R "p1") (R "q") (R "qb1")
+                              , .loadI64Ptr (R "fe1") (R "p1")
+                              , .addi64 (R "qb2") (R "qb") (R "c2")
+                              , .gepI64 (R "p2") (R "q") (R "qb2")
+                              , .loadI64Ptr (R "fe2") (R "p2")
+                              , .addi64 (R "qb3") (R "qb") (R "c3")
+                              , .gepI64 (R "p3") (R "q") (R "qb3")
+                              , .loadI64Ptr (R "fm") (R "p3")
+                              , .callI64 (R "fres") "tlean_par_check_one_fb" [R "st", R "fcid", R "fe1", R "fe2", R "fm"]
+                              , .addi64 (R "nki") (R "ki") (R "c1")
+                              ]
+                          ]
+                          [R "nki", R "fres"]
+                      ]
+                      (.proj "fblist" 1)
+                  , .ops [ .ptrNe (R "fb_nn") (R "ffb") (R "pnull") ]
+                  , .ifI64 (R "fr_fb") (R "fb_nn")
+                      [ .ops [ .callVoidExtern "free" [R "ffb"] [.ptr] ] ]
+                      (R "c0")
+                      []
+                      (R "c0")
+                  , .ops [ .addi64 (R "nftid") (R "ftid") (R "c1") ]
+                  ]
+                  [R "nftid", R "next_ok"]
+              , .ops
+                  [ .callVoidExtern "free" [R "wctxs"] [.ptr]
+                  , .callVoidExtern "free" [R "thrs"] [.ptr]
+                  ]
+              ]
+              (.proj "fbw" 1)
+              [ .whileStmts "seqw" [R "c0", R "c1"]
+                  [R "qi", R "qok"]
+                  [ .cmpi64 (R "ql") .ult (R "qi") (R "cnt")
+                  , .cmpi64 (R "qo") .eq (R "qok") (R "c1")
+                  , .andi1 (R "qgo") (R "ql") (R "qo")
+                  ]
+                  (R "qgo")
+                  [R "si2", R "sok2"]
+                  [ .ops
+                      [ .shli64 (R "qb") (R "si2") (R "c2")
+                      , .gepI64 (R "p0") (R "q") (R "qb")
+                      , .loadI64Ptr (R "scid") (R "p0")
+                      , .addi64 (R "qb1") (R "qb") (R "c1")
+                      , .gepI64 (R "p1") (R "q") (R "qb1")
+                      , .loadI64Ptr (R "se1") (R "p1")
+                      , .addi64 (R "qb2") (R "qb") (R "c2")
+                      , .gepI64 (R "p2") (R "q") (R "qb2")
+                      , .loadI64Ptr (R "se2") (R "p2")
+                      , .addi64 (R "qb3") (R "qb") (R "c3")
+                      , .gepI64 (R "p3") (R "q") (R "qb3")
+                      , .loadI64Ptr (R "sm") (R "p3")
+                      , .callI64 (R "nbe_r") "tlean_nbe_check_def" [R "st", R "se1", R "se2", R "fuel"]
+                      , .cmpi64 (R "nbe_acc") .eq (R "nbe_r") (R "c1")
+                      , .cmpi64 (R "sm_thm") .eq (R "sm") (R "c1")
+                      , .constI64 (R "off_su") K_CLO_TYPE_SORT_U
+                      , .gepI64 (R "p_su") (R "st") (R "off_su")
+                      , .loadI64Ptr (R "su_v") (R "p_su")
+                      , .cmpi64 (R "su_z") .eq (R "su_v") (R "c0")
+                      , .selectI64 (R "need_z") (R "sm_thm") (R "c1") (R "c0")
+                      , .cmpi64 (R "is_t") .eq (R "need_z") (R "c1")
+                      ]
+                  , .ifI64 (R "s_acc") (R "nbe_acc")
+                      [ .ifI64 (R "s_prop") (R "is_t")
+                          [ .ifI64 (R "sp_ok") (R "su_z")
+                              []
+                              (R "c1")
+                              [ .ops [ .callI64 (R "sp_fb") "tlean_par_check_one_fb" [R "st", R "scid", R "se1", R "se2", R "sm"] ] ]
+                              (R "sp_fb")
+                          ]
+                          (R "sp_ok")
+                          []
+                          (R "c1")
+                      ]
+                      (R "s_prop")
+                      [ .ops [ .callI64 (R "s_fb") "tlean_par_check_one_fb" [R "st", R "scid", R "se1", R "se2", R "sm"] ] ]
+                      (R "s_fb")
+                  , .ops [ .addi64 (R "nsi2") (R "si2") (R "c1") ]
+                  ]
+                  [R "nsi2", R "s_acc"]
+              ]
+              (.proj "seqw" 1)
+          , .ops [ .cmpi64 (R "failed") .eq (R "all_ok") (R "c0") ]
+          , .ifI64 (R "fin") (R "failed")
+              [ .ops
+                  [ .constI64 (R "off_fail") ndFailed
+                  , .gepI64 (R "p_fail") (R "st") (R "off_fail")
+                  , .storeI64Ptr (R "c1") (R "p_fail")
+                  ]
+              ]
+              (R "c0")
+              []
+              (R "c1")
+          ]
+          (R "fin")
+          []
+          (R "c1")
+      ]
+    retVal := R "flush_ok" }
+
+private def ndParFlushFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_flush"
+    params := [(R "st", .ptr)]
+    retTy := .i64
+    ops :=
+      [ .constI64 (R "c0") 0
+      , .constI64 (R "off_q") ndParQueuePtr
+      , .gepI64 (R "sq") (R "st") (R "off_q")
+      , .loadPtr (R "q") (R "sq")
+      , .constI64 (R "off_len") ndParQueueLen
+      , .gepI64 (R "slen") (R "st") (R "off_len")
+      , .loadI64Ptr (R "cnt") (R "slen")
+      , .storeI64Ptr (R "c0") (R "slen")
+      , .callI64 (R "rc") "tlean_par_flush_queue" [R "st", R "q", R "cnt"]
+      ]
+    retVal := R "rc" }
+
+private def ndParFlushThmsFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_flush_thms"
+    params := [(R "st", .ptr)]
+    retTy := .i64
+    ops :=
+      [ .constI64 (R "c0") 0
+      , .constI64 (R "off_q") ndThmQueuePtr
+      , .gepI64 (R "sq") (R "st") (R "off_q")
+      , .loadPtr (R "q") (R "sq")
+      , .constI64 (R "off_len") ndThmQueueLen
+      , .gepI64 (R "slen") (R "st") (R "off_len")
+      , .loadI64Ptr (R "cnt") (R "slen")
+      , .storeI64Ptr (R "c0") (R "slen")
+      , .callI64 (R "rc") "tlean_par_flush_queue" [R "st", R "q", R "cnt"]
+      ]
+    retVal := R "rc" }
+
+private def ndParEnqueueThmFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_enqueue_thm"
+    params := [(R "st", .ptr), (R "cid", .i64), (R "e1k", .i64), (R "e2k", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "cap") THM_Q_CAP
+          , .constI64 (R "off_q") ndThmQueuePtr
+          , .gepI64 (R "sq") (R "st") (R "off_q")
+          , .loadPtr (R "q") (R "sq")
+          , .constI64 (R "off_len") ndThmQueueLen
+          , .gepI64 (R "slen") (R "st") (R "off_len")
+          , .loadI64Ptr (R "len") (R "slen")
+          , .shli64 (R "base") (R "len") (R "c2")
+          , .gepI64 (R "p0") (R "q") (R "base")
+          , .storeI64Ptr (R "cid") (R "p0")
+          , .addi64 (R "b1") (R "base") (R "c1")
+          , .gepI64 (R "p1") (R "q") (R "b1")
+          , .storeI64Ptr (R "e1k") (R "p1")
+          , .addi64 (R "b2") (R "base") (R "c2")
+          , .gepI64 (R "p2") (R "q") (R "b2")
+          , .storeI64Ptr (R "e2k") (R "p2")
+          , .addi64 (R "b3") (R "base") (R "c3")
+          , .gepI64 (R "p3") (R "q") (R "b3")
+          , .storeI64Ptr (R "c1") (R "p3")
+          , .addi64 (R "nlen") (R "len") (R "c1")
+          , .storeI64Ptr (R "nlen") (R "slen")
+          , .cmpi64 (R "full") .ugt (R "nlen") (R "cap")
+          , .cmpi64 (R "at_cap") .eq (R "nlen") (R "cap")
+          , .ori1 (R "need_fl") (R "full") (R "at_cap")
+          ]
+      , .ifI64 (R "res") (R "need_fl")
+          [ .ops [ .callI64 (R "fl") "tlean_par_flush_thms" [R "st"] ] ]
+          (R "fl")
+          []
+          (R "c1")
+      ]
+    retVal := R "res" }
+
+private def ndParEnqueueFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_enqueue"
+    params := [(R "st", .ptr), (R "cid", .i64), (R "e1k", .i64), (R "e2k", .i64), (R "mode", .i64)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c1") 1
+          , .constI64 (R "c2") 2
+          , .constI64 (R "c3") 3
+          , .constI64 (R "cap") PAR_Q_CAP
+          , .constI64 (R "off_q") ndParQueuePtr
+          , .gepI64 (R "sq") (R "st") (R "off_q")
+          , .loadPtr (R "q") (R "sq")
+          , .constI64 (R "off_len") ndParQueueLen
+          , .gepI64 (R "slen") (R "st") (R "off_len")
+          , .loadI64Ptr (R "len") (R "slen")
+          , .shli64 (R "base") (R "len") (R "c2")
+          , .gepI64 (R "p0") (R "q") (R "base")
+          , .storeI64Ptr (R "cid") (R "p0")
+          , .addi64 (R "b1") (R "base") (R "c1")
+          , .gepI64 (R "p1") (R "q") (R "b1")
+          , .storeI64Ptr (R "e1k") (R "p1")
+          , .addi64 (R "b2") (R "base") (R "c2")
+          , .gepI64 (R "p2") (R "q") (R "b2")
+          , .storeI64Ptr (R "e2k") (R "p2")
+          , .addi64 (R "b3") (R "base") (R "c3")
+          , .gepI64 (R "p3") (R "q") (R "b3")
+          , .storeI64Ptr (R "mode") (R "p3")
+          , .addi64 (R "nlen") (R "len") (R "c1")
+          , .storeI64Ptr (R "nlen") (R "slen")
+          , .cmpi64 (R "full") .ugt (R "nlen") (R "cap")
+          , .cmpi64 (R "at_cap") .eq (R "nlen") (R "cap")
+          , .ori1 (R "need_fl") (R "full") (R "at_cap")
+          ]
+      , .ifI64 (R "res") (R "need_fl")
+          [ .ops [ .callI64 (R "fl") "tlean_par_flush" [R "st"] ] ]
+          (R "fl")
+          []
+          (R "c1")
+      ]
+    retVal := R "res" }
+
+private def ndAllocParQueue : NX :=
+  fun i =>
+    ([ .ops
+        [ .constI64 (.tmp i) (PAR_Q_CAP * 4)
+        , .constI64 (.tmp (i + 1)) 8
+        , .callExtern (.tmp (i + 2)) "calloc" [.tmp i, .tmp (i + 1)] [.i64, .i64] .ptr
+        , .constI64 (.tmp (i + 3)) ndParQueuePtr
+        , .gepI64 (.tmp (i + 4)) (.named "st") (.tmp (i + 3))
+        , .storePtr (.tmp (i + 2)) (.tmp (i + 4))
+        , .constI64 (.tmp (i + 5)) (THM_Q_CAP * 4)
+        , .callExtern (.tmp (i + 6)) "calloc" [.tmp (i + 5), .tmp (i + 1)] [.i64, .i64] .ptr
+        , .constI64 (.tmp (i + 7)) ndThmQueuePtr
+        , .gepI64 (.tmp (i + 8)) (.named "st") (.tmp (i + 7))
+        , .storePtr (.tmp (i + 6)) (.tmp (i + 8))
+        , .constI64 (.tmp (i + 9)) 16
+        , .callExtern (.tmp (i + 10)) "calloc" [.tmp (i + 9), .tmp (i + 1)] [.i64, .i64] .ptr
+        , .constI64 (.tmp (i + 11)) ndParNbePoolPtr
+        , .gepI64 (.tmp (i + 12)) (.named "st") (.tmp (i + 11))
+        , .storePtr (.tmp (i + 10)) (.tmp (i + 12))
+        , .nullPtr (.tmp (i + 13))
+        , .ptrNe (.tmp (i + 14)) (.tmp (i + 2)) (.tmp (i + 13))
+        , .ptrNe (.tmp (i + 15)) (.tmp (i + 6)) (.tmp (i + 13))
+        , .ptrNe (.tmp (i + 16)) (.tmp (i + 10)) (.tmp (i + 13))
+        , .andi1 (.tmp (i + 17)) (.tmp (i + 14)) (.tmp (i + 15))
+        , .andi1 (.tmp (i + 18)) (.tmp (i + 17)) (.tmp (i + 16))
+        , .constI64 (.tmp (i + 19)) 1
+        , .constI64 (.tmp (i + 20)) 0
+        , .selectI64 (.tmp (i + 21)) (.tmp (i + 18)) (.tmp (i + 19)) (.tmp (i + 20)) ] ],
+     Reg.tmp (i + 21), i + 22)
+
+private def ndParFreeResourcesFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_free_resources"
+    params := [(R "st", .ptr)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "c1") 1
+          , .constI64 (R "c16") 16
+          , .nullPtr (R "pnull")
+          , .constI64 (R "off_pool") ndParNbePoolPtr
+          , .gepI64 (R "sp") (R "st") (R "off_pool")
+          , .loadPtr (R "pool") (R "sp")
+          , .ptrNe (R "pool_ok") (R "pool") (R "pnull")
+          ]
+      , .ifI64 (R "fp_r") (R "pool_ok")
+          [ .whileStmts "fpw" [R "c0"]
+              [R "fi"]
+              [ .cmpi64 (R "fgo") .ult (R "fi") (R "c16") ]
+              (R "fgo")
+              [R "idx"]
+              [ .ops
+                  [ .gepPtr (R "slot") (R "pool") (R "idx")
+                  , .loadPtr (R "nbe") (R "slot")
+                  , .ptrNe (R "nbe_ok") (R "nbe") (R "pnull")
+                  ]
+              , .ifI64 (R "fn_r") (R "nbe_ok")
+                  [ .ops [ .callI64 (R "fr") "tlean_nbe_free_local" [R "nbe"] ] ]
+                  (R "c0")
+                  []
+                  (R "c0")
+              , .ops [ .addi64 (R "nidx") (R "idx") (R "c1") ]
+              ]
+              [R "nidx"]
+          , .ops
+              [ .callVoidExtern "free" [R "pool"] [.ptr]
+              , .storePtr (R "pnull") (R "sp")
+              ]
+          ]
+          (R "c0")
+          []
+          (R "c0")
+      , .ops
+          [ .constI64 (R "off_q") ndParQueuePtr
+          , .gepI64 (R "sq") (R "st") (R "off_q")
+          , .loadPtr (R "q") (R "sq")
+          , .ptrNe (R "q_ok") (R "q") (R "pnull")
+          ]
+      , .ifI64 (R "fq_r") (R "q_ok")
+          [ .ops
+              [ .callVoidExtern "free" [R "q"] [.ptr]
+              , .storePtr (R "pnull") (R "sq")
+              ]
+          ]
+          (R "c0")
+          []
+          (R "c0")
+      , .ops
+          [ .constI64 (R "off_tq") ndThmQueuePtr
+          , .gepI64 (R "stq") (R "st") (R "off_tq")
+          , .loadPtr (R "tq") (R "stq")
+          , .ptrNe (R "tq_ok") (R "tq") (R "pnull")
+          ]
+      , .ifI64 (R "ftq_r") (R "tq_ok")
+          [ .ops
+              [ .callVoidExtern "free" [R "tq"] [.ptr]
+              , .storePtr (R "pnull") (R "stq")
+              ]
+          ]
+          (R "c0")
+          []
+          (R "c0")
+      ]
+    retVal := R "c0" }
+
+private def ndFreeParQueue : NX := ncall "tlean_par_free_resources" []
+
 private def ndReadStream : MLIRFunc :=
   let body := nseq
     [ ncall "tlean_nd_sparse" []
@@ -3519,9 +4298,17 @@ private def ndReadStream : MLIRFunc :=
     , nset ndScopeEmpty (nc 0)
     , nset ndNextScopeId (nc 0)
     , nset ndScopeCacheNext (nc 0)
+    , nset ndParQueueLen (nc 0)
+    , nset ndThmQueueLen (nc 0)
+    , nset ndParUndeclCnt (nc 0)
+    , nset ndParUndeclOverflow (nc 0)
+    , nset ndParNThreads (ncall "tlean_par_nthreads" [])
+    , nrequire ndAllocParQueue
     , nrequire ndAllocInfoBuf
     , nrequire (ncall "tlean_nbe_init" [])
     , nbind "atLine" (nbranch nok ndRunStream (nc 0))
+    , nbranch nok (ncall "tlean_par_flush" []) (nc 0)
+    , nbranch nok (ncall "tlean_par_flush_thms" []) (nc 0)
     , nbranch (nand nok (nlt (nc 0) (nread ndPendingCopies)))
         (nrequire (ncall "tlean_nd_resolve_copies" [])) (nc 0)
     , nbind "streamRc"
@@ -3531,6 +4318,7 @@ private def ndReadStream : MLIRFunc :=
           (ncall "tlean_nd_report" [nv "atLine"]))
     , ncall "tlean_nbe_free" []
     , ndFreeInfoBuf
+    , ndFreeParQueue
     , nv "streamRc" ]
   let a := body 0
   { name := "tlean_nd_stream"
@@ -4989,7 +5777,8 @@ private def ndReadPrimitive : MLIRFunc :=
     , nbranch nok (nset ndHoleSeen (nc 1)) (nc 0) ]
   nfunction "tlean_nd_primitive" ["obj","isQuot"]
     (nseq
-      [ nrequire (nshape obj 3 4),nbind "name" (ndecl obj),ncontext obj,nscoped (nty obj)
+      [ ncall "tlean_par_flush" []
+      , nrequire (nshape obj 3 4),nbind "name" (ndecl obj),ncontext obj,nscoped (nty obj)
       , nbind "params" (nfield obj "levelParams")
       , nbind "ty" (ndMapExpr (nty obj))
       , nrequire (nnot (nget OFF_C_DEF name))
@@ -4998,6 +5787,7 @@ private def ndReadPrimitive : MLIRFunc :=
       , nbranch nok (nbranch (nv "primitive")
           (nbranch (neqv name (nread ndHole)) quarantine install)
           (nbranch isQuot nfail (ncall "tlean_nd_prove_bool" [obj,name,ty]))) (nc 0)
+      , ncall "tlean_par_clean_undecl" []
       , nbranch (nall [nread K_TRACE_REJECT, nany [nnot nok, nlt (nc 0) (nread K_ERR)]])
           (ncall "tlean_trace_reject_decl"
             [name, nread ndCommitted, nadd (nc 10) (nv "isQuot"), nok, nread K_ERR, nc 2])
@@ -12096,6 +12886,17 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndBufFastLevel
   , ndBufFastIn
   , ndBufFastDispatch
+  , ndParNoteUndeclFn
+  , ndParCleanUndeclFn
+  , ndParNThreadsFn
+  , ndParCheckOneFbFn
+  , ndParWorkerFn
+  , ndParFlushQueueFn
+  , ndParFlushFn
+  , ndParFlushThmsFn
+  , ndParEnqueueThmFn
+  , ndParEnqueueFn
+  , ndParFreeResourcesFn
   , cloReset
   , cloCheckDefBidir ]
 

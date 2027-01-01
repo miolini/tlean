@@ -110,6 +110,9 @@ def buildKernelModule
       , { name := "fileno", params := [.ptr], retTy := .i32 }
       , { name := "free", params := [.ptr], retTy := .void }
       , { name := "getenv", params := [.ptr], retTy := .ptr }
+      , { name := "sysconf", params := [.i32], retTy := .i64 }
+      , { name := "pthread_create", params := [.ptr, .ptr, .ptr, .ptr], retTy := .i32 }
+      , { name := "pthread_join", params := [.i64, .ptr], retTy := .i32 }
       ]
     funcs :=
       [ lowerLevelMax

@@ -11127,6 +11127,14 @@ theorem wave14c_quotHeaderSlotsDisjoint :
     K_QUOT_IND_CID < K_NBE_INFO_PTR := by
   decide
 
+theorem wave15a_threadLocalStateDisjoint :
+    NBE_P_FNSHAPE < NBE_LAST_ISPROP ∧
+    NBE_LAST_ISPROP < NBE_STATE_WORDS ∧
+    NBE_VAL_HT_CAP = 524288 ∧
+    NBE_MEMO_CAP = 262144 ∧
+    NBE_EQS_CAP = 262144 := by
+  decide
+
 end Wave14AInfrastructureProofs
 
 end Titanium.Metatheory

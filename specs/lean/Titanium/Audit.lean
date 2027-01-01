@@ -34,7 +34,9 @@ import Titanium.Compiler.LowerMLIR
 import Titanium.Metatheory.CompilerSoundness
 import Titanium.Kernel.V2.Arena
 import Titanium.Kernel.V2.FlatSpineNbE
+import Titanium.Kernel.V2.ParallelPlan
 import Titanium.Metatheory.KernelV2Soundness
+import Titanium.Metatheory.ParallelV2Soundness
 import Titanium.Frontend.StreamingV2
 import Titanium.Metatheory.FrontendV2Soundness
 
