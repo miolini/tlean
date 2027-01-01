@@ -4561,3 +4561,18 @@
   - `init_prelude.ndjson`: `0.08s` real / `0.02s` user / `0.02s` sys, `88.3 MB` RSS, `217.4M` instr, `93.0M` cycles.
   - `init.ndjson` (352 MB): `5.05s` real / `4.66s` user / `0.28s` sys (`9.4x` faster sys vs `2.64s`), `1.22 GB` RSS, `94,189` page reclaims (`-67.1%`), `9.23G` cycles (`-34.5%` vs `14.08G`).
   - `std.ndjson` (578 MB): `9.07s` real / `8.73s` user / `0.38s` sys (`7.8x` faster sys vs `2.97s`), `1.97 GB` RSS, `127,365` page reclaims (`-59.6%`), `17.84G` cycles (`-21.7%` vs `22.77G`).
+
+## 2027-01-01 - Wave 18 (0.2.2): 8-Core FlatNbE Activation (64% init / 83% init_prelude Accept Rate), Full-Env Closures, Neutral Struct-Eta Rec, 8 MiB Pthread Stack, and Step Budget
+
+- Wave 18-A (`specs/lean/Titanium/Codegen/FlatNbELower.lean`):
+  - Fixed 22 bitwise-AND-on-even-`ValId` (`even_ValId & 1 == 0`) and `pmask` bit-test bugs across `tlean_nbe_check_def_work`, `tlean_nbe_check`, `tlean_nbe_infer_core`, `tlean_nbe_eq_core`, `tlean_nbe_gather_closure`, `tlean_nbe_eval_lvl_list`, `tlean_nbe_get_pmask`, `tlean_nbe_nat_step`, and `tlean_nbe_eval_core` (lifting parallel FlatNbE accept rate from `0.0%` to `83.3%` on `init_prelude`, `64.0%` on `init`, and `57.0%` on `std`).
+  - Eliminated `NBE_INFO_OVER` bailout via full-env closure capture (up to 1024 locals), added structure-eta on neutral `Rec` major premises, fixed `vLam` fresh local domain (`NBE_TYPE0_VID`), replaced all remaining eager `valTag (valW2 ...)` loads with short-circuiting `fbranch`es, and added `NBE_STEPS` per-declaration step budget (`NBE_MAX_STEPS = 2048`, `NBE_MAX_FUEL = 256`).
+- Wave 18-B (`specs/lean/Titanium/Codegen/{MLIREmitter,NDJsonLower,Lower}.lean`, `specs/lean/lakefile.toml`, `tests/run_diff_tests.sh`):
+  - Added portable 8 MiB `pthread_attr_setstacksize` (`pthread_attr_init` / `pthread_attr_setstacksize(..., 8388608)` / `pthread_attr_destroy`), optional zero-overhead `TLEAN_PAR_STATS=1` accept/fallback reporting, and synchronized patch bump `0.2.1 -> 0.2.2`.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`161/161` Lake jobs, `0` warnings): `1408` Kernel (0 axioms), `1320` Frontend (0 axioms), `358` Compiler (0 axioms), `2141` Metatheory, `1749` Codegen lowering (0 axioms), `36` Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] `IronTLA 1.6.2` (`miolini/irontla@1e2868d`): `ParallelCheckV2.cfg` (`277`/`186`/depth `12` + 2 mutants), `SegmentedArenaV2.cfg` (`782`/`233`/depth `16` + 2 mutants), `FlatNbESafety.cfg` (`5,303`/`1,855`/depth `20` + 3 mutants) PASS.
+- [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `42381a3e8c85680881d054ffc3af32dabda7eb4d14271ef39c38f9283d7b1bf4`; `./build/tlean --version` (`0.2.2`), `-V`, `--self-test`, `--self-check`, and `./build/tlean_stage2 --self-check` OK.
+- [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); warm ARM64 8-core benchmarks (`0.2.2`):
+  - `init_prelude.ndjson`: `1,424 / 1,710` (`83.3%`) accepted in parallel; `0.09s` real / `0.04s` user / `0.06s` sys, `214.3 MB` RSS.
+  - `init.ndjson` (352 MB): `38,663 / 60,381` (`64.0%`) accepted in parallel; `4.90s` real / `7.01s` user (`1.43x` cpu/wall) / `0.37s` sys (`7.1x` faster sys vs `7cc8ff5`), `1.34 GB` RSS, `108,818` page reclaims (`-61.9%`).
+  - `std.ndjson` (578 MB): `56,624 / 99,324` (`57.0%`) accepted in parallel; `9.28s` real / `12.22s` user (`1.32x` cpu/wall) / `0.54s` sys (`5.5x` faster sys vs `7cc8ff5`), `2.24 GB` RSS, `144,944` page reclaims (`-54.0%`).

@@ -382,7 +382,12 @@ def ndJsonGlobals : List GlobalStr :=
   , { sym := "ndContextMarker", text := ndContextMarker }
   , { sym := "ndHygiene", text := ndHygieneMarker }
   , { sym := "ndErrorPrefix", text := "[tlean] NDJSON line " }
-  , { sym := "ndNoDecl", text := "[tlean] NDJSON contains no checked declaration" } ] ++
+  , { sym := "ndNoDecl", text := "[tlean] NDJSON contains no checked declaration" }
+  , { sym := "ndEnvParStats", text := "TLEAN_PAR_STATS" }
+  , { sym := "ndParStatPfx", text := "[tlean-par] queued=" }
+  , { sym := "ndParStatAcc", text := " accepted=" }
+  , { sym := "ndParStatFb", text := " fallback=" }
+  , { sym := "ndParStatFl", text := " flushes=" } ] ++
   ndKeywords.map (fun key => {sym := key, text := key}) ++
     ((["nd30", "nd31", "nd32"].zip ndVersions).map (fun (sym, v) => {sym := sym, text := v}))
 
@@ -421,6 +426,9 @@ def ndParUndeclOverflow : Nat := 83601004
 def ndThmQueuePtr : Nat := 83601005
 def ndThmQueueLen : Nat := 83601006
 def ndParNbePoolPtr : Nat := 83601007
+def ndParStatQueued : Nat := 83601008
+def ndParStatFallback : Nat := 83601009
+def ndParStatFlushes : Nat := 83601010
 private def PAR_Q_CAP : Nat := 16384
 private def THM_Q_CAP : Nat := 65536
 private def ndKind : Nat := 83200000
@@ -3670,7 +3678,7 @@ private def ndParWorkerFn : MLIRFunc :=
           , .constI64 (R "c5") 5
           , .constI64 (R "c6") 6
           , .constI64 (R "c7") 7
-          , .constI64 (R "fuel") 65536
+          , .constI64 (R "fuel") 4096
           , .nullPtr (R "pnull")
           , .loadPtr (R "st") (R "arg")
           , .gepI64 (R "p_q") (R "arg") (R "c1")
@@ -3792,7 +3800,7 @@ private def ndParFlushQueueFn : MLIRFunc :=
           , .constI64 (R "c7") 7
           , .constI64 (R "c8") 8
           , .constI32 (R "rc0") 0
-          , .constI64 (R "fuel") 65536
+          , .constI64 (R "fuel") 4096
           , .nullPtr (R "pnull")
           , .constI64 (R "off_w") ndParNThreads
           , .gepI64 (R "sw") (R "st") (R "off_w")
@@ -3805,7 +3813,17 @@ private def ndParFlushQueueFn : MLIRFunc :=
           ]
       , .ifI64 (R "flush_ok") (R "do_work")
           [ .ops
-              [ .cmpi64 (R "ge16") .ugt (R "cnt") (R "c7")
+              [ .constI64 (R "off_sq") ndParStatQueued
+              , .gepI64 (R "p_sq") (R "st") (R "off_sq")
+              , .loadI64Ptr (R "old_sq") (R "p_sq")
+              , .addi64 (R "new_sq") (R "old_sq") (R "cnt")
+              , .storeI64Ptr (R "new_sq") (R "p_sq")
+              , .constI64 (R "off_sfl") ndParStatFlushes
+              , .gepI64 (R "p_sfl") (R "st") (R "off_sfl")
+              , .loadI64Ptr (R "old_sfl") (R "p_sfl")
+              , .addi64 (R "new_sfl") (R "old_sfl") (R "c1")
+              , .storeI64Ptr (R "new_sfl") (R "p_sfl")
+              , .cmpi64 (R "ge16") .ugt (R "cnt") (R "c7")
               , .cmpi64 (R "ge2w") .ugt (R "w") (R "c1")
               , .andi1 (R "use_par") (R "ge16") (R "ge2w")
               ]
@@ -3814,6 +3832,11 @@ private def ndParFlushQueueFn : MLIRFunc :=
                   [ .callExtern (R "thrs") "calloc" [R "w", R "c8"] [.i64, .i64] .ptr
                   , .mulI64 (R "wctx_words") (R "w") (R "c8")
                   , .callExtern (R "wctxs") "calloc" [R "wctx_words", R "c8"] [.i64, .i64] .ptr
+                  , .constI64 (R "c16_attr") 16
+                  , .constI64 (R "stk8m") 8388608
+                  , .callExtern (R "pattr") "calloc" [R "c16_attr", R "c8"] [.i64, .i64] .ptr
+                  , .callExtern (R "ai_rc") "pthread_attr_init" [R "pattr"] [.ptr] .i32
+                  , .callExtern (R "as_rc") "pthread_attr_setstacksize" [R "pattr", R "stk8m"] [.ptr, .i64] .i32
                   , .divui64 (R "fb_q") (R "cnt") (R "w")
                   , .addi64 (R "fb_cap") (R "fb_q") (R "c2")
                   , .funcPtr (R "wfn") "tlean_par_worker"
@@ -3849,7 +3872,7 @@ private def ndParFlushQueueFn : MLIRFunc :=
                           [ .ops
                               [ .gepI64 (R "thr_slot") (R "thrs") (R "tid")
                               , .callExtern (R "prc") "pthread_create"
-                                  [R "thr_slot", R "pnull", R "wfn", R "ctx"]
+                                  [R "thr_slot", R "pattr", R "wfn", R "ctx"]
                                   [.ptr, .ptr, .ptr, .ptr] .i32
                               , .cmpi32 (R "p_fail") .eq (R "prc") (R "rc0")
                               ]
@@ -3938,7 +3961,14 @@ private def ndParFlushQueueFn : MLIRFunc :=
                           [R "nbi", R "ores"]
                       ]
                       (.proj "fboom" 1)
-                      [ .whileStmts "fblist" [R "c0", R "cur_ok"]
+                      [ .ops
+                          [ .constI64 (R "off_sfb") ndParStatFallback
+                          , .gepI64 (R "p_sfb") (R "st") (R "off_sfb")
+                          , .loadI64Ptr (R "old_sfb") (R "p_sfb")
+                          , .addi64 (R "new_sfb") (R "old_sfb") (R "ffbc")
+                          , .storeI64Ptr (R "new_sfb") (R "p_sfb")
+                          ]
+                      , .whileStmts "fblist" [R "c0", R "cur_ok"]
                           [R "li", R "lok"]
                           [ .cmpi64 (R "ll") .ult (R "li") (R "ffbc")
                           , .cmpi64 (R "lo") .eq (R "lok") (R "c1")
@@ -3978,7 +4008,9 @@ private def ndParFlushQueueFn : MLIRFunc :=
                   ]
                   [R "nftid", R "next_ok"]
               , .ops
-                  [ .callVoidExtern "free" [R "wctxs"] [.ptr]
+                  [ .callExtern (R "ad_rc") "pthread_attr_destroy" [R "pattr"] [.ptr] .i32
+                  , .callVoidExtern "free" [R "pattr"] [.ptr]
+                  , .callVoidExtern "free" [R "wctxs"] [.ptr]
                   , .callVoidExtern "free" [R "thrs"] [.ptr]
                   ]
               ]
@@ -4019,7 +4051,14 @@ private def ndParFlushQueueFn : MLIRFunc :=
                           [ .ifI64 (R "sp_ok") (R "su_z")
                               []
                               (R "c1")
-                              [ .ops [ .callI64 (R "sp_fb") "tlean_par_check_one_fb" [R "st", R "scid", R "se1", R "se2", R "sm"] ] ]
+                              [ .ops
+                                  [ .constI64 (R "off_sfb1") ndParStatFallback
+                                  , .gepI64 (R "p_sfb1") (R "st") (R "off_sfb1")
+                                  , .loadI64Ptr (R "old_sfb1") (R "p_sfb1")
+                                  , .addi64 (R "new_sfb1") (R "old_sfb1") (R "c1")
+                                  , .storeI64Ptr (R "new_sfb1") (R "p_sfb1")
+                                  , .callI64 (R "sp_fb") "tlean_par_check_one_fb" [R "st", R "scid", R "se1", R "se2", R "sm"]
+                                  ] ]
                               (R "sp_fb")
                           ]
                           (R "sp_ok")
@@ -4027,7 +4066,14 @@ private def ndParFlushQueueFn : MLIRFunc :=
                           (R "c1")
                       ]
                       (R "s_prop")
-                      [ .ops [ .callI64 (R "s_fb") "tlean_par_check_one_fb" [R "st", R "scid", R "se1", R "se2", R "sm"] ] ]
+                      [ .ops
+                          [ .constI64 (R "off_sfb2") ndParStatFallback
+                          , .gepI64 (R "p_sfb2") (R "st") (R "off_sfb2")
+                          , .loadI64Ptr (R "old_sfb2") (R "p_sfb2")
+                          , .addi64 (R "new_sfb2") (R "old_sfb2") (R "c1")
+                          , .storeI64Ptr (R "new_sfb2") (R "p_sfb2")
+                          , .callI64 (R "s_fb") "tlean_par_check_one_fb" [R "st", R "scid", R "se1", R "se2", R "sm"]
+                          ] ]
                       (R "s_fb")
                   , .ops [ .addi64 (R "nsi2") (R "si2") (R "c1") ]
                   ]
@@ -4283,6 +4329,57 @@ private def ndParFreeResourcesFn : MLIRFunc :=
       ]
     retVal := R "c0" }
 
+private def ndParReportStatsFn : MLIRFunc :=
+  let R := Reg.named
+  { name := "tlean_par_report_stats"
+    params := [(R "st", .ptr)]
+    retTy := .i64
+    ops := []
+    stmts :=
+      [ .ops
+          [ .constI64 (R "c0") 0
+          , .constI64 (R "nl") 10
+          , .addrOf (R "env_k") "ndEnvParStats"
+          , .callExtern (R "env_v") "getenv" [R "env_k"] [.ptr] .ptr
+          , .nullPtr (R "pnull")
+          , .ptrNe (R "do_rep") (R "env_v") (R "pnull")
+          ]
+      , .ifI64 (R "rep_r") (R "do_rep")
+          [ .ops
+              [ .constI64 (R "off_q") ndParStatQueued
+              , .gepI64 (R "p_q") (R "st") (R "off_q")
+              , .loadI64Ptr (R "vq") (R "p_q")
+              , .constI64 (R "off_fb") ndParStatFallback
+              , .gepI64 (R "p_fb") (R "st") (R "off_fb")
+              , .loadI64Ptr (R "vfb") (R "p_fb")
+              , .constI64 (R "off_fl") ndParStatFlushes
+              , .gepI64 (R "p_fl") (R "st") (R "off_fl")
+              , .loadI64Ptr (R "vfl") (R "p_fl")
+              , .cmpi64 (R "q_ge") .ult (R "vq") (R "vfb")
+              , .subi64 (R "vacc0") (R "vq") (R "vfb")
+              , .selectI64 (R "vacc") (R "q_ge") (R "c0") (R "vacc0")
+              , .addrOf (R "s0") "ndParStatPfx"
+              , .callI64 (R "o1") "tlean_trace_put_str" [R "st", R "c0", R "s0"]
+              , .callI64 (R "o2") "tlean_trace_put_u64" [R "st", R "o1", R "vq"]
+              , .addrOf (R "s1") "ndParStatAcc"
+              , .callI64 (R "o3") "tlean_trace_put_str" [R "st", R "o2", R "s1"]
+              , .callI64 (R "o4") "tlean_trace_put_u64" [R "st", R "o3", R "vacc"]
+              , .addrOf (R "s2") "ndParStatFb"
+              , .callI64 (R "o5") "tlean_trace_put_str" [R "st", R "o4", R "s2"]
+              , .callI64 (R "o6") "tlean_trace_put_u64" [R "st", R "o5", R "vfb"]
+              , .addrOf (R "s3") "ndParStatFl"
+              , .callI64 (R "o7") "tlean_trace_put_str" [R "st", R "o6", R "s3"]
+              , .callI64 (R "o8") "tlean_trace_put_u64" [R "st", R "o7", R "vfl"]
+              , .callI64 (R "o9") "tlean_trace_put_byte" [R "st", R "o8", R "nl"]
+              , .callI64 (R "o10") "tlean_trace_flush" [R "st", R "o9"]
+              ]
+          ]
+          (R "c0")
+          []
+          (R "c0")
+      ]
+    retVal := R "c0" }
+
 private def ndFreeParQueue : NX := ncall "tlean_par_free_resources" []
 
 private def ndReadStream : MLIRFunc :=
@@ -4300,6 +4397,9 @@ private def ndReadStream : MLIRFunc :=
     , nset ndScopeCacheNext (nc 0)
     , nset ndParQueueLen (nc 0)
     , nset ndThmQueueLen (nc 0)
+    , nset ndParStatQueued (nc 0)
+    , nset ndParStatFallback (nc 0)
+    , nset ndParStatFlushes (nc 0)
     , nset ndParUndeclCnt (nc 0)
     , nset ndParUndeclOverflow (nc 0)
     , nset ndParNThreads (ncall "tlean_par_nthreads" [])
@@ -4309,6 +4409,7 @@ private def ndReadStream : MLIRFunc :=
     , nbind "atLine" (nbranch nok ndRunStream (nc 0))
     , nbranch nok (ncall "tlean_par_flush" []) (nc 0)
     , nbranch nok (ncall "tlean_par_flush_thms" []) (nc 0)
+    , ncall "tlean_par_report_stats" []
     , nbranch (nand nok (nlt (nc 0) (nread ndPendingCopies)))
         (nrequire (ncall "tlean_nd_resolve_copies" [])) (nc 0)
     , nbind "streamRc"
@@ -12897,6 +12998,7 @@ def ndJsonFuncs : List MLIRFunc :=
   , ndParEnqueueThmFn
   , ndParEnqueueFn
   , ndParFreeResourcesFn
+  , ndParReportStatsFn
   , cloReset
   , cloCheckDefBidir ]
 

@@ -114,6 +114,9 @@ def buildKernelModule
       , { name := "sysconf", params := [.i32], retTy := .i64 }
       , { name := "pthread_create", params := [.ptr, .ptr, .ptr, .ptr], retTy := .i32 }
       , { name := "pthread_join", params := [.i64, .ptr], retTy := .i32 }
+      , { name := "pthread_attr_init", params := [.ptr], retTy := .i32 }
+      , { name := "pthread_attr_setstacksize", params := [.ptr, .i64], retTy := .i32 }
+      , { name := "pthread_attr_destroy", params := [.ptr], retTy := .i32 }
       ]
     funcs :=
       [ lowerLevelMax

@@ -73,6 +73,10 @@ def NBE_STATS_FALLBACK : Nat := 16
 def NBE_P_PMASK : Nat := 17
 def NBE_P_FNSHAPE : Nat := 18
 def NBE_LAST_ISPROP : Nat := 19
+def NBE_STEPS : Nat := 20
+
+private def NBE_MAX_STEPS : Nat := 2048
+private def NBE_MAX_FUEL : Nat := 256
 
 -- 64-bit packed FnShape layout in NBE_P_FNSHAPE[cid]:
 --   bit 63     : DONE flag (1 = classified)
@@ -907,7 +911,7 @@ private def nbeEvalLvlListFn : MLIRFunc :=
   let step := fseq
     [ fbind "uId" (stGetArr OFF_P_VAL (fv "lp"))
     , fbind "lv" (fcallNbe "tlean_nbe_eval_level" [fv "uId", uparams, lvVid, fc 64])
-    , fbind "ok1" (fall [fv "lv", flt (fv "cnt") wantCnt, flt (fadd sp0 (fv "cnt")) (fc NBE_SCRATCH_CAP)])
+    , fbind "ok1" (fall [flt (fc 0) (fv "lv"), flt (fv "cnt") wantCnt, flt (fadd sp0 (fv "cnt")) (fc NBE_SCRATCH_CAP)])
     , fbranch (fv "ok1")
         (pStoreU32 NBE_P_SCRATCH (fadd sp0 (fv "cnt")) (fv "lv"))
         (fc 0)
@@ -954,15 +958,19 @@ private def nbeLookupEnvFn : MLIRFunc :=
         (fc 0)
         (fseq
           [ fbind "oidx" (fsub idx llen)
-          , fbranch (flt (fv "oidx") (fc 61))
-              (fseq
-                [ fbind "bit" (fshl (fc 1) (fv "oidx"))
-                , fbranch (fand envMask (fv "bit"))
-                    (fseq
-                      [ fbind "slot" (fctpop (fand envMask (fdec (fv "bit"))))
-                      , valSlot envVid (fv "slot") ])
-                    (fc 0) ])
-              (fc 0) ])))
+          , fbranch (feqv envMask (fc NBE_INFO_OVER))
+              (fbranch (flt (fv "oidx") (valArity envVid))
+                (valSlot envVid (fv "oidx"))
+                (fc 0))
+              (fbranch (flt (fv "oidx") (fc 61))
+                (fseq
+                  [ fbind "bit" (fshl (fc 1) (fv "oidx"))
+                  , fbranch (fand envMask (fv "bit"))
+                      (fseq
+                        [ fbind "slot" (fctpop (fand envMask (fdec (fv "bit"))))
+                        , valSlot envVid (fv "slot") ])
+                      (fc 0) ])
+                (fc 0)) ])))
 
 private def nbeGatherClosureFn : MLIRFunc :=
   let tag := fv "tag"
@@ -977,18 +985,45 @@ private def nbeGatherClosureFn : MLIRFunc :=
   let gatherStep := fseq
     [ fbind "b" (fcttz (fv "rem"))
     , fbind "val" (fcallNbeOnly "tlean_nbe_lookup_env" [fv "b", envVid, envMask, lbase, llen])
-    , fbind "ok1" (fall [fv "val", flt (fadd (fv "sp0") (fv "cnt")) (fc NBE_SCRATCH_CAP)])
+    , fbind "ok1" (fall [flt (fc 0) (fv "val"), flt (fadd (fv "sp0") (fv "cnt")) (fc NBE_SCRATCH_CAP)])
     , fbranch (fv "ok1")
         (pStoreU32 NBE_P_SCRATCH (fadd (fv "sp0") (fv "cnt")) (fv "val"))
         (fc 0)
     , fbind "rem1" (fand (fv "rem") (fdec (fv "rem")))
     , fbind "cnt1" (finc (fv "cnt"))
     , fand (fv "ok1") (flt (fc 0) (fv "rem1")) ]
+  let fullStep := fseq
+    [ fbind "fval" (fcallNbeOnly "tlean_nbe_lookup_env" [fv "fi", envVid, envMask, lbase, llen])
+    , fbind "fok1" (flt (fc 0) (fv "fval"))
+    , fbranch (fv "fok1")
+        (pStoreU32 NBE_P_SCRATCH (fadd (fv "fsp0") (fv "fi")) (fv "fval"))
+        (fc 0)
+    , fbind "fi1" (finc (fv "fi"))
+    , fand (fv "fok1") (flt (fv "fi1") (fv "fullLen")) ]
   fnNbe "tlean_nbe_gather_closure" ["tag", "bodyId", "uparams", "lvVid", "domVid", "envVid", "envMask", "lbase", "llen"]
     (fseq
       [ fbind "info" (eInfo bodyId)
       , fbranch (fand (fv "info") (fc NBE_INFO_OVER))
-          (fc 0)
+          -- Full-environment capture for 61+ binder bodies (no NBE_INFO_OVER bailout)
+          (fbranch (fany [fnot envVid, feqv envMask (fc NBE_INFO_OVER)])
+            (fseq
+              [ fbind "outerLen" (fbranch envVid (valArity envVid) (fc 0))
+              , fbind "fullLen" (fadd llen (fv "outerLen"))
+              , fbind "fsp0" (nbeRead NBE_SCRATCH_SP)
+              , fbranch (fand (flt (fv "fullLen") (fc 1024))
+                              (flt (fadd (fv "fsp0") (fv "fullLen")) (fc NBE_SCRATCH_CAP)))
+                  (fseq
+                    [ fbind "fOk"
+                        (fbranch (flt (fc 0) (fv "fullLen"))
+                          (floop "fgath" ["fgo", "fi", "fok"] [fc 1, fc 0, fc 1]
+                            [fullStep, fv "fi1", fv "fok1"] 2)
+                          (fc 1))
+                    , fbranch (fv "fOk")
+                        (fcallNbeOnly "tlean_nbe_intern"
+                          [tag, packU32Pair uparams bodyId, packU32Pair lvVid domVid, fv "fsp0", fv "fullLen"])
+                        (fc 0) ])
+                  (fc 0) ])
+            (fc 0))
           (fseq
             [ fbind "need" (fshr (fand (fv "info") (fc NBE_INFO_BVAR_MASK)) (fc 1))
             , fbind "sp0" (nbeRead NBE_SCRATCH_SP)
@@ -1101,12 +1136,15 @@ private def nbeApplyConstFn : MLIRFunc :=
                     , fbind "ctor" (stGetArr OFF_C_CTORS (fv "pind"))
                     , fbind "fpos" (fadd (stGetArr OFF_C_IND_NP (fv "pind")) (fv "pidx"))
                     , fbind "projRes"
-                        (fbranch
-                          (fand (fis (valTag (fv "sVal")) FVAL_TAG_APP)
-                            (fand (fis (valTag (valW2 (fv "sVal"))) FVAL_TAG_CONST)
-                              (fand (feqv (valW2 (valW2 (fv "sVal"))) (fv "ctor"))
-                                (flt (fv "fpos") (valArity (fv "sVal"))))))
-                          (valSlot (fv "sVal") (fv "fpos"))
+                        (fbranch (fis (valTag (fv "sVal")) FVAL_TAG_APP)
+                          (fbranch (fis (valTag (valW2 (fv "sVal"))) FVAL_TAG_CONST)
+                            (fbranch (fand (feqv (valW2 (valW2 (fv "sVal"))) (fv "ctor"))
+                                           (flt (fv "fpos") (valArity (fv "sVal"))))
+                              (valSlot (fv "sVal") (fv "fpos"))
+                              (fcallNbeOnly "tlean_nbe_intern"
+                                [fc FVAL_TAG_PROJ, fv "pind", fior (fshl (fv "pidx") (fc 32)) (fv "sVal"), fc 0, fc 0]))
+                            (fcallNbeOnly "tlean_nbe_intern"
+                              [fc FVAL_TAG_PROJ, fv "pind", fior (fshl (fv "pidx") (fc 32)) (fv "sVal"), fc 0, fc 0]))
                           (fcallNbeOnly "tlean_nbe_intern"
                             [fc FVAL_TAG_PROJ, fv "pind", fior (fshl (fv "pidx") (fc 32)) (fv "sVal"), fc 0, fc 0]))
                     , fbranch (fnot (fv "projRes"))
@@ -1140,7 +1178,10 @@ private def nbeApplyFn : MLIRFunc :=
             , fbind "cup" (cloUParams (fv "cur"))
             , fbind "clv" (cloLvVid (fv "cur"))
             , fbind "bInfo" (eInfo (fv "bodyId"))
-            , fbind "bMask" (fshr (fand (fv "bInfo") (fc NBE_INFO_BVAR_MASK)) (fc 1))
+            , fbind "bMask"
+                (fbranch (fand (fv "bInfo") (fc NBE_INFO_OVER))
+                  (fc NBE_INFO_OVER)
+                  (fshr (fand (fv "bInfo") (fc NBE_INFO_BVAR_MASK)) (fc 1)))
             , fbind "argV" (pLoadU32 NBE_P_SCRATCH (fadd argsBase (fv "pos")))
             , fbind "fbase" (fv "fsp0")
             , fbranch (flt (fv "fbase") (fc NBE_FRAME_CAP))
@@ -1211,7 +1252,7 @@ private def nbeEvalCoreFn : MLIRFunc :=
     , fand (fv "ok1") (fis (eTag (fv "hd1")) 3) ]
   let revEvalStep := fseq
     [ fbind "raId" (pLoadU32 NBE_P_SCRATCH (fadd (fv "sp0") (fsub (fdec (fv "m")) (fv "ri"))))
-    , fbind "isMasked" (fand (flt (fv "ri") (fc 56)) (fand (fv "epm") (fshl (fc 1) (fv "ri"))))
+    , fbind "isMasked" (fand (flt (fv "ri") (fc 56)) (flt (fc 0) (fand (fv "epm") (fshl (fc 1) (fv "ri")))))
     , fbind "av"
         (fbranch (fv "isMasked")
           (nbeRead NBE_ERASED_VID)
@@ -1221,7 +1262,12 @@ private def nbeEvalCoreFn : MLIRFunc :=
     , fand (flt (fc 0) (fv "av")) (flt (fv "ri1") (fv "m")) ]
   fnNbe "tlean_nbe_eval_core" ["eid", "uparams", "lvVid", "envVid", "envMask", "lbase", "llen", "fuel"]
     (fseq
-      [ fbind "tg" (eTag eid)
+      [ fbind "stps" (finc (nbeRead NBE_STEPS))
+      , nbeWrite NBE_STEPS (fv "stps")
+      , fbranch (flt (fc NBE_MAX_STEPS) (fv "stps"))
+          (fc 0)
+          (fseq
+            [ fbind "tg" (eTag eid)
       -- 0 = BVar
       , fbranch (fis (fv "tg") 0)
           (fcallNbeOnly "tlean_nbe_lookup_env" [eA eid, envVid, envMask, lbase, llen])
@@ -1274,14 +1320,16 @@ private def nbeEvalCoreFn : MLIRFunc :=
                       , fbind "fv0" (fcallNbe "tlean_nbe_eval"
                           [fv "headId", uparams, lvVid, envVid, envMask, lbase, llen, fdec fuel])
                       , fbind "epm"
-                          (fbranch (fand (fv "fv0") (fis (valTag (fv "fv0")) FVAL_TAG_CONST))
-                            (fseq
-                              [ fbind "ecid" (valW2 (fv "fv0"))
-                              , fbind "edef" (stGetArr OFF_C_DEF (fv "ecid"))
-                              , fbind "canMask" (fany [fis (fv "edef") 1, fis (fv "edef") 3])
-                              , fbranch (fv "canMask")
-                                  (fcallNbe "tlean_nbe_get_pmask" [fv "ecid", fadd lbase llen])
-                                  (fc 0) ])
+                          (fbranch (flt (fc 0) (fv "fv0"))
+                            (fbranch (fis (valTag (fv "fv0")) FVAL_TAG_CONST)
+                              (fseq
+                                [ fbind "ecid" (valW2 (fv "fv0"))
+                                , fbind "edef" (stGetArr OFF_C_DEF (fv "ecid"))
+                                , fbind "canMask" (fany [fis (fv "edef") 1, fis (fv "edef") 3])
+                                , fbranch (fv "canMask")
+                                    (fcallNbe "tlean_nbe_get_pmask" [fv "ecid", fadd lbase llen])
+                                    (fc 0) ])
+                              (fc 0))
                             (fc 0))
                       , fbind "argsOk"
                           (fbranch (fv "fv0")
@@ -1332,7 +1380,7 @@ private def nbeEvalCoreFn : MLIRFunc :=
                       [ fbind "valV" (fcallNbe "tlean_nbe_eval"
                           [eB eid, uparams, lvVid, envVid, envMask, lbase, llen, fdec fuel])
                       , fbind "letTop" (fadd lbase llen)
-                      , fbranch (fall [fv "valV", flt (fv "letTop") (fc NBE_FRAME_CAP)])
+                      , fbranch (fall [flt (fc 0) (fv "valV"), flt (fv "letTop") (fc NBE_FRAME_CAP)])
                           (fseq
                             [ pStoreU32 NBE_P_FRAME (fv "letTop") (fv "valV")
                             , fcallNbe "tlean_nbe_eval"
@@ -1352,12 +1400,15 @@ private def nbeEvalCoreFn : MLIRFunc :=
                                 [ fbind "ctor" (stGetArr OFF_C_CTORS (fv "ind"))
                                 , fbind "np" (stGetArr OFF_C_IND_NP (fv "ind"))
                                 , fbind "fpos" (fadd (fv "np") (fv "pidx"))
-                                , fbranch
-                                    (fand (fis (valTag (fv "sv")) FVAL_TAG_APP)
-                                      (fand (fis (valTag (valW2 (fv "sv"))) FVAL_TAG_CONST)
-                                        (fand (feqv (valW2 (valW2 (fv "sv"))) (fv "ctor"))
-                                          (flt (fv "fpos") (valArity (fv "sv"))))))
-                                    (valSlot (fv "sv") (fv "fpos"))
+                                , fbranch (fis (valTag (fv "sv")) FVAL_TAG_APP)
+                                    (fbranch (fis (valTag (valW2 (fv "sv"))) FVAL_TAG_CONST)
+                                      (fbranch (fand (feqv (valW2 (valW2 (fv "sv"))) (fv "ctor"))
+                                                     (flt (fv "fpos") (valArity (fv "sv"))))
+                                        (valSlot (fv "sv") (fv "fpos"))
+                                        (fcallNbeOnly "tlean_nbe_intern"
+                                          [fc FVAL_TAG_PROJ, fv "ind", fior (fshl (fv "pidx") (fc 32)) (fv "sv"), fc 0, fc 0]))
+                                      (fcallNbeOnly "tlean_nbe_intern"
+                                        [fc FVAL_TAG_PROJ, fv "ind", fior (fshl (fv "pidx") (fc 32)) (fv "sv"), fc 0, fc 0]))
                                     (fcallNbeOnly "tlean_nbe_intern"
                                       [fc FVAL_TAG_PROJ, fv "ind", fior (fshl (fv "pidx") (fc 32)) (fv "sv"), fc 0, fc 0]) ])) ])
                       -- 7 = LitNat, 8 = LitStr, else fallback
@@ -1365,7 +1416,7 @@ private def nbeEvalCoreFn : MLIRFunc :=
                         (fcallNbeOnly "tlean_nbe_intern" [fc FVAL_TAG_LIT_NAT, eA eid, fc 0, fc 0, fc 0])
                         (fbranch (fand (fis (fv "tg") 8) (flt (fc 0) (stRead K_STR_CID)))
                           (fcallNbeOnly "tlean_nbe_intern" [fc FVAL_TAG_LIT_STR, eid, fc 0, fc 0, fc 0])
-                          (fc 0)))))))))) ])
+                          (fc 0)))))))))) ]) ])
 
 private def nbeEvalFn : MLIRFunc :=
   let eid := fv "eid"
@@ -1405,7 +1456,10 @@ private def nbeApplyPiFn : MLIRFunc :=
           , fbind "cup" (cloUParams piVid)
           , fbind "clv" (cloLvVid piVid)
           , fbind "bInfo" (eInfo (fv "bodyId"))
-          , fbind "bMask" (fshr (fand (fv "bInfo") (fc NBE_INFO_BVAR_MASK)) (fc 1))
+          , fbind "bMask"
+              (fbranch (fand (fv "bInfo") (fc NBE_INFO_OVER))
+                (fc NBE_INFO_OVER)
+                (fshr (fand (fv "bInfo") (fc NBE_INFO_BVAR_MASK)) (fc 1)))
           , pStoreU32 NBE_P_FRAME fsp argVid
           , fcallNbe "tlean_nbe_eval" [fv "bodyId", fv "cup", fv "clv", piVid, fv "bMask", fsp, fc 1, fdec fuel] ])))
 
@@ -1418,8 +1472,10 @@ private def nbeDeltaHeightFn : MLIRFunc :=
       , fbind "cid"
           (fbranch (fis (fv "tg") FVAL_TAG_CONST)
             (valW2 vid)
-            (fbranch (fand (fis (fv "tg") FVAL_TAG_APP) (fis (valTag (valW2 vid)) FVAL_TAG_CONST))
-              (valW2 (valW2 vid))
+            (fbranch (fis (fv "tg") FVAL_TAG_APP)
+              (fbranch (fis (valTag (valW2 vid)) FVAL_TAG_CONST)
+                (valW2 (valW2 vid))
+                (fc 0))
               (fc 0)))
       , fbranch (fnot (fv "cid")) (fc 0)
           (fbranch (stGetArr OFF_C_VAL (fv "cid"))
@@ -1475,22 +1531,24 @@ private def nbeDeltaStepFn : MLIRFunc :=
         [ fbind "tg" (valTag vid)
         , fbranch (fis (fv "tg") FVAL_TAG_CONST)
             (fcallNbe "tlean_nbe_unfold_const" [vid, fsp, fdec fuel])
-            (fbranch (fand (fis (fv "tg") FVAL_TAG_APP) (fis (valTag (valW2 vid)) FVAL_TAG_CONST))
-              (fseq
-                [ fbind "n" (valArity vid)
-                , fbind "sp0" (nbeRead NBE_SCRATCH_SP)
-                , fbranch (flt (fadd (fv "sp0") (fv "n")) (fc NBE_SCRATCH_CAP))
-                    (fseq
-                      [ nbeWrite NBE_SCRATCH_SP (fadd (fv "sp0") (fv "n"))
-                      , floop "dcp" ["go", "di"] [fc 1, fc 0] [copyArgs, fv "di1"] 0
-                      , fbind "hv" (fcallNbe "tlean_nbe_unfold_const" [valW2 vid, fsp, fdec fuel])
-                      , fbind "res"
-                          (fbranch (fv "hv")
-                            (fcallNbe "tlean_nbe_apply" [fv "hv", fv "sp0", fv "n", fsp, fdec fuel])
-                            (fc 0))
-                      , nbeWrite NBE_SCRATCH_SP (fv "sp0")
-                      , fv "res" ])
-                    (fc 0) ])
+            (fbranch (fis (fv "tg") FVAL_TAG_APP)
+              (fbranch (fis (valTag (valW2 vid)) FVAL_TAG_CONST)
+                (fseq
+                  [ fbind "n" (valArity vid)
+                  , fbind "sp0" (nbeRead NBE_SCRATCH_SP)
+                  , fbranch (flt (fadd (fv "sp0") (fv "n")) (fc NBE_SCRATCH_CAP))
+                      (fseq
+                        [ nbeWrite NBE_SCRATCH_SP (fadd (fv "sp0") (fv "n"))
+                        , floop "dcp" ["go", "di"] [fc 1, fc 0] [copyArgs, fv "di1"] 0
+                        , fbind "hv" (fcallNbe "tlean_nbe_unfold_const" [valW2 vid, fsp, fdec fuel])
+                        , fbind "res"
+                            (fbranch (fv "hv")
+                              (fcallNbe "tlean_nbe_apply" [fv "hv", fv "sp0", fv "n", fsp, fdec fuel])
+                              (fc 0))
+                        , nbeWrite NBE_SCRATCH_SP (fv "sp0")
+                        , fv "res" ])
+                      (fc 0) ])
+                (fc 0))
               (fc 0)) ]))
 
 /-- Extract a small concrete `Nat` (`< NBE_NAT_FAST_LIM`) from `vLitNat`, `Nat.zero`,
@@ -1553,7 +1611,7 @@ private def nbeNatStepFn : MLIRFunc :=
                 , fbind "b" (fbranch (fv "a") (fcallNbe "tlean_nbe_whnf" [valSlot vid (fc 1), fsp, fdec fuel]) (fc 0))
                 , fbind "na1" (fbranch (fv "a") (fcallNbe "tlean_nbe_as_nat" [fv "a"]) (fc 0))
                 , fbind "nb1" (fbranch (fv "b") (fcallNbe "tlean_nbe_as_nat" [fv "b"]) (fc 0))
-                , fbranch (fand (fv "na1") (fv "nb1"))
+                , fbranch (fand (flt (fc 0) (fv "na1")) (flt (fc 0) (fv "nb1")))
                     (fseq
                       [ fbind "na" (fdec (fv "na1"))
                       , fbind "nb" (fdec (fv "nb1"))
@@ -1625,8 +1683,9 @@ private def nbeRecStepFn : MLIRFunc :=
     , fbind "ei1" (finc (fv "ei"))
     , flt (fv "ei1") (fv "extra") ]
   fnNbe "tlean_nbe_rec_step" ["vid", "fsp", "fuel"]
-    (fbranch (fall [fis (valTag vid) FVAL_TAG_APP, fis (valTag (valW2 vid)) FVAL_TAG_CONST, flt (fc 0) fuel])
-      (fseq
+    (fbranch (fand (flt (fc 0) fuel) (fis (valTag vid) FVAL_TAG_APP))
+      (fbranch (fis (valTag (valW2 vid)) FVAL_TAG_CONST)
+        (fseq
         [ fbind "hConst" (valW2 vid)
         , fbind "recCid" (valW2 (fv "hConst"))
         , fbind "rules" (stGetArr OFF_C_REC_RULES (fv "recCid"))
@@ -1653,8 +1712,9 @@ private def nbeRecStepFn : MLIRFunc :=
                             , fbind "isLitS" (fand (fv "isLitN") (flt (fc 0) (fv "litVal")))
                             , fbind "effCid"
                                 (fbranch (fis (fv "mtg") FVAL_TAG_CONST) (valW2 (fv "majW"))
-                                  (fbranch (fand (fis (fv "mtg") FVAL_TAG_APP) (fis (valTag (valW2 (fv "majW"))) FVAL_TAG_CONST))
-                                    (valW2 (valW2 (fv "majW")))
+                                  (fbranch (fis (fv "mtg") FVAL_TAG_APP)
+                                    (fbranch (fis (valTag (valW2 (fv "majW"))) FVAL_TAG_CONST)
+                                      (valW2 (valW2 (fv "majW"))) (fc 0))
                                     (fbranch (fv "isLitZ") (stRead K_NAT_ZERO_CID)
                                       (fbranch (fv "isLitS") (stRead K_NAT_SUCC_CID) (fc 0)))))
                             , fbind "effCnt"
@@ -1662,7 +1722,7 @@ private def nbeRecStepFn : MLIRFunc :=
                                   (fbranch (fv "isLitS") (fc 1) (fc 0)))
                             , fbind "majInfo" (stGetArr OFF_REC_MAJOR_PARAMS (fv "recCid"))
                             , fbind "ownP" (fbranch (fv "majInfo") (fdec (fv "majInfo")) (fv "np"))
-                            , fbranch (fand (flt (fc 0) (fv "effCid")) (fis (stGetArr OFF_C_DEF (fv "effCid")) 4))
+                            , fbranch (fbranch (flt (fc 0) (fv "effCid")) (fis (stGetArr OFF_C_DEF (fv "effCid")) 4) (fc 0))
                                 (fseq
                                   [ fbind "fRhsRes"
                                       (floop "rrule" ["go", "rp", "fRhs", "fNf"]
@@ -1748,9 +1808,99 @@ private def nbeRecStepFn : MLIRFunc :=
                                                 , fv "kRes" ])
                                               (fc 0) ]) ])
                                   (fc 0) ])
-                            (fc 0)) ])) ])
+                            -- Structure-eta on neutral Rec major premise (non-Prop eta structs: Prod/PProd/Sigma/Subtype/Fin/ULift)
+                            (fseq
+                              [ fbind "stCtor" (stGetArr OFF_P_VAL (fv "rules"))
+                              , fbind "stOwner" (stGetArr OFF_CTOR_OWNER (fv "stCtor"))
+                              , fbranch
+                                  (fall
+                                    [ flt (fc 0) (fv "stOwner")
+                                    , fis (stGetArr OFF_C_STRUCT (fv "stOwner")) 1
+                                    , fnot (stGetArr OFF_C_ISPROP (fv "stOwner"))
+                                    , feqv (stGetArr OFF_C_CTORS (fv "stOwner")) (fv "stCtor")
+                                    , fnot (fv "nidx") ])
+                                  (fseq
+                                    [ fbind "stRp2" (stGetArr OFF_P_NEXT (fv "rules"))
+                                    , fbind "stNf" (stGetArr OFF_P_VAL (fv "stRp2"))
+                                    , fbind "stRp3" (stGetArr OFF_P_NEXT (fv "stRp2"))
+                                    , fbind "stRhs" (stGetArr OFF_P_VAL (fv "stRp3"))
+                                    , fbind "stNxt" (stGetArr OFF_P_NEXT (fv "stRp3"))
+                                    , fbranch (fand (flt (fc 0) (fv "stRhs")) (fnot (fv "stNxt")))
+                                        (fseq
+                                          [ fbind "snLv" (valArity (fv "hConst"))
+                                          , fbind "ssp0" (nbeRead NBE_SCRATCH_SP)
+                                          , fbind "slvVid"
+                                              (fbranch (fnot (fv "snLv")) (fc 0)
+                                                (fbranch (flt (fadd (fv "ssp0") (fv "snLv")) (fc NBE_SCRATCH_CAP))
+                                                  (fseq
+                                                    [ nbeWrite NBE_SCRATCH_SP (fadd (fv "ssp0") (fv "snLv"))
+                                                    , floop "srclv" ["sgo0", "sli"] [fc 1, fc 0]
+                                                        [ fseq
+                                                            [ pStoreU32 NBE_P_SCRATCH (fadd (fv "ssp0") (fv "sli"))
+                                                                (valSlot (fv "hConst") (fv "sli"))
+                                                            , fbind "sli1" (finc (fv "sli"))
+                                                            , flt (fv "sli1") (fv "snLv") ]
+                                                        , fv "sli1" ] 0
+                                                    , fbind "slvr" (fcallNbeOnly "tlean_nbe_intern"
+                                                        [fc FVAL_TAG_LVLLIST, fc 0, fc 0, fv "ssp0", fv "snLv"])
+                                                    , nbeWrite NBE_SCRATCH_SP (fv "ssp0")
+                                                    , fv "slvr" ])
+                                                  (fc 0)))
+                                          , fbind "slvOk" (fany [fnot (fv "snLv"), flt (fc 0) (fv "slvVid")])
+                                          , fbind "sextra" (fsub (fv "nArgs") (finc (fv "majPos")))
+                                          , fbind "stot" (fadd (fv "shared") (fadd (fv "stNf") (fv "sextra")))
+                                          , fbranch (fall [fv "slvOk", flt (fadd (fv "ssp0") (fv "stot")) (fc NBE_SCRATCH_CAP)])
+                                              (fseq
+                                                [ nbeWrite NBE_SCRATCH_SP (fadd (fv "ssp0") (fv "stot"))
+                                                , fbranch (flt (fc 0) (fv "shared"))
+                                                    (floop "srcsh" ["sgo1", "ssi"] [fc 1, fc 0]
+                                                      [ fseq
+                                                          [ pStoreU32 NBE_P_SCRATCH (fadd (fv "ssp0") (fv "ssi"))
+                                                              (valSlot vid (fv "ssi"))
+                                                          , fbind "ssi1" (finc (fv "ssi"))
+                                                          , flt (fv "ssi1") (fv "shared") ]
+                                                      , fv "ssi1" ] 0)
+                                                    (fc 0)
+                                                , fbind "sfOk"
+                                                    (fbranch (flt (fc 0) (fv "stNf"))
+                                                      (floop "srcfd" ["sgo2", "sfi", "sfok"] [fc 1, fc 0, fc 1]
+                                                        [ fseq
+                                                            [ fbind "spv" (fcallNbeOnly "tlean_nbe_intern"
+                                                                [fc FVAL_TAG_PROJ, fv "stOwner",
+                                                                 fior (fshl (fv "sfi") (fc 32)) (fv "majW"), fc 0, fc 0])
+                                                            , pStoreU32 NBE_P_SCRATCH (fadd (fadd (fv "ssp0") (fv "shared")) (fv "sfi")) (fv "spv")
+                                                            , fbind "sfi1" (finc (fv "sfi"))
+                                                            , fand (flt (fc 0) (fv "spv")) (flt (fv "sfi1") (fv "stNf")) ]
+                                                        , fv "sfi1", flt (fc 0) (fv "spv") ] 2)
+                                                      (fc 1))
+                                                , fbranch (flt (fc 0) (fv "sextra"))
+                                                    (floop "srcex" ["sgo3", "sei"] [fc 1, fc 0]
+                                                      [ fseq
+                                                          [ pStoreU32 NBE_P_SCRATCH (fadd (fadd (fv "ssp0") (fadd (fv "shared") (fv "stNf"))) (fv "sei"))
+                                                              (valSlot vid (fadd (finc (fv "majPos")) (fv "sei")))
+                                                          , fbind "sei1" (finc (fv "sei"))
+                                                          , flt (fv "sei1") (fv "sextra") ]
+                                                      , fv "sei1" ] 0)
+                                                    (fc 0)
+                                                , fbind "srhsV"
+                                                    (fbranch (fv "sfOk")
+                                                      (fcallNbe "tlean_nbe_eval"
+                                                        [fv "stRhs",
+                                                         fbranch (fv "snLv") (stGetArr OFF_C_UPARAMS (fv "recCid")) (fc 0),
+                                                         fv "slvVid", fc 0, fc 0, fsp, fc 0, fdec fuel])
+                                                      (fc 0))
+                                                , fbind "sappV"
+                                                    (fbranch (fv "srhsV")
+                                                      (fcallNbe "tlean_nbe_apply" [fv "srhsV", fv "ssp0", fv "stot", fsp, fdec fuel])
+                                                      (fc 0))
+                                                , nbeWrite NBE_SCRATCH_SP (fv "ssp0")
+                                                , fv "sappV" ])
+                                              (fc 0) ])
+                                        (fc 0) ])
+                                  (fc 0) ])) ])) ])
                   (fc 0) ])
             (fc 0) ])
+        (fc 0))
       (fc 0))
 
 /-- Lazy exact 56-bit `Prop`-argument bitmask `pmask` for constant `cid`, cached in `NBE_P_PMASK[cid]`.
@@ -1763,7 +1913,7 @@ private def nbeGetPmaskFn : MLIRFunc :=
     , fbind "curD" (fadd fsp (fv "bi"))
     , fbind "dty" (fcallNbe "tlean_nbe_infer" [fv "domId", fv "curD", fc 256])
     , fbind "dw" (fbranch (fv "dty") (fcallNbe "tlean_nbe_whnf" [fv "dty", fv "curD", fc 256]) (fc 0))
-    , fbind "isP" (fall [fv "dw", fis (valTag (fv "dw")) FVAL_TAG_SORT, fis (valW2 (fv "dw")) NBE_LVL_PROP])
+    , fbind "isP" (fbranch (flt (fc 0) (fv "dw")) (fand (fis (valTag (fv "dw")) FVAL_TAG_SORT) (fis (valW2 (fv "dw")) NBE_LVL_PROP)) (fc 0))
     , fbind "nmask" (fbranch (fv "isP") (fior (fv "pm") (fshl (fc 1) (fv "bi"))) (fv "pm"))
     , fbind "domV" (fbranch (flt (fv "curD") (fc NBE_FRAME_CAP))
         (fcallNbe "tlean_nbe_eval" [fv "domId", fc 0, fc 0, fc 0, fc 0, fc 0, fv "curD", fc 256]) (fc 0))
@@ -1872,8 +2022,9 @@ private def nbeQuotStepFn : MLIRFunc :=
     , fbind "qi1" (finc (fv "qi"))
     , flt (fv "qi1") (fv "extra") ]
   fnNbe "tlean_nbe_quot_step" ["vid", "fsp", "fuel"]
-    (fbranch (fall [fis (valTag vid) FVAL_TAG_APP, fis (valTag (valW2 vid)) FVAL_TAG_CONST, flt (fc 0) fuel])
-      (fseq
+    (fbranch (fand (flt (fc 0) fuel) (fis (valTag vid) FVAL_TAG_APP))
+      (fbranch (fis (valTag (valW2 vid)) FVAL_TAG_CONST)
+        (fseq
         [ fbind "qcid" (valW2 (valW2 vid))
         , fbind "qlift" (stRead K_QUOT_LIFT_CID)
         , fbind "qind" (stRead K_QUOT_IND_CID)
@@ -1914,6 +2065,7 @@ private def nbeQuotStepFn : MLIRFunc :=
                             (fc 0) ])
                       (fc 0))) ])
             (fc 0) ])
+        (fc 0))
       (fc 0))
 
 private def nbeWhnfFn : MLIRFunc :=
@@ -1950,12 +2102,13 @@ private def nbeWhnfFn : MLIRFunc :=
                   (fseq
                     [ fbind "ctor" (stGetArr OFF_C_CTORS (fv "ind"))
                     , fbind "fpos" (fadd (stGetArr OFF_C_IND_NP (fv "ind")) (fv "pidx"))
-                    , fbranch
-                        (fand (fis (valTag (fv "sw")) FVAL_TAG_APP)
-                          (fand (fis (valTag (valW2 (fv "sw"))) FVAL_TAG_CONST)
-                            (fand (feqv (valW2 (valW2 (fv "sw"))) (fv "ctor"))
-                              (flt (fv "fpos") (valArity (fv "sw"))))))
-                        (valSlot (fv "sw") (fv "fpos"))
+                    , fbranch (fis (valTag (fv "sw")) FVAL_TAG_APP)
+                        (fbranch (fis (valTag (valW2 (fv "sw"))) FVAL_TAG_CONST)
+                          (fbranch (fand (feqv (valW2 (valW2 (fv "sw"))) (fv "ctor"))
+                                         (flt (fv "fpos") (valArity (fv "sw"))))
+                            (valSlot (fv "sw") (fv "fpos"))
+                            (fv "cur"))
+                          (fv "cur"))
                         (fv "cur") ]) ])
             (fbranch (fis (fv "tg") FVAL_TAG_APP)
               (fseq
@@ -2020,8 +2173,13 @@ private def nbeWhnfFn : MLIRFunc :=
     , fand (fv "changed") (flt (fc 0) (fv "rem1")) ]
   fnNbe "tlean_nbe_whnf" ["vid", "fsp", "fuel"]
     (fbranch (fany [fnot vid, fnot fuel]) (fc 0)
-      (floop "wh" ["go", "cur", "rem"] [fc 1, vid, fuel]
-        [step, fv "nextV", fv "rem1"] 1))
+      (fseq
+        [ fbind "wstps" (finc (nbeRead NBE_STEPS))
+        , nbeWrite NBE_STEPS (fv "wstps")
+        , fbranch (flt (fc NBE_MAX_STEPS) (fv "wstps"))
+            (fc 0)
+            (floop "wh" ["go", "cur", "rem"] [fc 1, vid, fuel]
+              [step, fv "nextV", fv "rem1"] 1) ]))
 
 /-! ### 7. Definitional Equality (`tlean_nbe_eq`) -/
 
@@ -2184,7 +2342,7 @@ private def nbeEqCoreFn : MLIRFunc :=
     let lgo := if useWh then "wgo" else "fgo"
     let lok := if useWh then "wok" else "fok"
     let step := fseq
-      [ fbind vsk (fand (flt (fv vai) (fc 56)) (fand (fv vpm) (fshl (fc 1) (fv vai))))
+      [ fbind vsk (fand (flt (fv vai) (fc 56)) (flt (fc 0) (fand (fv vpm) (fshl (fc 1) (fv vai)))))
       , fbind vok (fbranch (fv vsk) (fc 1)
           (fcallNbe "tlean_nbe_eq" [valSlot (fv va1) (fv vai), valSlot (fv va2) (fv vai), fsp, fdec fuel]))
       , fbind vai1 (finc (fv vai))
@@ -2294,15 +2452,15 @@ private def nbeEqCoreFn : MLIRFunc :=
                                             , pStoreU32 NBE_P_DOMS fsp (fv "d1")
                                             , fbind "c1" (fcallNbe "tlean_nbe_apply_pi" [fv "w1", fv "loc", finc fsp, fdec fuel])
                                             , fbind "c2" (fcallNbe "tlean_nbe_apply_pi" [fv "w2", fv "loc", finc fsp, fdec fuel])
-                                            , fbranch (fall [fv "c1", fv "c2"])
+                                            , fbranch (fall [flt (fc 0) (fv "c1"), flt (fc 0) (fv "c2")])
                                                 (fcallNbe "tlean_nbe_eq" [fv "c1", fv "c2", finc fsp, fdec fuel])
                                                 (fc 0) ])
                                           (fc 0) ])
-                                    -- vLam vs vLam / eta
+                                    -- vLam vs vLam / eta (use non-Prop domain Type0 so val_is_proof is never confused)
                                     (fbranch (fany [fis (fv "wt1") FVAL_TAG_LAM, fis (fv "wt2") FVAL_TAG_LAM])
                                       (fbranch (flt fsp (fc NBE_FRAME_CAP))
                                         (fseq
-                                          [ fbind "pvid" (nbeRead NBE_PROP_VID)
+                                          [ fbind "pvid" (nbeRead NBE_TYPE0_VID)
                                           , fbind "loc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "pvid", fsp])
                                           , pStoreU32 NBE_P_DOMS fsp (fv "pvid")
                                           , fbind "sp0" (nbeRead NBE_SCRATCH_SP)
@@ -2313,7 +2471,7 @@ private def nbeEqCoreFn : MLIRFunc :=
                                                 , fbind "r1" (fcallNbe "tlean_nbe_apply" [fv "w1", fv "sp0", fc 1, finc fsp, fdec fuel])
                                                 , fbind "r2" (fcallNbe "tlean_nbe_apply" [fv "w2", fv "sp0", fc 1, finc fsp, fdec fuel])
                                                 , nbeWrite NBE_SCRATCH_SP (fv "sp0")
-                                                , fbranch (fall [fv "r1", fv "r2"])
+                                                , fbranch (fall [flt (fc 0) (fv "r1"), flt (fc 0) (fv "r2")])
                                                     (fcallNbe "tlean_nbe_eq" [fv "r1", fv "r2", finc fsp, fdec fuel])
                                                     (fc 0) ])
                                               (fc 0) ])
@@ -2329,25 +2487,29 @@ private def nbeEqCoreFn : MLIRFunc :=
                                         -- vLitNat vs Nat.zero / Nat.succ
                                         (fbranch (fis (fv "wt1") FVAL_TAG_LIT_NAT)
                                           (fbranch (fnot (valW2 (fv "w1")))
-                                            (fand (fis (fv "wt2") FVAL_TAG_CONST) (feqv (valW2 (fv "w2")) (stRead K_NAT_ZERO_CID)))
-                                            (fbranch (fall [fis (fv "wt2") FVAL_TAG_APP, feqv (valArity (fv "w2")) (fc 1),
-                                                            fis (valTag (valW2 (fv "w2"))) FVAL_TAG_CONST,
-                                                            feqv (valW2 (valW2 (fv "w2"))) (stRead K_NAT_SUCC_CID)])
-                                              (fseq
-                                                [ fbind "p1" (fcallNbeOnly "tlean_nbe_intern"
-                                                    [fc FVAL_TAG_LIT_NAT, fdec (valW2 (fv "w1")), fc 0, fc 0, fc 0])
-                                                , fcallNbe "tlean_nbe_eq" [fv "p1", valSlot (fv "w2") (fc 0), fsp, fdec fuel] ])
+                                            (fbranch (fis (fv "wt2") FVAL_TAG_CONST) (feqv (valW2 (fv "w2")) (stRead K_NAT_ZERO_CID)) (fc 0))
+                                            (fbranch (fand (fis (fv "wt2") FVAL_TAG_APP) (feqv (valArity (fv "w2")) (fc 1)))
+                                              (fbranch (fis (valTag (valW2 (fv "w2"))) FVAL_TAG_CONST)
+                                                (fbranch (feqv (valW2 (valW2 (fv "w2"))) (stRead K_NAT_SUCC_CID))
+                                                  (fseq
+                                                    [ fbind "p1" (fcallNbeOnly "tlean_nbe_intern"
+                                                        [fc FVAL_TAG_LIT_NAT, fdec (valW2 (fv "w1")), fc 0, fc 0, fc 0])
+                                                    , fcallNbe "tlean_nbe_eq" [fv "p1", valSlot (fv "w2") (fc 0), fsp, fdec fuel] ])
+                                                  (fc 0))
+                                                (fc 0))
                                               (fc 0)))
                                           (fbranch (fis (fv "wt2") FVAL_TAG_LIT_NAT)
                                             (fbranch (fnot (valW2 (fv "w2")))
-                                              (fand (fis (fv "wt1") FVAL_TAG_CONST) (feqv (valW2 (fv "w1")) (stRead K_NAT_ZERO_CID)))
-                                              (fbranch (fall [fis (fv "wt1") FVAL_TAG_APP, feqv (valArity (fv "w1")) (fc 1),
-                                                              fis (valTag (valW2 (fv "w1"))) FVAL_TAG_CONST,
-                                                              feqv (valW2 (valW2 (fv "w1"))) (stRead K_NAT_SUCC_CID)])
-                                                (fseq
-                                                  [ fbind "p2" (fcallNbeOnly "tlean_nbe_intern"
-                                                      [fc FVAL_TAG_LIT_NAT, fdec (valW2 (fv "w2")), fc 0, fc 0, fc 0])
-                                                  , fcallNbe "tlean_nbe_eq" [valSlot (fv "w1") (fc 0), fv "p2", fsp, fdec fuel] ])
+                                              (fbranch (fis (fv "wt1") FVAL_TAG_CONST) (feqv (valW2 (fv "w1")) (stRead K_NAT_ZERO_CID)) (fc 0))
+                                              (fbranch (fand (fis (fv "wt1") FVAL_TAG_APP) (feqv (valArity (fv "w1")) (fc 1)))
+                                                (fbranch (fis (valTag (valW2 (fv "w1"))) FVAL_TAG_CONST)
+                                                  (fbranch (feqv (valW2 (valW2 (fv "w1"))) (stRead K_NAT_SUCC_CID))
+                                                    (fseq
+                                                      [ fbind "p2" (fcallNbeOnly "tlean_nbe_intern"
+                                                          [fc FVAL_TAG_LIT_NAT, fdec (valW2 (fv "w2")), fc 0, fc 0, fc 0])
+                                                      , fcallNbe "tlean_nbe_eq" [valSlot (fv "w1") (fc 0), fv "p2", fsp, fdec fuel] ])
+                                                    (fc 0))
+                                                  (fc 0))
                                                 (fc 0)))
                                             (fbranch (fand (fis (fv "wt1") FVAL_TAG_LIT_STR) (fis (fv "wt2") FVAL_TAG_LIT_STR))
                                               (feqv (eA (valW2 (fv "w1"))) (eA (valW2 (fv "w2"))))
@@ -2368,15 +2530,20 @@ private def nbeEqCoreFn : MLIRFunc :=
     (fbranch (fany [fnot v1, fnot v2]) (fc 0)
       (fbranch (feqv v1 v2) (fc 1)
         (fbranch (fnot fuel) (fc 0)
-          (fbranch allowPI
-            (fseq
-              [ fbind "c" (fcallNbeOnly "tlean_nbe_eqs_get" [v1, v2])
-              , fbranch (flt (fv "c") (fc 2))
-                  (fv "c")
+          (fseq
+            [ fbind "estps" (finc (nbeRead NBE_STEPS))
+            , nbeWrite NBE_STEPS (fv "estps")
+            , fbranch (flt (fc NBE_MAX_STEPS) (fv "estps"))
+                (fc 0)
+                (fbranch allowPI
                   (fseq
-                    [ fbind "res" eqUncached
-                    , fcallNbeOnly "tlean_nbe_eqs_put" [v1, v2, fv "res"] ]) ])
-            eqUncached))))
+                    [ fbind "c" (fcallNbeOnly "tlean_nbe_eqs_get" [v1, v2])
+                    , fbranch (flt (fv "c") (fc 2))
+                        (fv "c")
+                        (fseq
+                          [ fbind "res" eqUncached
+                          , fcallNbeOnly "tlean_nbe_eqs_put" [v1, v2, fv "res"] ]) ])
+                  eqUncached) ]))))
 
 private def nbeEqFn : MLIRFunc :=
   fnNbe "tlean_nbe_eq" ["v1", "v2", "fsp", "fuel"]
@@ -2430,7 +2597,7 @@ private def nbeInferProjFn : MLIRFunc :=
   let stepParam := fseq
     [ fbind "cw" (fcallNbe "tlean_nbe_whnf" [fv "cty", depth, fdec fuel])
     , fbind "nextTy"
-        (fbranch (fand (flt (fc 0) (fv "cw")) (fis (valTag (fv "cw")) FVAL_TAG_PI))
+        (fbranch (fbranch (flt (fc 0) (fv "cw")) (fis (valTag (fv "cw")) FVAL_TAG_PI) (fc 0))
           (fcallNbe "tlean_nbe_apply_pi" [fv "cw", valSlot (fv "sTy") (fv "pi"), depth, fdec fuel])
           (fc 0))
     , fbind "pi1" (finc (fv "pi"))
@@ -2438,7 +2605,7 @@ private def nbeInferProjFn : MLIRFunc :=
   let stepField := fseq
     [ fbind "fw" (fcallNbe "tlean_nbe_whnf" [fv "fty", depth, fdec fuel])
     , fbind "nextFTy"
-        (fbranch (fand (flt (fc 0) (fv "fw")) (fis (valTag (fv "fw")) FVAL_TAG_PI))
+        (fbranch (fbranch (flt (fc 0) (fv "fw")) (fis (valTag (fv "fw")) FVAL_TAG_PI) (fc 0))
           (fseq
             [ fbind "pb" (cloBody (fv "fw"))
             , fbind "nonDep" (fnot (fand (eInfo (fv "pb")) (fc (1 + NBE_INFO_OVER))))
@@ -2472,11 +2639,12 @@ private def nbeInferProjFn : MLIRFunc :=
                   (fbranch (fand (fnot (fv "np")) (fis (fv "stg") FVAL_TAG_CONST))
                     (fv "sTy")
                     (fbranch (fall [flt (fc 0) (fv "np"), fis (fv "stg") FVAL_TAG_APP,
-                                    feqv (valArity (fv "sTy")) (fv "np"),
-                                    fis (valTag (valW2 (fv "sTy"))) FVAL_TAG_CONST])
-                      (valW2 (fv "sTy"))
+                                    feqv (valArity (fv "sTy")) (fv "np")])
+                      (fbranch (fis (valTag (valW2 (fv "sTy"))) FVAL_TAG_CONST)
+                        (valW2 (fv "sTy"))
+                        (fc 0))
                       (fc 0)))
-              , fbranch (fand (flt (fc 0) (fv "hConst")) (feqv (valW2 (fv "hConst")) ind))
+              , fbranch (fbranch (flt (fc 0) (fv "hConst")) (feqv (valW2 (fv "hConst")) ind) (fc 0))
                   (fseq
                     [ fbind "ctor" (stGetArr OFF_C_CTORS ind)
                     , fbind "nLv" (valArity (fv "hConst"))
@@ -2512,7 +2680,7 @@ private def nbeInferProjFn : MLIRFunc :=
                             [stepField, fv "fi1", fv "nextFTy"] 2)
                           (fc 0))
                     , fbind "finW" (fbranch (fv "atField") (fcallNbe "tlean_nbe_whnf" [fv "atField", depth, fdec fuel]) (fc 0))
-                    , fbranch (fand (flt (fc 0) (fv "finW")) (fis (valTag (fv "finW")) FVAL_TAG_PI))
+                    , fbranch (fbranch (flt (fc 0) (fv "finW")) (fis (valTag (fv "finW")) FVAL_TAG_PI) (fc 0))
                         (fseq
                           [ fbind "fldDom" (cloDom (fv "finW"))
                           , fbranch (fnot (fv "isPropStruct"))
@@ -2647,7 +2815,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                                 [ fbind "lDomId" (eA (fv "lh"))
                                 , fbind "ldTy" (fcallNbe "tlean_nbe_infer" [fv "lDomId", fv "ldep", fdec fuel])
                                 , fbind "ldW" (fbranch (fv "ldTy") (fcallNbe "tlean_nbe_whnf" [fv "ldTy", fv "ldep", fdec fuel]) (fc 0))
-                                , fbind "ldSort" (fall [fv "ldW", fis (valTag (fv "ldW")) FVAL_TAG_SORT])
+                                , fbind "ldSort" (fbranch (flt (fc 0) (fv "ldW")) (fis (valTag (fv "ldW")) FVAL_TAG_SORT) (fc 0))
                                 , fbind "lDomV" (fbranch (fv "ldSort")
                                     (fcallNbe "tlean_nbe_eval" [fv "lDomId", fc 0, fc 0, fc 0, fc 0, fc 0, fv "ldep", fdec fuel]) (fc 0))
                                 , fbind "laId" (pLoadU32 NBE_P_SCRATCH (fadd (fv "sp0") (fsub (fdec (fv "m")) (fv "lai"))))
@@ -2691,7 +2859,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                       (fseq
                         [ fbind "lmDTy" (fcallNbe "tlean_nbe_infer" [eA eid, depth, fdec fuel])
                         , fbind "lmDW" (fbranch (fv "lmDTy") (fcallNbe "tlean_nbe_whnf" [fv "lmDTy", depth, fdec fuel]) (fc 0))
-                        , fbranch (fall [fv "lmDW", fis (valTag (fv "lmDW")) FVAL_TAG_SORT])
+                        , fbranch (fbranch (flt (fc 0) (fv "lmDW")) (fis (valTag (fv "lmDW")) FVAL_TAG_SORT) (fc 0))
                             (fseq
                               [ fbind "lmDomV" (fcallNbe "tlean_nbe_eval" [eA eid, fc 0, fc 0, fc 0, fc 0, fc 0, depth, fdec fuel])
                               , fbranch (fv "lmDomV")
@@ -2711,7 +2879,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                 (fseq
                   [ fbind "dty" (fcallNbe "tlean_nbe_infer" [eA eid, depth, fdec fuel])
                   , fbind "dw" (fbranch (fv "dty") (fcallNbe "tlean_nbe_whnf" [fv "dty", depth, fdec fuel]) (fc 0))
-                  , fbranch (fall [fv "dw", fis (valTag (fv "dw")) FVAL_TAG_SORT, flt depth (fc NBE_FRAME_CAP)])
+                  , fbranch (fbranch (flt (fc 0) (fv "dw")) (fand (fis (valTag (fv "dw")) FVAL_TAG_SORT) (flt depth (fc NBE_FRAME_CAP))) (fc 0))
                       (fseq
                         [ fbind "u1" (valW2 (fv "dw"))
                         , fbind "domV" (fcallNbe "tlean_nbe_eval" [eA eid, fc 0, fc 0, fc 0, fc 0, fc 0, depth, fdec fuel])
@@ -2722,7 +2890,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                               , pStoreU32 NBE_P_DOMS depth (fv "domV")
                               , fbind "bty" (fcallNbe "tlean_nbe_infer" [eB eid, finc depth, fdec fuel])
                               , fbind "bw" (fbranch (fv "bty") (fcallNbe "tlean_nbe_whnf" [fv "bty", finc depth, fdec fuel]) (fc 0))
-                              , fbranch (fall [fv "bw", fis (valTag (fv "bw")) FVAL_TAG_SORT])
+                              , fbranch (fbranch (flt (fc 0) (fv "bw")) (fis (valTag (fv "bw")) FVAL_TAG_SORT) (fc 0))
                                   (fseq
                                     [ fbind "uRes" (fcallNbeOnly "tlean_nbe_lvl_imax" [fv "u1", valW2 (fv "bw")])
                                     , fbranch (fv "uRes")
@@ -2736,7 +2904,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                   (fseq
                     [ fbind "tty" (fcallNbe "tlean_nbe_infer" [eA eid, depth, fdec fuel])
                     , fbind "tw" (fbranch (fv "tty") (fcallNbe "tlean_nbe_whnf" [fv "tty", depth, fdec fuel]) (fc 0))
-                    , fbranch (fall [fv "tw", fis (valTag (fv "tw")) FVAL_TAG_SORT, flt depth (fc NBE_FRAME_CAP)])
+                    , fbranch (fbranch (flt (fc 0) (fv "tw")) (fand (fis (valTag (fv "tw")) FVAL_TAG_SORT) (flt depth (fc NBE_FRAME_CAP))) (fc 0))
                         (fseq
                           [ fbind "tyV" (fcallNbe "tlean_nbe_eval" [eA eid, fc 0, fc 0, fc 0, fc 0, fc 0, depth, fdec fuel])
                           , fbind "vOk" (fbranch (fv "tyV") (fcallNbe "tlean_nbe_check" [eB eid, fv "tyV", depth, fdec fuel]) (fc 0))
@@ -2789,15 +2957,15 @@ private def nbeCheckFn : MLIRFunc :=
         , fbranch (fis (fv "tg") 4)
             (fseq
               [ fbind "ew" (fcallNbe "tlean_nbe_whnf" [expTy, depth, fdec fuel])
-              , fbranch (fall [fv "ew", fany [fis (valTag (fv "ew")) FVAL_TAG_PI, fis (valTag (fv "ew")) FVAL_TAG_PIL], flt depth (fc NBE_FRAME_CAP)])
+              , fbranch (fbranch (flt (fc 0) (fv "ew")) (fand (fany [fis (valTag (fv "ew")) FVAL_TAG_PI, fis (valTag (fv "ew")) FVAL_TAG_PIL]) (flt depth (fc NBE_FRAME_CAP))) (fc 0))
                   (fseq
                     [ fbind "dty" (fcallNbe "tlean_nbe_infer" [eA eid, depth, fdec fuel])
                     , fbind "dw" (fbranch (fv "dty") (fcallNbe "tlean_nbe_whnf" [fv "dty", depth, fdec fuel]) (fc 0))
-                    , fbranch (fall [fv "dw", fis (valTag (fv "dw")) FVAL_TAG_SORT])
+                    , fbranch (fbranch (flt (fc 0) (fv "dw")) (fis (valTag (fv "dw")) FVAL_TAG_SORT) (fc 0))
                         (fseq
                           [ fbind "domV" (fcallNbe "tlean_nbe_eval" [eA eid, fc 0, fc 0, fc 0, fc 0, fc 0, depth, fdec fuel])
                           , fbind "pDom" (fbranch (fis (valTag (fv "ew")) FVAL_TAG_PIL) (valW2 (fv "ew")) (cloDom (fv "ew")))
-                          , fbranch (fand (fv "domV") (fcallNbe "tlean_nbe_eq" [fv "domV", fv "pDom", depth, fdec fuel]))
+                          , fbranch (fbranch (flt (fc 0) (fv "domV")) (fcallNbe "tlean_nbe_eq" [fv "domV", fv "pDom", depth, fdec fuel]) (fc 0))
                               (fseq
                                 [ fbind "loc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "domV", depth])
                                 , pStoreU32 NBE_P_FRAME depth (fv "loc")
@@ -2814,7 +2982,7 @@ private def nbeCheckFn : MLIRFunc :=
               (fseq
                 [ fbind "tty" (fcallNbe "tlean_nbe_infer" [eA eid, depth, fdec fuel])
                 , fbind "tw" (fbranch (fv "tty") (fcallNbe "tlean_nbe_whnf" [fv "tty", depth, fdec fuel]) (fc 0))
-                , fbranch (fall [fv "tw", fis (valTag (fv "tw")) FVAL_TAG_SORT, flt depth (fc NBE_FRAME_CAP)])
+                , fbranch (fbranch (flt (fc 0) (fv "tw")) (fand (fis (valTag (fv "tw")) FVAL_TAG_SORT) (flt depth (fc NBE_FRAME_CAP))) (fc 0))
                     (fseq
                       [ fbind "tyV" (fcallNbe "tlean_nbe_eval" [eA eid, fc 0, fc 0, fc 0, fc 0, fc 0, depth, fdec fuel])
                       , fbind "vOk" (fbranch (fv "tyV") (fcallNbe "tlean_nbe_check" [eB eid, fv "tyV", depth, fdec fuel]) (fc 0))
@@ -2844,10 +3012,10 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
     fall [fis (eTag t) 5, fis (eTag v) 4, feqv (eA t) (eA v), flt cnt (fc NBE_FRAME_CAP)]
   let peelStep := fseq
     [ fbind "domId" (eA (fv "tc"))
-    , fbind "dty" (fcallNbe "tlean_nbe_infer" [fv "domId", fv "cnt", fdec fuel])
-    , fbind "dw" (fbranch (fv "dty") (fcallNbe "tlean_nbe_whnf" [fv "dty", fv "cnt", fdec fuel]) (fc 0))
-    , fbind "dOk" (fall [fv "dw", fis (valTag (fv "dw")) FVAL_TAG_SORT])
-    , fbind "domV" (fbranch (fv "dOk") (fcallNbe "tlean_nbe_eval" [fv "domId", fc 0, fc 0, fc 0, fc 0, fc 0, fv "cnt", fdec fuel]) (fc 0))
+    , fbind "dty" (fcallNbe "tlean_nbe_infer" [fv "domId", fv "cnt", fdec (fv "effFuel")])
+    , fbind "dw" (fbranch (fv "dty") (fcallNbe "tlean_nbe_whnf" [fv "dty", fv "cnt", fdec (fv "effFuel")]) (fc 0))
+    , fbind "dOk" (fbranch (flt (fc 0) (fv "dw")) (fis (valTag (fv "dw")) FVAL_TAG_SORT) (fc 0))
+    , fbind "domV" (fbranch (fv "dOk") (fcallNbe "tlean_nbe_eval" [fv "domId", fc 0, fc 0, fc 0, fc 0, fc 0, fv "cnt", fdec (fv "effFuel")]) (fc 0))
     , fbind "stepOk" (fand (fv "dOk") (flt (fc 0) (fv "domV")))
     , fbranch (fv "stepOk")
         (fseq
@@ -2867,6 +3035,8 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
           (fc 0)
           (fseq
             [ nbeWrite NBE_SCRATCH_SP (fc 0)
+            , nbeWrite NBE_STEPS (fc 0)
+            , fbind "effFuel" (fbranch (flt (fc NBE_MAX_FUEL) fuel) (fc NBE_MAX_FUEL) fuel)
             , fbind "peelOk"
                 (floop "npeel" ["go", "tc", "vc", "cnt", "ok"]
                   [canPeel e1k e2k (fc 0), e1k, e2k, fc 0, fc 1]
@@ -2877,13 +3047,13 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
             , fbind "defOk"
                 (fbranch (fv "peelOk")
                   (fseq
-                    [ fbind "tty" (fcallNbe "tlean_nbe_infer" [fv "endT", fv "endCnt", fdec fuel])
-                    , fbind "tw" (fbranch (fv "tty") (fcallNbe "tlean_nbe_whnf" [fv "tty", fv "endCnt", fdec fuel]) (fc 0))
-                    , fbranch (fall [fv "tw", fis (valTag (fv "tw")) FVAL_TAG_SORT])
+                    [ fbind "tty" (fcallNbe "tlean_nbe_infer" [fv "endT", fv "endCnt", fdec (fv "effFuel")])
+                    , fbind "tw" (fbranch (fv "tty") (fcallNbe "tlean_nbe_whnf" [fv "tty", fv "endCnt", fdec (fv "effFuel")]) (fc 0))
+                    , fbranch (fbranch (flt (fc 0) (fv "tw")) (fis (valTag (fv "tw")) FVAL_TAG_SORT) (fc 0))
                         (fseq
-                          [ fbind "remTV" (fcallNbe "tlean_nbe_eval" [fv "endT", fc 0, fc 0, fc 0, fc 0, fc 0, fv "endCnt", fdec fuel])
+                          [ fbind "remTV" (fcallNbe "tlean_nbe_eval" [fv "endT", fc 0, fc 0, fc 0, fc 0, fc 0, fv "endCnt", fdec (fv "effFuel")])
                           , fbind "vOk" (fbranch (fv "remTV")
-                              (fcallNbe "tlean_nbe_check" [fv "endV", fv "remTV", fv "endCnt", fdec fuel])
+                              (fcallNbe "tlean_nbe_check" [fv "endV", fv "remTV", fv "endCnt", fdec (fv "effFuel")])
                               (fc 0))
                           , fbranch (fand (fv "vOk") (fnot (nbeRead NBE_OVERFLOW)))
                               (fseq
