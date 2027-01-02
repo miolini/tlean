@@ -11129,10 +11129,14 @@ theorem wave14c_quotHeaderSlotsDisjoint :
 
 theorem wave15a_threadLocalStateDisjoint :
     NBE_P_FNSHAPE < NBE_LAST_ISPROP ∧
-    NBE_LAST_ISPROP < NBE_STATE_WORDS ∧
+    NBE_LAST_ISPROP < NBE_STEPS ∧
+    NBE_STEPS < NBE_CTX_EPOCH ∧
+    NBE_CTX_EPOCH < NBE_TOP_DEPTH ∧
+    NBE_TOP_DEPTH < NBE_TOP_EPOCH ∧
+    NBE_TOP_EPOCH < NBE_STATE_WORDS ∧
     NBE_VAL_HT_CAP = 524288 ∧
-    NBE_MEMO_CAP = 262144 ∧
-    NBE_EQS_CAP = 262144 := by
+    NBE_MEMO_CAP = 65536 ∧
+    NBE_EQS_CAP = 65536 := by
   decide
 
 theorem wave17b_ndParSlotsDisjoint :

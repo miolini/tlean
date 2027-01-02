@@ -4576,3 +4576,18 @@
   - `init_prelude.ndjson`: `1,424 / 1,710` (`83.3%`) accepted in parallel; `0.09s` real / `0.04s` user / `0.06s` sys, `214.3 MB` RSS.
   - `init.ndjson` (352 MB): `38,663 / 60,381` (`64.0%`) accepted in parallel; `4.90s` real / `7.01s` user (`1.43x` cpu/wall) / `0.37s` sys (`7.1x` faster sys vs `7cc8ff5`), `1.34 GB` RSS, `108,818` page reclaims (`-61.9%`).
   - `std.ndjson` (578 MB): `56,624 / 99,324` (`57.0%`) accepted in parallel; `9.28s` real / `12.22s` user (`1.32x` cpu/wall) / `0.54s` sys (`5.5x` faster sys vs `7cc8ff5`), `2.24 GB` RSS, `144,944` page reclaims (`-54.0%`).
+
+## 2027-01-01 - Wave 19 (0.2.3): Open-DAG Memoization, Closed-Closure Fast Path, Symbolic Prop Sort, and L2/L3-Resident Worker Tables
+
+- Wave 19-A (`specs/lean/Titanium/Codegen/FlatNbELower.lean`, `specs/lean/Titanium/Metatheory/CodegenSoundness.lean`):
+  - Added open-DAG memoization (`NBE_CTX_EPOCH = 21`, `NBE_TOP_DEPTH = 22`, `NBE_TOP_EPOCH = 23`) across `tlean_nbe_infer` and `tlean_nbe_eval`, memoizing all `INFO_SHARED` DAG nodes (session-wide `NBE_EPOCH` for closed nodes even inside beta-reduced closures, `NBE_TOP_EPOCH` for top-level body open nodes, monotonic `NBE_CTX_EPOCH` for nested binders).
+  - Added closed-closure fast path (`need == 0` skips bit-scan and env-tuple allocation in `tlean_nbe_gather_closure`), symbolic `Prop` sort check (`tlean_nbe_lvl_eq` on `#THM` sorts), L2/L3-resident `NBE_MEMO_CAP = 65536` / `NBE_EQS_CAP = 65536` with `NBE_VAL_HT_CAP = 524288` and `NBE_MAX_STEPS = 2048`, and updated `wave15a_threadLocalStateDisjoint`.
+- Wave 19-B (`specs/lean/Titanium/Codegen/{NDJsonLower,Lower}.lean`, `specs/lean/lakefile.toml`, `tests/run_diff_tests.sh`):
+  - Parameterized `tlean_par_flush_queue(st, q, cnt, minPar)` with `minPar = 64` for `def_queue` (avoiding tiny `#IND`-boundary thread spawns) and `minPar = 8` for EOF `thm_queue`, and synchronized patch bump `0.2.2 -> 0.2.3`.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`161/161` Lake jobs, `0` warnings): `1408` Kernel (0 axioms), `1320` Frontend (0 axioms), `358` Compiler (0 axioms), `2141` Metatheory, `1752` Codegen lowering (0 axioms), `36` Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] `IronTLA 1.6.2` (`miolini/irontla@1e2868d`): `ParallelCheckV2.cfg` (`277`/`186`/depth `12` + 2 mutants), `SegmentedArenaV2.cfg` (`782`/`233`/depth `16` + 2 mutants), `FlatNbESafety.cfg` (`5,303`/`1,855`/depth `20` + 3 mutants) PASS.
+- [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `edd0c5d90fca359b0f7a193f45d2495311bb28f019c978607cfef1dd4b835184`; `./build/tlean --version` (`0.2.3`), `-V`, `--self-test`, `--self-check`, and `./build/tlean_stage2 --self-check` OK.
+- [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); warm ARM64 8-core benchmarks vs `0.2.2` (`b4ae667`):
+  - `init_prelude.ndjson`: `1,424 / 1,710` (`83.3%`) accepted; `300.2M` instr (`-26.1%` vs `406.2M`), `138.8M` cycles (`-36.2%`), `168.9 MB` RSS (`-21.2%`), `0.02s` sys (`3.0x` faster sys).
+  - `init.ndjson` (352 MB): `41,030 / 60,381` (`68.0%`, `+2,367` accepted); `4.68s` real (`-4.5%`), `6.48s` user (`-7.6%`), `0.28s` sys (`-24.3%`), `34.45G` instr (`-1.87B`), `1.29 GB` RSS (`-50 MB`).
+  - `std.ndjson` (578 MB): `59,149 / 99,324` (`59.6%`, `+2,525` accepted); `65.38G` instr (`-2.48B`), `0.44s` sys (`-18.5%`), `2.20 GB` RSS (`-44 MB`).

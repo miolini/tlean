@@ -3785,7 +3785,7 @@ private def ndParWorkerFn : MLIRFunc :=
 private def ndParFlushQueueFn : MLIRFunc :=
   let R := Reg.named
   { name := "tlean_par_flush_queue"
-    params := [(R "st", .ptr), (R "q", .ptr), (R "cnt", .i64)]
+    params := [(R "st", .ptr), (R "q", .ptr), (R "cnt", .i64), (R "minPar", .i64)]
     retTy := .i64
     ops := []
     stmts :=
@@ -3823,9 +3823,11 @@ private def ndParFlushQueueFn : MLIRFunc :=
               , .loadI64Ptr (R "old_sfl") (R "p_sfl")
               , .addi64 (R "new_sfl") (R "old_sfl") (R "c1")
               , .storeI64Ptr (R "new_sfl") (R "p_sfl")
-              , .cmpi64 (R "ge16") .ugt (R "cnt") (R "c7")
+              , .cmpi64 (R "ge16") .ult (R "cnt") (R "minPar")
               , .cmpi64 (R "ge2w") .ugt (R "w") (R "c1")
-              , .andi1 (R "use_par") (R "ge16") (R "ge2w")
+              , .selectI64 (R "par_ok_i") (R "ge16") (R "c0") (R "c1")
+              , .cmpi64 (R "par_ge") .eq (R "par_ok_i") (R "c1")
+              , .andi1 (R "use_par") (R "par_ge") (R "ge2w")
               ]
           , .ifI64 (R "all_ok") (R "use_par")
               [ .ops
@@ -4105,6 +4107,7 @@ private def ndParFlushFn : MLIRFunc :=
     retTy := .i64
     ops :=
       [ .constI64 (R "c0") 0
+      , .constI64 (R "min64") 64
       , .constI64 (R "off_q") ndParQueuePtr
       , .gepI64 (R "sq") (R "st") (R "off_q")
       , .loadPtr (R "q") (R "sq")
@@ -4112,7 +4115,7 @@ private def ndParFlushFn : MLIRFunc :=
       , .gepI64 (R "slen") (R "st") (R "off_len")
       , .loadI64Ptr (R "cnt") (R "slen")
       , .storeI64Ptr (R "c0") (R "slen")
-      , .callI64 (R "rc") "tlean_par_flush_queue" [R "st", R "q", R "cnt"]
+      , .callI64 (R "rc") "tlean_par_flush_queue" [R "st", R "q", R "cnt", R "min64"]
       ]
     retVal := R "rc" }
 
@@ -4123,6 +4126,7 @@ private def ndParFlushThmsFn : MLIRFunc :=
     retTy := .i64
     ops :=
       [ .constI64 (R "c0") 0
+      , .constI64 (R "min8") 8
       , .constI64 (R "off_q") ndThmQueuePtr
       , .gepI64 (R "sq") (R "st") (R "off_q")
       , .loadPtr (R "q") (R "sq")
@@ -4130,7 +4134,7 @@ private def ndParFlushThmsFn : MLIRFunc :=
       , .gepI64 (R "slen") (R "st") (R "off_len")
       , .loadI64Ptr (R "cnt") (R "slen")
       , .storeI64Ptr (R "c0") (R "slen")
-      , .callI64 (R "rc") "tlean_par_flush_queue" [R "st", R "q", R "cnt"]
+      , .callI64 (R "rc") "tlean_par_flush_queue" [R "st", R "q", R "cnt", R "min8"]
       ]
     retVal := R "rc" }
 

@@ -74,9 +74,13 @@ def NBE_P_PMASK : Nat := 17
 def NBE_P_FNSHAPE : Nat := 18
 def NBE_LAST_ISPROP : Nat := 19
 def NBE_STEPS : Nat := 20
+def NBE_CTX_EPOCH : Nat := 21
+def NBE_TOP_DEPTH : Nat := 22
+def NBE_TOP_EPOCH : Nat := 23
 
 private def NBE_MAX_STEPS : Nat := 2048
 private def NBE_MAX_FUEL : Nat := 256
+private def NBE_CTX_EPOCH_BASE : Nat := 16777216
 
 -- 64-bit packed FnShape layout in NBE_P_FNSHAPE[cid]:
 --   bit 63     : DONE flag (1 = classified)
@@ -100,16 +104,16 @@ private def NBE_PMASK_RET_PROP_BIT : Nat := 144115188075855872
 private def NBE_PMASK_BITS_MASK : Nat := 72057594037927935
 private def NBE_NAT_FAST_LIM : Nat := 1073741824
 
--- Demand-paged table sizes (powers of 2 for hash tables; sized for L2/L3 cache & low page faults)
+-- Demand-paged table sizes (powers of 2 for hash tables; L2/L3-resident per worker core)
 def NBE_VALS_CAP_UNITS : Nat := 134217728
 def NBE_VALS_MAX_VID : Nat := 268435456
 def NBE_VALS_KEEP_VID : Nat := 201326592
 def NBE_VAL_HT_CAP : Nat := 524288
 def NBE_VAL_HT_MASK : Nat := 524287
-def NBE_MEMO_CAP : Nat := 262144
-def NBE_MEMO_MASK : Nat := 262143
-def NBE_EQS_CAP : Nat := 262144
-def NBE_EQS_MASK : Nat := 262143
+def NBE_MEMO_CAP : Nat := 65536
+def NBE_MEMO_MASK : Nat := 65535
+def NBE_EQS_CAP : Nat := 65536
+def NBE_EQS_MASK : Nat := 65535
 def NBE_FRAME_CAP : Nat := 65536
 def NBE_SCRATCH_CAP : Nat := 65536
 
@@ -554,6 +558,9 @@ private def nbeInitStateFn : MLIRFunc :=
       , fbranch (fv "ok")
           (fseq
             [ nbeWrite NBE_EPOCH (fc 1)
+            , nbeWrite NBE_CTX_EPOCH (fc NBE_CTX_EPOCH_BASE)
+            , nbeWrite NBE_TOP_DEPTH (fc 0)
+            , nbeWrite NBE_TOP_EPOCH (fc NBE_CTX_EPOCH_BASE)
             , nbeWrite NBE_STATS_ACCEPT (fc 0)
             , nbeWrite NBE_STATS_FALLBACK (fc 0)
             , nbeSeedSingletons ])
@@ -677,6 +684,8 @@ private def nbeResetIfNeededFn : MLIRFunc :=
         , fbranch (fv "ok")
             (fseq
               [ nbeWrite NBE_EPOCH (finc (nbeRead NBE_EPOCH))
+              , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
+              , nbeWrite NBE_TOP_EPOCH (nbeRead NBE_CTX_EPOCH)
               , nbeSeedSingletons ])
             (fseq [nbeWrite NBE_OVERFLOW (fc 1), fc 0]) ])
       (fc 1))
@@ -692,7 +701,7 @@ private def nbeEqsGetFn : MLIRFunc :=
       , fbind "lo" (fbranch (fv "le") v1 v2)
       , fbind "hi" (fbranch (fv "le") v2 v1)
       , fbind "kbase" (fior (fshl (fv "lo") (fc 32)) (fv "hi"))
-      , fbind "idx" (fand (fshr (fmul (fv "kbase") (fc NBE_HASH_MULT)) (fc 46)) (fc NBE_EQS_MASK))
+      , fbind "idx" (fand (fshr (fmul (fv "kbase") (fc NBE_HASH_MULT)) (fc 48)) (fc NBE_EQS_MASK))
       , fbind "ep" (pLoadI64 NBE_P_EQS (fshl (fv "idx") (fc 1)))
       , fbranch (feqv (fv "ep") (nbeRead NBE_EPOCH))
           (fseq
@@ -712,49 +721,67 @@ private def nbeEqsPutFn : MLIRFunc :=
       , fbind "lo" (fbranch (fv "le") v1 v2)
       , fbind "hi" (fbranch (fv "le") v2 v1)
       , fbind "kbase" (fior (fshl (fv "lo") (fc 32)) (fv "hi"))
-      , fbind "idx" (fand (fshr (fmul (fv "kbase") (fc NBE_HASH_MULT)) (fc 46)) (fc NBE_EQS_MASK))
+      , fbind "idx" (fand (fshr (fmul (fv "kbase") (fc NBE_HASH_MULT)) (fc 48)) (fc NBE_EQS_MASK))
       , pStoreI64 NBE_P_EQS (fshl (fv "idx") (fc 1)) (nbeRead NBE_EPOCH)
       , pStoreI64 NBE_P_EQS (finc (fshl (fv "idx") (fc 1))) (fior (fv "kbase") (fand res (fc 1)))
       , res ])
 
 private def nbeMemoGetFn : MLIRFunc :=
   let eid := fv "eid"
-  fnNbe "tlean_nbe_memo_get" ["eid"]
+  let depth := fv "depth"
+  fnNbe "tlean_nbe_memo_get" ["eid", "depth"]
     (fseq
       [ fbind "info" (eInfo eid)
-      , fbranch
-          (fall [flt (fc 0) (fand (fv "info") (fc NBE_INFO_SHARED)),
-                 fnot (fand (fv "info") (fc NBE_INFO_MASK62))])
+      , fbranch (flt (fc 0) (fand (fv "info") (fc NBE_INFO_SHARED)))
           (fseq
-            [ fbind "idx" (fand (fshr (fmul eid (fc NBE_HASH_MULT)) (fc 46)) (fc NBE_MEMO_MASK))
-            , fbind "w0" (pLoadI64 NBE_P_MEMO (fshl (fv "idx") (fc 1)))
-            , fbind "want" (fior (fshl (nbeRead NBE_EPOCH) (fc 32)) eid)
-            , fbranch (feqv (fv "w0") (fv "want"))
-                (pLoadI64 NBE_P_MEMO (finc (fshl (fv "idx") (fc 1))))
+            [ fbind "isClosed" (fnot (fand (fv "info") (fc NBE_INFO_MASK62)))
+            , fbranch (fany [fv "isClosed", flt depth (fc NBE_FRAME_CAP)])
+                (fseq
+                  [ fbind "ep"
+                      (fbranch (fv "isClosed")
+                        (nbeRead NBE_EPOCH)
+                        (fbranch (feqv depth (nbeRead NBE_TOP_DEPTH))
+                          (nbeRead NBE_TOP_EPOCH)
+                          (nbeRead NBE_CTX_EPOCH)))
+                  , fbind "want" (fior (fshl (fv "ep") (fc 32)) eid)
+                  , fbind "idx" (fand (fshr (fmul (fv "want") (fc NBE_HASH_MULT)) (fc 48)) (fc NBE_MEMO_MASK))
+                  , fbind "w0" (pLoadI64 NBE_P_MEMO (fshl (fv "idx") (fc 1)))
+                  , fbranch (feqv (fv "w0") (fv "want"))
+                      (pLoadI64 NBE_P_MEMO (finc (fshl (fv "idx") (fc 1))))
+                      (fc 0) ])
                 (fc 0) ])
           (fc 0) ])
 
 private def nbeMemoPutFn : MLIRFunc :=
   let eid := fv "eid"
+  let depth := fv "depth"
   let valVid := fv "valVid"
   let tyVid := fv "tyVid"
-  fnNbe "tlean_nbe_memo_put" ["eid", "valVid", "tyVid"]
+  fnNbe "tlean_nbe_memo_put" ["eid", "depth", "valVid", "tyVid"]
     (fseq
       [ fbind "info" (eInfo eid)
-      , fbranch
-          (fall [flt (fc 0) (fand (fv "info") (fc NBE_INFO_SHARED)),
-                 fnot (fand (fv "info") (fc NBE_INFO_MASK62))])
+      , fbranch (flt (fc 0) (fand (fv "info") (fc NBE_INFO_SHARED)))
           (fseq
-            [ fbind "idx" (fand (fshr (fmul eid (fc NBE_HASH_MULT)) (fc 46)) (fc NBE_MEMO_MASK))
-            , fbind "want" (fior (fshl (nbeRead NBE_EPOCH) (fc 32)) eid)
-            , fbind "oldW0" (pLoadI64 NBE_P_MEMO (fshl (fv "idx") (fc 1)))
-            , fbind "oldW1" (fbranch (feqv (fv "oldW0") (fv "want"))
-                (pLoadI64 NBE_P_MEMO (finc (fshl (fv "idx") (fc 1)))) (fc 0))
-            , fbind "nv" (fbranch (flt (fc 0) valVid) valVid (fshr (fv "oldW1") (fc 32)))
-            , fbind "nt" (fbranch (flt (fc 0) tyVid) tyVid (fand (fv "oldW1") (fc NBE_U32_MASK)))
-            , pStoreI64 NBE_P_MEMO (fshl (fv "idx") (fc 1)) (fv "want")
-            , pStoreI64 NBE_P_MEMO (finc (fshl (fv "idx") (fc 1))) (fior (fshl (fv "nv") (fc 32)) (fv "nt"))
-            , fc 1 ])
+            [ fbind "isClosed" (fnot (fand (fv "info") (fc NBE_INFO_MASK62)))
+            , fbranch (fany [fv "isClosed", flt depth (fc NBE_FRAME_CAP)])
+                (fseq
+                  [ fbind "ep"
+                      (fbranch (fv "isClosed")
+                        (nbeRead NBE_EPOCH)
+                        (fbranch (feqv depth (nbeRead NBE_TOP_DEPTH))
+                          (nbeRead NBE_TOP_EPOCH)
+                          (nbeRead NBE_CTX_EPOCH)))
+                  , fbind "want" (fior (fshl (fv "ep") (fc 32)) eid)
+                  , fbind "idx" (fand (fshr (fmul (fv "want") (fc NBE_HASH_MULT)) (fc 48)) (fc NBE_MEMO_MASK))
+                  , fbind "oldW0" (pLoadI64 NBE_P_MEMO (fshl (fv "idx") (fc 1)))
+                  , fbind "oldW1" (fbranch (feqv (fv "oldW0") (fv "want"))
+                      (pLoadI64 NBE_P_MEMO (finc (fshl (fv "idx") (fc 1)))) (fc 0))
+                  , fbind "nv" (fbranch (flt (fc 0) valVid) valVid (fshr (fv "oldW1") (fc 32)))
+                  , fbind "nt" (fbranch (flt (fc 0) tyVid) tyVid (fand (fv "oldW1") (fc NBE_U32_MASK)))
+                  , pStoreI64 NBE_P_MEMO (fshl (fv "idx") (fc 1)) (fv "want")
+                  , pStoreI64 NBE_P_MEMO (finc (fshl (fv "idx") (fc 1))) (fior (fshl (fv "nv") (fc 32)) (fv "nt"))
+                  , fc 1 ])
+                (fc 0) ])
           (fc 0) ])
 
 /-! ### 4. Canonical 32-bit Universe Levels (Concrete + Symbolic, Zero Arena Mutation) -/
@@ -1026,15 +1053,20 @@ private def nbeGatherClosureFn : MLIRFunc :=
             (fc 0))
           (fseq
             [ fbind "need" (fshr (fand (fv "info") (fc NBE_INFO_BVAR_MASK)) (fc 1))
-            , fbind "sp0" (nbeRead NBE_SCRATCH_SP)
-            , fbind "gOk"
-                (floop "gath" ["go", "rem", "cnt", "ok"] [flt (fc 0) (fv "need"), fv "need", fc 0, fc 1]
-                  [gatherStep, fv "rem1", fv "cnt1", fv "ok1"] 3)
-            , fbind "arity" (floopVal "gath" 2)
-            , fbranch (fv "gOk")
+            , fbranch (fnot (fv "need"))
+                -- Fast-path closed Lam/Pi: zero bit-scan, zero scratch copy
                 (fcallNbeOnly "tlean_nbe_intern"
-                  [tag, packU32Pair uparams bodyId, packU32Pair lvVid domVid, fv "sp0", fv "arity"])
-                (fc 0) ]) ])
+                  [tag, packU32Pair uparams bodyId, packU32Pair lvVid domVid, fc 0, fc 0])
+                (fseq
+                  [ fbind "sp0" (nbeRead NBE_SCRATCH_SP)
+                  , fbind "gOk"
+                      (floop "gath" ["go", "rem", "cnt", "ok"] [fc 1, fv "need", fc 0, fc 1]
+                        [gatherStep, fv "rem1", fv "cnt1", fv "ok1"] 3)
+                  , fbind "arity" (floopVal "gath" 2)
+                  , fbranch (fv "gOk")
+                      (fcallNbeOnly "tlean_nbe_intern"
+                        [tag, packU32Pair uparams bodyId, packU32Pair lvVid domVid, fv "sp0", fv "arity"])
+                      (fc 0) ]) ]) ])
 
 /-! ### 6. Flat-Spine Evaluation (`eval`, `apply`, `whnf`, `deltaStep`) -/
 
@@ -1187,6 +1219,7 @@ private def nbeApplyFn : MLIRFunc :=
             , fbranch (flt (fv "fbase") (fc NBE_FRAME_CAP))
                 (fseq
                   [ pStoreU32 NBE_P_FRAME (fv "fbase") (fv "argV")
+                  , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                   , fcallNbe "tlean_nbe_eval"
                       [fv "bodyId", fv "cup", fv "clv", fv "cur", fv "bMask", fv "fbase", fc 1, fdec fuel] ])
                 (fc 0) ])
@@ -1360,6 +1393,7 @@ private def nbeEvalCoreFn : MLIRFunc :=
                         , fbranch (flt (fv "etaTop") (fc NBE_FRAME_CAP))
                             (fseq
                               [ pStoreU32 NBE_P_FRAME (fv "etaTop") (nbeRead NBE_ERASED_VID)
+                              , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                               , fcallNbe "tlean_nbe_eval"
                                   [eA (fv "bod"), uparams, lvVid, envVid, envMask, lbase, finc llen, fdec fuel] ])
                             (fc 0) ])
@@ -1383,6 +1417,7 @@ private def nbeEvalCoreFn : MLIRFunc :=
                       , fbranch (fall [flt (fc 0) (fv "valV"), flt (fv "letTop") (fc NBE_FRAME_CAP)])
                           (fseq
                             [ pStoreU32 NBE_P_FRAME (fv "letTop") (fv "valV")
+                            , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                             , fcallNbe "tlean_nbe_eval"
                                 [eC eid, uparams, lvVid, envVid, envMask, lbase, finc llen, fdec fuel] ])
                           (fc 0) ])
@@ -1431,14 +1466,15 @@ private def nbeEvalFn : MLIRFunc :=
     (fbranch (fnot fuel) (fc 0)
       (fbranch (fand (fnot uparams) (fnot lvVid))
         (fseq
-          [ fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid])
+          [ fbind "evalDepth" (fbranch (fand (fnot envVid) (fnot lbase)) llen (fc (NBE_FRAME_CAP + 1)))
+          , fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, fv "evalDepth"])
           , fbind "mv" (fshr (fv "memoW") (fc 32))
           , fbranch (fv "mv")
               (fv "mv")
               (fseq
                 [ fbind "evalRes" (fcallNbe "tlean_nbe_eval_core"
                     [eid, fc 0, fc 0, envVid, envMask, lbase, llen, fuel])
-                , fbranch (fv "evalRes") (fcallNbe "tlean_nbe_memo_put" [eid, fv "evalRes", fc 0]) (fc 0)
+                , fbranch (fv "evalRes") (fcallNbe "tlean_nbe_memo_put" [eid, fv "evalDepth", fv "evalRes", fc 0]) (fc 0)
                 , fv "evalRes" ]) ])
         (fcallNbe "tlean_nbe_eval_core" [eid, uparams, lvVid, envVid, envMask, lbase, llen, fuel])))
 
@@ -1461,6 +1497,7 @@ private def nbeApplyPiFn : MLIRFunc :=
                 (fc NBE_INFO_OVER)
                 (fshr (fand (fv "bInfo") (fc NBE_INFO_BVAR_MASK)) (fc 1)))
           , pStoreU32 NBE_P_FRAME fsp argVid
+          , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
           , fcallNbe "tlean_nbe_eval" [fv "bodyId", fv "cup", fv "clv", piVid, fv "bMask", fsp, fc 1, fdec fuel] ])))
 
 /-- Return delta reducibility height of `vid` (`0` = not unfoldable, `1` = opaque, `>= 2` = transparent). -/
@@ -1923,6 +1960,7 @@ private def nbeGetPmaskFn : MLIRFunc :=
           [ fbind "loc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "domV", fv "curD"])
           , pStoreU32 NBE_P_FRAME (fv "curD") (fv "loc")
           , pStoreU32 NBE_P_DOMS (fv "curD") (fv "domV")
+          , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
           , fc 1 ])
         (fc 0)
     , fbind "nextT" (eB (fv "curT"))
@@ -2450,6 +2488,7 @@ private def nbeEqCoreFn : MLIRFunc :=
                                           (fseq
                                             [ fbind "loc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "d1", fsp])
                                             , pStoreU32 NBE_P_DOMS fsp (fv "d1")
+                                            , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                                             , fbind "c1" (fcallNbe "tlean_nbe_apply_pi" [fv "w1", fv "loc", finc fsp, fdec fuel])
                                             , fbind "c2" (fcallNbe "tlean_nbe_apply_pi" [fv "w2", fv "loc", finc fsp, fdec fuel])
                                             , fbranch (fall [flt (fc 0) (fv "c1"), flt (fc 0) (fv "c2")])
@@ -2463,6 +2502,7 @@ private def nbeEqCoreFn : MLIRFunc :=
                                           [ fbind "pvid" (nbeRead NBE_TYPE0_VID)
                                           , fbind "loc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "pvid", fsp])
                                           , pStoreU32 NBE_P_DOMS fsp (fv "pvid")
+                                          , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                                           , fbind "sp0" (nbeRead NBE_SCRATCH_SP)
                                           , fbranch (flt (fv "sp0") (fc NBE_SCRATCH_CAP))
                                               (fseq
@@ -2579,6 +2619,7 @@ private def nbeIsPropValFn : MLIRFunc :=
                           [ fbind "pdom" (fbranch (fis (fv "vt") FVAL_TAG_PIL) (valW2 (fv "vw")) (cloDom (fv "vw")))
                           , fbind "ploc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "pdom", depth])
                           , pStoreU32 NBE_P_DOMS depth (fv "pdom")
+                          , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                           , fbind "pcod" (fcallNbe "tlean_nbe_apply_pi" [fv "vw", fv "ploc", finc depth, fdec fuel])
                           , fcallNbe "tlean_nbe_is_prop_val" [fv "pcod", finc depth, fdec fuel] ])
                         (fc 0)))) ]) ]))
@@ -2828,6 +2869,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                                     (fseq
                                       [ pStoreU32 NBE_P_FRAME (fv "ldep") (fv "laVal")
                                       , pStoreU32 NBE_P_DOMS (fv "ldep") (fv "lDomV")
+                                      , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                                       , fc 1 ])
                                     (fc 0)
                                 , fbind "lh1" (fbranch (fv "lStepOk") (eB (fv "lh")) (fv "lh"))
@@ -2867,6 +2909,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                                     [ fbind "lmLoc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "lmDomV", depth])
                                     , pStoreU32 NBE_P_FRAME depth (fv "lmLoc")
                                     , pStoreU32 NBE_P_DOMS depth (fv "lmDomV")
+                                    , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                                     , fbind "lmBTy" (fcallNbe "tlean_nbe_infer" [fv "lmBod", finc depth, fdec fuel])
                                     , fbranch (fv "lmBTy")
                                         (fcallNbeOnly "tlean_nbe_intern" [fc FVAL_TAG_PIL, fv "lmDomV", fv "lmBTy", fc 0, fc 0])
@@ -2888,6 +2931,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                               [ fbind "loc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "domV", depth])
                               , pStoreU32 NBE_P_FRAME depth (fv "loc")
                               , pStoreU32 NBE_P_DOMS depth (fv "domV")
+                              , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                               , fbind "bty" (fcallNbe "tlean_nbe_infer" [eB eid, finc depth, fdec fuel])
                               , fbind "bw" (fbranch (fv "bty") (fcallNbe "tlean_nbe_whnf" [fv "bty", finc depth, fdec fuel]) (fc 0))
                               , fbranch (fbranch (flt (fc 0) (fv "bw")) (fis (valTag (fv "bw")) FVAL_TAG_SORT) (fc 0))
@@ -2915,6 +2959,7 @@ private def nbeInferCoreFn : MLIRFunc :=
                                     (fseq
                                       [ pStoreU32 NBE_P_FRAME depth (fv "valV")
                                       , pStoreU32 NBE_P_DOMS depth (fv "tyV")
+                                      , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                                       , fcallNbe "tlean_nbe_infer" [eC eid, finc depth, fdec fuel] ])
                                     (fc 0) ])
                               (fc 0) ])
@@ -2935,13 +2980,13 @@ private def nbeInferFn : MLIRFunc :=
   fnNbe "tlean_nbe_infer" ["eid", "depth", "fuel"]
     (fbranch (fnot fuel) (fc 0)
       (fseq
-        [ fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid])
+        [ fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, depth])
         , fbind "mt" (fand (fv "memoW") (fc NBE_U32_MASK))
         , fbranch (fv "mt")
             (fv "mt")
             (fseq
               [ fbind "infRes" (fcallNbe "tlean_nbe_infer_core" [eid, depth, fuel])
-              , fbranch (fv "infRes") (fcallNbe "tlean_nbe_memo_put" [eid, fc 0, fv "infRes"]) (fc 0)
+              , fbranch (fv "infRes") (fcallNbe "tlean_nbe_memo_put" [eid, depth, fc 0, fv "infRes"]) (fc 0)
               , fv "infRes" ]) ]))
 
 private def nbeCheckFn : MLIRFunc :=
@@ -2970,6 +3015,7 @@ private def nbeCheckFn : MLIRFunc :=
                                 [ fbind "loc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "domV", depth])
                                 , pStoreU32 NBE_P_FRAME depth (fv "loc")
                                 , pStoreU32 NBE_P_DOMS depth (fv "domV")
+                                , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                                 , fbind "cod" (fcallNbe "tlean_nbe_apply_pi" [fv "ew", fv "loc", finc depth, fdec fuel])
                                 , fbranch (fv "cod")
                                     (fcallNbe "tlean_nbe_check" [eB eid, fv "cod", finc depth, fdec fuel])
@@ -2993,6 +3039,7 @@ private def nbeCheckFn : MLIRFunc :=
                                 (fseq
                                   [ pStoreU32 NBE_P_FRAME depth (fv "valV")
                                   , pStoreU32 NBE_P_DOMS depth (fv "tyV")
+                                  , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
                                   , fcallNbe "tlean_nbe_check" [eC eid, expTy, finc depth, fdec fuel] ])
                                 (fc 0) ])
                           (fc 0) ])
@@ -3022,6 +3069,7 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
           [ fbind "loc" (fcallNbeOnly "tlean_nbe_mk_local" [fv "domV", fv "cnt"])
           , pStoreU32 NBE_P_FRAME (fv "cnt") (fv "loc")
           , pStoreU32 NBE_P_DOMS (fv "cnt") (fv "domV")
+          , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
           , fc 1 ])
         (fc 0)
     , fbind "nt" (fbranch (fv "stepOk") (eB (fv "tc")) (fv "tc"))
@@ -3036,6 +3084,8 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
           (fseq
             [ nbeWrite NBE_SCRATCH_SP (fc 0)
             , nbeWrite NBE_STEPS (fc 0)
+            , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
+            , nbeWrite NBE_TOP_DEPTH (fc NBE_FRAME_CAP)
             , fbind "effFuel" (fbranch (flt (fc NBE_MAX_FUEL) fuel) (fc NBE_MAX_FUEL) fuel)
             , fbind "peelOk"
                 (floop "npeel" ["go", "tc", "vc", "cnt", "ok"]
@@ -3044,6 +3094,9 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
             , fbind "endT" (floopVal "npeel" 1)
             , fbind "endV" (floopVal "npeel" 2)
             , fbind "endCnt" (floopVal "npeel" 3)
+            , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
+            , nbeWrite NBE_TOP_DEPTH (fv "endCnt")
+            , nbeWrite NBE_TOP_EPOCH (nbeRead NBE_CTX_EPOCH)
             , fbind "defOk"
                 (fbranch (fv "peelOk")
                   (fseq
@@ -3057,7 +3110,7 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
                               (fc 0))
                           , fbranch (fand (fv "vOk") (fnot (nbeRead NBE_OVERFLOW)))
                               (fseq
-                                [ fbind "isProp" (fis (valW2 (fv "tw")) NBE_LVL_PROP)
+                                [ fbind "isProp" (fcallNbeOnly "tlean_nbe_lvl_eq" [valW2 (fv "tw"), fc NBE_LVL_PROP, fc 16])
                                 , nbeWrite NBE_LAST_ISPROP (fv "isProp")
                                 , nbeWrite NBE_STATS_ACCEPT (finc (nbeRead NBE_STATS_ACCEPT))
                                 , fbranch (fv "isProp") (fc 2) (fc 1) ])
