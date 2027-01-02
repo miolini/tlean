@@ -3033,11 +3033,27 @@ private def ndBufFastIn : MLIRFunc :=
         (nrequire (nnot cmpStr)) (nc 1)
     , nand nok (nlt (nc 0) (nv "next")) ]
   let copyStr :=
-    nloop "bncpy" ["go","k"] [nlt (nc 0) (nv "strLen"), nc 0]
-      [ nseq
-          [ nwrite (ndStoredByte (nadd (nv "base") (nv "k"))) (bchar (nadd (nv "strStart") (nv "k")))
-          , nlt (ninc (nv "k")) (nv "strLen") ]
-      , ninc (nv "k") ] 1
+    nseq
+      [ nbind "k8"
+          (nloop "bncpy8" ["go","k"] [nnot (nlt (nv "strLen") (nc 8)), nc 0]
+            [ nlet1 (bload64 (nadd (nv "strStart") (nv "k"))) (fun (cw : NX) =>
+                nlet1 (nadd (nv "base") (nv "k")) (fun (dst : NX) =>
+                  nseq
+                    [ nwrite (ndStoredByte dst) (nand cw (nc 255))
+                    , nwrite (ndStoredByte (nplus dst 1)) (nand (nshr cw (nc 8)) (nc 255))
+                    , nwrite (ndStoredByte (nplus dst 2)) (nand (nshr cw (nc 16)) (nc 255))
+                    , nwrite (ndStoredByte (nplus dst 3)) (nand (nshr cw (nc 24)) (nc 255))
+                    , nwrite (ndStoredByte (nplus dst 4)) (nand (nshr cw (nc 32)) (nc 255))
+                    , nwrite (ndStoredByte (nplus dst 5)) (nand (nshr cw (nc 40)) (nc 255))
+                    , nwrite (ndStoredByte (nplus dst 6)) (nand (nshr cw (nc 48)) (nc 255))
+                    , nwrite (ndStoredByte (nplus dst 7)) (nshr cw (nc 56))
+                    , nnot (nlt (nv "strLen") (nplus (nv "k") 16)) ]))
+            , nplus (nv "k") 8 ] 1)
+      , nloop "bncpy" ["go","k"] [nlt (nv "k8") (nv "strLen"), nv "k8"]
+          [ nseq
+              [ nwrite (ndStoredByte (nadd (nv "base") (nv "k"))) (bchar (nadd (nv "strStart") (nv "k")))
+              , nlt (ninc (nv "k")) (nv "strLen") ]
+          , ninc (nv "k") ] 1 ]
   let fastStr :=
     nbranch (bmatch p1 [115,116,114,34,58,123,34,112,114,101,34,58])
       (bnumSwar8Cont (nplus p1 12) (fun rpVal => fun p2Val =>
@@ -3285,6 +3301,17 @@ private def ndBufFastDispatch : MLIRFunc :=
         [ nbind "curI0" (nread ndExprs)
         , nbranch (nlt (nv "curI0") (nc 100000000)) appStreak8 appStreak9 ])
       (nc 0)
+  let inlineBVar : NX :=
+    bnumSwar8Cont (nplus p 8) (fun (bvIdx : NX) => fun (bvP1 : NX) =>
+      nbranch (bmatch bvP1 [44,34,105,101,34,58])
+        (bnumSwar8Cont (nplus bvP1 6) (fun (bvI : NX) => fun (bvP2 : NX) =>
+          nbranch (nall [bmatch bvP2 [125,10], nvalidIndex bvI, nlt bvIdx (nc streamBinderDepth),
+              nread ndIeDirect, nlt (ninc bvI) (nread ndCommitLimit)])
+            (nseq
+              [ ninfoStore (ninc bvI) (ninfoBVar bvIdx)
+              , ndDirectStoreExpr bvI (nword0BVar bvIdx) bvIdx (nc 0) (nc 0) (nplus bvP2 2) ])
+            (nc 0)))
+        (nc 0))
   let nonApp (w0 : NX) : NX :=
     nlet1 (nand w0 (nc 281474976710655)) (fun w6 =>
       nlet1
@@ -3293,7 +3320,7 @@ private def ndBufFastDispatch : MLIRFunc :=
             (nbranch (nis w6 63919555682939) (nbufCall "tlean_nd_buf_in" [p, bytes])
               (nbranch (nis w0 2482736212740350587) (naosCall "tlean_nd_buf_const" [p, bytes])
                 (nbranch (nis w6 63919522128507) (nbufCall "tlean_nd_buf_level" [p])
-                  (nbranch (nis w0 4189036366331519611) (naosCall "tlean_nd_buf_bvar" [p]) (nc 0)))))))
+                  (nbranch (nis w0 4189036366331519611) inlineBVar (nc 0)))))))
         (fun nxt =>
           nbranch (nand nok (nlt (nc 0) nxt)) (nor (nc 4294967296) nxt) (nc 0)))
   let oneBurst :=

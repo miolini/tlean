@@ -4609,3 +4609,20 @@
   - `init_prelude.ndjson`: `1,313 / 1,710` (`76.8%`) accepted; `0.08s` real / `0.03s` user / `0.03s` sys, `307.0M` instr, `162.2 MB` RSS.
   - `init.ndjson` (352 MB): `31,555 / 60,381` (`52.3%`) accepted; `4.80s` real, `5.51s` user (`-15.0%` vs `6.48s`), `0.27s` sys, `29.29G` instr (`-5.16B`, `-15.0%`), `11.14G` cycles, `1.20 GB` RSS (`-88 MB`).
   - `std.ndjson` (578 MB): `45,194 / 99,324` (`45.5%`) accepted; `9.24s`-`9.37s` real, `10.36s`-`10.65s` user (`-15.1%` to `-17.4%` vs `12.54s`), `0.38s`-`0.39s` sys, `59.11G` instr (`-6.27B`, `-9.6%`), `20.86G`-`21.12G` cycles, `1.97 GB` RSS (`-230 MB`, `-10.4%`).
+
+## 2027-01-01 - Wave 21 (0.2.5): Early Proof Irrelevance, Proof Projections, Universe-Polymorphic fastCong, Inlined bvar, and 8-Byte SWAR String Copy
+
+- Wave 21-A (`specs/lean/Titanium/Codegen/FlatNbELower.lean`):
+  - Checked `allowPI && tlean_nbe_val_is_proof(v1, fsp) && tlean_nbe_val_is_proof(v2, fsp)` right at the top of `eqUncached` in `tlean_nbe_eq_core` (after `v1 == v2` and `EQS` cache hit, before `fastCong`/`nondelta_step`/`delta_step`/`whnf`).
+  - Added `tlean_nbe_proj_is_proof(ind, pidx, fsp)` (covering `OFF_C_ISPROP[ind]` and `Prop`-typed structure fields via cached `tlean_nbe_get_pmask(OFF_C_CTORS[ind], fsp)` bit `OFF_C_IND_NP[ind] + pidx`, e.g. `Subtype.property` and `Fin.isLt`) and extended `tlean_nbe_val_is_proof` to cover `Prop`-returning recursors (`OFF_C_DEF == 5`).
+  - Added universe-polymorphic semantic `fastCong` in `tlean_nbe_eq_core` for `vApp(vConst(cid, lvls1), args1)` vs `vApp(vConst(cid, lvls2), args2)` with matching `cid` and `arity`.
+- Wave 21-B (`specs/lean/Titanium/Codegen/{NDJsonLower,Lower}.lean`, `specs/lean/lakefile.toml`, `tests/run_diff_tests.sh`):
+  - Inlined `bvar` fast path (`inlineBVar`) directly into `tlean_nd_fast_buf` (`nonApp`), sharing hoisted `%aos` and `%einfo`.
+  - Upgraded `copyStr` in `ndBufFastIn` (`tlean_nd_buf_in`) with an 8-byte `bload64` SWAR unrolled copy loop (`bncpy8`) plus tail loop (`bncpy`), and synchronized patch bump `0.2.4 -> 0.2.5`.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`161/161` Lake jobs, `0` warnings): `1408` Kernel (0 axioms), `1320` Frontend (0 axioms), `358` Compiler (0 axioms), `2141` Metatheory, `1754` Codegen lowering (0 axioms), `36` Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] `IronTLA 1.6.2` (`miolini/irontla@1e2868d`): `FlatNbESafety.cfg` (`5,303`/`1,855`/depth `20`), `SegmentedArenaV2.cfg` (`782`/`233`/depth `16`), `ParallelCheckV2.cfg` (`277`/`186`/depth `12`) PASS.
+- [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `a87c0f8ed44462382f8147889cba0509edc627ad54b0c95852795a7b3644d115`; `./build/tlean --version` (`0.2.5`), `-V`, `--self-test`, `--self-check`, and `./build/tlean_stage2 --self-check` OK.
+- [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; `--trace-reject` OK; Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); warm ARM64 8-core benchmarks vs `0.2.4` (`c8f35bc`):
+  - `init_prelude.ndjson`: `1,310 / 1,710` (`76.6%`) accepted; `0.08s` real / `0.03s` user / `0.03s` sys, `305.4M` instr (`-1.6M`), `149.8M` cycles (`-4.1M`), `162.3 MB` RSS.
+  - `init.ndjson` (352 MB): `31,369 / 60,381` (`51.9%`) accepted; `4.81s` real, `5.46s` user (`-0.05s` vs `5.51s`), `0.27s` sys, `29.33G` instr, `11.29G` cycles, `1.20 GB` RSS.
+  - `std.ndjson` (578 MB): `44,866 / 99,324` (`45.2%`) accepted; `9.26s` real (`-0.11s` vs `9.37s`), `10.50s` user (`-0.15s` vs `10.65s`), `0.39s` sys, `58.74G` instr (`-370M` vs `59.11G`), `20.90G` cycles (`-217M`), `1.97 GB` RSS.

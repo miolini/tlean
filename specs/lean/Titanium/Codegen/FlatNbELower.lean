@@ -2034,6 +2034,24 @@ private def nbeConstReturnsPropFn : MLIRFunc :=
               , pLoadI64 NBE_P_PMASK cid ]))
       , flt (fc 0) (fand (fv "w1") (fc NBE_PMASK_RET_PROP_BIT)) ])
 
+/-- Return `1` iff projection `Proj(ind, pidx, _)` produces a proof term:
+    either `ind` is a `Prop` structure (`OFF_C_ISPROP[ind] != 0`) or `pidx`-th field of
+    `ind`'s constructor is statically certified `Prop` in `pmask(ctor)` (e.g. `Subtype.property`, `Fin.isLt`). -/
+private def nbeProjIsProofFn : MLIRFunc :=
+  let ind := fv "ind"
+  let pidx := fv "pidx"
+  let fsp := fv "fsp"
+  fnNbe "tlean_nbe_proj_is_proof" ["ind", "pidx", "fsp"]
+    (fbranch (stGetArr OFF_C_ISPROP ind) (fc 1)
+      (fseq
+        [ fbind "pctor" (stGetArr OFF_C_CTORS ind)
+        , fbind "pfpos" (fadd (stGetArr OFF_C_IND_NP ind) pidx)
+        , fbranch (fand (flt (fc 0) (fv "pctor")) (flt (fv "pfpos") (fc 56)))
+            (fseq
+              [ fbind "cpm" (fcallNbe "tlean_nbe_get_pmask" [fv "pctor", fsp])
+              , flt (fc 0) (fand (fv "cpm") (fshl (fc 1) (fv "pfpos"))) ])
+            (fc 0) ]))
+
 /-- Return `1` iff value `v` is provably a proof term (inhabitant of a `Prop` type).
     Strictly conservative: never returns `1` for `Sort`, `Pi`, `LitNat`, `LitStr`, or `Type`. -/
 private def nbeValIsProofFn : MLIRFunc :=
@@ -2047,14 +2065,14 @@ private def nbeValIsProofFn : MLIRFunc :=
             (fbranch (fis (fv "ptg") FVAL_TAG_LOCAL)
               (fcallNbe "tlean_nbe_is_prop_val" [valW3 v, fsp, fc 16])
               (fbranch (fis (fv "ptg") FVAL_TAG_PROJ)
-                (stGetArr OFF_C_ISPROP (valW2 v))
+                (fcallNbe "tlean_nbe_proj_is_proof" [valW2 v, fshr (valW3 v) (fc 32), fsp])
                 (fbranch (fis (fv "ptg") FVAL_TAG_CONST)
                   (fseq
                     [ fbind "pcid" (valW2 v)
                     , fbind "pdef" (stGetArr OFF_C_DEF (fv "pcid"))
                     , fbranch (fis (fv "pdef") 4)
                         (stGetArr OFF_C_ISPROP (stGetArr OFF_CTOR_OWNER (fv "pcid")))
-                        (fbranch (fany [fis (fv "pdef") 1, fis (fv "pdef") 2])
+                        (fbranch (fany [fis (fv "pdef") 1, fis (fv "pdef") 2, fis (fv "pdef") 5])
                           (fcallNbe "tlean_nbe_const_returns_prop" [fv "pcid", fsp])
                           (fc 0)) ])
                   (fbranch (fis (fv "ptg") FVAL_TAG_APP)
@@ -2067,13 +2085,13 @@ private def nbeValIsProofFn : MLIRFunc :=
                             , fbind "adef" (stGetArr OFF_C_DEF (fv "acid"))
                             , fbranch (fis (fv "adef") 4)
                                 (stGetArr OFF_C_ISPROP (stGetArr OFF_CTOR_OWNER (fv "acid")))
-                                (fbranch (fany [fis (fv "adef") 1, fis (fv "adef") 2])
+                                (fbranch (fany [fis (fv "adef") 1, fis (fv "adef") 2, fis (fv "adef") 5])
                                   (fcallNbe "tlean_nbe_const_returns_prop" [fv "acid", fsp])
                                   (fc 0)) ])
                           (fbranch (fis (fv "ahtg") FVAL_TAG_LOCAL)
                             (fcallNbe "tlean_nbe_is_prop_val" [valW3 (fv "ahd"), fsp, fc 16])
                             (fbranch (fis (fv "ahtg") FVAL_TAG_PROJ)
-                              (stGetArr OFF_C_ISPROP (valW2 (fv "ahd")))
+                              (fcallNbe "tlean_nbe_proj_is_proof" [valW2 (fv "ahd"), fshr (valW3 (fv "ahd")) (fc 32), fsp])
                               (fc 0))) ])
                     (fc 0))))) ]))
 
@@ -2432,14 +2450,47 @@ private def nbeEqCoreFn : MLIRFunc :=
             (fc 1))
           (fc 0) ]
   let eqUncached := fseq
-    [ fbind "t1" (valTag v1)
-    , fbind "t2" (valTag v2)
-    -- Fast structural congruence on identical-head vApp before delta unfolding
-    , fbind "fastCong"
-        (fbranch (fall [fis (fv "t1") FVAL_TAG_APP, fis (fv "t2") FVAL_TAG_APP,
-                        feqv (valW2 v1) (valW2 v2), feqv (valArity v1) (valArity v2)])
-          (checkAppArgs false v1 v2)
+    -- Early O(1) proof irrelevance BEFORE any unfolding / reduction (slashes eq + steps!)
+    [ fbind "earlyPI"
+        (fbranch allowPI
+          (fbranch (fcallNbe "tlean_nbe_val_is_proof" [v1, fsp])
+            (fcallNbe "tlean_nbe_val_is_proof" [v2, fsp])
+            (fc 0))
           (fc 0))
+    , fbranch (fv "earlyPI")
+        (fc 1)
+        (fseq
+          [ fbind "t1" (valTag v1)
+          , fbind "t2" (valTag v2)
+          -- Fast structural congruence on identical-head (or semantically equal poly-const head) vApp before delta unfolding
+          , fbind "fastHeadEq"
+              (fbranch (fall [fis (fv "t1") FVAL_TAG_APP, fis (fv "t2") FVAL_TAG_APP, feqv (valArity v1) (valArity v2)])
+                (fbranch (feqv (valW2 v1) (valW2 v2))
+                  (fc 1)
+                  (fseq
+                    [ fbind "fh1" (valW2 v1)
+                    , fbind "fh2" (valW2 v2)
+                    , fbranch (fand (fis (valTag (fv "fh1")) FVAL_TAG_CONST) (fis (valTag (fv "fh2")) FVAL_TAG_CONST))
+                        (fbranch (fand (feqv (valW2 (fv "fh1")) (valW2 (fv "fh2")))
+                                       (feqv (valArity (fv "fh1")) (valArity (fv "fh2"))))
+                          (fseq
+                            [ fbind "flAr" (valArity (fv "fh1"))
+                            , fbranch (flt (fc 0) (fv "flAr"))
+                                (floop "fleq" ["flgo", "fli", "flok"] [fc 1, fc 0, fc 1]
+                                  [ fseq
+                                      [ fbind "flSame" (fcallNbeOnly "tlean_nbe_lvl_eq"
+                                          [valSlot (fv "fh1") (fv "fli"), valSlot (fv "fh2") (fv "fli"), fc 16])
+                                      , fbind "fli1" (finc (fv "fli"))
+                                      , fand (fv "flSame") (flt (fv "fli1") (fv "flAr")) ]
+                                  , fv "fli1", fv "flSame" ] 2)
+                                (fc 1) ])
+                          (fc 0))
+                        (fc 0) ]))
+                (fc 0))
+          , fbind "fastCong"
+              (fbranch (fv "fastHeadEq")
+                (checkAppArgs false v1 v2)
+                (fc 0))
     , fbranch (fv "fastCong")
         (fc 1)
         (fseq
@@ -2597,7 +2648,7 @@ private def nbeEqCoreFn : MLIRFunc :=
                                     (fbranch (fcallNbe "tlean_nbe_val_is_proof" [fv "w1", fsp])
                                       (fcallNbe "tlean_nbe_val_is_proof" [fv "w2", fsp])
                                       (fc 0))
-                                    (fc 0)))) ])) ])) ])) ])) ]) ]
+                                    (fc 0)))) ])) ])) ])) ])) ]) ]) ]
   fnNbe "tlean_nbe_eq_core" ["v1", "v2", "fsp", "fuel", "allowPI"]
     (fbranch (fany [fnot v1, fnot v2]) (fc 0)
       (fbranch (feqv v1 v2) (fc 1)
@@ -3255,6 +3306,7 @@ def flatNbELowerFuncs : List MLIRFunc :=
   , nbeRecStepFn
   , nbeGetPmaskFn
   , nbeConstReturnsPropFn
+  , nbeProjIsProofFn
   , nbeValIsProofFn
   , nbeQuotStepFn
   , nbeWhnfFn
