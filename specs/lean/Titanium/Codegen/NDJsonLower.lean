@@ -196,25 +196,38 @@ def INFO_SEEN : Nat := 4611686018427387904
 def INFO_SHARED : Nat := 9223372036854775808
 def NBE_INFO_CAP : Nat := E_COMMIT_CAP
 
-/-- Load `einfo[id]`, branchlessly update `SEEN`/`SHARED` bits in place, and
-    return the pre-update 64-bit `ExprInfo` word. Requires `%einfo : !llvm.ptr` in scope. -/
+/-- Load `einfo[id]`, update `SEEN`/`SHARED` bits in place only if not already
+    `INFO_SHARED` (bit 63 = sign bit, avoiding redundant RMW dirtying of hot
+    shared cache lines), and return the pre-update 64-bit `ExprInfo` word.
+    Requires `%einfo : !llvm.ptr` in scope. -/
 private def ninfoTouch (id : NX) : NX :=
   fun i =>
     let rx := id i
     let n := rx.2.2
-    (rx.1 ++ [.ops
-      [ .gepI64 (.tmp n) (.named "einfo") rx.2.1
-      , .loadI64Ptr (.tmp (n + 1)) (.tmp n)
-      , .constI64 (.tmp (n + 2)) 1
-      , .shli64 (.tmp (n + 3)) (.tmp (n + 1)) (.tmp (n + 2))
-      , .constI64 (.tmp (n + 4)) INFO_SHARED
-      , .andi64 (.tmp (n + 5)) (.tmp (n + 3)) (.tmp (n + 4))
-      , .constI64 (.tmp (n + 6)) INFO_SEEN
-      , .ori64 (.tmp (n + 7)) (.tmp (n + 1)) (.tmp (n + 6))
-      , .ori64 (.tmp (n + 8)) (.tmp (n + 7)) (.tmp (n + 5))
-      , .storeI64Ptr (.tmp (n + 8)) (.tmp n)
-      ]],
-     Reg.tmp (n + 1), n + 9)
+    (rx.1 ++
+      [ .ops
+          [ .gepI64 (.tmp n) (.named "einfo") rx.2.1
+          , .loadI64Ptr (.tmp (n + 1)) (.tmp n)
+          , .constI64 (.tmp (n + 2)) 0
+          , .cmpi64 (.tmp (n + 3)) .slt (.tmp (n + 1)) (.tmp (n + 2))
+          ]
+      , .ifI64 (.tmp (n + 11)) (.tmp (n + 3))
+          []
+          (.tmp (n + 2))
+          [ .ops
+              [ .constI64 (.tmp (n + 4)) 1
+              , .shli64 (.tmp (n + 5)) (.tmp (n + 1)) (.tmp (n + 4))
+              , .constI64 (.tmp (n + 6)) INFO_SHARED
+              , .andi64 (.tmp (n + 7)) (.tmp (n + 5)) (.tmp (n + 6))
+              , .constI64 (.tmp (n + 8)) INFO_SEEN
+              , .ori64 (.tmp (n + 9)) (.tmp (n + 1)) (.tmp (n + 8))
+              , .ori64 (.tmp (n + 10)) (.tmp (n + 9)) (.tmp (n + 7))
+              , .storeI64Ptr (.tmp (n + 10)) (.tmp n)
+              ]
+          ]
+          (.tmp (n + 2))
+      ],
+     Reg.tmp (n + 1), n + 12)
 
 /-- Store `val` into `einfo[id]`. Requires `%einfo : !llvm.ptr` in scope. -/
 private def ninfoStore (id val : NX) : NX :=
@@ -387,7 +400,15 @@ def ndJsonGlobals : List GlobalStr :=
   , { sym := "ndParStatPfx", text := "[tlean-par] queued=" }
   , { sym := "ndParStatAcc", text := " accepted=" }
   , { sym := "ndParStatFb", text := " fallback=" }
-  , { sym := "ndParStatFl", text := " flushes=" } ] ++
+  , { sym := "ndParStatFl", text := " flushes=" }
+  , { sym := "ndParBail0", text := "[tlean-par] bail: steps=" }
+  , { sym := "ndParBail1", text := " fuel=" }
+  , { sym := "ndParBail2", text := " ovf=" }
+  , { sym := "ndParBail3", text := " infer=" }
+  , { sym := "ndParBail4", text := " eq=" }
+  , { sym := "ndParBail5", text := " check=" }
+  , { sym := "ndParBail6", text := " sort=" }
+  , { sym := "ndParBail7", text := " eval=" } ] ++
   ndKeywords.map (fun key => {sym := key, text := key}) ++
     ((["nd30", "nd31", "nd32"].zip ndVersions).map (fun (sym, v) => {sym := sym, text := v}))
 
@@ -429,6 +450,7 @@ def ndParNbePoolPtr : Nat := 83601007
 def ndParStatQueued : Nat := 83601008
 def ndParStatFallback : Nat := 83601009
 def ndParStatFlushes : Nat := 83601010
+def ndParStatBailBase : Nat := 83601011
 private def PAR_Q_CAP : Nat := 16384
 private def THM_Q_CAP : Nat := 65536
 private def ndKind : Nat := 83200000
@@ -1657,7 +1679,7 @@ private def ndReadDecl : MLIRFunc :=
       , nbind "e1k" (ndMapExpr (nget OFF_EXP_TOK (nc 1)))
       , nbind "e2k" (ndMapExpr (nget OFF_EXP_TOK (nc 2)))
       , nbind "canPar"
-          (nall [nok, nlt (nc 1) (nread ndParNThreads),
+          (nall [nok, nnot (nread K_TRACE_REJECT), nlt (nc 1) (nread ndParNThreads),
             nnot (nget OFF_C_DEF name), nnot (nget OFF_C_HEIGHT name),
             nlt (nc 0) (nv "e1k"), nlt (nv "e1k") (nc E_COMMIT_CAP),
             nlt (nc 0) (nv "e2k"), nlt (nv "e2k") (nc E_COMMIT_CAP)])
@@ -3145,7 +3167,8 @@ private def ndBufFastDispatch : MLIRFunc :=
       (nc 0)
   let appStreak8 :=
     nseq
-      [ nbind "endP8"
+      [ nbind "lim8" (nsub bytes (nc 192))
+      , nbind "endP8"
           (nloop "appRun8" ["ago","ap","ai","ieAsc","ieMask","ieLen","ieStep","ieRem"]
             [nc 1, p, nv "curI0", nc 0, nc 0, nc 0, nc 0, nc 0]
             [ nseq
@@ -3181,27 +3204,25 @@ private def ndBufFastDispatch : MLIRFunc :=
                 , nbind "anext" (nbranch (nv "aok") (nplus (nv "ap3v") 2) (nv "ap"))
                 , nbind "needSeed" (nand (nv "aok") (nnot (nv "ieRem")))
                 , nbind "nMask"
-                    (nbranch (nv "ieRem") (nv "ieMask")
-                      (nbranch (nv "aok")
-                        (nshr (nc 18446744073709551615) (nshl (nsub (nc 8) (nv "dLen")) (nc 3)))
-                        (nc 0)))
-                , nbind "seedLsh" (nbranch (nv "needSeed")
-                    (nshl (nminus (nv "dLen") 1) (nc 3)) (nc 0))
+                    (nbranch (nv "needSeed")
+                      (nshr (nc 18446744073709551615) (nshl (nsub (nc 8) (nv "dLen")) (nc 3)))
+                      (nv "ieMask"))
+                , nbind "seedLsh"
+                    (nbranch (nv "needSeed") (nshl (nminus (nv "dLen") 1) (nc 3)) (nc 0))
                 , nbind "nStep"
-                    (nbranch (nv "ieRem") (nv "ieStep")
-                      (nbranch (nv "aok") (nshl (nc 1) (nv "seedLsh")) (nc 0)))
+                    (nbranch (nv "needSeed") (nshl (nc 1) (nv "seedLsh")) (nv "ieStep"))
                 , nbind "seedW"
                     (nbranch (nv "needSeed")
                       (nand (bload64 (nsub (nv "ap3v") (nv "dLen"))) (nv "nMask")) (nc 0))
                 , nbind "nAsc"
-                    (nbranch (nv "ieRem") (nadd (nv "ieAsc") (nv "ieStep"))
-                      (nadd (nv "seedW") (nv "nStep")))
+                    (nbranch (nv "needSeed")
+                      (nadd (nv "seedW") (nv "nStep"))
+                      (nadd (nv "ieAsc") (nv "ieStep")))
                 , nbind "nRem"
-                    (nbranch (nv "ieRem") (nminus (nv "ieRem") 1)
-                      (nbranch (nv "aok")
-                        (nsub (nc 57) (nand (nshr (nv "seedW") (nv "seedLsh")) (nc 255)))
-                        (nc 0)))
-                , nall [nv "aok", nlt (nplus (nv "anext") 192) bytes,
+                    (nbranch (nv "needSeed")
+                      (nsub (nc 57) (nand (nshr (nv "seedW") (nv "seedLsh")) (nc 255)))
+                      (nminus (nv "ieRem") 1))
+                , nall [nv "aok", nlt (nv "anext") (nv "lim8"),
                     nlt (ninc (nv "ai")) (nc 100000000)] ]
             , nv "anext"
             , nadd (nv "ai") (nv "aok")
@@ -3678,6 +3699,9 @@ private def ndParWorkerFn : MLIRFunc :=
           , .constI64 (R "c5") 5
           , .constI64 (R "c6") 6
           , .constI64 (R "c7") 7
+          , .constI64 (R "c8") 8
+          , .constI64 (R "c9") 9
+          , .constI64 (R "c14") 14
           , .constI64 (R "fuel") 4096
           , .nullPtr (R "pnull")
           , .loadPtr (R "st") (R "arg")
@@ -3743,7 +3767,37 @@ private def ndParWorkerFn : MLIRFunc :=
                           [ .gepI64 (R "fslot_p") (R "fb") (R "bfb")
                           , .storeI64Ptr (R "bi") (R "fslot_p")
                           , .addi64 (R "bfb1_p") (R "bfb") (R "c1")
+                          , .cmpi64 (R "p_is_np") .eq (R "res") (R "c1")
                           ]
+                      , .ifI64 (R "bp_r") (R "p_is_np")
+                          [ .ops
+                              [ .gepI64 (R "bs_np") (R "arg") (R "c14")
+                              , .loadI64Ptr (R "bv_np") (R "bs_np")
+                              , .addi64 (R "bv_np1") (R "bv_np") (R "c1")
+                              , .storeI64Ptr (R "bv_np1") (R "bs_np")
+                              ]
+                          ]
+                          (R "c0")
+                          [ .ops
+                              [ .callI64 (R "bc_p") "tlean_nbe_last_bail" [R "nbe"]
+                              , .cmpi64 (R "bc_p_lo") .ugt (R "bc_p") (R "c0")
+                              , .cmpi64 (R "bc_p_hi") .ult (R "bc_p") (R "c9")
+                              , .andi1 (R "bc_p_ok") (R "bc_p_lo") (R "bc_p_hi")
+                              ]
+                          , .ifI64 (R "bpi_r") (R "bc_p_ok")
+                              [ .ops
+                                  [ .addi64 (R "bi_p") (R "bc_p") (R "c7")
+                                  , .gepI64 (R "bs_p") (R "arg") (R "bi_p")
+                                  , .loadI64Ptr (R "bv_p") (R "bs_p")
+                                  , .addi64 (R "bv_p1") (R "bv_p") (R "c1")
+                                  , .storeI64Ptr (R "bv_p1") (R "bs_p")
+                                  ]
+                              ]
+                              (R "c0")
+                              []
+                              (R "c0")
+                          ]
+                          (R "bpi_r")
                       ]
                       (R "bfb1_p")
                   ]
@@ -3755,7 +3809,23 @@ private def ndParWorkerFn : MLIRFunc :=
                           [ .gepI64 (R "fslot_d") (R "fb") (R "bfb")
                           , .storeI64Ptr (R "bi") (R "fslot_d")
                           , .addi64 (R "bfb1_d") (R "bfb") (R "c1")
+                          , .callI64 (R "bc_d") "tlean_nbe_last_bail" [R "nbe"]
+                          , .cmpi64 (R "bc_d_lo") .ugt (R "bc_d") (R "c0")
+                          , .cmpi64 (R "bc_d_hi") .ult (R "bc_d") (R "c9")
+                          , .andi1 (R "bc_d_ok") (R "bc_d_lo") (R "bc_d_hi")
                           ]
+                      , .ifI64 (R "bdi_r") (R "bc_d_ok")
+                          [ .ops
+                              [ .addi64 (R "bi_d") (R "bc_d") (R "c7")
+                              , .gepI64 (R "bs_d") (R "arg") (R "bi_d")
+                              , .loadI64Ptr (R "bv_d") (R "bs_d")
+                              , .addi64 (R "bv_d1") (R "bv_d") (R "c1")
+                              , .storeI64Ptr (R "bv_d1") (R "bs_d")
+                              ]
+                          ]
+                          (R "c0")
+                          []
+                          (R "c0")
                       ]
                       (R "bfb1_d")
                   ]
@@ -3832,7 +3902,8 @@ private def ndParFlushQueueFn : MLIRFunc :=
           , .ifI64 (R "all_ok") (R "use_par")
               [ .ops
                   [ .callExtern (R "thrs") "calloc" [R "w", R "c8"] [.i64, .i64] .ptr
-                  , .mulI64 (R "wctx_words") (R "w") (R "c8")
+                  , .constI64 (R "c16_w") 16
+                  , .mulI64 (R "wctx_words") (R "w") (R "c16_w")
                   , .callExtern (R "wctxs") "calloc" [R "wctx_words", R "c8"] [.i64, .i64] .ptr
                   , .constI64 (R "c16_attr") 16
                   , .constI64 (R "stk8m") 8388608
@@ -3849,7 +3920,7 @@ private def ndParFlushQueueFn : MLIRFunc :=
                   (R "sgo")
                   [R "tid"]
                   [ .ops
-                      [ .mulI64 (R "wbase") (R "tid") (R "c8")
+                      [ .mulI64 (R "wbase") (R "tid") (R "c16_w")
                       , .gepI64 (R "ctx") (R "wctxs") (R "wbase")
                       , .callExtern (R "fb") "calloc" [R "fb_cap", R "c8"] [.i64, .i64] .ptr
                       , .storePtr (R "st") (R "ctx")
@@ -3899,7 +3970,7 @@ private def ndParFlushQueueFn : MLIRFunc :=
                   (R "jgo")
                   [R "jtid"]
                   [ .ops
-                      [ .mulI64 (R "jbase") (R "jtid") (R "c8")
+                      [ .mulI64 (R "jbase") (R "jtid") (R "c16_w")
                       , .gepI64 (R "jctx") (R "wctxs") (R "jbase")
                       , .gepI64 (R "j_oom") (R "jctx") (R "c7")
                       , .loadI64Ptr (R "oom_v") (R "j_oom")
@@ -3924,7 +3995,7 @@ private def ndParFlushQueueFn : MLIRFunc :=
                   (R "fgo")
                   [R "ftid", R "cur_ok"]
                   [ .ops
-                      [ .mulI64 (R "fbase") (R "ftid") (R "c8")
+                      [ .mulI64 (R "fbase") (R "ftid") (R "c16_w")
                       , .gepI64 (R "fctx") (R "wctxs") (R "fbase")
                       , .gepI64 (R "f_fb") (R "fctx") (R "c5")
                       , .loadPtr (R "ffb") (R "f_fb")
@@ -3934,6 +4005,25 @@ private def ndParFlushQueueFn : MLIRFunc :=
                       , .loadI64Ptr (R "foom") (R "f_oom")
                       , .cmpi64 (R "had_oom") .ugt (R "foom") (R "c0")
                       ]
+                  , .whileStmts "agb" [R "c0"]
+                      [R "abi"]
+                      [ .cmpi64 (R "ago") .ult (R "abi") (R "c8") ]
+                      (R "ago")
+                      [R "bk"]
+                      [ .ops
+                          [ .addi64 (R "wb_off") (R "bk") (R "c8")
+                          , .gepI64 (R "p_wb") (R "fctx") (R "wb_off")
+                          , .loadI64Ptr (R "wb_v") (R "p_wb")
+                          , .constI64 (R "st_bb") ndParStatBailBase
+                          , .addi64 (R "st_bi") (R "st_bb") (R "bk")
+                          , .gepI64 (R "p_sb") (R "st") (R "st_bi")
+                          , .loadI64Ptr (R "sb_old") (R "p_sb")
+                          , .addi64 (R "sb_new") (R "sb_old") (R "wb_v")
+                          , .storeI64Ptr (R "sb_new") (R "p_sb")
+                          , .addi64 (R "nbk") (R "bk") (R "c1")
+                          ]
+                      ]
+                      [R "nbk"]
                   , .ifI64 (R "next_ok") (R "had_oom")
                       [ .whileStmts "fboom" [R "ftid", R "cur_ok"]
                           [R "oi", R "ook"]
@@ -4376,6 +4466,56 @@ private def ndParReportStatsFn : MLIRFunc :=
               , .callI64 (R "o8") "tlean_trace_put_u64" [R "st", R "o7", R "vfl"]
               , .callI64 (R "o9") "tlean_trace_put_byte" [R "st", R "o8", R "nl"]
               , .callI64 (R "o10") "tlean_trace_flush" [R "st", R "o9"]
+              , .constI64 (R "off_b0") ndParStatBailBase
+              , .gepI64 (R "p_b0") (R "st") (R "off_b0")
+              , .loadI64Ptr (R "vb0") (R "p_b0")
+              , .constI64 (R "off_b1") (ndParStatBailBase + 1)
+              , .gepI64 (R "p_b1") (R "st") (R "off_b1")
+              , .loadI64Ptr (R "vb1") (R "p_b1")
+              , .constI64 (R "off_b2") (ndParStatBailBase + 2)
+              , .gepI64 (R "p_b2") (R "st") (R "off_b2")
+              , .loadI64Ptr (R "vb2") (R "p_b2")
+              , .constI64 (R "off_b3") (ndParStatBailBase + 3)
+              , .gepI64 (R "p_b3") (R "st") (R "off_b3")
+              , .loadI64Ptr (R "vb3") (R "p_b3")
+              , .constI64 (R "off_b4") (ndParStatBailBase + 4)
+              , .gepI64 (R "p_b4") (R "st") (R "off_b4")
+              , .loadI64Ptr (R "vb4") (R "p_b4")
+              , .constI64 (R "off_b5") (ndParStatBailBase + 5)
+              , .gepI64 (R "p_b5") (R "st") (R "off_b5")
+              , .loadI64Ptr (R "vb5") (R "p_b5")
+              , .constI64 (R "off_b6") (ndParStatBailBase + 6)
+              , .gepI64 (R "p_b6") (R "st") (R "off_b6")
+              , .loadI64Ptr (R "vb6") (R "p_b6")
+              , .constI64 (R "off_b7") (ndParStatBailBase + 7)
+              , .gepI64 (R "p_b7") (R "st") (R "off_b7")
+              , .loadI64Ptr (R "vb7") (R "p_b7")
+              , .addrOf (R "bs0") "ndParBail0"
+              , .callI64 (R "bo1") "tlean_trace_put_str" [R "st", R "c0", R "bs0"]
+              , .callI64 (R "bo2") "tlean_trace_put_u64" [R "st", R "bo1", R "vb0"]
+              , .addrOf (R "bs1") "ndParBail1"
+              , .callI64 (R "bo3") "tlean_trace_put_str" [R "st", R "bo2", R "bs1"]
+              , .callI64 (R "bo4") "tlean_trace_put_u64" [R "st", R "bo3", R "vb1"]
+              , .addrOf (R "bs2") "ndParBail2"
+              , .callI64 (R "bo5") "tlean_trace_put_str" [R "st", R "bo4", R "bs2"]
+              , .callI64 (R "bo6") "tlean_trace_put_u64" [R "st", R "bo5", R "vb2"]
+              , .addrOf (R "bs3") "ndParBail3"
+              , .callI64 (R "bo7") "tlean_trace_put_str" [R "st", R "bo6", R "bs3"]
+              , .callI64 (R "bo8") "tlean_trace_put_u64" [R "st", R "bo7", R "vb3"]
+              , .addrOf (R "bs4") "ndParBail4"
+              , .callI64 (R "bo9") "tlean_trace_put_str" [R "st", R "bo8", R "bs4"]
+              , .callI64 (R "bo10") "tlean_trace_put_u64" [R "st", R "bo9", R "vb4"]
+              , .addrOf (R "bs5") "ndParBail5"
+              , .callI64 (R "bo11") "tlean_trace_put_str" [R "st", R "bo10", R "bs5"]
+              , .callI64 (R "bo12") "tlean_trace_put_u64" [R "st", R "bo11", R "vb5"]
+              , .addrOf (R "bs6") "ndParBail6"
+              , .callI64 (R "bo13") "tlean_trace_put_str" [R "st", R "bo12", R "bs6"]
+              , .callI64 (R "bo14") "tlean_trace_put_u64" [R "st", R "bo13", R "vb6"]
+              , .addrOf (R "bs7") "ndParBail7"
+              , .callI64 (R "bo15") "tlean_trace_put_str" [R "st", R "bo14", R "bs7"]
+              , .callI64 (R "bo16") "tlean_trace_put_u64" [R "st", R "bo15", R "vb7"]
+              , .callI64 (R "bo17") "tlean_trace_put_byte" [R "st", R "bo16", R "nl"]
+              , .callI64 (R "bo18") "tlean_trace_flush" [R "st", R "bo17"]
               ]
           ]
           (R "c0")
@@ -4404,6 +4544,14 @@ private def ndReadStream : MLIRFunc :=
     , nset ndParStatQueued (nc 0)
     , nset ndParStatFallback (nc 0)
     , nset ndParStatFlushes (nc 0)
+    , nset ndParStatBailBase (nc 0)
+    , nset (ndParStatBailBase + 1) (nc 0)
+    , nset (ndParStatBailBase + 2) (nc 0)
+    , nset (ndParStatBailBase + 3) (nc 0)
+    , nset (ndParStatBailBase + 4) (nc 0)
+    , nset (ndParStatBailBase + 5) (nc 0)
+    , nset (ndParStatBailBase + 6) (nc 0)
+    , nset (ndParStatBailBase + 7) (nc 0)
     , nset ndParUndeclCnt (nc 0)
     , nset ndParUndeclOverflow (nc 0)
     , nset ndParNThreads (ncall "tlean_par_nthreads" [])

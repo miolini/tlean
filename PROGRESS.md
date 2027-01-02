@@ -4591,3 +4591,21 @@
   - `init_prelude.ndjson`: `1,424 / 1,710` (`83.3%`) accepted; `300.2M` instr (`-26.1%` vs `406.2M`), `138.8M` cycles (`-36.2%`), `168.9 MB` RSS (`-21.2%`), `0.02s` sys (`3.0x` faster sys).
   - `init.ndjson` (352 MB): `41,030 / 60,381` (`68.0%`, `+2,367` accepted); `4.68s` real (`-4.5%`), `6.48s` user (`-7.6%`), `0.28s` sys (`-24.3%`), `34.45G` instr (`-1.87B`), `1.29 GB` RSS (`-50 MB`).
   - `std.ndjson` (578 MB): `59,149 / 99,324` (`59.6%`, `+2,525` accepted); `65.38G` instr (`-2.48B`), `0.44s` sys (`-18.5%`), `2.20 GB` RSS (`-44 MB`).
+
+## 2027-01-01 - Wave 20 (0.2.4): 8-Bucket Bailout Telemetry, Strict 512-Step Fallback Cap, eInfo Bounds Guard, Proof-Irrelevance Extensions, and NDJSON Hot-Path Cleanup
+
+- Wave 20-A/C-1 (`specs/lean/Titanium/Codegen/FlatNbELower.lean`):
+  - Added 8-bucket cold-path bailout telemetry (`NBE_BAIL_CODE = 24`, `tlean_nbe_last_bail`) recording first bailout reason (`steps`, `fuel`, `ovf`, `infer`, `eq`, `check`, `sort`, `eval`).
+  - Extended `tlean_nbe_val_is_proof` to cover `OFF_C_DEF == 1` (`#THM`/`#AX`), `vApp(vLocal(_, dom), ...)`, and `vApp(vProj(ind, ...), ...)`, and updated `retProp` in `tlean_nbe_get_pmask` to use short-circuiting `fbranch` + `tlean_nbe_lvl_eq` for symbolic `Prop` returns.
+  - Added `E_COMMIT_CAP` bounds guard in `eInfo(eid)` (plus `tlean_nbe_eval`, `tlean_nbe_infer`, `tlean_nbe_get_pmask`), fixing an out-of-bounds `einfo` read on scratch expressions (`eid >= 140,000,000`, e.g., `cli_ndjson.sh` `computedClaim`).
+  - Tuned strict per-declaration step budget to `NBE_MAX_STEPS = 512` (counting at the top of `tlean_nbe_eval_core`, `tlean_nbe_whnf`, and `tlean_nbe_eq_core`) to slash wasted fallback spin by 4x while keeping fast/medium declarations on 8-core parallel `FlatNbE`.
+- Wave 20-B/C-2 (`specs/lean/Titanium/Codegen/{NDJsonLower,Lower}.lean`, `specs/lean/lakefile.toml`, `tests/run_diff_tests.sh`):
+  - Wired 8-bucket bailout counters (`ndParStatBailBase = 83601011..83601018`) into `tlean_nd_par_worker` and `TLEAN_PAR_STATS=1` reporting.
+  - Optimized `ninfoTouch` to skip redundant `einfo` RMW stores when `INFO_SHARED` (sign bit 63) is already set, unified `appRun8` re-seed branches onto a single `needSeed` predicate with hoisted `lim8 = bytes - 192`, guarded `canPar` with `nnot (nread K_TRACE_REJECT)` so `--trace-reject` reports exact synchronous diagnostics, and synchronized patch bump `0.2.3 -> 0.2.4`.
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`161/161` Lake jobs, `0` warnings): `1408` Kernel (0 axioms), `1320` Frontend (0 axioms), `358` Compiler (0 axioms), `2141` Metatheory, `1754` Codegen lowering (0 axioms), `36` Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] `IronTLA 1.6.2` (`miolini/irontla@1e2868d`): `FlatNbESafety.cfg` (`5,303`/`1,855`/depth `20`), `SegmentedArenaV2.cfg` (`782`/`233`/depth `16`), `ParallelCheckV2.cfg` (`277`/`186`/depth `12`) PASS.
+- [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `05b56607dfa8c694d1a7143b08659c8ab2af67b5b111204d3b199070accf3677`; `./build/tlean --version` (`0.2.4`), `-V`, `--self-test`, `--self-check`, and `./build/tlean_stage2 --self-check` OK.
+- [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; `tests/cli_ndjson.sh tlean` PASS (file and stdin, including `computedClaim` and `--trace-reject`); Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); warm ARM64 8-core benchmarks vs `0.2.3` (`31eebad`):
+  - `init_prelude.ndjson`: `1,313 / 1,710` (`76.8%`) accepted; `0.08s` real / `0.03s` user / `0.03s` sys, `307.0M` instr, `162.2 MB` RSS.
+  - `init.ndjson` (352 MB): `31,555 / 60,381` (`52.3%`) accepted; `4.80s` real, `5.51s` user (`-15.0%` vs `6.48s`), `0.27s` sys, `29.29G` instr (`-5.16B`, `-15.0%`), `11.14G` cycles, `1.20 GB` RSS (`-88 MB`).
+  - `std.ndjson` (578 MB): `45,194 / 99,324` (`45.5%`) accepted; `9.24s`-`9.37s` real, `10.36s`-`10.65s` user (`-15.1%` to `-17.4%` vs `12.54s`), `0.38s`-`0.39s` sys, `59.11G` instr (`-6.27B`, `-9.6%`), `20.86G`-`21.12G` cycles, `1.97 GB` RSS (`-230 MB`, `-10.4%`).

@@ -77,8 +77,9 @@ def NBE_STEPS : Nat := 20
 def NBE_CTX_EPOCH : Nat := 21
 def NBE_TOP_DEPTH : Nat := 22
 def NBE_TOP_EPOCH : Nat := 23
+def NBE_BAIL_CODE : Nat := 24
 
-private def NBE_MAX_STEPS : Nat := 2048
+private def NBE_MAX_STEPS : Nat := 512
 private def NBE_MAX_FUEL : Nat := 256
 private def NBE_CTX_EPOCH_BASE : Nat := 16777216
 
@@ -289,18 +290,26 @@ private def eA (eid : FX) : FX := eWord 1 eid
 private def eB (eid : FX) : FX := eWord 2 eid
 private def eC (eid : FX) : FX := eWord 3 eid
 
--- Load 64-bit ExprInfo word from st[K_NBE_INFO_PTR][eid]
+-- Load 64-bit ExprInfo word from st[K_NBE_INFO_PTR][eid] (bounds-guarded against scratch exprs >= E_COMMIT_CAP)
 private def eInfo (eid : FX) : FX :=
   fun i =>
     let rx := eid i
     let n := rx.2.2
-    (rx.1 ++ [.ops
-      [ .constI64 (.tmp n) K_NBE_INFO_PTR
-      , .gepI64 (.tmp (n + 1)) (.named "st") (.tmp n)
-      , .loadPtr (.tmp (n + 2)) (.tmp (n + 1))
-      , .gepI64 (.tmp (n + 3)) (.tmp (n + 2)) rx.2.1
-      , .loadI64Ptr (.tmp (n + 4)) (.tmp (n + 3)) ]],
-     Reg.tmp (n + 4), n + 5)
+    (rx.1 ++
+      [ .ops
+          [ .constI64 (.tmp n) E_COMMIT_CAP
+          , .cmpi64 (.tmp (n + 1)) .ult rx.2.1 (.tmp n)
+          , .constI64 (.tmp (n + 2)) NBE_INFO_OVER ]
+      , .ifI64 (.tmp (n + 8)) (.tmp (n + 1))
+          [ .ops
+              [ .constI64 (.tmp (n + 3)) K_NBE_INFO_PTR
+              , .gepI64 (.tmp (n + 4)) (.named "st") (.tmp (n + 3))
+              , .loadPtr (.tmp (n + 5)) (.tmp (n + 4))
+              , .gepI64 (.tmp (n + 6)) (.tmp (n + 5)) rx.2.1
+              , .loadI64Ptr (.tmp (n + 7)) (.tmp (n + 6)) ] ]
+          (.tmp (n + 7))
+          [] (.tmp (n + 2)) ],
+     Reg.tmp (n + 8), n + 9)
 
 -- Read/write scalar i64 slot in %nbe
 private def nbeRead (slot : Nat) : FX :=
@@ -320,6 +329,12 @@ private def nbeWrite (slot : Nat) (val : FX) : FX :=
       , .gepI64 (.tmp (n + 1)) (.named "nbe") (.tmp n)
       , .storeI64Ptr rv.2.1 (.tmp (n + 1)) ]],
      rv.2.1, n + 2)
+
+/-- Record the first cold-path bailout reason code (`1..8`) in `nbe[NBE_BAIL_CODE]` and return `0`. -/
+private def nbeSetBail (code : Nat) : FX :=
+  fbranch (fnot (nbeRead NBE_BAIL_CODE))
+    (fseq [nbeWrite NBE_BAIL_CODE (fc code), fc 0])
+    (fc 0)
 
 -- Load/store i64 element at index `idx` of pointer buffer stored at nbe[ptrSlot]
 private def pLoadI64 (ptrSlot : Nat) (idx : FX) : FX :=
@@ -478,7 +493,7 @@ private def nbeInternFn : MLIRFunc :=
             , fbind "units" (fadd (fc 4) (fshr (finc arity) (fc 1)))
             , fbind "nextVid" (fadd (fv "vid") (fshl (fv "units") (fc 1)))
             , fbranch (flt (fc NBE_VALS_MAX_VID) (fv "nextVid"))
-                (fseq [nbeWrite NBE_OVERFLOW (fc 1), fc 0])
+                (fseq [nbeWrite NBE_OVERFLOW (fc 1), nbeSetBail 3])
                 (fseq
                   [ nbeWrite NBE_VALS_TOP (fv "nextVid")
                   , fbind "wBase" (fshr (fv "vid") (fc 1))
@@ -1227,7 +1242,7 @@ private def nbeApplyFn : MLIRFunc :=
     , fbind "pos1" (fbranch (fv "isLam") (finc (fv "pos")) (fv "pos"))
     , fall [fv "isLam", flt (fc 0) (fv "nextCur"), flt (fv "pos1") numArgs] ]
   fnNbe "tlean_nbe_apply" ["fnVid", "argsBase", "numArgs", "fsp0", "fuel"]
-    (fbranch (fnot fuel) (fc 0)
+    (fbranch (fnot fuel) (nbeSetBail 2)
       (fbranch (fnot numArgs) fnVid
         (fseq
           [ fbind "curRes"
@@ -1298,7 +1313,7 @@ private def nbeEvalCoreFn : MLIRFunc :=
       [ fbind "stps" (finc (nbeRead NBE_STEPS))
       , nbeWrite NBE_STEPS (fv "stps")
       , fbranch (flt (fc NBE_MAX_STEPS) (fv "stps"))
-          (fc 0)
+          (nbeSetBail 1)
           (fseq
             [ fbind "tg" (eTag eid)
       -- 0 = BVar
@@ -1463,20 +1478,24 @@ private def nbeEvalFn : MLIRFunc :=
   let llen := fv "llen"
   let fuel := fv "fuel"
   fnNbe "tlean_nbe_eval" ["eid", "uparams", "lvVid", "envVid", "envMask", "lbase", "llen", "fuel"]
-    (fbranch (fnot fuel) (fc 0)
-      (fbranch (fand (fnot uparams) (fnot lvVid))
-        (fseq
-          [ fbind "evalDepth" (fbranch (fand (fnot envVid) (fnot lbase)) llen (fc (NBE_FRAME_CAP + 1)))
-          , fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, fv "evalDepth"])
-          , fbind "mv" (fshr (fv "memoW") (fc 32))
-          , fbranch (fv "mv")
-              (fv "mv")
-              (fseq
-                [ fbind "evalRes" (fcallNbe "tlean_nbe_eval_core"
-                    [eid, fc 0, fc 0, envVid, envMask, lbase, llen, fuel])
-                , fbranch (fv "evalRes") (fcallNbe "tlean_nbe_memo_put" [eid, fv "evalDepth", fv "evalRes", fc 0]) (fc 0)
-                , fv "evalRes" ]) ])
-        (fcallNbe "tlean_nbe_eval_core" [eid, uparams, lvVid, envVid, envMask, lbase, llen, fuel])))
+    (fbranch (fnot fuel) (nbeSetBail 2)
+      (fbranch (fnot (flt eid (fc E_COMMIT_CAP))) (nbeSetBail 8)
+        (fbranch (fand (fnot uparams) (fnot lvVid))
+          (fseq
+            [ fbind "evalDepth" (fbranch (fand (fnot envVid) (fnot lbase)) llen (fc (NBE_FRAME_CAP + 1)))
+            , fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, fv "evalDepth"])
+            , fbind "mv" (fshr (fv "memoW") (fc 32))
+            , fbranch (fv "mv")
+                (fv "mv")
+                (fseq
+                  [ fbind "evalRes" (fcallNbe "tlean_nbe_eval_core"
+                      [eid, fc 0, fc 0, envVid, envMask, lbase, llen, fuel])
+                  , fbranch (fv "evalRes")
+                      (fseq [fcallNbe "tlean_nbe_memo_put" [eid, fv "evalDepth", fv "evalRes", fc 0], fv "evalRes"])
+                      (nbeSetBail 8) ]) ])
+          (fseq
+            [ fbind "evPoly" (fcallNbe "tlean_nbe_eval_core" [eid, uparams, lvVid, envVid, envMask, lbase, llen, fuel])
+            , fbranch (fv "evPoly") (fv "evPoly") (nbeSetBail 8) ]))))
 
 private def nbeApplyPiFn : MLIRFunc :=
   let piVid := fv "piVid"
@@ -1973,21 +1992,26 @@ private def nbeGetPmaskFn : MLIRFunc :=
           (fand (fv "w") (fc NBE_PMASK_BITS_MASK))
           (fseq
             [ fbind "ty0" (stGetArr OFF_C_TY cid)
+            , fbind "ty0Ok" (fand (flt (fc 0) (fv "ty0")) (flt (fv "ty0") (fc E_COMMIT_CAP)))
             , fbind "res"
                 (floop "pmk" ["go", "curT", "bi", "pm"]
-                  [fand (flt (fc 0) (fv "ty0")) (fis (eTag (fv "ty0")) 5), fv "ty0", fc 0, fc 0]
+                  [fbranch (fv "ty0Ok") (fis (eTag (fv "ty0")) 5) (fc 0), fv "ty0", fc 0, fc 0]
                   [step, fv "nextT", fv "bi1", fv "nmask"] 3)
             , fbind "endT" (floopVal "pmk" 1)
             , fbind "endBi" (floopVal "pmk" 2)
             , fbind "endD" (fadd fsp (fv "endBi"))
             , fbind "retProp"
-                (fbranch (fand (flt (fc 0) (fv "endT")) (fnot (fis (eTag (fv "endT")) 5)))
-                  (fseq
-                    [ fbind "rty" (fcallNbe "tlean_nbe_infer" [fv "endT", fv "endD", fc 256])
-                    , fbind "rw" (fbranch (fv "rty") (fcallNbe "tlean_nbe_whnf" [fv "rty", fv "endD", fc 256]) (fc 0))
-                    , fbranch (fv "rw")
-                        (fand (fis (valTag (fv "rw")) FVAL_TAG_SORT) (fis (valW2 (fv "rw")) NBE_LVL_PROP))
-                        (fc 0) ])
+                (fbranch (fand (flt (fc 0) (fv "endT")) (flt (fv "endT") (fc E_COMMIT_CAP)))
+                  (fbranch (fnot (fis (eTag (fv "endT")) 5))
+                    (fseq
+                      [ fbind "rty" (fcallNbe "tlean_nbe_infer" [fv "endT", fv "endD", fc 256])
+                      , fbind "rw" (fbranch (fv "rty") (fcallNbe "tlean_nbe_whnf" [fv "rty", fv "endD", fc 256]) (fc 0))
+                      , fbranch (fv "rw")
+                          (fbranch (fis (valTag (fv "rw")) FVAL_TAG_SORT)
+                            (fcallNbeOnly "tlean_nbe_lvl_eq" [valW2 (fv "rw"), fc NBE_LVL_PROP, fc 16])
+                            (fc 0))
+                          (fc 0) ])
+                    (fc 0))
                   (fc 0))
             , fbind "stored" (fior (fc NBE_PMASK_DONE_BIT)
                 (fior (fbranch (fv "retProp") (fc NBE_PMASK_RET_PROP_BIT) (fc 0)) (fv "res")))
@@ -2030,20 +2054,27 @@ private def nbeValIsProofFn : MLIRFunc :=
                     , fbind "pdef" (stGetArr OFF_C_DEF (fv "pcid"))
                     , fbranch (fis (fv "pdef") 4)
                         (stGetArr OFF_C_ISPROP (stGetArr OFF_CTOR_OWNER (fv "pcid")))
-                        (fbranch (fis (fv "pdef") 2)
+                        (fbranch (fany [fis (fv "pdef") 1, fis (fv "pdef") 2])
                           (fcallNbe "tlean_nbe_const_returns_prop" [fv "pcid", fsp])
                           (fc 0)) ])
                   (fbranch (fis (fv "ptg") FVAL_TAG_APP)
-                    (fbranch (fis (valTag (valW2 v)) FVAL_TAG_CONST)
-                      (fseq
-                        [ fbind "acid" (valW2 (valW2 v))
-                        , fbind "adef" (stGetArr OFF_C_DEF (fv "acid"))
-                        , fbranch (fis (fv "adef") 4)
-                            (stGetArr OFF_C_ISPROP (stGetArr OFF_CTOR_OWNER (fv "acid")))
-                            (fbranch (fis (fv "adef") 2)
-                              (fcallNbe "tlean_nbe_const_returns_prop" [fv "acid", fsp])
-                              (fc 0)) ])
-                      (fc 0))
+                    (fseq
+                      [ fbind "ahd" (valW2 v)
+                      , fbind "ahtg" (valTag (fv "ahd"))
+                      , fbranch (fis (fv "ahtg") FVAL_TAG_CONST)
+                          (fseq
+                            [ fbind "acid" (valW2 (fv "ahd"))
+                            , fbind "adef" (stGetArr OFF_C_DEF (fv "acid"))
+                            , fbranch (fis (fv "adef") 4)
+                                (stGetArr OFF_C_ISPROP (stGetArr OFF_CTOR_OWNER (fv "acid")))
+                                (fbranch (fany [fis (fv "adef") 1, fis (fv "adef") 2])
+                                  (fcallNbe "tlean_nbe_const_returns_prop" [fv "acid", fsp])
+                                  (fc 0)) ])
+                          (fbranch (fis (fv "ahtg") FVAL_TAG_LOCAL)
+                            (fcallNbe "tlean_nbe_is_prop_val" [valW3 (fv "ahd"), fsp, fc 16])
+                            (fbranch (fis (fv "ahtg") FVAL_TAG_PROJ)
+                              (stGetArr OFF_C_ISPROP (valW2 (fv "ahd")))
+                              (fc 0))) ])
                     (fc 0))))) ]))
 
 /-- Quotient reduction for `Quot.lift` (`arity >= 6`, `minor = args[3]`, `major = args[5]`)
@@ -2210,14 +2241,15 @@ private def nbeWhnfFn : MLIRFunc :=
     , fbind "rem1" (fdec (fv "rem"))
     , fand (fv "changed") (flt (fc 0) (fv "rem1")) ]
   fnNbe "tlean_nbe_whnf" ["vid", "fsp", "fuel"]
-    (fbranch (fany [fnot vid, fnot fuel]) (fc 0)
-      (fseq
-        [ fbind "wstps" (finc (nbeRead NBE_STEPS))
-        , nbeWrite NBE_STEPS (fv "wstps")
-        , fbranch (flt (fc NBE_MAX_STEPS) (fv "wstps"))
-            (fc 0)
-            (floop "wh" ["go", "cur", "rem"] [fc 1, vid, fuel]
-              [step, fv "nextV", fv "rem1"] 1) ]))
+    (fbranch (fnot vid) (fc 0)
+      (fbranch (fnot fuel) (nbeSetBail 2)
+        (fseq
+          [ fbind "wstps" (finc (nbeRead NBE_STEPS))
+          , nbeWrite NBE_STEPS (fv "wstps")
+          , fbranch (flt (fc NBE_MAX_STEPS) (fv "wstps"))
+              (nbeSetBail 1)
+              (floop "wh" ["go", "cur", "rem"] [fc 1, vid, fuel]
+                [step, fv "nextV", fv "rem1"] 1) ])))
 
 /-! ### 7. Definitional Equality (`tlean_nbe_eq`) -/
 
@@ -2569,12 +2601,12 @@ private def nbeEqCoreFn : MLIRFunc :=
   fnNbe "tlean_nbe_eq_core" ["v1", "v2", "fsp", "fuel", "allowPI"]
     (fbranch (fany [fnot v1, fnot v2]) (fc 0)
       (fbranch (feqv v1 v2) (fc 1)
-        (fbranch (fnot fuel) (fc 0)
+        (fbranch (fnot fuel) (nbeSetBail 2)
           (fseq
             [ fbind "estps" (finc (nbeRead NBE_STEPS))
             , nbeWrite NBE_STEPS (fv "estps")
             , fbranch (flt (fc NBE_MAX_STEPS) (fv "estps"))
-                (fc 0)
+                (nbeSetBail 1)
                 (fbranch allowPI
                   (fseq
                     [ fbind "c" (fcallNbeOnly "tlean_nbe_eqs_get" [v1, v2])
@@ -2978,16 +3010,18 @@ private def nbeInferFn : MLIRFunc :=
   let depth := fv "depth"
   let fuel := fv "fuel"
   fnNbe "tlean_nbe_infer" ["eid", "depth", "fuel"]
-    (fbranch (fnot fuel) (fc 0)
-      (fseq
-        [ fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, depth])
-        , fbind "mt" (fand (fv "memoW") (fc NBE_U32_MASK))
-        , fbranch (fv "mt")
-            (fv "mt")
-            (fseq
-              [ fbind "infRes" (fcallNbe "tlean_nbe_infer_core" [eid, depth, fuel])
-              , fbranch (fv "infRes") (fcallNbe "tlean_nbe_memo_put" [eid, depth, fc 0, fv "infRes"]) (fc 0)
-              , fv "infRes" ]) ]))
+    (fbranch (fnot fuel) (nbeSetBail 2)
+      (fbranch (fnot (flt eid (fc E_COMMIT_CAP))) (nbeSetBail 4)
+        (fseq
+          [ fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, depth])
+          , fbind "mt" (fand (fv "memoW") (fc NBE_U32_MASK))
+          , fbranch (fv "mt")
+              (fv "mt")
+              (fseq
+                [ fbind "infRes" (fcallNbe "tlean_nbe_infer_core" [eid, depth, fuel])
+                , fbranch (fv "infRes")
+                    (fseq [fcallNbe "tlean_nbe_memo_put" [eid, depth, fc 0, fv "infRes"], fv "infRes"])
+                    (nbeSetBail 4) ]) ])))
 
 private def nbeCheckFn : MLIRFunc :=
   let eid := fv "eid"
@@ -2995,9 +3029,10 @@ private def nbeCheckFn : MLIRFunc :=
   let depth := fv "depth"
   let fuel := fv "fuel"
   fnNbe "tlean_nbe_check" ["eid", "expTy", "depth", "fuel"]
-    (fbranch (fany [fnot fuel, fnot expTy]) (fc 0)
-      (fseq
-        [ fbind "tg" (eTag eid)
+    (fbranch (fnot fuel) (nbeSetBail 2)
+      (fbranch (fnot expTy) (nbeSetBail 6)
+        (fseq
+          [ fbind "tg" (eTag eid)
         -- Bidirectional Lam checking against vPi / vPil
         , fbranch (fis (fv "tg") 4)
             (fseq
@@ -3048,8 +3083,10 @@ private def nbeCheckFn : MLIRFunc :=
               (fseq
                 [ fbind "act" (fcallNbe "tlean_nbe_infer" [eid, depth, fdec fuel])
                 , fbranch (fv "act")
-                    (fcallNbe "tlean_nbe_eq" [fv "act", expTy, depth, fdec fuel])
-                    (fc 0) ])) ]))
+                    (fseq
+                      [ fbind "ceq" (fcallNbe "tlean_nbe_eq" [fv "act", expTy, depth, fdec fuel])
+                      , fbranch (fv "ceq") (fc 1) (nbeSetBail 5) ])
+                    (nbeSetBail 4) ])) ])))
 
 private def nbeCheckDefWorkFn : MLIRFunc :=
   let e1k := fv "e1k"
@@ -3084,6 +3121,7 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
           (fseq
             [ nbeWrite NBE_SCRATCH_SP (fc 0)
             , nbeWrite NBE_STEPS (fc 0)
+            , nbeWrite NBE_BAIL_CODE (fc 0)
             , nbeWrite NBE_CTX_EPOCH (finc (nbeRead NBE_CTX_EPOCH))
             , nbeWrite NBE_TOP_DEPTH (fc NBE_FRAME_CAP)
             , fbind "effFuel" (fbranch (flt (fc NBE_MAX_FUEL) fuel) (fc NBE_MAX_FUEL) fuel)
@@ -3114,9 +3152,9 @@ private def nbeCheckDefWorkFn : MLIRFunc :=
                                 , nbeWrite NBE_LAST_ISPROP (fv "isProp")
                                 , nbeWrite NBE_STATS_ACCEPT (finc (nbeRead NBE_STATS_ACCEPT))
                                 , fbranch (fv "isProp") (fc 2) (fc 1) ])
-                              (fc 0) ])
-                        (fc 0) ])
-                  (fc 0))
+                              (fbranch (nbeRead NBE_OVERFLOW) (nbeSetBail 3) (nbeSetBail 6)) ])
+                        (nbeSetBail 7) ])
+                  (nbeSetBail 6))
             , fbranch (fnot (fv "defOk"))
                 (nbeWrite NBE_STATS_FALLBACK (finc (nbeRead NBE_STATS_FALLBACK)))
                 (fc 0)
@@ -3146,6 +3184,10 @@ private def nbeCheckDefLocalFn : MLIRFunc :=
           (.named "ncl_w")
           [] (.named "ncl_z") ]
     retVal := Reg.named "ncl_res" }
+
+/-- Return the first cold-path bailout reason code (`1..8`) from the last `tlean_nbe_check_def_local`. -/
+private def nbeLastBailFn : MLIRFunc :=
+  fnNbeOnly "tlean_nbe_last_bail" [] (nbeRead NBE_BAIL_CODE)
 
 private def nbeCheckDefFn : MLIRFunc :=
   { name := "tlean_nbe_check_def"
@@ -3227,6 +3269,7 @@ def flatNbELowerFuncs : List MLIRFunc :=
   , nbeCheckFn
   , nbeCheckDefWorkFn
   , nbeCheckDefLocalFn
+  , nbeLastBailFn
   , nbeCheckDefFn
   ]
 
