@@ -1072,16 +1072,28 @@ private def nbeGatherClosureFn : MLIRFunc :=
                 -- Fast-path closed Lam/Pi: zero bit-scan, zero scratch copy
                 (fcallNbeOnly "tlean_nbe_intern"
                   [tag, packU32Pair uparams bodyId, packU32Pair lvVid domVid, fc 0, fc 0])
-                (fseq
-                  [ fbind "sp0" (nbeRead NBE_SCRATCH_SP)
-                  , fbind "gOk"
-                      (floop "gath" ["go", "rem", "cnt", "ok"] [fc 1, fv "need", fc 0, fc 1]
-                        [gatherStep, fv "rem1", fv "cnt1", fv "ok1"] 3)
-                  , fbind "arity" (floopVal "gath" 2)
-                  , fbranch (fv "gOk")
-                      (fcallNbeOnly "tlean_nbe_intern"
-                        [tag, packU32Pair uparams bodyId, packU32Pair lvVid domVid, fv "sp0", fv "arity"])
-                      (fc 0) ]) ]) ])
+                (fbranch (fnot (fand (fv "need") (fdec (fv "need"))))
+                  -- Fast-path 1-free-var Lam/Pi: single cttz lookup, zero while loop
+                  (fseq
+                    [ fbind "b1" (fcttz (fv "need"))
+                    , fbind "v1" (fcallNbeOnly "tlean_nbe_lookup_env" [fv "b1", envVid, envMask, lbase, llen])
+                    , fbind "sp1" (nbeRead NBE_SCRATCH_SP)
+                    , fbranch (fand (flt (fc 0) (fv "v1")) (flt (fv "sp1") (fc NBE_SCRATCH_CAP)))
+                        (fseq
+                          [ pStoreU32 NBE_P_SCRATCH (fv "sp1") (fv "v1")
+                          , fcallNbeOnly "tlean_nbe_intern"
+                              [tag, packU32Pair uparams bodyId, packU32Pair lvVid domVid, fv "sp1", fc 1] ])
+                        (fc 0) ])
+                  (fseq
+                    [ fbind "sp0" (nbeRead NBE_SCRATCH_SP)
+                    , fbind "gOk"
+                        (floop "gath" ["go", "rem", "cnt", "ok"] [fc 1, fv "need", fc 0, fc 1]
+                          [gatherStep, fv "rem1", fv "cnt1", fv "ok1"] 3)
+                    , fbind "arity" (floopVal "gath" 2)
+                    , fbranch (fv "gOk")
+                        (fcallNbeOnly "tlean_nbe_intern"
+                          [tag, packU32Pair uparams bodyId, packU32Pair lvVid domVid, fv "sp0", fv "arity"])
+                        (fc 0) ])) ]) ])
 
 /-! ### 6. Flat-Spine Evaluation (`eval`, `apply`, `whnf`, `deltaStep`) -/
 
@@ -1480,22 +1492,34 @@ private def nbeEvalFn : MLIRFunc :=
   fnNbe "tlean_nbe_eval" ["eid", "uparams", "lvVid", "envVid", "envMask", "lbase", "llen", "fuel"]
     (fbranch (fnot fuel) (nbeSetBail 2)
       (fbranch (fnot (flt eid (fc E_COMMIT_CAP))) (nbeSetBail 8)
-        (fbranch (fand (fnot uparams) (fnot lvVid))
-          (fseq
-            [ fbind "evalDepth" (fbranch (fand (fnot envVid) (fnot lbase)) llen (fc (NBE_FRAME_CAP + 1)))
-            , fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, fv "evalDepth"])
-            , fbind "mv" (fshr (fv "memoW") (fc 32))
-            , fbranch (fv "mv")
-                (fv "mv")
-                (fseq
-                  [ fbind "evalRes" (fcallNbe "tlean_nbe_eval_core"
-                      [eid, fc 0, fc 0, envVid, envMask, lbase, llen, fuel])
-                  , fbranch (fv "evalRes")
-                      (fseq [fcallNbe "tlean_nbe_memo_put" [eid, fv "evalDepth", fv "evalRes", fc 0], fv "evalRes"])
-                      (nbeSetBail 8) ]) ])
-          (fseq
-            [ fbind "evPoly" (fcallNbe "tlean_nbe_eval_core" [eid, uparams, lvVid, envVid, envMask, lbase, llen, fuel])
-            , fbranch (fv "evPoly") (fv "evPoly") (nbeSetBail 8) ]))))
+        (fseq
+          [ fbind "etg0" (eTag eid)
+          -- Zero-step BVar fast path (skips eInfo, memo_get, NBE_STEPS, and eval_core)
+          , fbranch (fis (fv "etg0") 0)
+              (fseq
+                [ fbind "ebidx" (eA eid)
+                , fbranch (flt (fv "ebidx") llen)
+                    (pLoadU32 NBE_P_FRAME (fsub (fadd lbase llen) (finc (fv "ebidx"))))
+                    (fcallNbeOnly "tlean_nbe_lookup_env" [fv "ebidx", envVid, envMask, lbase, llen]) ])
+              -- Zero-step Sort 0 (Prop) fast path
+              (fbranch (fand (fis (fv "etg0") 1) (fnot (eA eid)))
+                (nbeRead NBE_PROP_VID)
+                (fbranch (fand (fnot uparams) (fnot lvVid))
+                  (fseq
+                    [ fbind "evalDepth" (fbranch (fand (fnot envVid) (fnot lbase)) llen (fc (NBE_FRAME_CAP + 1)))
+                    , fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, fv "evalDepth"])
+                    , fbind "mv" (fshr (fv "memoW") (fc 32))
+                    , fbranch (fv "mv")
+                        (fv "mv")
+                        (fseq
+                          [ fbind "evalRes" (fcallNbe "tlean_nbe_eval_core"
+                              [eid, fc 0, fc 0, envVid, envMask, lbase, llen, fuel])
+                          , fbranch (fv "evalRes")
+                              (fseq [fcallNbe "tlean_nbe_memo_put" [eid, fv "evalDepth", fv "evalRes", fc 0], fv "evalRes"])
+                              (nbeSetBail 8) ]) ])
+                  (fseq
+                    [ fbind "evPoly" (fcallNbe "tlean_nbe_eval_core" [eid, uparams, lvVid, envVid, envMask, lbase, llen, fuel])
+                    , fbranch (fv "evPoly") (fv "evPoly") (nbeSetBail 8) ]))) ])))
 
 private def nbeApplyPiFn : MLIRFunc :=
   let piVid := fv "piVid"
@@ -3064,15 +3088,27 @@ private def nbeInferFn : MLIRFunc :=
     (fbranch (fnot fuel) (nbeSetBail 2)
       (fbranch (fnot (flt eid (fc E_COMMIT_CAP))) (nbeSetBail 4)
         (fseq
-          [ fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, depth])
-          , fbind "mt" (fand (fv "memoW") (fc NBE_U32_MASK))
-          , fbranch (fv "mt")
-              (fv "mt")
+          [ fbind "itg0" (eTag eid)
+          -- Zero-step BVar fast path (skips eInfo, memo_get, and infer_core)
+          , fbranch (fis (fv "itg0") 0)
               (fseq
-                [ fbind "infRes" (fcallNbe "tlean_nbe_infer_core" [eid, depth, fuel])
-                , fbranch (fv "infRes")
-                    (fseq [fcallNbe "tlean_nbe_memo_put" [eid, depth, fc 0, fv "infRes"], fv "infRes"])
-                    (nbeSetBail 4) ]) ])))
+                [ fbind "ibidx" (eA eid)
+                , fbranch (flt (fv "ibidx") depth)
+                    (pLoadU32 NBE_P_DOMS (fsub depth (finc (fv "ibidx"))))
+                    (nbeSetBail 4) ])
+              -- Zero-step Sort 0 (Prop : Type 0) fast path
+              (fbranch (fand (fis (fv "itg0") 1) (fnot (eA eid)))
+                (nbeRead NBE_TYPE0_VID)
+                (fseq
+                  [ fbind "memoW" (fcallNbe "tlean_nbe_memo_get" [eid, depth])
+                  , fbind "mt" (fand (fv "memoW") (fc NBE_U32_MASK))
+                  , fbranch (fv "mt")
+                      (fv "mt")
+                      (fseq
+                        [ fbind "infRes" (fcallNbe "tlean_nbe_infer_core" [eid, depth, fuel])
+                        , fbranch (fv "infRes")
+                            (fseq [fcallNbe "tlean_nbe_memo_put" [eid, depth, fc 0, fv "infRes"], fv "infRes"])
+                            (nbeSetBail 4) ]) ])) ])))
 
 private def nbeCheckFn : MLIRFunc :=
   let eid := fv "eid"

@@ -4626,3 +4626,22 @@
   - `init_prelude.ndjson`: `1,310 / 1,710` (`76.6%`) accepted; `0.08s` real / `0.03s` user / `0.03s` sys, `305.4M` instr (`-1.6M`), `149.8M` cycles (`-4.1M`), `162.3 MB` RSS.
   - `init.ndjson` (352 MB): `31,369 / 60,381` (`51.9%`) accepted; `4.81s` real, `5.46s` user (`-0.05s` vs `5.51s`), `0.27s` sys, `29.33G` instr, `11.29G` cycles, `1.20 GB` RSS.
   - `std.ndjson` (578 MB): `44,866 / 99,324` (`45.2%`) accepted; `9.26s` real (`-0.11s` vs `9.37s`), `10.50s` user (`-0.15s` vs `10.65s`), `0.39s` sys, `58.74G` instr (`-370M` vs `59.11G`), `20.90G` cycles (`-217M`), `1.97 GB` RSS.
+
+## 2027-01-01 - Wave 22 (0.2.6): Zero-Step BVar/Sort0 Fast Paths, Single-Bit gather_closure, Inlined forallE/lam, and Sequential WHNF/EManyRec Cuts
+
+- Wave 22-A (`specs/lean/Titanium/Codegen/FlatNbELower.lean`):
+  - Added zero-step `BVar` (`tg == 0`: direct `NBE_P_FRAME`/`NBE_P_DOMS` load) and `Sort 0` (`tg == 1 && eA eid == 0` -> `NBE_PROP_VID`/`NBE_TYPE0_VID`) fast paths at the top of `tlean_nbe_eval` and `tlean_nbe_infer` before `memo_get`, `NBE_STEPS`, and `eval_core`/`infer_core`.
+  - Added single-bit `need` (`(need & (need - 1)) == 0`) fast path using `fcttz` in `tlean_nbe_gather_closure`, skipping the `scf.while` scan loop.
+- Wave 22-B (`specs/lean/Titanium/Codegen/{NDJsonLower,Lower}.lean`, `specs/lean/lakefile.toml`, `tests/run_diff_tests.sh`):
+  - Converted `ndDirectStoreExpr` to anonymous `nlet1` and inlined `forallE` (`inlineForall`) and `lam` (`inlineIe`) `< 100M` hot paths directly into `tlean_nd_fast_buf` sharing hoisted `%aos` and `%einfo`.
+  - Synchronized patch bump `0.2.5 -> 0.2.6`.
+- Wave 22-C (`specs/lean/Titanium/Codegen/KernelLower.lean`):
+  - Required `OFF_C_VAL[cid] > 0` alongside `OFF_C_DEF[cid] == 2` in both bare-`Const` and `App`-head `Const` fast-leaf checks in `lowerKernelWhnfMode` (`tlean_k_whnf` / `tlean_k_seek`), returning `#THM`/`#OPAQUE` leaves in O(1).
+  - Removed the redundant `doProbe` `scf.if` around pure-ALU `manyMemoBucketSlot` and deferred non-`App` tag comparisons into the `else` branch in `lowerKernelEManyRec` (`tlean_k_e_many_rec`).
+- [PROVED: Lean 4] `lake build` + `Audit.lean` (`161/161` Lake jobs, `0` warnings): `1408` Kernel (0 axioms), `1320` Frontend (0 axioms), `358` Compiler (0 axioms), `2141` Metatheory, `1754` Codegen lowering (0 axioms), `36` Codegen stdlib-boundary (allowlist only, 0 unsafe).
+- [MODEL-CHECKED: IronTLA] `IronTLA 1.6.2` (`miolini/irontla@1e2868d`): `FlatNbESafety.cfg` (`5,303`/`1,855`/depth `20`), `SegmentedArenaV2.cfg` (`782`/`233`/depth `16`), `ParallelCheckV2.cfg` (`277`/`186`/depth `12`) PASS.
+- [VERIFIED-IR: LLVM 23] `make stage2` bit-for-bit Stage 1 == Stage 2 MLIR SHA-256 `b74435bcfbc488b01d3a89ef1666df54064c01ae0331f7b097941bfe50314a42`; `./build/tlean --version` (`0.2.6`), `-V`, `--self-test`, `--self-check`, and `./build/tlean_stage2 --self-check` OK.
+- [DIFF-TESTED: Lean 4] `tests/cli_missing_file.sh` OK; `--trace-reject` OK; Arena prebuilt `.ndjson` `77/77` PASS (`0` fail); warm ARM64 8-core benchmarks vs `0.2.5` (`5b05b59`):
+  - `init_prelude.ndjson`: `1,366 / 1,710` (`79.9%`, `+56` accepted); `0.09s` real / `0.03s` user / `0.03s` sys, `285.3M` instr (`-20.1M`, `-6.6%`), `132.9M` cycles (`-16.9M`, `-11.3%`), `162.5 MB` RSS.
+  - `init.ndjson` (352 MB): `35,095 / 60,381` (`58.1%`, `+3,726` accepted, `steps` `19,057 -> 15,027`, `eval` `332 -> 76`); `4.80s` real, `5.69s` user, `0.26s` sys, `29.70G` instr, `11.34G` cycles, `1.19 GB` RSS.
+  - `std.ndjson` (578 MB): `51,006 / 99,324` (`51.4%`, `+6,140` accepted, `steps` `26,458 -> 19,828`, `eval` `436 -> 119`); `9.05s` real (`-0.21s` vs `9.26s`), `10.36s` user (`-0.14s` vs `10.50s`), `0.36s` sys (`-0.03s`), `59.33G` instr, `21.08G` cycles, `1.99 GB` RSS.

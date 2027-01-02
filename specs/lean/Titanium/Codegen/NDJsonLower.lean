@@ -2481,12 +2481,12 @@ private def bnumInline (pos : NX) : NX := bnumSwar pos
     calling `tlean_k_alloc_commit_e` or touching `OFF_EXP_E_MAP`.
     Caller guarantees `ndIeDirect == 1`, `i == ndExprs`, and `i + 1 < ndCommitLimit`. -/
 private def ndDirectStoreExpr (i w0 w1 w2 w3 retPos : NX) : NX :=
-  nseq
-    [ nbind "slotI" (ninc i)
-    , nstoreAos4 (nv "slotI") w0 w1 w2 w3
-    , nset K_COMMIT_NEXT (ninc (nv "slotI"))
-    , nset ndExprs (nv "slotI")
-    , retPos ]
+  nlet1 (ninc i) (fun (slotI : NX) =>
+    nseq
+      [ nstoreAos4 slotI w0 w1 w2 w3
+      , nset K_COMMIT_NEXT (ninc slotI)
+      , nset ndExprs slotI
+      , retPos ])
 
 /-- Direct kernel level commit bypassing OFF_EXP_TOK and tlean_exp_process_line. -/
 private def ndCommitLevelDirect (id : NX) (tag a b : NX) (retPos : NX) : NX :=
@@ -3301,6 +3301,78 @@ private def ndBufFastDispatch : MLIRFunc :=
         [ nbind "curI0" (nread ndExprs)
         , nbranch (nlt (nv "curI0") (nc 100000000)) appStreak8 appStreak9 ])
       (nc 0)
+  let inlineForall : NX :=
+    nbranch (nlt (nread ndExprs) (nc 100000000))
+      (nbranch (bmatchFast (nplus p 8) [69,34,58,123,34,98,105,110,100,101,114,73,110,102,111,34,58,34])
+        (nlet1 (parseBinderInfoSwar (nplus p 26)) (fun (fpinfo : NX) =>
+          nlet1 (npackVal fpinfo) (fun (finfo : NX) =>
+            nlet1 (npackPos fpinfo) (fun (fp1 : NX) =>
+              nbranch (nand (nlt finfo (nc 4)) (bmatchFast fp1 [34,44,34,98,111,100,121,34,58]))
+                (bnumSwar8Cont (nplus fp1 9) (fun (fbody : NX) => fun (fp2 : NX) =>
+                  nbranch (bmatch fp2 [44,34,110,97,109,101,34,58])
+                    (bnumSwar8Cont (nplus fp2 8) (fun (fname : NX) => fun (fp3 : NX) =>
+                      nbranch (bmatch fp3 [44,34,116,121,112,101,34,58])
+                        (bnumSwar8Cont (nplus fp3 8) (fun (fty : NX) => fun (fp4 : NX) =>
+                          nbranch (bmatch fp4 [125,44,34,105,101,34,58])
+                            (bnumSwar8Cont (nplus fp4 7) (fun (fi : NX) => fun (fp5 : NX) =>
+                              nbranch (nall [bmatch fp5 [125,10], nvalidIndex fi,
+                                  nlt fname (nread ndNames), nlt fty fi, nlt fbody fi,
+                                  nread ndIeDirect, nlt (ninc fi) (nread ndCommitLimit)])
+                                (nlet1 (ninc fty) (fun (ftk : NX) =>
+                                  nlet1 (ninc fbody) (fun (fbk : NX) =>
+                                    nlet1 (ngetAosWord0 ftk) (fun (fwt : NX) =>
+                                      nlet1 (ngetAosWord0 fbk) (fun (fwb : NX) =>
+                                        nseq
+                                          [ nbranch (nand (nor fwt fwb) (nc E_HAS_UPARAM_FLAG))
+                                              (nput OFF_E_UMASK (ninc fi)
+                                                (nor (nget OFF_E_UMASK ftk) (nget OFF_E_UMASK fbk)))
+                                              (nc 0)
+                                          , ninfoBinder (ninc fi) ftk fbk
+                                          , ndDirectStoreExpr fi (nword0Binder (nc 5) fwt fwb)
+                                              ftk fbk finfo (nplus fp5 2) ])))))
+                                (nc 0)))
+                            (nc 0)))
+                        (nc 0)))
+                    (nc 0)))
+                (nc 0)))))
+        (nc 0))
+      (naosCall "tlean_nd_buf_binder" [p, nc 1])
+  let inlineIe : NX :=
+    nbranch (nlt (nread ndExprs) (nc 100000000))
+      (bnumSwar8Cont (nplus p 6) (fun (li : NX) => fun (lp0 : NX) =>
+        nbranch (bmatch lp0 [44,34,108,97,109,34,58,123])
+          (nbranch (bmatchFast (nplus lp0 8) [34,98,105,110,100,101,114,73,110,102,111,34,58,34])
+            (nlet1 (parseBinderInfoSwar (nplus lp0 22)) (fun (lpinfo : NX) =>
+              nlet1 (npackVal lpinfo) (fun (linfo : NX) =>
+                nlet1 (npackPos lpinfo) (fun (lp2 : NX) =>
+                  nbranch (nand (nlt linfo (nc 4)) (bmatchFast lp2 [34,44,34,98,111,100,121,34,58]))
+                    (bnumSwar8Cont (nplus lp2 9) (fun (lbody : NX) => fun (lp3 : NX) =>
+                      nbranch (bmatch lp3 [44,34,110,97,109,101,34,58])
+                        (bnumSwar8Cont (nplus lp3 8) (fun (lname : NX) => fun (lp4 : NX) =>
+                          nbranch (bmatch lp4 [44,34,116,121,112,101,34,58])
+                            (bnumSwar8Cont (nplus lp4 8) (fun (lty : NX) => fun (lp5 : NX) =>
+                              nbranch (nall [bmatch lp5 [125,125,10], nvalidIndex li,
+                                  nlt lname (nread ndNames), nlt lty li, nlt lbody li,
+                                  nread ndIeDirect, nlt (ninc li) (nread ndCommitLimit)])
+                                (nlet1 (ninc lty) (fun (ltk : NX) =>
+                                  nlet1 (ninc lbody) (fun (lbk : NX) =>
+                                    nlet1 (ngetAosWord0 ltk) (fun (lwt : NX) =>
+                                      nlet1 (ngetAosWord0 lbk) (fun (lwb : NX) =>
+                                        nseq
+                                          [ nbranch (nand (nor lwt lwb) (nc E_HAS_UPARAM_FLAG))
+                                              (nput OFF_E_UMASK (ninc li)
+                                                (nor (nget OFF_E_UMASK ltk) (nget OFF_E_UMASK lbk)))
+                                              (nc 0)
+                                          , ninfoBinder (ninc li) ltk lbk
+                                          , ndDirectStoreExpr li (nword0Binder (nc 4) lwt lwb)
+                                              ltk lbk linfo (nplus lp5 3) ])))))
+                                (nc 0)))
+                            (nc 0)))
+                        (nc 0)))
+                    (nc 0)))))
+            (nc 0))
+          (naosCall "tlean_nd_buf_ie" [p])))
+      (naosCall "tlean_nd_buf_ie" [p])
   let inlineBVar : NX :=
     bnumSwar8Cont (nplus p 8) (fun (bvIdx : NX) => fun (bvP1 : NX) =>
       nbranch (bmatch bvP1 [44,34,105,101,34,58])
@@ -3315,8 +3387,8 @@ private def ndBufFastDispatch : MLIRFunc :=
   let nonApp (w0 : NX) : NX :=
     nlet1 (nand w0 (nc 281474976710655)) (fun w6 =>
       nlet1
-        (nbranch (nis w6 63919404687995) (naosCall "tlean_nd_buf_ie" [p])
-          (nbranch (nis w0 7812726597704098427) (naosCall "tlean_nd_buf_binder" [p, nc 1])
+        (nbranch (nis w6 63919404687995) inlineIe
+          (nbranch (nis w0 7812726597704098427) inlineForall
             (nbranch (nis w6 63919555682939) (nbufCall "tlean_nd_buf_in" [p, bytes])
               (nbranch (nis w0 2482736212740350587) (naosCall "tlean_nd_buf_const" [p, bytes])
                 (nbranch (nis w6 63919522128507) (nbufCall "tlean_nd_buf_level" [p])

@@ -4082,21 +4082,19 @@ def lowerKernelEManyRec : MLIRFunc :=
     ops := []
     stmts :=
       [ .ops
-          [ .constI64 (R "c0") 0
-          , .constI64 (R "c1") 1
-          , .constI64 (R "c2") 2
-          , .constI64 (R "c3") 3
-          , .constI64 (R "c4") 4
-          , .constI64 (R "c5") 5
-          , .constI64 (R "c6") 6
-          , .constI64 (R "c9") 9
-          , .constI64 (R "radix") 4294967296
-          , .constI64 (R "scopeCap") E_CAP
-          , .constI64 (R "mmIdxCap") 256
-          , .cmpi64 (R "doProbe") .ult (R "idx") (R "mmIdxCap") ]
-      , .ifI64 (R "mm_slot") (R "doProbe")
-          [ .ops (manyMemoBucketSlot (R "e") (R "idx") (R "mm_s_v") 170) ]
-          (R "mm_s_v") [] (R "c0")
+          ([ .constI64 (R "c0") 0
+           , .constI64 (R "c1") 1
+           , .constI64 (R "c2") 2
+           , .constI64 (R "c3") 3
+           , .constI64 (R "c4") 4
+           , .constI64 (R "c5") 5
+           , .constI64 (R "c6") 6
+           , .constI64 (R "c9") 9
+           , .constI64 (R "radix") 4294967296
+           , .constI64 (R "scopeCap") E_CAP
+           , .constI64 (R "mmIdxCap") 256
+           , .cmpi64 (R "doProbe") .ult (R "idx") (R "mmIdxCap") ] ++
+           manyMemoBucketSlot (R "e") (R "idx") (R "mm_slot") 170)
       , .ifI64 (R "probeRes") (R "doProbe")
           [ .ops (manyMemoProbeSlot (R "e") (R "idx") (R "useKey") (R "mm_slot") (R "pout") 200) ]
           (R "pout") [] (R "c0")
@@ -4109,12 +4107,7 @@ def lowerKernelEManyRec : MLIRFunc :=
                , .andi64 (R "tg") (R "e_word0") (R "tmask_mw") ] ++
                stLoadArr (R "a") OFF_E_A (R "e") 20 ++
                stLoadArr (R "b") OFF_E_B (R "e") 30 ++
-               [ .cmpi64 (R "is_app") .eq (R "tg") (R "c3")
-               , .cmpi64 (R "is_lam") .eq (R "tg") (R "c4")
-               , .cmpi64 (R "is_pi") .eq (R "tg") (R "c5")
-               , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
-               , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9")
-               , .ori1 (R "is_bnd") (R "is_lam") (R "is_pi") ])
+               [ .cmpi64 (R "is_app") .eq (R "tg") (R "c3") ])
           , .ifI64 (R "r_app") (R "is_app")
               (inlineChildEManyWork (R "a") (R "idx") (R "ifn") 1000 ++
                inlineChildEManyWork (R "b") (R "idx") (R "iarg") 1100 ++
@@ -4128,7 +4121,12 @@ def lowerKernelEManyRec : MLIRFunc :=
                   (R "napp_a") ])
               (R "napp")
               [ .ops
-                  ([ .addi64 (R "idx1") (R "idx") (R "c1") ] ++
+                  ([ .addi64 (R "idx1") (R "idx") (R "c1")
+                   , .cmpi64 (R "is_lam") .eq (R "tg") (R "c4")
+                   , .cmpi64 (R "is_pi") .eq (R "tg") (R "c5")
+                   , .cmpi64 (R "is_let") .eq (R "tg") (R "c6")
+                   , .cmpi64 (R "is_proj") .eq (R "tg") (R "c9")
+                   , .ori1 (R "is_bnd") (R "is_lam") (R "is_pi") ] ++
                    stLoadArr (R "c") OFF_E_C (R "e") 40)
               , .ifI64 (R "r_bnd") (R "is_bnd")
                   (inlineChildEManyWork (R "a") (R "idx") (R "idom") 1200 ++
@@ -7196,7 +7194,10 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                       , .ifI64 (R "fastCOut") (R "fastCIn")
                           [ .ops
                               (stLoadArr (R "fastCd") OFF_C_DEF (R "fastA") 7 ++
-                               [ .cmpi64 (R "fastIsDef") .eq (R "fastCd") (R "c2")
+                               stLoadArr (R "fastCv") OFF_C_VAL (R "fastA") 16090 ++
+                               [ .cmpi64 (R "fastIsDef0") .eq (R "fastCd") (R "c2")
+                               , .cmpi64 (R "fastHasVal") .ugt (R "fastCv") (R "c0")
+                               , .andi1 (R "fastIsDef") (R "fastIsDef0") (R "fastHasVal")
                                , .selectI64 (R "fastCVal") (R "fastIsDef") (R "c0") (R "c1") ]) ]
                           (R "fastCVal") [] (R "c1") ]
                       (R "fastCOut")
@@ -7251,9 +7252,12 @@ private def lowerKernelWhnfMode (seek : Bool) : MLIRFunc :=
                               , .ifI64 (R "fah_cin_r") (R "fah_cin")
                                   [ .ops
                                       (stLoadArr (R "fah_cd") OFF_C_DEF (R "fah_cid") 16045 ++
+                                       stLoadArr (R "fah_cval") OFF_C_VAL (R "fah_cid") 16095 ++
                                        stLoadConst (R "fah_ql") K_QUOT_LIFT_CID 16050 ++
                                        stLoadConst (R "fah_ns") K_NAT_SUCC_CID 16055 ++
-                                       [ .cmpi64 (R "fah_is2") .eq (R "fah_cd") (R "c2")
+                                       [ .cmpi64 (R "fah_is2_0") .eq (R "fah_cd") (R "c2")
+                                       , .cmpi64 (R "fah_hasv") .ugt (R "fah_cval") (R "c0")
+                                       , .andi1 (R "fah_is2") (R "fah_is2_0") (R "fah_hasv")
                                        , .cmpi64 (R "fah_is5") .eq (R "fah_cd") (R "c5")
                                        , .cmpi64 (R "fah_isq") .eq (R "fah_cid") (R "fah_ql")
                                        , .cmpi64 (R "fah_isn") .eq (R "fah_cid") (R "fah_ns")
